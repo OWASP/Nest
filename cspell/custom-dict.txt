@@ -117,6 +117,7 @@ collectstatic
 coraza
 corsheaders
 credentialless
+crewai
 crp
 csrfguard
 csrfprotector
@@ -132,6 +133,7 @@ dsn
 dvo
 eddsa
 elevenlabs
+embedder
 env
 envsubst
 ephemerals

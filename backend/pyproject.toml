@@ -9,6 +9,7 @@ description = "Your gateway to OWASP"
 authors = [ "Arkadii Yakovets <arkadii.yakovets@owasp.org>" ]
 readme = "README.md"
 packages = [ { include = "apps", from = "src" } ]
+group.nestbot.dependencies.crewai = { version = "^1.7.2", python = ">=3.10,<3.14" }
 
 [tool.poetry.dependencies]
 python = "^3.13"
@@ -35,7 +36,7 @@ langgraph = "1.2.25"
 lxml = "6.2.1"
 markdown = "3.11.4"
 multidict = "7.2.1"
-openai = "3.62.2"
+openai = "2.33.0"
 owasp-schema = "0.1.51"
 pgvector = "0.5.1"
 premailer = "3.10.0"
