@@ -9,6 +9,7 @@ from requests.exceptions import RequestException
 
 from apps.common.constants import OWASP_NEWS_URL
 from apps.slack.utils import (
+    download_file,
     escape,
     format_links_for_slack,
     get_gsoc_projects,
@@ -429,3 +430,61 @@ class TestGetStaffData:
         monkeypatch.setattr("requests.get", mock_get)
 
         assert get_staff_data() is None
+
+
+def test_download_file_success(monkeypatch):
+    """Test successful file download."""
+    mock_response = Mock()
+    mock_response.content = b"image-bytes"
+    mock_response.raise_for_status = Mock()
+
+    monkeypatch.setattr("apps.slack.utils.format.requests.get", Mock(return_value=mock_response))
+
+    result = download_file("https://files.slack.com/image.png", "xoxb-token")
+
+    assert result == b"image-bytes"
+
+
+def test_download_file_http_error(monkeypatch):
+    """Test download returns None on HTTP error."""
+    import requests as req
+
+    mock_response = Mock()
+    mock_response.raise_for_status.side_effect = req.HTTPError("404")
+
+    monkeypatch.setattr("apps.slack.utils.format.requests.get", Mock(return_value=mock_response))
+
+    result = download_file("https://files.slack.com/image.png", "xoxb-token")
+
+    assert result is None
+
+
+def test_download_file_request_exception(monkeypatch):
+    """Test download returns None on request exception."""
+    import requests as req
+
+    monkeypatch.setattr(
+        "apps.slack.utils.format.requests.get", Mock(side_effect=req.ConnectionError("timeout"))
+    )
+
+    result = download_file("https://files.slack.com/image.png", "xoxb-token")
+
+    assert result is None
+
+
+def test_download_file_sends_auth_header(monkeypatch):
+    """Test that download_file sends the correct authorization header."""
+    mock_response = Mock()
+    mock_response.content = b"image-bytes"
+    mock_response.raise_for_status = Mock()
+    mock_get = Mock(return_value=mock_response)
+
+    monkeypatch.setattr("apps.slack.utils.format.requests.get", mock_get)
+
+    download_file("https://files.slack.com/image.png", "xoxb-test-token")
+
+    mock_get.assert_called_once_with(
+        "https://files.slack.com/image.png",
+        headers={"Authorization": "Bearer xoxb-test-token"},
+        timeout=30,
+    )

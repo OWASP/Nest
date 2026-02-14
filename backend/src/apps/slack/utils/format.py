@@ -1,10 +1,39 @@
-"""AI response formatting for Slack."""
+"""NestBot file downloads and AI response formatting."""
 
 from __future__ import annotations
 
+import logging
 import re
 
+import requests
+
 from apps.slack.common.text import format_links_for_slack
+
+logger: logging.Logger = logging.getLogger(__name__)
+
+
+def download_file(url: str, token: str) -> bytes | None:
+    """Download Slack file.
+
+    Args:
+        url (str): The url of the file.
+        token (str): The slack bot token.
+
+    Returns:
+        bytes or None: The downloaded file content, or None if download failed.
+
+    """
+    if not url or not token:
+        return None
+
+    try:
+        response = requests.get(url, headers={"Authorization": f"Bearer {token}"}, timeout=30)
+        response.raise_for_status()
+    except requests.RequestException as e:
+        logger.exception("Failed to download Slack file", extra={"error": str(e)})
+        return None
+
+    return response.content
 
 
 def format_ai_response_for_slack(text: str) -> str:
