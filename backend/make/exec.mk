@@ -107,3 +107,8 @@ backend-exec-db-shell:
 
 backend-exec-shell:
 	@CMD="/bin/sh" $(MAKE) backend-exec-command-it
+
+.PHONY: backend-exec-nestbot-command
+
+backend-exec-nestbot-command:
+	@docker exec -i nest-nestbot $(CMD)

@@ -17,6 +17,9 @@ services:
       db:
         condition: service_healthy
     env_file: ../../backend/.env
+    environment:
+      DJANGO_SLACK_BOT_TOKEN: ''
+      DJANGO_SLACK_SIGNING_SECRET: ''
     networks:
       - nest-network
     ports:
@@ -99,13 +102,16 @@ services:
       - frontend-next:/home/owasp/.next
       - frontend-node-modules:/home/owasp/node_modules
 
-  worker:
-    container_name: nest-worker
+  nestbot:
+    container_name: nest-nestbot
     command: >
       sh -c '
-        python manage.py rqworker ai emails --with-scheduler
+        python manage.py runserver 0.0.0.0:8001
       '
-    image: nest-local-backend
+    image: nest-local-nestbot
+    build:
+      context: ../../backend
+      dockerfile: ../docker/backend/Dockerfile.nestbot.local
     depends_on:
       backend:
         condition: service_started
@@ -116,9 +122,32 @@ services:
     env_file: ../../backend/.env
     networks:
       - nest-network
+    ports:
+      - 8003:8001
     volumes:
       - ../../backend:/home/owasp
-      - backend-venv:/home/owasp/.venv
+      - nestbot-venv:/home/owasp/.venv
+
+  worker:
+    container_name: nest-worker
+    command: >
+      sh -c '
+        python manage.py rqworker ai emails --with-scheduler
+      '
+    image: nest-local-nestbot
+    depends_on:
+      cache:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+      nestbot:
+        condition: service_started
+    env_file: ../../backend/.env
+    networks:
+      - nest-network
+    volumes:
+      - ../../backend:/home/owasp
+      - nestbot-venv:/home/owasp/.venv
 
 networks:
   nest-network:
@@ -129,3 +158,4 @@ volumes:
   db-data:
   frontend-next:
   frontend-node-modules:
+  nestbot-venv:
