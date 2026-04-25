@@ -142,6 +142,8 @@ facebookexternalhit
 fdp
 fpr
 gamesec
+genai
+generativeai
 geocoders
 geoloc
 geopy
