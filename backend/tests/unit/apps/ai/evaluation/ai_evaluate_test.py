@@ -3,6 +3,13 @@ from io import StringIO
 from unittest.mock import ANY
 
 import pytest
+from crewai.events import crewai_event_bus
+from crewai.events.types.llm_events import (
+    LLMCallCompletedEvent,
+    LLMCallFailedEvent,
+    LLMCallStartedEvent,
+    LLMCallType,
+)
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
@@ -539,6 +546,9 @@ def test_cli_records_latency_and_preserves_raw_result(
         "runner_latency_ms": 125.5,
         "data_mode": "fixtures",
         "cache_mode": "bypassed" if scope == "assistant_flow" else "agent_cache_disabled",
+        "llm_events": [],
+        "usage_events_flushed": True,
+        "usage_capture_error": None,
         "usage": None,
         "estimated_cost_usd": None,
     }
@@ -547,3 +557,52 @@ def test_cli_records_latency_and_preserves_raw_result(
         status in ("failed", "exception")
     )
     assert "telemetry" not in raw
+
+
+@pytest.mark.parametrize("scope", ["rag_agent", "assistant_flow"])
+@pytest.mark.parametrize("fails", [False, True])
+def test_cli_saves_actual_bus_usage_events_even_after_runner_failure(
+    runner, flow_runner, scope, fails, tmp_path
+):
+    selected = flow_runner if scope == "assistant_flow" else runner
+
+    def emit_usage(*_args, **_kwargs):
+        crewai_event_bus.emit(None, LLMCallStartedEvent(call_id="test-call", model="test-model"))
+        crewai_event_bus.emit(
+            None,
+            LLMCallCompletedEvent(
+                call_id="test-call",
+                model="test-model",
+                response="Private response",
+                call_type=LLMCallType.LLM_CALL,
+                usage={"prompt_token_count": 100, "completion_tokens": 20},
+            ),
+        )
+        if fails:
+            crewai_event_bus.emit(
+                None,
+                LLMCallFailedEvent(
+                    call_id="failed-call", model="test-model", error="Provider failed"
+                ),
+            )
+            msg = "Runner failed"
+            raise RuntimeError(msg)
+        return {"status": "passed"}
+
+    selected.side_effect = emit_usage
+    destination = tmp_path / "usage.json"
+    arguments = ["ai_evaluate", "--live", "--scope", scope, "--output", str(destination)]
+    if fails:
+        with pytest.raises(CommandError):
+            call_command(*arguments, stdout=StringIO())
+    else:
+        call_command(*arguments, stdout=StringIO())
+    report = json.loads(destination.read_text())
+    telemetry = report["results"][0]["telemetry"]
+    assert telemetry["usage_events_flushed"] is True
+    assert len(telemetry["llm_events"]) == (3 if fails else 2)
+    completed = next(e for e in telemetry["llm_events"] if e["type"] == "llm_call_completed")
+    assert completed["usage"] == {"prompt_token_count": 100, "completion_tokens": 20}
+    assert "response" not in completed
+    assert telemetry["usage"] is None
+    assert telemetry["estimated_cost_usd"] is None

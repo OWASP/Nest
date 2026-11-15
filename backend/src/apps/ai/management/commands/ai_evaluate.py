@@ -12,6 +12,10 @@ from apps.ai.evaluation.flow_runner import run_flow_case
 from apps.ai.evaluation.rag_runner import run_rag_case
 from apps.ai.evaluation.telemetry.report import summarize_latency
 from apps.ai.evaluation.telemetry.usage import capture_llm_usage
+from apps.ai.evaluation.telemetry.usage import (
+    capture_llm_usage,
+    summarize_usage,
+)
 
 class Command(BaseCommand):
     help = "Evaluate RAG-agent or assistant-flow responses using controlled tool fixtures."
@@ -96,14 +100,12 @@ class Command(BaseCommand):
                         "runner_latency_ms": round(elapsed_ms, 3),
                         "data_mode": "fixtures",
                         "cache_mode": (
-                            "bypassed"
-                            if scope == "assistant_flow"
-                            else "agent_cache_disabled"
+                            "bypassed" if scope == "assistant_flow" else "agent_cache_disabled"
                         ),
                         "llm_events": usage_capture["events"],
                         "usage_events_flushed": usage_capture["flushed"],
                         "usage_capture_error": usage_capture.get("flush_error"),
-                        "usage": None,
+                        "usage": summarize_usage(usage_capture),
                         "estimated_cost_usd": None,
                     }
                 }
