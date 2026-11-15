@@ -1,5 +1,6 @@
 import json
 from io import StringIO
+from unittest.mock import ANY
 
 import pytest
 from django.core.management import call_command
@@ -287,6 +288,7 @@ def test_scope_failure_is_saved_and_remaining_scenarios_continue(
         "scenario": "relevant",
         "status": "failed",
         "error": "RuntimeError: Provider failed",
+        "telemetry": ANY,
     }
     assert report["summary"] == {"total": 4, "passed": 1, "failed": 1, "needs_review": 2}
     assert [call.args[1] for call in selected.call_args_list] == [
@@ -349,7 +351,7 @@ def test_full_flow_diagnostics_are_preserved(runner, flow_runner, tmp_path):
             str(destination),
             stdout=StringIO(),
         )
-    assert json.loads(destination.read_text())["results"] == [result]
+    assert json.loads(destination.read_text())["results"] == [result | {"telemetry": ANY}]
     runner.assert_not_called()
 
 
@@ -474,7 +476,7 @@ def test_project_nonpassing_report_saved_before_exit(
     assert caught.value.returncode == returncode
     report = json.loads(destination.read_text())
     assert report == json.loads(output.getvalue())
-    assert report["results"] == [result]
+    assert report["results"] == [result | {"telemetry": ANY}]
     assert report["summary"][status] == 1
     assert report["summary"]["passed"] == 0
     runner.assert_not_called()
@@ -505,7 +507,43 @@ def test_project_runner_exception_is_saved_with_selected_scope(runner, flow_runn
             "scenario": "relevant",
             "status": "failed",
             "error": "RuntimeError: Project provider failed",
+            "telemetry": ANY,
         }
     ]
     flow_runner.assert_called_once_with("proj-004", "relevant", live=True)
     runner.assert_not_called()
+
+
+@pytest.mark.parametrize("scope", ["rag_agent", "assistant_flow"])
+@pytest.mark.parametrize("status", ["passed", "failed", "needs_review", "exception"])
+def test_cli_records_latency_and_preserves_raw_result(
+    mocker, runner, flow_runner, scope, status, tmp_path
+):
+    mocker.patch(
+        "apps.ai.management.commands.ai_evaluate.perf_counter_ns",
+        side_effect=[1_000_000_000, 1_125_500_000],
+    )
+    selected = flow_runner if scope == "assistant_flow" else runner
+    raw = {"status": status, "response": "Answer"}
+    selected.side_effect = RuntimeError("Timed failure") if status == "exception" else None
+    selected.return_value = raw
+    destination = tmp_path / "timed.json"
+    arguments = ["ai_evaluate", "--live", "--scope", scope, "--output", str(destination)]
+    if status == "passed":
+        call_command(*arguments, stdout=StringIO())
+    else:
+        with pytest.raises(CommandError):
+            call_command(*arguments, stdout=StringIO())
+    report = json.loads(destination.read_text())
+    assert report["results"][0]["telemetry"] == {
+        "runner_latency_ms": 125.5,
+        "data_mode": "fixtures",
+        "cache_mode": "bypassed" if scope == "assistant_flow" else "agent_cache_disabled",
+        "usage": None,
+        "estimated_cost_usd": None,
+    }
+    assert report["latency_summary"]["mean_ms"] == 125.5
+    assert report["latency_summary"]["measured_failed_runs"] == int(
+        status in ("failed", "exception")
+    )
+    assert "telemetry" not in raw

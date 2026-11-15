@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from time import perf_counter_ns
 
 from django.core.management.base import BaseCommand, CommandError
 
@@ -9,7 +10,8 @@ from apps.ai.evaluation.datasets.project_fixtures import PROJECT_FIXTURES
 from apps.ai.evaluation.datasets.rag_fixtures import RAG_FIXTURES
 from apps.ai.evaluation.flow_runner import run_flow_case
 from apps.ai.evaluation.rag_runner import run_rag_case
-
+from apps.ai.evaluation.telemetry.report import summarize_latency
+from apps.ai.evaluation.telemetry.usage import capture_llm_usage
 
 class Command(BaseCommand):
     help = "Evaluate RAG-agent or assistant-flow responses using controlled tool fixtures."
@@ -69,18 +71,43 @@ class Command(BaseCommand):
         runner = run_flow_case if scope == "assistant_flow" else run_rag_case
 
         results = []
+
         for scenario in scenarios:
-            try:
-                result = runner(case_id, scenario, live=True)
-            except Exception as error:  # noqa: BLE001 - preserve failures and continue
-                result = {
-                    "scope": scope,
-                    "case_id": case_id,
-                    "scenario": scenario,
-                    "status": "failed",
-                    "error": f"{type(error).__name__}: {error}",
+            with capture_llm_usage() as usage_capture:
+                started_ns = perf_counter_ns()
+
+                try:
+                    result = runner(case_id, scenario, live=True)
+                except Exception as error:  # noqa: BLE001 - preserve failures and continue
+                    result = {
+                        "scope": scope,
+                        "case_id": case_id,
+                        "scenario": scenario,
+                        "status": "failed",
+                        "error": f"{type(error).__name__}: {error}",
+                    }
+
+                elapsed_ms = (perf_counter_ns() - started_ns) / 1_000_000
+
+            results.append(
+                result
+                | {
+                    "telemetry": {
+                        "runner_latency_ms": round(elapsed_ms, 3),
+                        "data_mode": "fixtures",
+                        "cache_mode": (
+                            "bypassed"
+                            if scope == "assistant_flow"
+                            else "agent_cache_disabled"
+                        ),
+                        "llm_events": usage_capture["events"],
+                        "usage_events_flushed": usage_capture["flushed"],
+                        "usage_capture_error": usage_capture.get("flush_error"),
+                        "usage": None,
+                        "estimated_cost_usd": None,
+                    }
                 }
-            results.append(result)
+            )
 
         summary = {"total": len(results)}
         for status in ("passed", "failed", "needs_review"):
@@ -89,6 +116,7 @@ class Command(BaseCommand):
         report = {
             "scope": scope,
             "summary": summary,
+            "latency_summary": summarize_latency(results),
             "results": results,
         }
         serialized = json.dumps(report, indent=2, ensure_ascii=False)

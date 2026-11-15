@@ -2,8 +2,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from apps.ai.evaluation.flow_observer import observe_flow
+from apps.ai.evaluation.flow_observer import observe_flow, observe_stage
 from apps.ai.flows import assistant
+
+
+@pytest.fixture(autouse=True)
+def clock(mocker):
+    return mocker.patch("apps.ai.evaluation.flow_observer.perf_counter_ns", return_value=0)
 
 
 # test fake flow (flow observer)
@@ -50,8 +55,8 @@ def test_observer_records_calls_bypasses_cache_and_restores_functions(mocker):
     cache_write.assert_not_called()
 
     assert events == [
-        {"stage": "process_query", "result": "Test answer"},
-        {"stage": "analyze_query", "result": {"complexity": "simple"}},
+        {"stage": "process_query", "elapsed_ms": 0.0, "result": "Test answer"},
+        {"stage": "analyze_query", "elapsed_ms": 0.0, "result": {"complexity": "simple"}},
     ]
 
     analysis["complexity"] = "changed"
@@ -80,6 +85,7 @@ def test_observer_records_and_propagates_errors(mocker):
     assert events == [
         {
             "stage": "process_query",
+            "elapsed_ms": 0.0,
             "error": "RuntimeError: Provider failed",
         },
     ]
@@ -111,6 +117,7 @@ def test_observer_records_errors_even_when_flow_returns_fallback(mocker):
     assert events == [
         {
             "stage": "process_query",
+            "elapsed_ms": 0.0,
             "result": "Fallback for Test question",
         },
         {
@@ -151,6 +158,7 @@ def test_observer_records_executing_agent(mocker, use_keywords):
     assert events == [
         {
             "stage": "execute_task",
+            "elapsed_ms": 0.0,
             "role": "RAG Agent",
             "model": "test-model",
             "query": "Test question",
@@ -247,3 +255,35 @@ def test_observer_records_collaborative_flow_without_router(mocker):
     ]
     assert events[1]["result"] == analysis
     assert events[2]["result"] == "Combined answer"
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_stage_measures_elapsed_time_and_preserves_exceptions(clock, fails):
+    clock.side_effect = [1_000_000_000, 1_025_125_000]
+    events = []
+    failure = RuntimeError("Measured failure")
+
+    def execute():
+        if fails:
+            raise failure
+        return "Measured answer"
+
+    wrapped = observe_stage("route", execute, events)
+    if fails:
+        with pytest.raises(RuntimeError) as caught:
+            wrapped()
+        assert caught.value is failure
+        assert events[0]["error"] == "RuntimeError: Measured failure"
+    else:
+        assert wrapped() == "Measured answer"
+        assert events[0]["result"] == "Measured answer"
+    assert events[0]["elapsed_ms"] == 25.125
+
+
+def test_nested_timings_are_inclusive(clock):
+    clock.side_effect = [0, 10_000_000, 30_000_000, 50_000_000]
+    events = []
+    child = observe_stage("route", lambda: "routed", events)
+    parent = observe_stage("process_query", child, events)
+    assert parent() == "routed"
+    assert [event["elapsed_ms"] for event in events] == [50, 20]

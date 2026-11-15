@@ -356,6 +356,7 @@ def test_misrouting_is_recorded_without_constructing_uncontrolled_agent(boundari
 
 
 def test_escaping_error_preserves_trace(mocker, boundaries):
+    mocker.patch("apps.ai.evaluation.flow_observer.perf_counter_ns", return_value=0)
     process = mocker.patch.object(
         assistant, "process_query", side_effect=RuntimeError("Flow failed")
     )
@@ -364,7 +365,9 @@ def test_escaping_error_preserves_trace(mocker, boundaries):
     result = collect_flow_case("rag-002", live=True)
     assert result["response"] is None
     assert result["error"] == "RuntimeError: Flow failed"
-    assert result["events"] == [{"stage": "process_query", "error": "RuntimeError: Flow failed"}]
+    assert result["events"] == [
+        {"stage": "process_query", "elapsed_ms": 0.0, "error": "RuntimeError: Flow failed"}
+    ]
     assert assistant.process_query is process
     assert assistant.get_intent_to_agent_map is original_map
     assert collaborative.get_intent_to_agent_map is original_collaborative_map

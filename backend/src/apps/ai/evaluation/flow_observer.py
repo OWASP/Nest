@@ -4,6 +4,7 @@ import sys
 from contextlib import ExitStack, contextmanager
 from copy import deepcopy
 from functools import wraps
+from time import perf_counter_ns
 from unittest.mock import patch
 
 from apps.ai.flows import assistant
@@ -25,6 +26,8 @@ def observe_stage(name, function, events):
                 query=args[1] if len(args) > 1 else kwargs.get("query"),
             )
 
+        started_ns = perf_counter_ns()
+
         try:
             result = function(*args, **kwargs)
         except Exception as error:
@@ -33,6 +36,11 @@ def observe_stage(name, function, events):
         else:
             event["result"] = deepcopy(result)
             return result
+        finally:
+            event["elapsed_ms"] = round(
+                (perf_counter_ns() - started_ns) / 1_000_000,
+                3,
+            )
 
     return wrapped
 
