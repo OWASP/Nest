@@ -2,6 +2,7 @@
 
 import json
 from datetime import UTC, datetime
+from functools import partial
 from itertools import product
 from math import isfinite
 from pathlib import Path
@@ -11,12 +12,17 @@ from uuid import uuid4
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.ai.evaluation.benchmark import create_run_metadata
+from apps.ai.evaluation.cache import isolated_semantic_cache
+from apps.ai.evaluation.cache_runner import run_cache_case
 from apps.ai.evaluation.datasets.project_fixtures import PROJECT_FIXTURES
 from apps.ai.evaluation.datasets.rag_fixtures import RAG_FIXTURES
 from apps.ai.evaluation.flow_runner import run_flow_case
 from apps.ai.evaluation.rag_runner import run_rag_case
 from apps.ai.evaluation.telemetry.cost_estimate import estimate_token_cost
-from apps.ai.evaluation.telemetry.report import summarize_latency
+from apps.ai.evaluation.telemetry.report import (
+    summarize_latency,
+    summarize_latency_groups,
+)
 from apps.ai.evaluation.telemetry.usage import (
     capture_llm_usage,
     summarize_usage,
@@ -48,6 +54,11 @@ class Command(BaseCommand):
         )
         parser.add_argument("--repeat", type=int, default=1)
         parser.add_argument("--pause-seconds", type=float, default=0.0)
+        parser.add_argument(
+            "--cache-comparison",
+            action="store_true",
+            help="Compare bypassed/cold/warm runs using temporary isolated cache rows.",
+        )
 
     def handle(self, *args, **options):
         if not options["live"]:
@@ -73,6 +84,10 @@ class Command(BaseCommand):
         case_id = options["case_id"]
 
         scope = options["scope"]
+        cache_comparison = options["cache_comparison"]
+        if cache_comparison and (scope != "assistant_flow" or options["scenario"] != "relevant"):
+            msg = "--cache-comparison requires --scope assistant_flow --scenario relevant"
+            raise CommandError(msg)
 
         if case_id in RAG_FIXTURES:
             supported_scenarios = tuple(RAG_FIXTURES[case_id])
@@ -100,10 +115,18 @@ class Command(BaseCommand):
             repeat=repeat,
             pause_seconds=pause_seconds,
         )
+        if cache_comparison:
+            run_metadata["cache_experiment"] = {
+                "phases": ["bypassed", "cold", "warm"],
+                "isolation": "pair_owned_rows_rolled_back",
+                "warmup_runs": 0,
+                "embedding_usage": "unmeasured; token estimates exclude cache embeddings",
+                "cold_definition": "no entries from this pair; not a cold database or process",
+            }
 
         results = []
 
-        for repetition, scenario in product(range(1, repeat + 1), scenarios):
+        def execute(selected_runner, repetition, scenario, cache_mode):
             if results and pause_seconds:
                 sleep(pause_seconds)
 
@@ -112,7 +135,7 @@ class Command(BaseCommand):
                 started_ns = perf_counter_ns()
 
                 try:
-                    result = runner(case_id, scenario, live=True)
+                    result = selected_runner(case_id, scenario, live=True)
                 except Exception as error:  # noqa: BLE001 - preserve failures and continue
                     result = {
                         "scope": scope,
@@ -138,9 +161,7 @@ class Command(BaseCommand):
                     "telemetry": {
                         "runner_latency_ms": round(elapsed_ms, 3),
                         "data_mode": "fixtures",
-                        "cache_mode": (
-                            "bypassed" if scope == "assistant_flow" else "agent_cache_disabled"
-                        ),
+                        "cache_mode": cache_mode,
                         "llm_events": usage_capture["events"],
                         "usage_events_flushed": usage_capture["flushed"],
                         "usage_capture_error": usage_capture.get("flush_error"),
@@ -150,6 +171,50 @@ class Command(BaseCommand):
                     },
                 }
             )
+            return result
+
+        for repetition, scenario in product(range(1, repeat + 1), scenarios):
+            if not cache_comparison:
+                execute(
+                    runner,
+                    repetition,
+                    scenario,
+                    "bypassed" if scope == "assistant_flow" else "agent_cache_disabled",
+                )
+                continue
+
+            try:
+                with isolated_semantic_cache() as cache:
+                    execute(runner, repetition, scenario, "bypassed")
+                    reference = execute(
+                        partial(run_cache_case, cache=cache, mode="cold"),
+                        repetition,
+                        scenario,
+                        "cold",
+                    )
+                    execute(
+                        partial(run_cache_case, cache=cache, mode="warm", reference=reference),
+                        repetition,
+                        scenario,
+                        "warm",
+                    )
+            except Exception as error:  # noqa: BLE001 - preserve isolation failures in report
+                results.append(
+                    {
+                        "scope": scope,
+                        "case_id": case_id,
+                        "scenario": scenario,
+                        "repetition": repetition,
+                        "execution_id": uuid4().hex,
+                        "status": "failed",
+                        "error": f"Cache isolation failed: {type(error).__name__}: {error}",
+                        "telemetry": {
+                            "cache_mode": "isolation_error",
+                            "data_mode": "fixtures",
+                            "runner_latency_ms": None,
+                        },
+                    }
+                )
 
         summary = {"total": len(results)}
         for status in ("passed", "failed", "needs_review"):
@@ -160,6 +225,7 @@ class Command(BaseCommand):
             "scope": scope,
             "summary": summary,
             "latency_summary": summarize_latency(results),
+            "latency_groups": summarize_latency_groups(results),
             "results": results,
         }
         serialized = json.dumps(report, indent=2, ensure_ascii=False)

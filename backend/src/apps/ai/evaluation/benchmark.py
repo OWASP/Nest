@@ -57,6 +57,7 @@ def create_run_metadata(
                 "GOOGLE_MODEL_NAME",
                 "BEDROCK_MODEL_NAME",
                 "AWS_DEFAULT_REGION",
+                "EMBEDDING_PROVIDER",
             )
             if name in os.environ
         },

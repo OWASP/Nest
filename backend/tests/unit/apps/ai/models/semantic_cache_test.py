@@ -3,6 +3,8 @@
 import math
 from unittest.mock import Mock, patch
 
+import pytest
+
 from apps.ai.models.chunk import EMBEDDING_DIMENSIONS
 from apps.ai.models.semantic_cache import SemanticCache
 from apps.common.models import TimestampedModel
@@ -59,6 +61,17 @@ class TestSemanticCacheModel:
 
 
 class TestSemanticCacheGetCachedResponse:
+    @pytest.mark.parametrize("entry_ids", [(), (41,)])
+    def test_scoped_lookup_cannot_search_unowned_entries(self, mocker, entry_ids):
+        objects = mocker.patch("apps.ai.models.semantic_cache.SemanticCache.objects")
+        embedder = mocker.patch("apps.ai.embeddings.factory.get_embedder")
+        embedder.return_value.embed_query.return_value = [0.1] * EMBEDDING_DIMENSIONS
+        (
+            objects.filter.return_value.annotate.return_value.filter.return_value
+        ).order_by.return_value.first.return_value = None
+        assert SemanticCache.get_cached_response("test", entry_ids=entry_ids) is None
+        assert objects.filter.call_args.kwargs["pk__in"] == entry_ids
+
     @patch("apps.ai.embeddings.factory.get_embedder")
     @patch("apps.ai.models.semantic_cache.SemanticCache.objects")
     def test_cache_hit_returns_response_text(self, mock_objects, mock_get_embedder):

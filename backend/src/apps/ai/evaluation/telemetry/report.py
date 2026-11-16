@@ -35,3 +35,33 @@ def summarize_latency(results: list[dict]) -> dict:
         "p95_ms": tracker.p95_latency_ms if count else None,
         "p99_ms": tracker.percentile_latency(99) if count else None,
     }
+
+
+def summarize_latency_groups(results: list[dict]) -> list[dict]:
+    """Summarize comparable executions within one benchmark report."""
+    dimensions = (
+        "scope",
+        "case_id",
+        "scenario",
+        "data_mode",
+        "cache_mode",
+        "status",
+    )
+    groups: dict[tuple[str, ...], list[dict]] = {}
+
+    for result in results:
+        telemetry = result.get("telemetry") or {}
+        key = (
+            result.get("scope") or "unknown",
+            result.get("case_id") or "unknown",
+            result.get("scenario") or "unknown",
+            telemetry.get("data_mode") or "unknown",
+            telemetry.get("cache_mode") or "unknown",
+            result.get("status") or "unknown",
+        )
+        groups.setdefault(key, []).append(result)
+
+    return [
+        dict(zip(dimensions, key, strict=True)) | {"summary": summarize_latency(group_results)}
+        for key, group_results in sorted(groups.items())
+    ]

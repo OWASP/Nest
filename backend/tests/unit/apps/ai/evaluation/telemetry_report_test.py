@@ -2,7 +2,7 @@ from copy import deepcopy
 
 import pytest
 
-from apps.ai.evaluation.telemetry.report import summarize_latency
+from apps.ai.evaluation.telemetry.report import summarize_latency, summarize_latency_groups
 
 
 @pytest.mark.parametrize("results", [[], [{"status": "failed"}], [{"telemetry": None}]])
@@ -61,3 +61,80 @@ def test_invalid_latency_types_are_rejected(value):
 def test_invalid_latency_values_are_rejected(value):
     with pytest.raises(ValueError, match="finite and non-negative"):
         summarize_latency([{"telemetry": {"runner_latency_ms": value}}])
+
+
+@pytest.mark.parametrize(
+    ("field", "other_value"),
+    [
+        ("scope", "rag_agent"),
+        ("case_id", "rag-003"),
+        ("scenario", "empty"),
+        ("data_mode", "live_retrieval"),
+        ("cache_mode", "warm"),
+        ("status", "failed"),
+    ],
+)
+def test_latency_groups_keep_different_workloads_and_outcomes_separate(field, other_value):
+    base = {
+        "scope": "assistant_flow",
+        "case_id": "rag-002",
+        "scenario": "relevant",
+        "status": "passed",
+        "telemetry": {
+            "data_mode": "fixtures",
+            "cache_mode": "bypassed",
+            "runner_latency_ms": 100,
+        },
+    }
+    repeat = deepcopy(base)
+    repeat["telemetry"]["runner_latency_ms"] = 300
+    missing = deepcopy(base)
+    missing["telemetry"].pop("runner_latency_ms")
+    different = deepcopy(base)
+    different["telemetry"]["runner_latency_ms"] = 5
+    if field in ("data_mode", "cache_mode"):
+        different["telemetry"][field] = other_value
+    else:
+        different[field] = other_value
+
+    results = [base, different, missing, repeat]
+    groups = summarize_latency_groups(results)
+    assert len(groups) == 2
+    original = next(group for group in groups if group[field] != other_value)
+    changed = next(group for group in groups if group[field] == other_value)
+    assert original["summary"] == {
+        "measured_runs": 2,
+        "unmeasured_runs": 1,
+        "measured_failed_runs": 0,
+        "mean_ms": 200,
+        "p50_ms": 200,
+        "p95_ms": 290,
+        "p99_ms": 298,
+    }
+    assert changed["summary"]["measured_runs"] == 1
+    assert changed["summary"]["mean_ms"] == 5
+    assert changed["summary"]["measured_failed_runs"] == int(field == "status")
+    assert summarize_latency_groups(list(reversed(results))) == groups
+
+
+def test_latency_groups_preserve_unknown_dimensions_and_missing_measurements():
+    assert summarize_latency_groups([]) == []
+    groups = summarize_latency_groups([{}, {"telemetry": None}])
+    assert len(groups) == 1
+    assert groups[0] == {
+        "scope": "unknown",
+        "case_id": "unknown",
+        "scenario": "unknown",
+        "data_mode": "unknown",
+        "cache_mode": "unknown",
+        "status": "unknown",
+        "summary": {
+            "measured_runs": 0,
+            "unmeasured_runs": 2,
+            "measured_failed_runs": 0,
+            "mean_ms": None,
+            "p50_ms": None,
+            "p95_ms": None,
+            "p99_ms": None,
+        },
+    }

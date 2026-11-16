@@ -6,6 +6,29 @@ of production readiness.
 
 ## Execution
 
+From the repository root, use these Make targets:
+
+```bash
+# Offline evaluation tests, including the shared cache service/model tests.
+make test-ai-evaluation
+
+# Real model calls against fixed tool results.
+make ai-evaluate AI_EVALUATION_ARGS='--live --scope assistant_flow --case-id rag-002 --scenario all --repeat 3 --pause-seconds 65 --output /tmp/nestbot-quality.json'
+
+# Real model/embedding calls with isolated cache rows.
+make ai-evaluate-cache AI_EVALUATION_ARGS='--live --case-id rag-002 --repeat 3 --pause-seconds 65 --output /tmp/nestbot-cache.json'
+```
+
+Benchmark targets require explicit `--live`; invoking them without it does not
+enable provider calls. They use the local NestBot container by default;
+`EXEC_MODE=direct` uses the backend Poetry environment instead. Output paths
+belong to that execution environment. Choose unique paths to preserve prior runs.
+All three targets appear in `make help`.
+
+Run focused tests for cohesive code changes. Run `make test-backend` and
+`make check` at the final milestone; these do not run paid benchmarks. Run the
+explicit live targets separately when reviewing benchmark acceptance.
+
 - `rag_agent` runs the RAG agent directly.
 - `assistant_flow` runs the real query analyzer, routing and assistant execution.
   Expert factories use controlled tools; unsupported experts and tool operations
@@ -59,8 +82,43 @@ discarded warmup runs.
 Reports include one run ID, an execution ID/repetition/UTC timestamps for each
 result, Python/CrewAI versions, allowlisted model overrides and a digest of AI
 Python/Jinja source. The digest is not a complete deployment-environment record.
-Latency summaries currently pool selected scenarios and outcomes; compare
-equivalent scenarios and outcomes before setting performance budgets.
+`latency_summary` pools selected scenarios and outcomes. `latency_groups`
+separates scope, case, scenario, data mode, cache mode and outcome within the
+invocation. Each group retains measured/unmeasured counts. Use these groups for
+comparisons; percentiles from small samples are descriptive and do not establish
+reliable tail performance or performance budgets.
+
+## Controlled cache comparison
+
+```bash
+docker exec nest-nestbot python manage.py ai_evaluate \
+  --live --scope assistant_flow --case-id rag-002 --scenario relevant \
+  --cache-comparison --repeat 3 --pause-seconds 65 \
+  --output /tmp/nestbot-cache-comparison.json
+```
+
+Each repetition runs bypassed, cold and warm phases. Only relevant assistant-flow
+cases are supported. Each pair starts with no owned cache rows, uses production
+embedding/TTL/pgvector lookup code and searches only rows created by that pair.
+All pair writes are rolled back, including on error; existing rows are neither
+searched nor cleared. This requires PostgreSQL with pgvector. Run sequentially
+against a local development database. Pairs hold a transaction across their
+phases and intentional pauses. Cold means an empty logical cache, not cold
+database buffers, provider connections or model infrastructure.
+
+Cold execution must pass normal fixture grading, miss the cache and store one
+entry. Warm execution must hit and return exactly that passing cold response,
+without analysis, routing, agents, tools or another cache write. Warm `passed`
+means successful reuse; its intent/tool/response-coverage checks are explicitly
+not applicable, and it is not an independent response-quality pass. Cache errors
+and unexpected misses/hits remain failures. Setup/rollback errors are saved as
+unmeasured `isolation_error` records.
+
+Embedding calls are real and included in runner time, but embedding usage and
+cost are not captured by CrewAI token events. A warm run with no observed LLM
+calls therefore retains an unknown cost estimate, not a claim that it is free.
+The comparison measures repeat-query reuse, not hit rate on representative
+traffic, semantic false hits, expired entries or real retrieval performance.
 
 ## Supported baseline
 

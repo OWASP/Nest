@@ -40,6 +40,7 @@ class SemanticCache(TimestampedModel):
         *,
         similarity_threshold: float = 0.95,
         ttl_seconds: int = 86400,  # 24 hours
+        entry_ids: tuple[int, ...] | None = None,
     ) -> str | None:
         """Look up semantically similar cached response.
 
@@ -47,6 +48,7 @@ class SemanticCache(TimestampedModel):
             query (str): User query text.
             similarity_threshold (float): Minimum cosine similarity (0.0-1.0).
             ttl_seconds (int): Maximum age of cached entries in seconds.
+            entry_ids: Restrict lookup to these entries; None searches all entries.
 
         Returns:
             Cached response string if found, None otherwise.
@@ -56,9 +58,12 @@ class SemanticCache(TimestampedModel):
 
         ttl_cutoff = datetime.now(UTC) - timedelta(seconds=ttl_seconds)
         max_distance = 1.0 - similarity_threshold
+        filters: dict = {"nest_created_at__gte": ttl_cutoff}
+        if entry_ids is not None:
+            filters["pk__in"] = entry_ids
 
         result = (
-            SemanticCache.objects.filter(nest_created_at__gte=ttl_cutoff)
+            SemanticCache.objects.filter(**filters)
             .annotate(
                 distance=CosineDistance("query_embedding", get_embedder().embed_query(query))
             )

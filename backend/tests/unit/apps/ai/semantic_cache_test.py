@@ -22,6 +22,7 @@ class TestGetCachedResponse:
             "test query 1",
             similarity_threshold=0.95,
             ttl_seconds=86400,
+            entry_ids=None,
         )
 
     @patch("apps.ai.semantic_cache._config")

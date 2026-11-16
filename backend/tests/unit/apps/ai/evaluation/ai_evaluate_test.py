@@ -1,4 +1,5 @@
 import json
+from contextlib import contextmanager
 from io import StringIO
 from unittest.mock import ANY
 
@@ -12,6 +13,8 @@ from crewai.events.types.llm_events import (
 )
 from django.core.management import call_command
 from django.core.management.base import CommandError
+
+from apps.ai.evaluation.cache import CacheExperiment
 
 
 @pytest.fixture
@@ -697,7 +700,7 @@ def test_repetitions_preserve_every_result_and_pause_between_executions(
         if len(selected.call_args_list) == 1:
             msg = "First execution failed"
             raise RuntimeError(msg)
-        return {"case_id": case_id, "scenario": scenario, "status": "passed"}
+        return {"scope": scope, "case_id": case_id, "scenario": scenario, "status": "passed"}
 
     selected.side_effect = execute
     destination = tmp_path / "repeated.json"
@@ -732,6 +735,19 @@ def test_repetitions_preserve_every_result_and_pause_between_executions(
     assert report["run"]["repeat"] == 3
     assert report["run"]["scope"] == scope
     assert report["latency_summary"]["measured_runs"] == 12
+    groups = {(group["scenario"], group["status"]): group for group in report["latency_groups"]}
+    assert {key: group["summary"]["measured_runs"] for key, group in groups.items()} == {
+        ("relevant", "failed"): 1,
+        ("relevant", "passed"): 2,
+        ("irrelevant", "passed"): 3,
+        ("empty", "passed"): 3,
+        ("mixed", "passed"): 3,
+    }
+    assert all(group["case_id"] == "rag-002" for group in groups.values())
+    assert all(group["scope"] == scope for group in groups.values())
+    assert all(group["data_mode"] == "fixtures" for group in groups.values())
+    expected_cache_mode = "bypassed" if scope == "assistant_flow" else "agent_cache_disabled"
+    assert all(group["cache_mode"] == expected_cache_mode for group in groups.values())
     assert pause.call_count == 11
     assert timeline[0] == ("execute", "relevant")
     assert timeline[-1] == ("execute", "mixed")
@@ -768,3 +784,117 @@ def test_default_benchmark_has_one_execution_without_pause(mocker, runner):
     assert report["results"][0]["started_at"] <= report["results"][0]["finished_at"]
     runner.assert_called_once()
     pause.assert_not_called()
+
+
+def test_cache_comparison_preserves_pairs_groups_and_unknown_warm_cost(
+    mocker, flow_runner, tmp_path
+):
+    contexts = []
+
+    @contextmanager
+    def isolated():
+        cache = CacheExperiment()
+        contexts.append(cache)
+        yield cache
+
+    mocker.patch("apps.ai.management.commands.ai_evaluate.isolated_semantic_cache", isolated)
+    mocker.patch("apps.ai.management.commands.ai_evaluate.sleep")
+
+    def execute_cache(case_id, scenario, *, live, cache, mode, reference=None):
+        assert live is True
+        assert cache is contexts[-1]
+        if mode == "warm":
+            assert reference["cache"]["mode"] == "cold"
+            assert reference["status"] == "passed"
+        return {
+            "scope": "assistant_flow",
+            "case_id": case_id,
+            "scenario": scenario,
+            "status": "passed",
+            "response": "Cached answer",
+            "cache": {"mode": mode, "observed_hit": mode == "warm"},
+        }
+
+    cache_runner = mocker.patch(
+        "apps.ai.management.commands.ai_evaluate.run_cache_case", side_effect=execute_cache
+    )
+    destination = tmp_path / "cache-comparison.json"
+    call_command(
+        "ai_evaluate",
+        "--live",
+        "--scope",
+        "assistant_flow",
+        "--cache-comparison",
+        "--repeat",
+        "2",
+        "--output",
+        str(destination),
+        stdout=StringIO(),
+    )
+    report = json.loads(destination.read_text())
+    assert [x["telemetry"]["cache_mode"] for x in report["results"]] == [
+        "bypassed",
+        "cold",
+        "warm",
+        "bypassed",
+        "cold",
+        "warm",
+    ]
+    assert len(contexts) == 2
+    assert contexts[0] is not contexts[1]
+    assert flow_runner.call_count == 2
+    assert cache_runner.call_count == 4
+    assert all(
+        call.kwargs["cache"] is contexts[index // 2]
+        for index, call in enumerate(cache_runner.call_args_list)
+    )
+    assert report["summary"] == {"total": 6, "passed": 6, "failed": 0, "needs_review": 0}
+    assert report["run"]["cache_experiment"]["isolation"] == "pair_owned_rows_rolled_back"
+    warm = [x for x in report["results"] if x["telemetry"]["cache_mode"] == "warm"]
+    assert all(x["telemetry"]["usage"]["observed_calls"] == 0 for x in warm)
+    assert all(x["telemetry"]["estimated_cost_usd"] is None for x in warm)
+    assert {g["cache_mode"]: g["summary"]["measured_runs"] for g in report["latency_groups"]} == {
+        "bypassed": 2,
+        "cold": 2,
+        "warm": 2,
+    }
+
+
+def test_cache_isolation_setup_failure_is_saved_without_running_models(
+    mocker, runner, flow_runner, tmp_path
+):
+    mocker.patch(
+        "apps.ai.management.commands.ai_evaluate.isolated_semantic_cache",
+        side_effect=RuntimeError("Database unavailable"),
+    )
+    destination = tmp_path / "isolation-error.json"
+    with pytest.raises(CommandError):
+        call_command(
+            "ai_evaluate",
+            "--live",
+            "--scope",
+            "assistant_flow",
+            "--cache-comparison",
+            "--output",
+            str(destination),
+            stdout=StringIO(),
+        )
+    report = json.loads(destination.read_text())
+    assert report["summary"]["failed"] == 1
+    assert "Database unavailable" in report["results"][0]["error"]
+    assert report["latency_groups"][0]["cache_mode"] == "isolation_error"
+    assert report["latency_groups"][0]["summary"]["unmeasured_runs"] == 1
+    runner.assert_not_called()
+    flow_runner.assert_not_called()
+
+
+@pytest.mark.parametrize("arguments", [[], ["--scope", "assistant_flow", "--scenario", "all"]])
+def test_cache_comparison_rejects_unsupported_workloads_before_execution(
+    mocker, runner, flow_runner, arguments
+):
+    isolate = mocker.patch("apps.ai.management.commands.ai_evaluate.isolated_semantic_cache")
+    with pytest.raises(CommandError, match="requires --scope"):
+        call_command("ai_evaluate", "--live", "--cache-comparison", *arguments, stdout=StringIO())
+    isolate.assert_not_called()
+    runner.assert_not_called()
+    flow_runner.assert_not_called()

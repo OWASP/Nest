@@ -2,6 +2,7 @@
 
 from dataclasses import asdict
 
+from apps.ai.evaluation.cache import CacheExperiment
 from apps.ai.evaluation.datasets.dataset import get_case_by_id
 from apps.ai.evaluation.datasets.project_fixtures import PROJECT_FIXTURES
 from apps.ai.evaluation.datasets.rag_fixtures import RAG_FIXTURES
@@ -22,6 +23,7 @@ def collect_flow_case(
     scenario: str = "relevant",
     *,
     live: bool = False,
+    cache: CacheExperiment | None = None,
 ) -> dict:
     """Collect an assistant execution using controlled tool fixtures."""
     if not live:
@@ -56,7 +58,7 @@ def collect_flow_case(
 
     with (
         fixture_context,
-        observe_flow() as events,
+        observe_flow(cache=cache) as events,
     ):
         try:
             response = assistant.process_query(case.query)

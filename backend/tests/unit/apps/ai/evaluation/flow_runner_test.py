@@ -5,6 +5,8 @@ from types import SimpleNamespace
 import pytest
 
 from apps.ai.agents.project import tools as project_tools
+from apps.ai.evaluation.cache import CacheExperiment
+from apps.ai.evaluation.cache_runner import run_cache_case
 from apps.ai.evaluation.datasets.dataset import get_case_by_id
 from apps.ai.evaluation.datasets.rag_fixtures import get_rag_fixture
 from apps.ai.evaluation.flow_runner import (
@@ -412,6 +414,87 @@ def raw_record():
         "tool_calls": [],
         "error": None,
     }
+
+
+@pytest.fixture
+def cache_boundaries(mocker, boundaries):
+    lookup = mocker.patch(
+        "apps.ai.semantic_cache.SemanticCache.get_cached_response",
+        side_effect=[None, "OWASP trademark logo policy"],
+    )
+    store = mocker.patch(
+        "apps.ai.semantic_cache.SemanticCache.store_response",
+        return_value=SimpleNamespace(pk=41, query_embedding=object()),
+    )
+    return boundaries, lookup, store
+
+
+def test_cache_pair_runs_real_flow_on_miss_and_skips_agents_on_hit(cache_boundaries):
+    boundaries, lookup, store = cache_boundaries
+    cache = CacheExperiment()
+    cold = run_cache_case("rag-002", "relevant", live=True, cache=cache, mode="cold")
+    warm = run_cache_case(
+        "rag-002", "relevant", live=True, cache=cache, mode="warm", reference=cold
+    )
+    assert cold["status"] == warm["status"] == "passed"
+    assert cold["cache"] == {"mode": "cold", "observed_hit": False}
+    assert warm["cache"] == {"mode": "warm", "observed_hit": True}
+    assert warm["response"] == cold["response"]
+    assert warm["tool_calls"] == []
+    assert warm["scores"] == []
+    assert warm["not_applicable"] == ["intent", "tool_selection", "response_coverage"]
+    assert [event["stage"] for event in warm["events"]] == ["process_query", "cache_lookup"]
+    boundaries.analyze.assert_called_once()
+    boundaries.route.assert_called_once()
+    boundaries.execute.assert_called_once()
+    store.assert_called_once()
+    assert [call.kwargs["entry_ids"] for call in lookup.call_args_list] == [(), (41,)]
+    assert (
+        next(event for event in cold["events"] if event["stage"] == "cache_store")["stored"]
+        is True
+    )
+
+
+@pytest.mark.parametrize(
+    ("warm_answer", "seed_status", "expected_failure"),
+    [
+        (None, "passed", "Expected a cache hit"),
+        ("Different trademark logo policy", "passed", "did not exactly reuse"),
+        ("OWASP trademark logo policy", "needs_review", "No passing cold execution"),
+    ],
+)
+def test_warm_cache_does_not_pass_recomputation_poisoned_answers_or_unpassed_seeds(
+    cache_boundaries, warm_answer, seed_status, expected_failure
+):
+    _boundaries, lookup, _store = cache_boundaries
+    cache = CacheExperiment()
+    cold = run_cache_case("rag-002", "relevant", live=True, cache=cache, mode="cold")
+    cold["status"] = seed_status
+    lookup.side_effect = None
+    lookup.return_value = warm_answer
+    warm = run_cache_case(
+        "rag-002", "relevant", live=True, cache=cache, mode="warm", reference=cold
+    )
+    assert warm["status"] == "failed"
+    assert any(expected_failure in failure for failure in warm["failure_reasons"])
+
+
+def test_cold_cache_cannot_pass_an_unexpected_hit(cache_boundaries):
+    _boundaries, lookup, _store = cache_boundaries
+    lookup.side_effect = None
+    lookup.return_value = "OWASP trademark logo policy"
+    cold = run_cache_case("rag-002", "relevant", live=True, cache=CacheExperiment(), mode="cold")
+    assert cold["status"] == "failed"
+    assert "Expected a cache miss" in cold["failure_reasons"]
+
+
+def test_cache_store_error_is_preserved_even_when_assistant_returns_answer(cache_boundaries):
+    _boundaries, _lookup, store = cache_boundaries
+    store.side_effect = RuntimeError("Cache store unavailable")
+    cold = run_cache_case("rag-002", "relevant", live=True, cache=CacheExperiment(), mode="cold")
+    assert cold["response"] == "OWASP trademark logo policy"
+    assert cold["status"] == "failed"
+    assert any("Cache store unavailable" in error.get("error", "") for error in cold["errors"])
 
 
 @pytest.mark.parametrize(("intent", "passed"), [("rag", True), ("project", False)])
