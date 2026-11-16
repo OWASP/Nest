@@ -31,6 +31,37 @@ response, observed routing/events, tool arguments/counts, evaluator scores,
 errors, skipped checks and status. Keep raw run reports and manual reviews outside
 Git. Do not include credentials in commands or reports.
 
+## Measurements and repeated runs
+
+Both scopes record runner elapsed time and observed CrewAI usage events.
+Assistant-flow events also record inclusive stage durations; nested durations
+must not be summed. Runner latency includes setup, execution and grading, but
+excludes intentional pauses, event flushing and report serialization.
+
+Token summaries separate models, deduplicate event IDs and identify incomplete
+or ambiguous calls. Missing usage remains unknown. Cost estimates require complete
+observed usage, known cached-input counts and an exact dated price profile.
+They estimate standard paid token rates, not account charges or invoices; free
+allowances, discounts, cache storage and other service charges are excluded.
+Hidden provider SDK retries may not appear as separate CrewAI events.
+
+```bash
+docker exec nest-nestbot python manage.py ai_evaluate \
+  --live --scope assistant_flow --case-id rag-002 --scenario all \
+  --repeat 3 --pause-seconds 65 --output /tmp/nestbot-repeated.json
+```
+
+This requests 12 executions and 11 pauses. Defaults remain one repetition and no
+pause. Pacing is between executions, not individual provider API requests.
+Repetitions are independent executions, not automatic retries. There are no
+discarded warmup runs.
+
+Reports include one run ID, an execution ID/repetition/UTC timestamps for each
+result, Python/CrewAI versions, allowlisted model overrides and a digest of AI
+Python/Jinja source. The digest is not a complete deployment-environment record.
+Latency summaries currently pool selected scenarios and outcomes; compare
+equivalent scenarios and outcomes before setting performance budgets.
+
 ## Supported baseline
 
 | Case | Subject | Scenarios | Scopes |
@@ -84,5 +115,6 @@ runs. Do not run evaluations concurrently in the same Python process.
 
 Remaining quality coverage includes other expert families, mixed expert
 collaboration, clarification and adversarial behavior, broader case selection and
-semantic quality assessment. Actual token/cost/timing collection, performance
-budgets and Slack end-to-end testing remain separate work.
+semantic quality assessment. Timing/usage/cost instrumentation is implemented
+with offline tests; live measurement acceptance, performance budgets, cache
+experiments and Slack end-to-end testing remain separate work.

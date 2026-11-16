@@ -296,6 +296,10 @@ def test_scope_failure_is_saved_and_remaining_scenarios_continue(
         "status": "failed",
         "error": "RuntimeError: Provider failed",
         "telemetry": ANY,
+        "execution_id": ANY,
+        "repetition": ANY,
+        "started_at": ANY,
+        "finished_at": ANY,
     }
     assert report["summary"] == {"total": 4, "passed": 1, "failed": 1, "needs_review": 2}
     assert [call.args[1] for call in selected.call_args_list] == [
@@ -358,7 +362,16 @@ def test_full_flow_diagnostics_are_preserved(runner, flow_runner, tmp_path):
             str(destination),
             stdout=StringIO(),
         )
-    assert json.loads(destination.read_text())["results"] == [result | {"telemetry": ANY}]
+    assert json.loads(destination.read_text())["results"] == [
+        result
+        | {
+            "telemetry": ANY,
+            "execution_id": ANY,
+            "repetition": ANY,
+            "started_at": ANY,
+            "finished_at": ANY,
+        }
+    ]
     runner.assert_not_called()
 
 
@@ -483,7 +496,16 @@ def test_project_nonpassing_report_saved_before_exit(
     assert caught.value.returncode == returncode
     report = json.loads(destination.read_text())
     assert report == json.loads(output.getvalue())
-    assert report["results"] == [result | {"telemetry": ANY}]
+    assert report["results"] == [
+        result
+        | {
+            "telemetry": ANY,
+            "execution_id": ANY,
+            "repetition": ANY,
+            "started_at": ANY,
+            "finished_at": ANY,
+        }
+    ]
     assert report["summary"][status] == 1
     assert report["summary"]["passed"] == 0
     runner.assert_not_called()
@@ -515,6 +537,10 @@ def test_project_runner_exception_is_saved_with_selected_scope(runner, flow_runn
             "status": "failed",
             "error": "RuntimeError: Project provider failed",
             "telemetry": ANY,
+            "execution_id": ANY,
+            "repetition": ANY,
+            "started_at": ANY,
+            "finished_at": ANY,
         }
     ]
     flow_runner.assert_called_once_with("proj-004", "relevant", live=True)
@@ -549,7 +575,8 @@ def test_cli_records_latency_and_preserves_raw_result(
         "llm_events": [],
         "usage_events_flushed": True,
         "usage_capture_error": None,
-        "usage": None,
+        "usage": ANY,
+        "cost": ANY,
         "estimated_cost_usd": None,
     }
     assert report["latency_summary"]["mean_ms"] == 125.5
@@ -557,6 +584,8 @@ def test_cli_records_latency_and_preserves_raw_result(
         status in ("failed", "exception")
     )
     assert "telemetry" not in raw
+    assert report["results"][0]["telemetry"]["usage"]["coverage_complete"] is False
+    assert report["results"][0]["telemetry"]["usage"]["by_model"] == {}
 
 
 @pytest.mark.parametrize("scope", ["rag_agent", "assistant_flow"])
@@ -604,5 +633,138 @@ def test_cli_saves_actual_bus_usage_events_even_after_runner_failure(
     completed = next(e for e in telemetry["llm_events"] if e["type"] == "llm_call_completed")
     assert completed["usage"] == {"prompt_token_count": 100, "completion_tokens": 20}
     assert "response" not in completed
-    assert telemetry["usage"] is None
+    assert telemetry["usage"]["coverage_complete"] is (not fails)
+    assert telemetry["usage"]["measured_calls"] == 1
+    assert telemetry["usage"]["unmeasured_calls"] == int(fails)
+    assert telemetry["usage"]["by_model"]["test-model"]["total_tokens"] == 120
     assert telemetry["estimated_cost_usd"] is None
+
+
+@pytest.mark.parametrize("scope", ["rag_agent", "assistant_flow"])
+@pytest.mark.parametrize("cached", [25, None])
+def test_cli_prices_complete_known_usage_and_retains_unknown_cache_reason(
+    runner, flow_runner, scope, cached, tmp_path
+):
+    selected = flow_runner if scope == "assistant_flow" else runner
+
+    def emit_usage(*_args, **_kwargs):
+        crewai_event_bus.emit(
+            None,
+            LLMCallCompletedEvent(
+                call_id="priced-call",
+                model="gemini/gemini-3.5-flash-lite",
+                response="Example",
+                call_type=LLMCallType.LLM_CALL,
+                usage={
+                    "prompt_token_count": 100,
+                    "completion_tokens": 20,
+                    "cached_prompt_tokens": cached,
+                },
+            ),
+        )
+        return {"status": "passed"}
+
+    selected.side_effect = emit_usage
+    destination = tmp_path / "cost.json"
+    call_command(
+        "ai_evaluate", "--live", "--scope", scope, "--output", str(destination), stdout=StringIO()
+    )
+    telemetry = json.loads(destination.read_text())["results"][0]["telemetry"]
+    assert telemetry["usage"]["coverage_complete"] is True
+    assert telemetry["estimated_cost_usd"] == telemetry["cost"]["estimated_cost_usd"]
+    if cached is None:
+        assert telemetry["estimated_cost_usd"] is None
+        assert "Cached input usage is unknown" in telemetry["cost"]["reason"]
+    else:
+        assert telemetry["estimated_cost_usd"] == 0.00007325
+        assert telemetry["cost"]["reason"] is None
+
+
+@pytest.mark.parametrize("scope", ["rag_agent", "assistant_flow"])
+def test_repetitions_preserve_every_result_and_pause_between_executions(
+    mocker, runner, flow_runner, scope, tmp_path
+):
+    selected, other = (flow_runner, runner) if scope == "assistant_flow" else (runner, flow_runner)
+    timeline = []
+    pause = mocker.patch(
+        "apps.ai.management.commands.ai_evaluate.sleep",
+        side_effect=lambda seconds: timeline.append(("pause", seconds)),
+    )
+
+    def execute(case_id, scenario, *, live):
+        assert live is True
+        timeline.append(("execute", scenario))
+        if len(selected.call_args_list) == 1:
+            msg = "First execution failed"
+            raise RuntimeError(msg)
+        return {"case_id": case_id, "scenario": scenario, "status": "passed"}
+
+    selected.side_effect = execute
+    destination = tmp_path / "repeated.json"
+    with pytest.raises(CommandError) as caught:
+        call_command(
+            "ai_evaluate",
+            "--live",
+            "--scope",
+            scope,
+            "--scenario",
+            "all",
+            "--repeat",
+            "3",
+            "--pause-seconds",
+            "65",
+            "--output",
+            str(destination),
+            stdout=StringIO(),
+        )
+    report = json.loads(destination.read_text())
+    assert caught.value.returncode == 1
+    assert report["summary"] == {"total": 12, "passed": 11, "failed": 1, "needs_review": 0}
+    assert [result["repetition"] for result in report["results"]] == [1] * 4 + [2] * 4 + [3] * 4
+    assert [call.args[1] for call in selected.call_args_list] == [
+        "relevant",
+        "irrelevant",
+        "empty",
+        "mixed",
+    ] * 3
+    assert len({result["execution_id"] for result in report["results"]}) == 12
+    assert report["results"][0]["error"] == "RuntimeError: First execution failed"
+    assert report["run"]["repeat"] == 3
+    assert report["run"]["scope"] == scope
+    assert report["latency_summary"]["measured_runs"] == 12
+    assert pause.call_count == 11
+    assert timeline[0] == ("execute", "relevant")
+    assert timeline[-1] == ("execute", "mixed")
+    assert all(item == ("pause", 65) for item in timeline[1::2])
+    other.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["--repeat", "0"],
+        ["--repeat", "-1"],
+        ["--pause-seconds", "-1"],
+        ["--pause-seconds", "nan"],
+        ["--pause-seconds", "inf"],
+    ],
+)
+def test_bad_benchmark_options_fail_before_execution(mocker, runner, flow_runner, arguments):
+    pause = mocker.patch("apps.ai.management.commands.ai_evaluate.sleep")
+    with pytest.raises(CommandError):
+        call_command("ai_evaluate", "--live", *arguments, stdout=StringIO())
+    runner.assert_not_called()
+    flow_runner.assert_not_called()
+    pause.assert_not_called()
+
+
+def test_default_benchmark_has_one_execution_without_pause(mocker, runner):
+    pause = mocker.patch("apps.ai.management.commands.ai_evaluate.sleep")
+    output = StringIO()
+    call_command("ai_evaluate", "--live", stdout=output)
+    report = json.loads(output.getvalue())
+    assert report["run"]["repeat"] == 1
+    assert report["results"][0]["repetition"] == 1
+    assert report["results"][0]["started_at"] <= report["results"][0]["finished_at"]
+    runner.assert_called_once()
+    pause.assert_not_called()

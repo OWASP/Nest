@@ -9,7 +9,12 @@ from crewai.events.types.llm_events import (
     LLMCallType,
 )
 
-from apps.ai.evaluation.telemetry.usage import capture_llm_usage, reported_usage
+from apps.ai.evaluation.telemetry.usage import (
+    capture_llm_usage,
+    normalize_usage,
+    reported_usage,
+    summarize_usage,
+)
 
 
 @pytest.mark.parametrize("raw", [None, {}, {"total_tokens": 0}, {"total_tokens": 100}])
@@ -163,3 +168,141 @@ def test_partial_registration_failure_cleans_up_existing_registrations(fake_bus)
         pytest.fail("Scope must not be entered")
     assert bus.off.call_count == 1
     assert bus.off.call_args.args[0] is LLMCallStartedEvent
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ({"prompt_tokens": 100, "completion_tokens": 20}, (100, 20, 120)),
+        ({"input_tokens": 0, "output_tokens": 0}, (0, 0, 0)),
+        (
+            {"prompt_token_count": 100, "completion_tokens": 30, "reasoning_tokens": 10},
+            (100, 30, 130),
+        ),
+        (
+            {"prompt_token_count": 100, "candidates_token_count": 20, "reasoning_tokens": 10},
+            (100, 30, 130),
+        ),
+        ({"prompt_token_count": 100, "candidates_token_count": 20}, (100, None, None)),
+        ({"prompt_tokens": 100, "input_tokens": 101, "completion_tokens": 20}, (None, 20, None)),
+        ({"prompt_tokens": 100, "input_tokens": 100, "completion_tokens": 20}, (100, 20, 120)),
+        ({"prompt_tokens": True, "completion_tokens": 20}, (None, 20, None)),
+        (None, (None, None, None)),
+    ],
+)
+def test_normalized_usage_handles_aliases_unknowns_and_reasoning(raw, expected):
+    result = normalize_usage(raw)
+    assert (result["input_tokens"], result["output_tokens"], result["total_tokens"]) == expected
+
+
+def test_cached_tokens_are_a_subset_not_additional_tokens():
+    result = normalize_usage(
+        {"prompt_tokens": 100, "completion_tokens": 20, "cached_prompt_tokens": 50}
+    )
+    assert result["total_tokens"] == 120
+    assert result["cached_input_tokens"] == 50
+
+
+def usage_event(event_id, call_id, kind="llm_call_completed", model="model-a", usage=None):
+    return {"event_id": event_id, "call_id": call_id, "type": kind, "model": model, "usage": usage}
+
+
+def test_summary_is_order_independent_deduplicates_and_separates_models():
+    completed = usage_event("done-a", "a", usage={"prompt_tokens": 100, "completion_tokens": 30})
+    events = [
+        completed,
+        usage_event("start-a", "a", "llm_call_started"),
+        completed.copy(),
+        usage_event("done-b", "b", usage={"input_tokens": 50, "output_tokens": 10}),
+        usage_event(
+            "done-c", "c", model="model-b", usage={"input_tokens": 20, "output_tokens": 5}
+        ),
+    ]
+    summary = summarize_usage({"events": events, "flushed": True})
+    assert summary == summarize_usage({"events": list(reversed(events)), "flushed": True})
+    assert summary["observed_calls"] == summary["measured_calls"] == 3
+    assert summary["coverage_complete"] is True
+    assert summary["by_model"] == {
+        "model-a": {
+            "cached_input_tokens": None,
+            "measured_calls": 2,
+            "input_tokens": 150,
+            "output_tokens": 40,
+            "total_tokens": 190,
+        },
+        "model-b": {
+            "cached_input_tokens": None,
+            "measured_calls": 1,
+            "input_tokens": 20,
+            "output_tokens": 5,
+            "total_tokens": 25,
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    ("events", "failed", "ambiguous"),
+    [
+        ([usage_event("s", "a", "llm_call_started")], 0, 0),
+        ([usage_event("f", "a", "llm_call_failed")], 1, 0),
+        ([usage_event("c", "a", usage={"prompt_tokens": 100})], 0, 0),
+        (
+            [
+                usage_event(
+                    "c", "a", model=None, usage={"prompt_tokens": 100, "completion_tokens": 20}
+                )
+            ],
+            0,
+            0,
+        ),
+        ([usage_event("c1", "a"), usage_event("c2", "a")], 0, 1),
+        ([usage_event("c", "a"), usage_event("f", "a", "llm_call_failed")], 1, 1),
+        ([usage_event("s", "a", "llm_call_started"), usage_event("c", "a", model="other")], 0, 1),
+    ],
+)
+def test_unknown_failed_or_ambiguous_calls_are_not_zero_usage(events, failed, ambiguous):
+    summary = summarize_usage({"events": events, "flushed": True})
+    assert summary["coverage_complete"] is False
+    assert summary["unmeasured_calls"] == 1
+    assert summary["measured_calls"] == 0
+    assert summary["failed_calls"] == failed
+    assert summary["ambiguous_calls"] == ambiguous
+    assert summary["by_model"] == {}
+
+
+@pytest.mark.parametrize(
+    "metadata", [{"flushed": False}, {"flushed": True, "flush_error": "RuntimeError"}]
+)
+def test_flush_problems_keep_known_subtotals_but_prevent_complete_coverage(metadata):
+    event = usage_event("c", "a", usage={"input_tokens": 100, "output_tokens": 20})
+    summary = summarize_usage({"events": [event], **metadata})
+    assert summary["measured_calls"] == 1
+    assert summary["by_model"]["model-a"]["total_tokens"] == 120
+    assert summary["coverage_complete"] is False
+
+
+@pytest.mark.parametrize("events", [[], [usage_event(None, "a")], [usage_event("c", None)]])
+def test_empty_or_unassigned_capture_is_incomplete(events):
+    summary = summarize_usage({"events": events, "flushed": True})
+    assert summary["coverage_complete"] is False
+    assert summary["by_model"] == {}
+    assert summary["unassigned_events"] == len(events)
+
+
+@pytest.mark.parametrize(
+    ("cache_counts", "expected"),
+    [([10, 20], 30), ([0, 0], 0), ([None, 20], None), ([20, None], None), ([101, 0], None)],
+)
+def test_cache_aggregation_keeps_unknown_counts_unknown(cache_counts, expected):
+    events = [
+        usage_event(
+            f"event-{index}",
+            f"call-{index}",
+            usage={"input_tokens": 100, "output_tokens": 20, "cached_prompt_tokens": cached},
+        )
+        for index, cached in enumerate(cache_counts)
+    ]
+    summary = summarize_usage({"events": events, "flushed": True})
+    assert summary["coverage_complete"] is True
+    assert summary["by_model"]["model-a"]["cached_input_tokens"] == expected
+    assert summary["by_model"]["model-a"]["input_tokens"] == 200

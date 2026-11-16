@@ -97,18 +97,18 @@ def capture_llm_usage() -> Generator[dict]:
             for event_type in registered:
                 crewai_event_bus.off(event_type, record_event)
 
+
 def normalize_usage(raw: dict | None) -> dict:
     """Normalize counters without inventing missing usage."""
-
     raw = raw or {}
 
     def counter(*names: str) -> int | None:
         values = {
-            value 
+            value
             for name in names
             if isinstance(value := raw.get(name), int)
             and not isinstance(value, bool)
-            and value>=0
+            and value >= 0
         }
         return values.pop() if len(values) == 1 else None
 
@@ -117,22 +117,18 @@ def normalize_usage(raw: dict | None) -> dict:
         "input_tokens",
         "prompt_token_count",
     )
-    output_tokens = counter("completion_token", "output_tokens")
+    output_tokens = counter("completion_tokens", "output_tokens")
     reasoning_tokens = counter("reasoning_tokens")
     candidate_tokens = counter("candidates_token_count")
 
-    if (
-        output_tokens is None
-        and candidate_tokens is not None
-        and reasoning_tokens is not None
-    ):
-        output_tokens = candidate_tokens + output_tokens
-        
-        total_tokens = (
-            input_tokens + output_tokens
-            if input_tokens is not None and output_tokens is not None
-            else None
-        )
+    if output_tokens is None and candidate_tokens is not None and reasoning_tokens is not None:
+        output_tokens = candidate_tokens + reasoning_tokens
+
+    total_tokens = (
+        input_tokens + output_tokens
+        if input_tokens is not None and output_tokens is not None
+        else None
+    )
 
     return {
         "input_tokens": input_tokens,
@@ -169,26 +165,11 @@ def summarize_usage(capture: dict) -> dict:
     ambiguous_calls = 0
 
     for events in groups.values():
-        completed = [
-            event
-            for event in events
-            if event["type"] == "llm_call_completed"
-        ]
-        failed = any(
-            event["type"] == "llm_call_failed"
-            for event in events
-        )
-        models = {
-            event["model"]
-            for event in events
-            if event.get("model")
-        }
+        completed = [event for event in events if event["type"] == "llm_call_completed"]
+        failed = any(event["type"] == "llm_call_failed" for event in events)
+        models = {event["model"] for event in events if event.get("model")}
 
-        ambiguous = (
-            len(completed) > 1
-            or (bool(completed) and failed)
-            or len(models) > 1
-        )
+        ambiguous = len(completed) > 1 or (bool(completed) and failed) or len(models) > 1
 
         if failed:
             failed_calls += 1
@@ -209,12 +190,20 @@ def summarize_usage(capture: dict) -> dict:
         totals = by_model.setdefault(
             model,
             {
-                "measured_calls": 0,
+                "cached_input_tokens": 0,
                 "input_tokens": 0,
+                "measured_calls": 0,
                 "output_tokens": 0,
                 "total_tokens": 0,
             },
         )
+
+        cached_tokens = usage["cached_input_tokens"]
+
+        if cached_tokens is None or cached_tokens > usage["input_tokens"]:
+            totals["cached_input_tokens"] = None
+        elif totals["cached_input_tokens"] is not None:
+            totals["cached_input_tokens"] += cached_tokens
 
         totals["measured_calls"] += 1
         totals["input_tokens"] += usage["input_tokens"]

@@ -1,21 +1,27 @@
 """Evaluate RAG agents or assistant flows against controlled tool fixtures."""
 
 import json
+from datetime import UTC, datetime
+from itertools import product
+from math import isfinite
 from pathlib import Path
-from time import perf_counter_ns
+from time import perf_counter_ns, sleep
+from uuid import uuid4
 
 from django.core.management.base import BaseCommand, CommandError
 
+from apps.ai.evaluation.benchmark import create_run_metadata
 from apps.ai.evaluation.datasets.project_fixtures import PROJECT_FIXTURES
 from apps.ai.evaluation.datasets.rag_fixtures import RAG_FIXTURES
 from apps.ai.evaluation.flow_runner import run_flow_case
 from apps.ai.evaluation.rag_runner import run_rag_case
+from apps.ai.evaluation.telemetry.cost_estimate import estimate_token_cost
 from apps.ai.evaluation.telemetry.report import summarize_latency
-from apps.ai.evaluation.telemetry.usage import capture_llm_usage
 from apps.ai.evaluation.telemetry.usage import (
     capture_llm_usage,
     summarize_usage,
 )
+
 
 class Command(BaseCommand):
     help = "Evaluate RAG-agent or assistant-flow responses using controlled tool fixtures."
@@ -40,10 +46,23 @@ class Command(BaseCommand):
             choices=("rag_agent", "assistant_flow"),
             default="rag_agent",
         )
+        parser.add_argument("--repeat", type=int, default=1)
+        parser.add_argument("--pause-seconds", type=float, default=0.0)
 
     def handle(self, *args, **options):
         if not options["live"]:
             msg = "Use --live to enable LLM evaluations."
+            raise CommandError(msg)
+
+        repeat = options["repeat"]
+        pause_seconds = options["pause_seconds"]
+
+        if repeat < 1:
+            msg = "--repeat must be at least 1"
+            raise CommandError(msg)
+
+        if not isfinite(pause_seconds) or pause_seconds < 0:
+            msg = "--pause-seconds must be finite and non-negative"
             raise CommandError(msg)
 
         output_path = Path(options["output"]) if options["output"] else None
@@ -74,9 +93,21 @@ class Command(BaseCommand):
 
         runner = run_flow_case if scope == "assistant_flow" else run_rag_case
 
+        run_metadata = create_run_metadata(
+            case_id=case_id,
+            scope=scope,
+            scenarios=scenarios,
+            repeat=repeat,
+            pause_seconds=pause_seconds,
+        )
+
         results = []
 
-        for scenario in scenarios:
+        for repetition, scenario in product(range(1, repeat + 1), scenarios):
+            if results and pause_seconds:
+                sleep(pause_seconds)
+
+            started_at = datetime.now(UTC).isoformat()
             with capture_llm_usage() as usage_capture:
                 started_ns = perf_counter_ns()
 
@@ -93,9 +124,17 @@ class Command(BaseCommand):
 
                 elapsed_ms = (perf_counter_ns() - started_ns) / 1_000_000
 
+            finished_at = datetime.now(UTC).isoformat()
+            usage_summary = summarize_usage(usage_capture)
+            cost_summary = estimate_token_cost(usage_summary)
+
             results.append(
                 result
                 | {
+                    "execution_id": uuid4().hex,
+                    "repetition": repetition,
+                    "started_at": started_at,
+                    "finished_at": finished_at,
                     "telemetry": {
                         "runner_latency_ms": round(elapsed_ms, 3),
                         "data_mode": "fixtures",
@@ -105,9 +144,10 @@ class Command(BaseCommand):
                         "llm_events": usage_capture["events"],
                         "usage_events_flushed": usage_capture["flushed"],
                         "usage_capture_error": usage_capture.get("flush_error"),
-                        "usage": summarize_usage(usage_capture),
-                        "estimated_cost_usd": None,
-                    }
+                        "usage": usage_summary,
+                        "cost": cost_summary,
+                        "estimated_cost_usd": cost_summary["estimated_cost_usd"],
+                    },
                 }
             )
 
@@ -116,6 +156,7 @@ class Command(BaseCommand):
             summary[status] = sum(result["status"] == status for result in results)
 
         report = {
+            "run": run_metadata,
             "scope": scope,
             "summary": summary,
             "latency_summary": summarize_latency(results),
