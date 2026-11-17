@@ -2,7 +2,11 @@ from copy import deepcopy
 
 import pytest
 
-from apps.ai.evaluation.telemetry.report import summarize_latency, summarize_latency_groups
+from apps.ai.evaluation.telemetry.report import (
+    assess_latency_budget,
+    summarize_latency,
+    summarize_latency_groups,
+)
 
 
 @pytest.mark.parametrize("results", [[], [{"status": "failed"}], [{"telemetry": None}]])
@@ -137,4 +141,67 @@ def test_latency_groups_preserve_unknown_dimensions_and_missing_measurements():
             "p95_ms": None,
             "p99_ms": None,
         },
+    }
+
+
+def test_budget_cannot_hide_a_slow_group_or_change_quality_status():
+    results = [
+        {
+            "status": "passed",
+            "telemetry": {"cache_mode": mode, "runner_latency_ms": elapsed},
+        }
+        for mode, elapsed in [("warm", 10)] * 3 + [("cold", 200)] * 3
+    ]
+    results.append({"status": "failed", "telemetry": {"runner_latency_ms": 1}})
+    groups = summarize_latency_groups(results)
+    budget = assess_latency_budget(groups, max_p95_ms=100, min_samples=3)
+    assert budget["status"] == "failed"
+    assert {item["cache_mode"]: item["budget_status"] for item in budget["groups"]} == {
+        "cold": "failed",
+        "warm": "passed",
+    }
+    assert all(item["status"] == "passed" for item in budget["groups"])
+    assert all("budget_status" not in group for group in groups)
+
+
+@pytest.mark.parametrize(("limit", "expected"), [(100, "passed"), (99.99, "failed")])
+def test_latency_budget_includes_the_configured_boundary(limit, expected):
+    groups = summarize_latency_groups(
+        [{"status": "passed", "telemetry": {"runner_latency_ms": 100}}] * 3
+    )
+    budget = assess_latency_budget(groups, max_p95_ms=limit, min_samples=3)
+    assert budget["status"] == expected
+    assert budget["max_p95_ms"] == limit
+    assert budget["min_samples"] == 3
+
+
+@pytest.mark.parametrize(
+    "results",
+    [
+        [],
+        [{"status": "failed"}, {"status": "needs_review"}],
+        [{"status": "passed", "telemetry": {"runner_latency_ms": 1}}],
+        [{"status": "passed", "telemetry": {"runner_latency_ms": 1}}] * 2 + [{"status": "passed"}],
+    ],
+)
+def test_budget_cannot_pass_without_complete_sufficient_successful_measurements(results):
+    budget = assess_latency_budget(
+        summarize_latency_groups(results), max_p95_ms=100, min_samples=2
+    )
+    assert budget["status"] == "insufficient_data"
+
+
+def test_budget_breach_takes_precedence_over_an_under_sampled_group():
+    groups = summarize_latency_groups(
+        [
+            {"scenario": "relevant", "status": "passed", "telemetry": {"runner_latency_ms": 200}},
+        ]
+        * 2
+        + [{"scenario": "mixed", "status": "passed", "telemetry": {"runner_latency_ms": 1}}]
+    )
+    budget = assess_latency_budget(groups, max_p95_ms=100, min_samples=2)
+    assert budget["status"] == "failed"
+    assert {group["budget_status"] for group in budget["groups"]} == {
+        "failed",
+        "insufficient_data",
     }

@@ -88,6 +88,30 @@ invocation. Each group retains measured/unmeasured counts. Use these groups for
 comparisons; percentiles from small samples are descriptive and do not establish
 reliable tail performance or performance budgets.
 
+## Optional latency budgets
+
+Pass both `--max-p95-ms` and `--min-budget-samples` through `AI_EVALUATION_ARGS`
+to enable budget checking. The maximum must be finite and positive, and the
+minimum sample count must be a positive integer. Neither has a default; omit
+both to leave budgeting disabled (`latency_budget: null`). Choose limits for
+the workload and configuration being measured.
+
+The report's `latency_budget` assesses each passed execution group separately.
+A group passes when its reported p95 is at or below the configured limit and
+it has the minimum measured sample count with no missing durations. Too few
+samples, missing durations or no passed groups produce `insufficient_data`.
+A breach in any adequately measured group fails the budget even if another
+group lacks samples. The same configured limit applies to every assessed group,
+including each cache mode; groups are never pooled to hide a breach.
+
+Answer-quality statuses are unchanged. Failed and needs-review executions stay
+in the report and retain their normal failure/review behavior; their latencies
+are excluded from successful-execution budgets. Reports are saved before exit:
+execution or budget failure returns code 1, review or insufficient budget data
+returns code 2, otherwise the command succeeds. A budget pass does not override
+an answer requiring review. The sample-count gate is not a statistical confidence
+guarantee, and a budget pass does not establish production readiness.
+
 ## Controlled cache comparison
 
 ```bash
@@ -105,6 +129,11 @@ searched nor cleared. This requires PostgreSQL with pgvector. Run sequentially
 against a local development database. Pairs hold a transaction across their
 phases and intentional pauses. Cold means an empty logical cache, not cold
 database buffers, provider connections or model infrastructure.
+
+The current cold lookup uses an empty entry-ID filter, which Django resolves
+without executing a SQL query. Its timing therefore omits the database lookup
+roundtrip. Correct this measurement limitation before treating the comparison
+as a full cold-cache performance benchmark.
 
 Cold execution must pass normal fixture grading, miss the cache and store one
 entry. Warm execution must hit and return exactly that passing cold response,
@@ -166,13 +195,27 @@ One small fixed baseline does not measure accuracy on unseen queries.
 
 Runtime logic belongs in this package; tests belong in
 `backend/tests/unit/apps/ai/evaluation/`. Run `make test-ai-evaluation` for focused
-tests, and backend tests plus `make check` before committing a completed slice.
+checks after cohesive changes, and backend tests plus `make check` at the final
+validation milestone.
 
 Scoped observation replaces module references and is intended for sequential
 runs. Do not run evaluations concurrently in the same Python process.
 
 Remaining quality coverage includes other expert families, mixed expert
 collaboration, clarification and adversarial behavior, broader case selection and
-semantic quality assessment. Timing/usage/cost instrumentation is implemented
-with offline tests; live measurement acceptance, performance budgets, cache
-experiments and Slack end-to-end testing remain separate work.
+semantic quality assessment. Timing/usage/cost instrumentation, optional latency
+budgets and isolated cache comparison are implemented. Workload limits and live
+acceptance remain pending.
+
+Remaining Part 3 work:
+
+1. Implement and calibrate an evidence-based LLM judge with a fixed rubric,
+   structured verdicts, hand-reviewed examples and separate usage/cost records.
+   The judge is not implemented; keyword coverage remains a limited lexical check.
+2. Correct the cold-cache SQL-roundtrip measurement limitation described above.
+3. Run opt-in live benchmarks covering cache reuse, latency, token accounting and
+   judge integration. Embedding usage/cost remains explicitly unmeasured.
+4. Select and validate workload-specific latency limits with sufficient samples.
+5. Verify Slack end-to-end behavior in an authorized development workspace.
+6. Run final Make-based checks/tests, review reports, and document reproduction,
+   acceptance evidence and remaining limitations.

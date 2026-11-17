@@ -780,10 +780,118 @@ def test_default_benchmark_has_one_execution_without_pause(mocker, runner):
     call_command("ai_evaluate", "--live", stdout=output)
     report = json.loads(output.getvalue())
     assert report["run"]["repeat"] == 1
+    assert report["latency_budget"] is None
     assert report["results"][0]["repetition"] == 1
     assert report["results"][0]["started_at"] <= report["results"][0]["finished_at"]
     runner.assert_called_once()
     pause.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("quality", "elapsed_ms", "minimum", "budget_status", "returncode"),
+    [
+        ("passed", 100, 1, "passed", 0),
+        ("passed", 101, 1, "failed", 1),
+        ("passed", 100, 2, "insufficient_data", 2),
+        ("failed", 100, 1, "insufficient_data", 1),
+        ("needs_review", 100, 1, "insufficient_data", 2),
+    ],
+)
+def test_budget_report_is_saved_before_exit_and_preserves_quality_results(
+    mocker, flow_runner, tmp_path, quality, elapsed_ms, minimum, budget_status, returncode
+):
+    mocker.patch(
+        "apps.ai.management.commands.ai_evaluate.perf_counter_ns",
+        side_effect=[0, elapsed_ms * 1_000_000],
+    )
+    flow_runner.side_effect = None
+    flow_runner.return_value = {
+        "scope": "assistant_flow",
+        "case_id": "rag-002",
+        "scenario": "relevant",
+        "status": quality,
+        "response": "Example answer",
+    }
+    destination = tmp_path / "budget.json"
+    stdout = StringIO()
+    arguments = [
+        "ai_evaluate",
+        "--live",
+        "--scope",
+        "assistant_flow",
+        "--max-p95-ms",
+        "100",
+        "--min-budget-samples",
+        str(minimum),
+        "--output",
+        str(destination),
+    ]
+    if returncode:
+        with pytest.raises(CommandError) as caught:
+            call_command(*arguments, stdout=stdout)
+        assert caught.value.returncode == returncode
+    else:
+        call_command(*arguments, stdout=stdout)
+    report = json.loads(destination.read_text())
+    assert report == json.loads(stdout.getvalue())
+    assert report["latency_budget"]["status"] == budget_status
+    assert report["latency_budget"]["max_p95_ms"] == 100
+    assert report["latency_budget"]["min_samples"] == minimum
+    assert report["results"][0]["status"] == quality
+    assert report["summary"][quality] == 1
+    assert flow_runner.return_value["status"] == quality
+
+
+def test_budget_breach_exits_as_failure_even_when_other_answers_need_review(
+    mocker, runner, tmp_path
+):
+    mocker.patch(
+        "apps.ai.management.commands.ai_evaluate.perf_counter_ns",
+        side_effect=[0, 200_000_000] * 4,
+    )
+    destination = tmp_path / "mixed-budget.json"
+    with pytest.raises(CommandError, match="Latency budget exceeded") as caught:
+        call_command(
+            "ai_evaluate",
+            "--live",
+            "--scenario",
+            "all",
+            "--max-p95-ms",
+            "100",
+            "--min-budget-samples",
+            "1",
+            "--output",
+            str(destination),
+            stdout=StringIO(),
+        )
+    report = json.loads(destination.read_text())
+    assert caught.value.returncode == 1
+    assert report["summary"] == {"total": 4, "passed": 2, "failed": 0, "needs_review": 2}
+    assert report["latency_budget"]["status"] == "failed"
+    assert len(report["latency_budget"]["groups"]) == 2
+    assert runner.call_count == 4
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["--max-p95-ms", "100"],
+        ["--min-budget-samples", "1"],
+        ["--max-p95-ms", "0", "--min-budget-samples", "1"],
+        ["--max-p95-ms", "-1", "--min-budget-samples", "1"],
+        ["--max-p95-ms", "nan", "--min-budget-samples", "1"],
+        ["--max-p95-ms", "inf", "--min-budget-samples", "1"],
+        ["--max-p95-ms", "100", "--min-budget-samples", "0"],
+        ["--max-p95-ms", "100", "--min-budget-samples", "-1"],
+    ],
+)
+def test_invalid_budget_options_stop_before_execution(mocker, runner, flow_runner, arguments):
+    isolate = mocker.patch("apps.ai.management.commands.ai_evaluate.isolated_semantic_cache")
+    with pytest.raises(CommandError, match=r"--max-p95-ms|--min-budget-samples"):
+        call_command("ai_evaluate", "--live", *arguments, stdout=StringIO())
+    runner.assert_not_called()
+    flow_runner.assert_not_called()
+    isolate.assert_not_called()
 
 
 def test_cache_comparison_preserves_pairs_groups_and_unknown_warm_cost(

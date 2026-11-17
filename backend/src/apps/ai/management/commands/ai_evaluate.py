@@ -20,6 +20,7 @@ from apps.ai.evaluation.flow_runner import run_flow_case
 from apps.ai.evaluation.rag_runner import run_rag_case
 from apps.ai.evaluation.telemetry.cost_estimate import estimate_token_cost
 from apps.ai.evaluation.telemetry.report import (
+    assess_latency_budget,
     summarize_latency,
     summarize_latency_groups,
 )
@@ -55,6 +56,12 @@ class Command(BaseCommand):
         parser.add_argument("--repeat", type=int, default=1)
         parser.add_argument("--pause-seconds", type=float, default=0.0)
         parser.add_argument(
+            "--max-p95-ms", type=float, help="Maximum p95 runner latency per passed group."
+        )
+        parser.add_argument(
+            "--min-budget-samples", type=int, help="Minimum measured executions per budget group."
+        )
+        parser.add_argument(
             "--cache-comparison",
             action="store_true",
             help="Compare bypassed/cold/warm runs using temporary isolated cache rows.",
@@ -74,6 +81,18 @@ class Command(BaseCommand):
 
         if not isfinite(pause_seconds) or pause_seconds < 0:
             msg = "--pause-seconds must be finite and non-negative"
+            raise CommandError(msg)
+
+        budget_ms = options["max_p95_ms"]
+        budget_samples = options["min_budget_samples"]
+        if (budget_ms is None) != (budget_samples is None):
+            msg = "Supply both --max-p95-ms and --min-budget-samples"
+            raise CommandError(msg)
+        if budget_ms is not None and (not isfinite(budget_ms) or budget_ms <= 0):
+            msg = "--max-p95-ms must be finite and positive"
+            raise CommandError(msg)
+        if budget_samples is not None and budget_samples < 1:
+            msg = "--min-budget-samples must be at least 1"
             raise CommandError(msg)
 
         output_path = Path(options["output"]) if options["output"] else None
@@ -220,12 +239,19 @@ class Command(BaseCommand):
         for status in ("passed", "failed", "needs_review"):
             summary[status] = sum(result["status"] == status for result in results)
 
+        latency_groups = summarize_latency_groups(results)
+        budget = (
+            assess_latency_budget(latency_groups, max_p95_ms=budget_ms, min_samples=budget_samples)
+            if budget_ms is not None
+            else None
+        )
         report = {
             "run": run_metadata,
             "scope": scope,
             "summary": summary,
             "latency_summary": summarize_latency(results),
-            "latency_groups": summarize_latency_groups(results),
+            "latency_groups": latency_groups,
+            "latency_budget": budget,
             "results": results,
         }
         serialized = json.dumps(report, indent=2, ensure_ascii=False)
@@ -242,6 +268,14 @@ class Command(BaseCommand):
             msg = f"{summary['failed']} evaluation run(s) failed."
             raise CommandError(msg)
 
+        if budget is not None and budget["status"] == "failed":
+            msg = "Latency budget exceeded; see latency_budget in the report"
+            raise CommandError(msg)
+
         if summary["needs_review"]:
             msg = f"{summary['needs_review']} evaluation run(s) require review."
+            raise CommandError(msg, returncode=2)
+
+        if budget is not None and budget["status"] == "insufficient_data":
+            msg = "Insufficient latency samples for the configured budget"
             raise CommandError(msg, returncode=2)

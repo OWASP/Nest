@@ -65,3 +65,42 @@ def summarize_latency_groups(results: list[dict]) -> list[dict]:
         dict(zip(dimensions, key, strict=True)) | {"summary": summarize_latency(group_results)}
         for key, group_results in sorted(groups.items())
     ]
+
+
+def assess_latency_budget(groups: list[dict], *, max_p95_ms: float, min_samples: int) -> dict:
+    """Assess passed groups using limits validated by the command."""
+    assessments = []
+
+    for group in groups:
+        if group["status"] != "passed":
+            continue
+
+        summary = group["summary"]
+        if (
+            summary["measured_runs"] < min_samples
+            or summary["unmeasured_runs"]
+            or summary["p95_ms"] is None
+        ):
+            status = "insufficient_data"
+        elif summary["p95_ms"] > max_p95_ms:
+            status = "failed"
+        else:
+            status = "passed"
+
+        assessments.append(group | {"budget_status": status})
+
+    statuses = {item["budget_status"] for item in assessments}
+    if "failed" in statuses:
+        status = "failed"
+    elif not assessments or "insufficient_data" in statuses:
+        status = "insufficient_data"
+    else:
+        status = "passed"
+
+    return {
+        "status": status,
+        "basis": "passed_execution_groups_only",
+        "max_p95_ms": max_p95_ms,
+        "min_samples": min_samples,
+        "groups": assessments,
+    }
