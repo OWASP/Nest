@@ -130,10 +130,9 @@ against a local development database. Pairs hold a transaction across their
 phases and intentional pauses. Cold means an empty logical cache, not cold
 database buffers, provider connections or model infrastructure.
 
-The current cold lookup uses an empty entry-ID filter, which Django resolves
-without executing a SQL query. Its timing therefore omits the database lookup
-roundtrip. Correct this measurement limitation before treating the comparison
-as a full cold-cache performance benchmark.
+Cold lookups use an impossible primary-key condition to exclude existing rows
+while still executing SQL. Their timing includes the embedding and database
+lookup roundtrip; warm lookups remain restricted to rows stored by that pair.
 
 Cold execution must pass normal fixture grading, miss the cache and store one
 entry. Warm execution must hit and return exactly that passing cold response,
@@ -212,7 +211,7 @@ Remaining Part 3 work:
 1. Implement and calibrate an evidence-based LLM judge with a fixed rubric,
    structured verdicts, hand-reviewed examples and separate usage/cost records.
    The judge is not implemented; keyword coverage remains a limited lexical check.
-2. Correct the cold-cache SQL-roundtrip measurement limitation described above.
+2. Validate live cold/warm cache behavior with the corrected SQL lookup.
 3. Run opt-in live benchmarks covering cache reuse, latency, token accounting and
    judge integration. Embedding usage/cost remains explicitly unmeasured.
 4. Select and validate workload-specific latency limits with sufficient samples.

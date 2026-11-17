@@ -58,9 +58,12 @@ class SemanticCache(TimestampedModel):
 
         ttl_cutoff = datetime.now(UTC) - timedelta(seconds=ttl_seconds)
         max_distance = 1.0 - similarity_threshold
-        filters: dict = {"nest_created_at__gte": ttl_cutoff}
-        if entry_ids is not None:
+        filters: dict = {"nest_created_at__gte": ttl_cutoff}  # Greater than or equal to cutoff.
+        if entry_ids:
             filters["pk__in"] = entry_ids
+        elif entry_ids is not None:
+            # Django's ORM translates this to IS NULL in SQL.
+            filters["pk__isnull"] = True
 
         result = (
             SemanticCache.objects.filter(**filters)
