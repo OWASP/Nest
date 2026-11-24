@@ -137,7 +137,7 @@ export default function Header({ isGitHubAuthEnabled }: { readonly isGitHubAuthE
               text="Sponsor"
             />
           </div>
-          <div className="flex items-center">
+          <div className="hidden items-center gap-2 md:flex">
             <UserMenu isGitHubAuthEnabled={isGitHubAuthEnabled} variant="header" />
           </div>
           <ModeToggle />
