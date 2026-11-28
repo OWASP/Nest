@@ -115,7 +115,7 @@ export default function Header({ isGitHubAuthEnabled }: { readonly isGitHubAuthE
           </div>
         </div>
 
-        <div className="ml-auto flex items-center justify-normal gap-1.5 md:gap-4 md:pl-4">
+        <div className="ml-auto flex items-center justify-normal gap-1.5 md:gap-2 md:pl-2 lg:gap-4 lg:pl-4">
           <GlobalSearch />
           <div className="hidden md:flex">
             <NavButton
@@ -144,7 +144,7 @@ export default function Header({ isGitHubAuthEnabled }: { readonly isGitHubAuthE
           <div className="lg:hidden">
             <Button
               onPress={toggleMobileMenu}
-              className="flex h-11 w-11 items-center justify-center rounded-lg bg-transparent text-slate-300 hover:bg-transparent hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white max-md:min-w-0 max-md:p-0"
+              className="flex h-11 w-11 min-w-0 items-center justify-center rounded-lg bg-transparent p-0 text-slate-300 hover:bg-transparent hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               <span className="sr-only">Open main menu</span>
               {mobileMenuOpen ? (
