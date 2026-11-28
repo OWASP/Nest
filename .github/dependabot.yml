@@ -4,6 +4,7 @@ updates:
     cooldown:
       default-days: 21
     directories:
+      - .clusterfuzzlite
       - docker/*
     ignore:
       - dependency-name: node
@@ -19,7 +20,8 @@ updates:
         patterns:
           - '*'
     schedule:
-      interval: daily
+      day: thursday
+      interval: weekly
     target-branch: main
 
   - package-ecosystem: docker-compose
@@ -33,7 +35,8 @@ updates:
         patterns:
           - '*'
     schedule:
-      interval: daily
+      day: thursday
+      interval: weekly
     target-branch: main
 
   - package-ecosystem: github-actions
@@ -47,7 +50,8 @@ updates:
         patterns:
           - '*'
     schedule:
-      interval: daily
+      day: thursday
+      interval: weekly
     target-branch: main
 
   - package-ecosystem: npm
@@ -64,7 +68,8 @@ updates:
         patterns:
           - '*'
     schedule:
-      interval: daily
+      day: thursday
+      interval: weekly
     target-branch: main
 
   - package-ecosystem: pip
@@ -73,7 +78,9 @@ updates:
     directories:
       - .github/requirements
       - backend
+      - backend/requirements
       - docs
+      - infrastructure
       - tools/requirements
     groups:
       version-updates:
@@ -81,7 +88,8 @@ updates:
         patterns:
           - '*'
     schedule:
-      interval: daily
+      day: thursday
+      interval: weekly
     target-branch: main
 
   - package-ecosystem: pre-commit
@@ -95,7 +103,8 @@ updates:
         patterns:
           - '*'
     schedule:
-      interval: daily
+      day: thursday
+      interval: weekly
     target-branch: main
 
   - package-ecosystem: terraform
@@ -109,5 +118,6 @@ updates:
         patterns:
           - '*'
     schedule:
-      interval: daily
+      day: thursday
+      interval: weekly
     target-branch: main

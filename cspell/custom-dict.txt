@@ -24,6 +24,7 @@ Emay
 FOSS
 GBP
 GFKs
+GHSA
 GPG
 GRC
 GSOC
@@ -32,6 +33,7 @@ Ghsas
 Golovanova
 Hackbright
 Héllo
+ICN
 Illia
 Ime
 Iyonsi
@@ -96,6 +98,7 @@ aquasecurity
 arithmatex
 arkid15r
 askowasp
+asvs
 atheris
 attisdropped
 bangbang
@@ -109,6 +112,7 @@ collectstatic
 coraza
 corsheaders
 credentialless
+crp
 csrfguard
 csrfprotector
 csrftoken
@@ -118,6 +122,7 @@ defectdojo
 demojize
 dismissable
 dkr
+docksec
 dsn
 dvo
 eddsa
@@ -128,6 +133,8 @@ ephemerals
 euo
 facebookexternalhit
 fdp
+fossology
+fossologyscanner
 fpr
 gamesec
 geocoders
@@ -155,6 +162,7 @@ jaraco
 jumpstart
 kasya
 langgraph
+ldd
 lhci
 libexpat
 libfuzzer
@@ -162,6 +170,7 @@ libgobject
 libharfbuzz
 libpango
 libpangoft
+librsvg
 libx
 lighthouseci
 lighthouserc
@@ -181,18 +190,20 @@ mentees
 mern
 millify
 misconfig
-mkdocstrings
 mkv
 mpim
+mso
 navlink
 nestbot
 ngx
 nohup
 noinput
+nomos
 nosniff
 notab
 nspname
 numfmt
+ojo
 openblas
 opencre
 openstreetmap
@@ -222,6 +233,7 @@ relativedelta
 replicationgroup
 repositorycontributor
 requirepass
+rhysd
 rqworker
 rsc
 rudransh
@@ -236,6 +248,7 @@ shrivastava
 skillstruck
 slackbot
 slideshare
+smol
 someid
 speakerdeck
 subgrp
@@ -254,6 +267,7 @@ unhover
 unrs
 usefixtures
 vcodec
+vml
 webgoat
 winsrdf
 wrk
@@ -267,5 +281,7 @@ xsser
 xzf
 zapconfig
 zaproxy
+zensical
+zizmor
 zsc
 éàëîôû
