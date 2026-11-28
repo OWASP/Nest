@@ -113,7 +113,11 @@ const authOptions: AuthOptions = {
             console.warn('Failed to fetch chapter leader status during sign-in:', err)
             return undefined
           }),
-          checkIfAdmin(login),
+          checkIfAdmin(login).catch((err) => {
+            // eslint-disable-next-line no-console
+            console.warn('Failed to fetch program admin status during sign-in:', err)
+            return undefined
+          }),
           checkIfMentor(login),
           checkIfMentee(login),
         ])
@@ -124,6 +128,7 @@ const authOptions: AuthOptions = {
         token.isMentee = isMentee
         token.chapterLeaderRetryAt =
           isChapterLeader === undefined ? Date.now() + ROLE_RETRY_INTERVAL_MS : undefined
+        token.adminRetryAt = isAdmin === undefined ? Date.now() + ROLE_RETRY_INTERVAL_MS : undefined
       } else if (
         token.login &&
         typeof token.isChapterLeader !== 'boolean' &&

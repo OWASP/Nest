@@ -114,6 +114,32 @@ describe('NextAuth route jwt callback', () => {
     expect(warnSpy).toHaveBeenCalled()
   })
 
+  it('completes sign-in and retries a failed admin lookup after the cooldown', async () => {
+    resolveRoles([IsAdminDocument])
+    const token = await jwt({
+      token: {},
+      profile: { login: 'testuser' } as unknown as JwtParams['profile'],
+    })
+
+    expect(token.isAdmin).toBeUndefined()
+    expect(token.isLeader).toBe(true)
+    expect(token.adminRetryAt).toBe(NOW + RETRY_INTERVAL_MS)
+    expect(mockQuery).toHaveBeenCalledTimes(roleResponses.size)
+
+    mockQuery.mockClear()
+    resolveRoles()
+    nowSpy.mockReturnValue(NOW + RETRY_INTERVAL_MS - 1)
+    await jwt({ token })
+    expect(mockQuery).not.toHaveBeenCalled()
+
+    nowSpy.mockReturnValue(NOW + RETRY_INTERVAL_MS)
+    const refreshed = await jwt({ token })
+    expect(refreshed.isAdmin).toBe(true)
+    expect(refreshed.adminRetryAt).toBeUndefined()
+    expect(mockQuery).toHaveBeenCalledTimes(1)
+    expect(mockQuery).toHaveBeenCalledWith(expect.objectContaining({ query: IsAdminDocument }))
+  })
+
   it('does not schedule a retry when sign-in resolves the chapter leader flag', async () => {
     resolveRoles()
 
