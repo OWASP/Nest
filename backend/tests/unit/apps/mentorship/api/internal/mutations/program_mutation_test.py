@@ -449,7 +449,9 @@ class TestUpdateProgram:
         with pytest.raises(GraphQLError) as exc_info:
             mutation.update_program(info, input_data)
 
-        assert "A mentorship program must retain at least one administrator." in str(exc_info.value)
+        assert "A mentorship program must retain at least one administrator." in str(
+            exc_info.value
+        )
         assert exc_info.value.extensions == {"code": "VALIDATION_ERROR", "field": "adminLogins"}
         mock_prog.save.assert_not_called()
         mock_prog.admins.set.assert_not_called()
