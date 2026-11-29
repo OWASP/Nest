@@ -15,7 +15,7 @@ Start with the call site in the relevant root when changing a module input or ou
 
 ## State migrations
 
-- Treat a resource or module address change as a state migration. Use a `moved` block when an existing object should stay in place. Keep the block until every affected environment has applied the move. Review the plan for unexpected replacements, especially for databases, buckets, and networking.
+- Treat a resource or module address change as a state migration. For an address change within one state, use a `moved` block and keep it until every affected environment has applied the move. Transferring ownership between separate states requires a coordinated removal from the source state and import into the destination state. Confirm the two state keys with the contributor and review both plans for unintended creates or destroys. Review the plan for unexpected replacements, especially for databases, buckets, and networking.
 - Preserve deletion protection and environment-specific state keys during refactors. Live plans, applies, and state operations use real infrastructure. Use the test workflows below for routine validation.
 
 ## ECS deployment and permissions

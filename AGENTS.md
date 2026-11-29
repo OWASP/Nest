@@ -70,7 +70,7 @@ Start with tests for the behavior you changed. For a bug fix, add a regression t
 | `make test-backend` | Backend pytest suite |
 | `make test-frontend` | Frontend type checks, Jest unit tests, and accessibility tests |
 | `make test-e2e` | Playwright with a separate Compose stack and test data |
-| `make test-infrastructure` | Terraform tests. The LocalStack integration suite requires the token documented in the [infrastructure testing guide](infrastructure/README.md#testing). |
+| `make test-infrastructure` | Runs Terraform unit tests. If `LOCALSTACK_AUTH_TOKEN` is unset, the target skips the [LocalStack integration suite](infrastructure/README.md#testing). |
 | `make test-docs` and `make test-tools` | Separate suites for the docs site and repository tooling |
 
 Run `make check-test` locally before submitting a PR, as required by the [contributing workflow](CONTRIBUTING.md#3-make-changes-and-commit). The [CI test workflow](.github/workflows/run-code-tests.yaml) shows the additional suites CI runs separately. Report which checks ran and note any missing dependency, service, or data that blocked validation.

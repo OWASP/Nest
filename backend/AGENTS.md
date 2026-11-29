@@ -1,6 +1,6 @@
 # Backend
 
-Follow the [repository guide](../AGENTS.md). Update this guide when a change alters how contributors write migrations, expose an API, or run backend tests.
+Follow the [repository guide](../AGENTS.md). Update this guide when a documented backend path, command, validation step, or service contract changes.
 
 ## Django apps and routing
 

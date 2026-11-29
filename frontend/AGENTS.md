@@ -7,7 +7,7 @@ Follow the [repository guide](../AGENTS.md). Update this guide when a change alt
 - Start at the App Router page or route handler in [src/app/](src/app/). Check neighboring pages and the shared [components](src/components/) and [hooks](src/hooks/) before creating a second card, form, modal, or pagination control. Keep route-specific behavior with its owning route.
 - Preserve the server/client boundary of the files you change. Put browser interaction in the component that needs it. Keep server credentials in [server environment configuration](src/utils/env.server.ts) and treat values in [browser environment configuration](src/utils/env.client.ts) as public.
 - Preserve keyboard behavior, accessible names, and landmarks when replacing markup. For example, [BreadCrumbs](src/components/BreadCrumbs.tsx) wraps its links in a navigation landmark. Check the states the user can actually reach, including pending requests, an empty response, and a failed response.
-- Use the [shared Markdown renderer](src/components/MarkdownWrapper.tsx) for external Markdown. It sanitizes the rendered HTML before inserting it into the page.
+- Use the [shared Markdown renderer](src/components/MarkdownWrapper.tsx) for external Markdown rendered in the browser. Its DOMPurify call requires a browser DOM. If a route prerenders on the server, defer this component until the browser renders it or use a sanitizer that supports server rendering.
 
 ## GraphQL and authentication
 
@@ -18,7 +18,7 @@ Follow the [repository guide](../AGENTS.md). Update this guide when a change alt
 
 ## Search and pagination
 
-[useSearchPage](src/hooks/useSearchPage.ts) keeps query, sort, filters, and pagination in sync with the URL. Follow it and [the search request helper](src/server/fetchAlgoliaData.ts) when editing a search page. The helper calls the Django search proxy.
+[useSearchPage](src/hooks/useSearchPage.ts) writes the query, sort field, sort order, and page to the URL. Callers supply facet filters separately. Changing them resets the page to one. A route that needs shareable facet selections must handle their URL state itself. Follow it and [the search request helper](src/server/fetchAlgoliaData.ts) when editing a search page. The helper calls the Django search proxy.
 
 Preserve browser back and forward behavior and the page reset on query, sort, or filter changes. When a request is superseded or its page unmounts, cancel it and guard against results that arrive late. Treat deliberate cancellation separately from a failure of the latest request. The [hook tests](__tests__/unit/hooks/useSearchPage.test.tsx) cover these cases.
 
