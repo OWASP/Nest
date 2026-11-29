@@ -77,14 +77,22 @@ class ModuleQuery:
         )
 
     @strawberry.field
-    def get_project_modules(self, project_key: str) -> list[ModuleNode]:
+    def get_project_modules(self, info: strawberry.Info, project_key: str) -> list[ModuleNode]:
         """Get all modules by project Key. Returns an empty list if project is not found."""
-        return (
+        user = info.context.request.user
+        modules = (
             Module.objects.filter(project__key=project_key)
             .select_related("program", "project")
             .prefetch_related("mentors__github_user")
             .order_by("order", "started_at")
         )
+
+        return [
+            module
+            for module in modules
+            if module.program.status == Program.ProgramStatus.PUBLISHED
+            or module.program.user_has_access(user)
+        ]
 
     @strawberry.field
     def get_module(
