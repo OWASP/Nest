@@ -122,6 +122,8 @@ class Event(BulkSaveModel, TimestampedModel):
         if not dates:
             return None
 
+        max_day_length = 2
+
         # Normalize dashes (hyphen, en-dash, em-dash).
         clean_dates = re.sub(r"[\-\–\—]", "-", dates)  # noqa: RUF001
 
@@ -138,25 +140,18 @@ class Event(BulkSaveModel, TimestampedModel):
                 end_str = parts[-1].strip()
 
                 day_match = re.match(r"^(\d{1,2})", end_str)
-                if day_match:
+                if day_match and (
+                    len(end_str) <= max_day_length
+                    or "," in end_str
+                    or re.fullmatch(r"\d{1,2}(?:st|nd|rd|th)", end_str, re.IGNORECASE)
+                ):
                     end_day = int(day_match.group(1))
-                    day_only_match = re.fullmatch(
-                        r"\d{1,2}(?:st|nd|rd|th)?(?:(?:,\s*|\s+)(\d{4}))?"
-                        r"(?:(?:,\s*|\s+)(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|"
-                        r"Mon|Tue|Wed|Thu|Fri|Sat|Sun))?",
-                        end_str,
-                        re.IGNORECASE,
-                    )
-                    if day_only_match:
-                        explicit_year = day_only_match.group(1)
-                        end_year = int(explicit_year) if explicit_year else start_date.year
-                        end_month = start_date.month
-                        if end_day < start_date.day:
-                            months_in_year = 12
-                            end_month = start_date.month % months_in_year + 1
-                            if not explicit_year:
-                                end_year += start_date.month == months_in_year
-                        return start_date.replace(year=end_year, month=end_month, day=end_day)
+                    end_year, end_month = start_date.year, start_date.month
+                    if end_day < start_date.day:
+                        months_in_year = 12
+                        end_month = end_month % months_in_year + 1
+                        end_year += start_date.month == months_in_year
+                    return start_date.replace(year=end_year, month=end_month, day=end_day)
 
                 end_date = parser.parse(
                     end_str, default=datetime.combine(start_date, datetime.min.time())
