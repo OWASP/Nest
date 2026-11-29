@@ -133,14 +133,18 @@ class FossologyLicenseChecker:
             results_dir = scan_root / "results"
             results_dir.mkdir()
             self.stage_scan_tree(relative_paths, scan_root)
+            user_args = (
+                ["--user", f"{os.getuid()}:{os.getgid()}"]
+                if hasattr(os, "getuid") and hasattr(os, "getgid")
+                else []
+            )
             command = [
                 "docker",
                 "run",
                 "--rm",
                 "--platform",
                 "linux/amd64",
-                "--user",
-                f"{os.getuid()}:{os.getgid()}",
+                *user_args,
                 "--entrypoint",
                 SCANNER_ENTRYPOINT,
                 f"-v={scan_root}:/src:ro",

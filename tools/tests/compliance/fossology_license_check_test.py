@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
@@ -136,13 +137,39 @@ class TestFossologyLicenseCheck:
         assert command[0] == "docker"
         assert "--platform" in command
         assert "linux/amd64" in command
-        assert "--user" in command
+        if hasattr(os, "getuid") and hasattr(os, "getgid"):
+            assert "--user" in command
+        else:
+            assert "--user" not in command
         assert SCANNER_ENTRYPOINT in command
         assert any(arg.endswith(":/src:ro") for arg in command)
         assert any(arg.endswith(":/src/results") for arg in command)
         assert "fossology/fossology:4.7.3-scanner@sha256:abc" in command
         assert all(arg in command for arg in SCANNER_ARGS)
         assert "--allowlist-path" in command
+
+    def test_check_user_flag_posix_and_non_posix(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        paths = write_fixture(tmp_path)
+
+        monkeypatch.setattr(os, "getuid", lambda: 1000, raising=False)
+        monkeypatch.setattr(os, "getgid", lambda: 2000, raising=False)
+        posix_runner = RecordingRunner()
+        FossologyLicenseChecker(
+            tmp_path, runner=posix_runner, path_lister=lambda _: paths
+        ).check()
+        posix_command = posix_runner.calls[0]
+        user_index = posix_command.index("--user")
+        assert posix_command[user_index + 1] == "1000:2000"
+
+        monkeypatch.delattr(os, "getuid", raising=False)
+        monkeypatch.delattr(os, "getgid", raising=False)
+        windows_runner = RecordingRunner()
+        FossologyLicenseChecker(
+            tmp_path, runner=windows_runner, path_lister=lambda _: paths
+        ).check()
+        assert "--user" not in windows_runner.calls[0]
 
     def test_check_failures(self, tmp_path: Path) -> None:
         paths = write_fixture(tmp_path)
