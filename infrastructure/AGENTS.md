@@ -1,0 +1,34 @@
+# Infrastructure
+
+Follow the [repository guide](../AGENTS.md). Update this guide when a change alters how contributors migrate state, deploy, or test infrastructure. See the [infrastructure README](README.md) for setup and deployment procedures.
+
+## Terraform roots
+
+| Directory | Responsibility |
+| --- | --- |
+| [state/](state/) | S3 state storage and its encryption keys |
+| [bootstrap/](bootstrap/) | Terraform deployment role and permissions, with separate state for staging and production |
+| [live/](live/) | Application resources for each environment, composed from reusable modules |
+| [modules/](modules/) | Reusable resources, including networking, ECS services and tasks, storage, and parameters |
+
+Start with the call site in the relevant root when changing a module input or output. Keep shared resource behavior in the module and environment-specific values in the appropriate root configuration. Update the tracked example variable and backend files if the setup procedure changes. Keep credentials and actual Terraform state out of the diff.
+
+## State migrations
+
+- Treat a resource or module address change as a state migration. Use a `moved` block when an existing object should stay in place. Keep the block until every affected environment has applied the move. Review the plan for unexpected replacements, especially for databases, buckets, and networking.
+- Preserve deletion protection and environment-specific state keys during refactors. Live plans, applies, and state operations use real infrastructure. Use the test workflows below for routine validation.
+
+## ECS deployment and permissions
+
+- Trace changed environment settings from the application to the [parameter module](modules/parameters/) and its [live wiring](live/main.tf). Check the ECS execution role for parameter and secret retrieval, and the task role for AWS access by the running application. For scheduled work, check the [task definitions](modules/tasks/).
+- [Deployment](../.github/workflows/run-deploy.yaml) reads Terraform outputs for ECS services, task networking, and one-off tasks. Check those consumers when renaming outputs or resources. Preserve release image verification and the migrate task exit check that runs before indexing.
+
+## Terraform tests
+
+- Put Terraform cases in the owning module or bootstrap `tests/` directory. Follow the [test runner's discovery rules](scripts/terraform_tests.py) and existing `unit.tftest.hcl` and `integration.tftest.hcl` files. Unit tests use mock providers for resource wiring and constraints. Integration tests use LocalStack for interactions across AWS resources, such as IAM, SSM, and KMS.
+- From the repository root, use `make test-infrastructure-unit` for the Python runner tests and mocked Terraform tests. Use `make test-infrastructure-integration` for the LocalStack suite. If `LOCALSTACK_AUTH_TOKEN` is unset, the integration target exits after printing a skip message. Report that as skipped. The [integration runner](scripts/localstack.py) handles temporary test overrides for protected resources.
+
+## Version pins and generated documentation
+
+- When changing a Terraform CLI pin, keep both test and code-checks image pins in sync and run `make check-terraform-version`. Keep AWS and random provider constraints consistent across roots and modules. Review the affected lockfiles and see the [provider pin test](tests/provider_pins_test.py).
+- When changing module inputs, outputs, or providers, regenerate the README sections owned by [terraform-docs](.terraform-docs.yaml) using the [pre-commit hook](../.pre-commit-config.yaml). Review those changes alongside the Terraform diff.
