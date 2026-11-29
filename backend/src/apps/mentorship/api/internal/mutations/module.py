@@ -34,6 +34,9 @@ NOT_MENTOR_CLEAR_DEADLINE_MSG = "Only mentors of this module can clear deadlines
 NOT_MENTOR_SET_DEADLINE_MSG = "Only mentors of this module can set deadlines."
 NOT_MENTOR_UNASSIGN_MSG = "Only mentors of this module can unassign issues."
 NOT_MENTEE_ASSIGNEE_SET_DEADLINE_MSG = "You can only set deadlines for issues assigned to you."
+SHARED_ISSUE_MENTEE_SET_DEADLINE_MSG = (
+    "Deadlines on issues with multiple assignees can only be set by a mentor."
+)
 
 logger = logging.getLogger(__name__)
 
@@ -272,13 +275,13 @@ class ModuleMutation:
         if not assignees.exists():
             raise ValidationError(message="Cannot set deadline: issue has no assignees.")
 
-        target_assignees = assignees
         if is_mentee and not is_mentor and not is_admin:
             github_user = getattr(user, "github_user", None)
             if github_user is None or not assignees.filter(id=github_user.id).exists():
                 raise PermissionDenied(NOT_MENTEE_ASSIGNEE_SET_DEADLINE_MSG)
-            # A mentee may only manage their own task, never a co-assignee's.
-            target_assignees = [github_user]
+            # Mentees may only manage deadlines on issues assigned solely to them.
+            if assignees.count() > 1:
+                raise PermissionDenied(SHARED_ISSUE_MENTEE_SET_DEADLINE_MSG)
 
         normalized_deadline = deadline_at
         if timezone.is_naive(normalized_deadline):
@@ -289,7 +292,7 @@ class ModuleMutation:
 
         now = timezone.now()
         tasks_to_update: list[Task] = []
-        for assignee in target_assignees:
+        for assignee in assignees:
             task, _created = Task.objects.get_or_create(
                 module=module, issue=issue, assignee=assignee
             )
