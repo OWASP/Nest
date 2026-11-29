@@ -18,7 +18,7 @@ Follow the [repository guide](../AGENTS.md). Update this guide when a change alt
 
 ## Search and pagination
 
-[useSearchPage](src/hooks/useSearchPage.ts) writes the query, sort field, sort order, and page to the URL. Callers supply facet filters separately. Changing them resets the page to one. A route that needs shareable facet selections must handle their URL state itself. Follow it and [the search request helper](src/server/fetchAlgoliaData.ts) when editing a search page. The helper calls the Django search proxy.
+[useSearchPage](src/hooks/useSearchPage.ts) writes the query, sort field, sort order, and page to the URL. Callers supply facet filters separately. Changing them resets the page to one. The hook rebuilds the query string from its own search fields. If a route supports shareable facet filters, preserve their parameters whenever the hook updates the URL. Follow it and [the search request helper](src/server/fetchAlgoliaData.ts) when editing a search page. The helper calls the Django search proxy.
 
 Preserve browser back and forward behavior and the page reset on query, sort, or filter changes. When a request is superseded or its page unmounts, cancel it and guard against results that arrive late. Treat deliberate cancellation separately from a failure of the latest request. The [hook tests](__tests__/unit/hooks/useSearchPage.test.tsx) cover these cases.
 
