@@ -112,6 +112,24 @@ updates:
       default-days: 21
     directories:
       - infrastructure/**/*
+    exclude-paths:
+      - infrastructure/state
+    groups:
+      version-updates:
+        applies-to: version-updates
+        patterns:
+          - '*'
+    schedule:
+      day: thursday
+      interval: weekly
+    target-branch: main
+
+  # Kept separate from the glob above: Dependabot update PRs skip this directory when
+  # it is part of the shared Terraform update, leaving its provider versions stale.
+  - package-ecosystem: terraform
+    cooldown:
+      default-days: 21
+    directory: infrastructure/state
     groups:
       version-updates:
         applies-to: version-updates
