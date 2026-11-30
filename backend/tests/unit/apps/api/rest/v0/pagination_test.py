@@ -6,6 +6,8 @@ import pytest
 from django.http import Http404
 
 from apps.api.rest.v0.pagination import CustomPagination
+from apps.github.models.issue import Issue
+from apps.owasp.models.chapter import Chapter
 
 
 class TestCustomPagination:
@@ -113,6 +115,44 @@ class TestCustomPagination:
         assert result["total_pages"] == 2
         assert len(result["items"]) == 50
         assert result["has_next"]
+
+    @pytest.mark.parametrize(
+        ("queryset", "expected"),
+        [
+            (Chapter.objects.order_by("longitude"), ("longitude", "pk")),
+            (Chapter.objects.order_by("-updated_at", "name"), ("-updated_at", "name", "pk")),
+            (Chapter.objects.all(), ("pk",)),
+            (Issue.objects.all(), ("-updated_at", "-state", "pk")),
+            (Issue.objects.order_by(), ("pk",)),
+        ],
+    )
+    def test_with_tie_breaker_orders_by_primary_key_last(self, queryset, expected):
+        """Test rows with equal ordering values keep the same order on every page."""
+        result = CustomPagination.with_tie_breaker(queryset)
+
+        assert result.query.order_by == expected
+
+    @pytest.mark.parametrize("ordering", [("-created_at", "-id"), ("name", "pk"), ("id",)])
+    def test_with_tie_breaker_keeps_unique_ordering(self, ordering):
+        """Test an ordering that already ends with a unique field is left unchanged."""
+        queryset = Chapter.objects.order_by(*ordering)
+
+        assert CustomPagination.with_tie_breaker(queryset) is queryset
+
+    def test_paginate_queryset_slices_the_tie_broken_queryset(self, mocker):
+        """Test the page is read from the queryset with the primary key tie-breaker."""
+        queryset = Chapter.objects.order_by("longitude")
+        mocker.patch.object(type(queryset), "count", return_value=3)
+        ordered = mocker.patch.object(
+            CustomPagination, "with_tie_breaker", return_value=["a", "b", "c"]
+        )
+
+        result = self.pagination.paginate_queryset(
+            queryset, CustomPagination.Input(page=2, page_size=2)
+        )
+
+        ordered.assert_called_once_with(queryset)
+        assert result["items"] == ["c"]
 
 
 class TestPaginationInputSchema:
