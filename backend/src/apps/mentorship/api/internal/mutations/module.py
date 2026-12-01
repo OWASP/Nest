@@ -35,7 +35,7 @@ NOT_MENTOR_SET_DEADLINE_MSG = "Only mentors of this module can set deadlines."
 NOT_MENTOR_UNASSIGN_MSG = "Only mentors of this module can unassign issues."
 NOT_MENTEE_ASSIGNEE_SET_DEADLINE_MSG = "You can only set deadlines for issues assigned to you."
 SHARED_ISSUE_MENTEE_SET_DEADLINE_MSG = (
-    "Deadlines on issues with multiple assignees can only be set by a mentor."
+    "Deadlines on issues with multiple assignees can only be set by a mentor or program admin."
 )
 
 logger = logging.getLogger(__name__)
