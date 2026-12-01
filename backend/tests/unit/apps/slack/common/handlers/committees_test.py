@@ -168,7 +168,9 @@ class TestCommitteeHandler:
 
         assert not any(block.get("type") == "actions" for block in blocks)
 
-    def test_get_blocks_pagination(self, setup_mocks, mock_committee_data, pagination_case):
+    def test_get_blocks_pagination(
+        self, mocker, setup_mocks, mock_committee_data, pagination_case, action_buttons
+    ):
         """Keep every result page reachable without offering a page past the end."""
         total_pages, page, expected_buttons = pagination_case
         mock_committee_data["nbPages"] = total_pages
@@ -177,13 +179,10 @@ class TestCommitteeHandler:
 
         blocks = get_blocks(page=page, presentation=presentation)
 
-        buttons = [
-            (button["text"]["text"], button["value"])
-            for block in blocks
-            if block.get("type") == "actions"
-            for button in block["elements"]
-        ]
-        assert buttons == expected_buttons
+        setup_mocks["get_committees"].assert_called_once_with(
+            "", attributes=mocker.ANY, limit=10, page=page
+        )
+        assert action_buttons(blocks) == expected_buttons
 
     def test_get_blocks_no_results_no_search_query(self, setup_mocks, mock_empty_committee_data):
         """Test get_blocks with no results and no search query."""

@@ -156,7 +156,7 @@ class TestGetUsersBlocks:
 
         assert any("Extended search over OWASP community users" in str(block) for block in blocks)
 
-    def test_get_blocks_pagination(self, mocker, mock_users_data, pagination_case):
+    def test_get_blocks_pagination(self, mocker, mock_users_data, pagination_case, action_buttons):
         """Keep every result page reachable without offering a page past the end."""
         total_pages, page, expected_buttons = pagination_case
         mock_users_data["nbPages"] = total_pages
@@ -167,14 +167,8 @@ class TestGetUsersBlocks:
 
         blocks = get_blocks(page=page, presentation=presentation)
 
-        buttons = [
-            (button["text"]["text"], button["value"])
-            for block in blocks
-            if block.get("type") == "actions"
-            for button in block["elements"]
-        ]
         get_users.assert_called_once_with("", attributes=mocker.ANY, limit=10, page=page)
-        assert buttons == expected_buttons
+        assert action_buttons(blocks) == expected_buttons
 
     def test_get_blocks_no_search_query(self, mocker, mock_users_data):
         """Test get_blocks without search query."""

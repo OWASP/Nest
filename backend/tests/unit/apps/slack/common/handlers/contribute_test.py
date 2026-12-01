@@ -98,7 +98,9 @@ class TestContributeHandler:
 
         assert not any("Extended search" in str(block) for block in blocks)
 
-    def test_get_blocks_pagination(self, setup_mocks, mock_contribute_data, pagination_case):
+    def test_get_blocks_pagination(
+        self, mocker, setup_mocks, mock_contribute_data, pagination_case, action_buttons
+    ):
         """Keep every result page reachable without offering a page past the end."""
         total_pages, page, expected_buttons = pagination_case
         mock_contribute_data["nbPages"] = total_pages
@@ -107,13 +109,10 @@ class TestContributeHandler:
 
         blocks = get_blocks(page=page, presentation=presentation)
 
-        buttons = [
-            (button["text"]["text"], button["value"])
-            for block in blocks
-            if block.get("type") == "actions"
-            for button in block["elements"]
-        ]
-        assert buttons == expected_buttons
+        setup_mocks["get_issues"].assert_called_once_with(
+            "", attributes=mocker.ANY, limit=10, page=page
+        )
+        assert action_buttons(blocks) == expected_buttons
 
     def test_get_blocks_without_pagination_buttons(self, setup_mocks, mock_contribute_data):
         """Test that no pagination buttons are added when include_pagination is disabled."""
