@@ -37,7 +37,7 @@ The current AI assistant in NestBot is far from production readiness due to:
    - **Clarification Agent**: Handles unclear or out-of-scope questions
 
 3. **RAG Processing**: Answer complex questions using:
-   - Semantic search over OWASP content (www-* repositories)
+   - Semantic search over indexed OWASP content
    - Context-aware generation
    - Citation of sources
 
