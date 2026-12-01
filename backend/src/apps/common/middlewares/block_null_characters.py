@@ -35,7 +35,16 @@ class BlockNullCharactersMiddleware:
             logger.warning(message)
             return JsonResponse({"message": message, "errors": {}}, status=HTTPStatus.BAD_REQUEST)
 
-        content_length = int(request.META.get("CONTENT_LENGTH", 0) or 0)
+        try:
+            content_length = int(request.META.get("CONTENT_LENGTH", 0) or 0)
+        except (TypeError, ValueError):
+            content_length = -1
+
+        if content_length < 0:
+            message = "Invalid Content-Length header."
+            logger.warning(message)
+            return JsonResponse({"message": message, "errors": {}}, status=HTTPStatus.BAD_REQUEST)
+
         if content_length and (b"\x00" in request.body or b"\\u0000" in request.body):
             message = "Request contains null characters in body which are not allowed."
             logger.warning(message)

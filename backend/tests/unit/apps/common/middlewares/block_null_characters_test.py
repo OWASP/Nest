@@ -67,3 +67,13 @@ class TestBlockNullCharactersMiddleware:
         )
         response = middleware(request)
         assert response.status_code == HTTPStatus.BAD_REQUEST
+
+    @pytest.mark.parametrize("content_length", ["abc", "-1"])
+    def test_invalid_content_length_returns_bad_request(self, middleware, factory, content_length):
+        request = factory.get("/clean/path", CONTENT_LENGTH=content_length)
+        response = middleware(request)
+        assert response.status_code == HTTPStatus.BAD_REQUEST
+        assert json.loads(response.content) == {
+            "message": "Invalid Content-Length header.",
+            "errors": {},
+        }
