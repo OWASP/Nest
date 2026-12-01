@@ -183,7 +183,7 @@ run "test_service_discovery_configured" {
   }
 
   assert {
-    condition     = aws_service_discovery_service.vm.dns_config[0].dns_records[0].type == "A"
+    condition     = one(aws_service_discovery_service.vm.dns_config[0].dns_records).type == "A"
     error_message = "The service discovery service must publish an A record."
   }
 }
