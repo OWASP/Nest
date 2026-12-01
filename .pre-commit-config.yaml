@@ -8,7 +8,7 @@ repos:
         name: hadolint
 
   - repo: https://github.com/EbodShojaei/bake
-    rev: a39df91c8e2c8ee584f81ff8d7d00f137a5fc160  # v1.4.6
+    rev: 2ae29f68f2e198cd9c6bc8e1d71ca0679060aa4f  # v1.5.0
     hooks:
       - id: mbake-format
         args:
@@ -65,7 +65,7 @@ repos:
           - ruff.toml
 
   - repo: https://github.com/djlint/djLint
-    rev: 328ae8ca553d7bf0c4123dec95ccb3dfda4f28ff  # v1.49.9
+    rev: 291f0f5d120ad016b3ff63a863c7fe8ad59402a5  # v1.49.10
     hooks:
       - id: djlint-reformat-django
         files: templates/.*.html
@@ -98,8 +98,8 @@ repos:
     hooks:
       - id: mypy
         additional_dependencies:
-          - strawberry-graphql==0.340.0
-          - strawberry-graphql-django==0.94.0
+          - strawberry-graphql==0.341.2
+          - strawberry-graphql-django==0.96.3
           - types-lxml==2026.2.16
           - types-python-dateutil==2.9.0.20261104
           - types-PyYAML==6.0.12.20261103
