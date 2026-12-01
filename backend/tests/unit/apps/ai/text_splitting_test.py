@@ -66,8 +66,11 @@ class TestSplitRecursiveCharacterText:
     def test_recursive_splitting_with_default_separators(self):
         text = "Paragraph one.\n\nParagraph two has several words here."
         chunks = split_recursive_character_text(text, chunk_size=25, chunk_overlap=5)
-        assert len(chunks) >= 2
-        assert all(len(c) <= 25 for c in chunks)
+        assert chunks == [
+            "Paragraph one.",
+            "Paragraph two has",
+            "has several words here.",
+        ]
 
     def test_is_separator_regex_and_literal_escaping(self):
         text = "first.second.third"
