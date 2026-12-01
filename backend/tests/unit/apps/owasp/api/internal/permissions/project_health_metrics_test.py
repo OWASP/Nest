@@ -32,6 +32,14 @@ class TestHasDashboardAccess:
         return info
 
     @pytest.fixture
+    def mock_info_with_authenticated_user_without_github_user(self):
+        """Mock info with authenticated user that has no linked GitHub user."""
+        info = Mock()
+        info.context.request.user.is_authenticated = True
+        info.context.request.user.github_user = None
+        return info
+
+    @pytest.fixture
     def mock_info_with_unauthenticated_user(self):
         """Mock info with unauthenticated user."""
         info = Mock()
@@ -93,6 +101,20 @@ class TestHasDashboardAccess:
 
         result = permission.has_permission(
             source=None, info=mock_info_with_authenticated_non_staff
+        )
+
+        assert not result
+
+    def test_permission_with_authenticated_user_without_github_user(
+        self, permission, settings, mock_info_with_authenticated_user_without_github_user
+    ):
+        """Test permission is denied for authenticated user without a GitHub user."""
+        settings.IS_E2E_ENVIRONMENT = False
+        settings.IS_FUZZ_ENVIRONMENT = False
+        settings.IS_STAGING_ENVIRONMENT = False
+
+        result = permission.has_permission(
+            source=None, info=mock_info_with_authenticated_user_without_github_user
         )
 
         assert not result
