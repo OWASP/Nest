@@ -4,7 +4,7 @@ import { Autocomplete, AutocompleteItem, Switch } from '@heroui/react'
 import { Select, SelectItem } from '@heroui/select'
 import debounce from 'lodash/debounce'
 import type React from 'react'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { ExperienceLevelEnum } from 'types/__generated__/graphql'
 import { SearchProjectNamesDocument } from 'types/__generated__/projectQueries.generated'
 import type { ValidationErrors } from 'utils/helpers/handleGraphQLError'
@@ -365,6 +365,8 @@ export const ProjectSelector = ({
   const [inputValue, setInputValue] = useState(defaultName || '')
   const [items, setItems] = useState<{ id: string; name: string }[]>([])
   const [isLoading, setIsLoading] = useState(false)
+  // Bumped before every new search (and on unmount) so stale in-flight responses are ignored.
+  const requestGeneration = useRef(0)
 
   useEffect(() => {
     if (value && defaultName && defaultName !== inputValue) {
@@ -378,6 +380,8 @@ export const ProjectSelector = ({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const fetchSuggestions = useCallback(
     debounce(async (query: string) => {
+      const generation = requestGeneration.current
+      const isStale = () => generation !== requestGeneration.current
       const trimmedQuery = query.trim()
       if (trimmedQuery.length < 2) {
         setItems([])
@@ -391,6 +395,7 @@ export const ProjectSelector = ({
           query: SearchProjectNamesDocument,
           variables: { query: trimmedQuery },
         })
+        if (isStale()) return
 
         const projects = data?.searchProjects || []
         const filtered = projects.filter((proj) => proj.id !== value)
@@ -402,9 +407,9 @@ export const ProjectSelector = ({
           err instanceof Error ? err.message : String(err),
           err
         )
-        setItems([])
+        if (!isStale()) setItems([])
       } finally {
-        setIsLoading(false)
+        if (!isStale()) setIsLoading(false)
       }
     }, 300),
     [client, value]
@@ -415,6 +420,7 @@ export const ProjectSelector = ({
     fetchSuggestions(inputValue)
     return () => {
       fetchSuggestions.cancel()
+      requestGeneration.current += 1
     }
   }, [inputValue, fetchSuggestions])
 
