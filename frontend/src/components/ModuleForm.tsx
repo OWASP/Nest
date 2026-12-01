@@ -382,18 +382,11 @@ export const ProjectSelector = ({
     debounce(async (query: string) => {
       const generation = requestGeneration.current
       const isStale = () => generation !== requestGeneration.current
-      const trimmedQuery = query.trim()
-      if (trimmedQuery.length < 2) {
-        setItems([])
-        setIsLoading(false)
-        return
-      }
-
       setIsLoading(true)
       try {
         const { data } = await client.query({
           query: SearchProjectNamesDocument,
-          variables: { query: trimmedQuery },
+          variables: { query: query.trim() },
         })
         if (isStale()) return
 
@@ -401,13 +394,14 @@ export const ProjectSelector = ({
         const filtered = projects.filter((proj) => proj.id !== value)
         setItems(filtered.slice(0, 5))
       } catch (err) {
+        if (isStale()) return
         // eslint-disable-next-line no-console
         console.error(
           'Error fetching project suggestions:',
           err instanceof Error ? err.message : String(err),
           err
         )
-        if (!isStale()) setItems([])
+        setItems([])
       } finally {
         if (!isStale()) setIsLoading(false)
       }
@@ -417,7 +411,14 @@ export const ProjectSelector = ({
 
   // Trigger search suggestions on user input
   useEffect(() => {
-    fetchSuggestions(inputValue)
+    if (inputValue.trim().length < 2) {
+      // Nothing to search for, so clear right away instead of waiting for the debounce.
+      // Keep the same empty array to avoid a render loop if this effect re-runs.
+      setItems((current) => (current.length === 0 ? current : []))
+      setIsLoading(false)
+    } else {
+      fetchSuggestions(inputValue)
+    }
     return () => {
       fetchSuggestions.cancel()
       requestGeneration.current += 1

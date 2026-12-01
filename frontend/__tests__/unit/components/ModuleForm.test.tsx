@@ -17,12 +17,14 @@ jest.mock('next/navigation', () => ({
 
 // Mock apollo client hooks
 const mockQuery = jest.fn()
-jest.mock('@apollo/client/react', () => ({
-  ...jest.requireActual('@apollo/client/react'),
-  useApolloClient: () => ({
-    query: mockQuery,
-  }),
-}))
+jest.mock('@apollo/client/react', () => {
+  // Like the real hook, return the same client on every render.
+  const client = { query: (...args: unknown[]) => mockQuery(...args) }
+  return {
+    ...jest.requireActual('@apollo/client/react'),
+    useApolloClient: () => client,
+  }
+})
 
 // Mock heroui components
 jest.mock('@heroui/react', () => ({
@@ -1079,7 +1081,7 @@ describe('ProjectSelector', () => {
       expect(screen.getByTestId('autocomplete-item')).toHaveTextContent('OWASP Juice Shop')
     })
 
-    it('keeps the latest suggestions when an older request fails', async () => {
+    it('keeps the latest suggestions and logs nothing when an older request fails', async () => {
       const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
       const older = deferRequest()
       const latest = deferRequest()
@@ -1091,6 +1093,7 @@ describe('ProjectSelector', () => {
       await act(async () => older.reject(new Error('Network error')))
 
       expect(screen.getByTestId('autocomplete-item')).toHaveTextContent('OWASP Juice Shop')
+      expect(consoleErrorSpy).not.toHaveBeenCalled()
       consoleErrorSpy.mockRestore()
     })
 
@@ -1121,6 +1124,34 @@ describe('ProjectSelector', () => {
 
       expect(screen.queryByTestId('autocomplete-item')).not.toBeInTheDocument()
       expect(screen.getByTestId('autocomplete-input')).toHaveAttribute('data-loading', 'false')
+    })
+
+    it('stops loading right away when the query becomes too short', async () => {
+      deferRequest()
+      renderProjectSelector()
+      const input = screen.getByTestId('autocomplete-input')
+      await search('zap')
+
+      // No timers are advanced here: the change must not wait for the debounce.
+      await act(async () => {
+        fireEvent.change(input, { target: { value: 'z' } })
+      })
+
+      expect(input).toHaveAttribute('data-loading', 'false')
+    })
+
+    it('clears earlier suggestions right away when the query becomes too short', async () => {
+      const first = deferRequest()
+      renderProjectSelector()
+      await search('zap')
+      await act(async () => first.resolve(resultFor('OWASP ZAP')))
+      expect(screen.getByTestId('autocomplete-item')).toHaveTextContent('OWASP ZAP')
+
+      await act(async () => {
+        fireEvent.change(screen.getByTestId('autocomplete-input'), { target: { value: 'z' } })
+      })
+
+      expect(screen.queryByTestId('autocomplete-item')).not.toBeInTheDocument()
     })
   })
 
