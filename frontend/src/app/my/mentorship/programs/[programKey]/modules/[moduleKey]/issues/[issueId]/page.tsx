@@ -190,6 +190,9 @@ const ModuleIssueDetailsPage = () => {
   const canEditDeadline = isMentee
     ? Boolean(menteeCanManageDeadlines && isAssignee && assignees.length === 1)
     : assignees.length > 0
+  const isSharedDeadlineLocked = Boolean(
+    isMentee && menteeCanManageDeadlines && isAssignee && assignees.length > 1
+  )
 
   let issueStatusClass: string
   let issueStatusLabel: string
@@ -334,6 +337,12 @@ const ModuleIssueDetailsPage = () => {
                     </button>
                   )}
                 </div>
+                {isSharedDeadlineLocked && (
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    This issue has multiple assignees, so only a mentor or program admin can change
+                    its deadline.
+                  </p>
+                )}
               </div>
             </div>
           </SecondaryCard>

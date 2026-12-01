@@ -1064,6 +1064,22 @@ describe('Mentee deadline management', () => {
       expect(screen.getByText('Shared Deadline Issue')).toBeInTheDocument()
     })
     expect(screen.getByRole('button', { name: /No deadline set/i })).toBeDisabled()
+    expect(
+      screen.getByText(/only a mentor or program admin can change its deadline/i)
+    ).toBeInTheDocument()
+  })
+
+  it('does not show the shared-issue hint to a sole-assignee mentee', async () => {
+    setupQueryMock(
+      menteeIssueView({ title: 'Solo Deadline Issue' }, { menteeCanManageDeadlines: true })
+    )
+    render(<ModuleIssueDetailsPage />)
+    await waitFor(() => {
+      expect(screen.getByText('Solo Deadline Issue')).toBeInTheDocument()
+    })
+    expect(
+      screen.queryByText(/only a mentor or program admin can change its deadline/i)
+    ).not.toBeInTheDocument()
   })
 
   it('keeps the deadline control disabled when the module disallows it', async () => {
