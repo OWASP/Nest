@@ -3,6 +3,8 @@
 from unittest.mock import MagicMock
 
 import pytest
+from django.db.models import F
+from django.db.models.functions import Coalesce
 from django.http import Http404
 
 from apps.api.rest.v0.pagination import CustomPagination
@@ -131,6 +133,19 @@ class TestCustomPagination:
         result = CustomPagination.with_tie_breaker(queryset)
 
         assert result.query.order_by == expected
+
+    @pytest.mark.parametrize(
+        "expression",
+        [
+            Coalesce("created_at", "nest_created_at").desc(),
+            F("updated_at").desc(nulls_last=True),
+        ],
+    )
+    def test_with_tie_breaker_orders_expressions_by_primary_key_last(self, expression):
+        """Test expression orderings, like the default chapter one, get the tie-breaker."""
+        result = CustomPagination.with_tie_breaker(Chapter.objects.order_by(expression))
+
+        assert result.query.order_by == (expression, "pk")
 
     @pytest.mark.parametrize("ordering", [("-created_at", "-id"), ("name", "pk"), ("id",)])
     def test_with_tie_breaker_keeps_unique_ordering(self, ordering):

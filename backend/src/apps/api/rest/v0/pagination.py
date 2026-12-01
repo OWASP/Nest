@@ -55,7 +55,7 @@ class CustomPagination(PaginationBase):
         }
 
     @staticmethod
-    def with_tie_breaker(queryset):
+    def with_tie_breaker(queryset: QuerySet | list[Any]) -> QuerySet | list[Any]:
         """Return the queryset ordered by the primary key after its own ordering.
 
         Rows with equal values in the ordering fields can come back in a different order for
