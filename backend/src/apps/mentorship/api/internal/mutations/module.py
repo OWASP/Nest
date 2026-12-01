@@ -277,10 +277,13 @@ class ModuleMutation:
 
         if is_mentee and not is_mentor and not is_admin:
             github_user = getattr(user, "github_user", None)
-            if github_user is None or not assignees.filter(id=github_user.id).exists():
+            # Check membership and count against the same loaded assignee list that the
+            # loop below updates, so a concurrent assignment can't split the two reads.
+            assignee_ids = {assignee.id for assignee in assignees}
+            if github_user is None or github_user.id not in assignee_ids:
                 raise PermissionDenied(NOT_MENTEE_ASSIGNEE_SET_DEADLINE_MSG)
             # Mentees may only manage deadlines on issues assigned solely to them.
-            if assignees.count() > 1:
+            if len(assignee_ids) > 1:
                 raise PermissionDenied(SHARED_ISSUE_MENTEE_SET_DEADLINE_MSG)
 
         normalized_deadline = deadline_at

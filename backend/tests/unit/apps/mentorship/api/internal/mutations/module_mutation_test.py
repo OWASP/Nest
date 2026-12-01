@@ -1764,8 +1764,6 @@ class TestModuleMutationMenteeDeadline:
 
         assignees_qs = MagicMock()
         assignees_qs.exists.return_value = True
-        assignees_qs.filter.return_value.exists.return_value = True
-        assignees_qs.count.return_value = len(assignees)
         assignees_qs.__iter__.side_effect = lambda: iter(assignees)
         mock_issue = MagicMock()
         mock_issue.assignees.all.return_value = assignees_qs
@@ -1804,6 +1802,18 @@ class TestModuleMutationMenteeDeadline:
             self._set_deadline(MagicMock(github_user=mentee))
         mock_task.objects.get_or_create.assert_not_called()
         mock_task.objects.bulk_update.assert_not_called()
+
+    def test_mentee_membership_checked_against_loaded_assignees(self, deadline_mocks):
+        """A fresh query can't vouch for a mentee missing from the loaded assignees."""
+        mock_module, mock_task = deadline_mocks
+        mentee = MagicMock(name="mentee")
+        _, mock_issue = self._setup_module(mock_module, assignees=[MagicMock(name="other")])
+        # Simulate a concurrent assignment that only a new query would see.
+        mock_issue.assignees.all.return_value.filter.return_value.exists.return_value = True
+
+        with pytest.raises(PermissionDenied, match="You can only set deadlines"):
+            self._set_deadline(MagicMock(github_user=mentee))
+        mock_task.objects.get_or_create.assert_not_called()
 
     def test_mentor_sets_deadline_for_every_assignee(self, deadline_mocks):
         """Mentor setting a deadline on a shared issue still updates every assignee."""
