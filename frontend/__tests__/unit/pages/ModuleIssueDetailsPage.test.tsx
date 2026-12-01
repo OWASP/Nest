@@ -1046,6 +1046,26 @@ describe('Mentee deadline management', () => {
     expect(screen.getByRole('button', { name: /No deadline set/i })).not.toBeDisabled()
   })
 
+  it('keeps the deadline read-only for a mentee on an issue with multiple assignees', async () => {
+    setupQueryMock(
+      menteeIssueView(
+        {
+          title: 'Shared Deadline Issue',
+          assignees: [
+            { id: '1', login: 'mentee1', name: 'Mentee', avatarUrl: '' },
+            { id: '2', login: 'mentee2', name: 'Other Mentee', avatarUrl: '' },
+          ],
+        },
+        { menteeCanManageDeadlines: true }
+      )
+    )
+    render(<ModuleIssueDetailsPage />)
+    await waitFor(() => {
+      expect(screen.getByText('Shared Deadline Issue')).toBeInTheDocument()
+    })
+    expect(screen.getByRole('button', { name: /No deadline set/i })).toBeDisabled()
+  })
+
   it('keeps the deadline control disabled when the module disallows it', async () => {
     setupQueryMock(menteeIssueView({ title: 'Locked Deadline Issue' }))
     render(<ModuleIssueDetailsPage />)
