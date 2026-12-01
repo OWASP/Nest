@@ -77,3 +77,20 @@ class TestBlockNullCharactersMiddleware:
             "message": "Invalid Content-Length header.",
             "errors": {},
         }
+
+    @pytest.mark.parametrize("content_length", ["abc", "-1"])
+    def test_invalid_content_length_on_form_post_returns_bad_request(
+        self, middleware, factory, content_length
+    ):
+        request = factory.post(
+            "/clean/path",
+            data="key=value",
+            content_type="application/x-www-form-urlencoded",
+            CONTENT_LENGTH=content_length,
+        )
+        response = middleware(request)
+        assert response.status_code == HTTPStatus.BAD_REQUEST
+        assert json.loads(response.content) == {
+            "message": "Invalid Content-Length header.",
+            "errors": {},
+        }

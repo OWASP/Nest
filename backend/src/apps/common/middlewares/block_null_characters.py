@@ -19,6 +19,16 @@ class BlockNullCharactersMiddleware:
 
     def __call__(self, request: HttpRequest):
         """Process the request to block null characters."""
+        try:
+            content_length = int(request.META.get("CONTENT_LENGTH", 0) or 0)
+        except (TypeError, ValueError):
+            content_length = -1
+
+        if content_length < 0:
+            message = "Invalid Content-Length header."
+            logger.warning(message)
+            return JsonResponse({"message": message, "errors": {}}, status=HTTPStatus.BAD_REQUEST)
+
         if (
             NULL_CHARACTER in request.path
             or NULL_CHARACTER in request.path_info
@@ -32,16 +42,6 @@ class BlockNullCharactersMiddleware:
             message = (
                 "Request contains null characters in URL or parameters which are not allowed."
             )
-            logger.warning(message)
-            return JsonResponse({"message": message, "errors": {}}, status=HTTPStatus.BAD_REQUEST)
-
-        try:
-            content_length = int(request.META.get("CONTENT_LENGTH", 0) or 0)
-        except (TypeError, ValueError):
-            content_length = -1
-
-        if content_length < 0:
-            message = "Invalid Content-Length header."
             logger.warning(message)
             return JsonResponse({"message": message, "errors": {}}, status=HTTPStatus.BAD_REQUEST)
 
