@@ -13,7 +13,7 @@ from apps.github.api.internal.nodes.issue import MERGED_PULL_REQUESTS_PREFETCH, 
 from apps.github.models import Label
 from apps.github.models.user import User as GithubUser
 from apps.mentorship.api.internal.nodes.mentee import MenteeNode
-from apps.mentorship.models import Module
+from apps.mentorship.models import Module, Program
 from apps.mentorship.models.mentee import Mentee
 from apps.mentorship.models.mentee_module import MenteeModule
 from apps.mentorship.models.mentor import Mentor
@@ -31,6 +31,25 @@ class UserRolesResult:
     """Result type for user roles query."""
 
     roles: list[str]
+
+
+def _get_accessible_module(
+    info: strawberry.Info,
+    program_key: str,
+    module_key: str,
+) -> Module | None:
+    """Fetch a module if its program is published or accessible to the caller."""
+    module = (
+        Module.objects.select_related("program")
+        .only("id", "program__id", "program__status")
+        .get(key=module_key, program__key=program_key)
+    )
+    if (
+        module.program.status != Program.ProgramStatus.PUBLISHED
+        and not module.program.user_has_access(info.context.request.user)
+    ):
+        return None
+    return module
 
 
 @strawberry.type
@@ -77,11 +96,17 @@ class MentorshipQuery:
 
     @strawberry.field
     def get_mentee_details(
-        self, program_key: str, module_key: str, mentee_key: str
+        self,
+        info: strawberry.Info,
+        program_key: str,
+        module_key: str,
+        mentee_key: str,
     ) -> MenteeNode | None:
         """Get detailed information about a mentee in a specific module."""
         try:
-            module = Module.objects.only("id").get(key=module_key, program__key=program_key)
+            module = _get_accessible_module(info, program_key, module_key)
+            if module is None:
+                return None
 
             github_user = GithubUser.objects.only("login", "name", "avatar_url", "bio").get(
                 login=mentee_key
@@ -116,9 +141,11 @@ class MentorshipQuery:
     @strawberry.field
     def get_mentee_module_issues(
         self,
+        info: strawberry.Info,
         program_key: str,
         module_key: str,
         mentee_key: str,
+        *,
         limit: int = 20,
         offset: int = 0,
     ) -> list[IssueNode]:
@@ -127,7 +154,9 @@ class MentorshipQuery:
             return []
 
         try:
-            module = Module.objects.only("id").get(key=module_key, program__key=program_key)
+            module = _get_accessible_module(info, program_key, module_key)
+            if module is None:
+                return []
 
             github_user = GithubUser.objects.only("id").get(login=mentee_key)
 
