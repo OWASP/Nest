@@ -13,9 +13,12 @@ Follow the [repository guide](../AGENTS.md). Update this guide when a change alt
 
 Start with the call site in the relevant root when changing a module input or output. Keep shared resource behavior in the module and environment-specific values in the appropriate root configuration. Update the tracked example variable and backend files if the setup procedure changes. Keep credentials and actual Terraform state out of the diff.
 
+When adding an AWS resource, check that the [deployment role policies](bootstrap/main.tf) grant Terraform the access it needs to manage that resource. Add only missing actions and scope them to the affected resources wherever AWS supports it.
+
 ## State migrations
 
-- Treat a resource or module address change as a state migration. For an address change within one state, use a `moved` block and keep it until every affected environment has applied the move. Transferring ownership between separate states requires a coordinated removal from the source state and import into the destination state. Confirm the two state keys with the contributor and review both plans for unintended creates or destroys. Review the plan for unexpected replacements, especially for databases, buckets, and networking.
+- For a resource or module address change within one state, use a `moved` block. In a comment directly above it, record the current production release and the latest staging deployment for the affected environments. State that the block can be removed once a subsequent deployment in each affected environment has successfully applied the move.
+- Transferring ownership between separate states requires a coordinated removal from the source state and import into the destination state. Confirm the two state keys with the contributor and review both plans for unintended creates or destroys. Review the plan for unexpected replacements, especially for databases, buckets, and networking.
 - Preserve deletion protection and environment-specific state keys during refactors. Live plans, applies, and state operations use real infrastructure. Use the test workflows below for routine validation.
 
 ## ECS deployment and permissions
