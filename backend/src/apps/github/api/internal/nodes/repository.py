@@ -1,10 +1,12 @@
 """GitHub repository GraphQL node."""
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Annotated
 
 import strawberry
 import strawberry_django
 from django.db.models import Prefetch
+from strawberry.types import Info
 
 from apps.common.utils import normalize_limit
 from apps.github.api.internal.nodes.issue import IssueNode
@@ -21,15 +23,60 @@ if TYPE_CHECKING:
 MAX_LIMIT = 1000
 RECENT_ISSUES_LIMIT = 5
 RECENT_MILESTONES_LIMIT = 5
-RECENT_MILESTONES_PREFETCH = Prefetch(
-    "milestones",
-    queryset=Milestone.objects.select_related(
-        "author",
-        "repository__organization",
-    ).order_by("-created_at")[:RECENT_MILESTONES_LIMIT],
-    to_attr="prefetched_recent_milestones",
-)
 RECENT_RELEASES_LIMIT = 5
+
+
+def _extract_recent_milestones_limits(selections: Sequence[object]) -> list[int | None]:
+    """Extract normalized limits from recentMilestones selections.
+
+    Args:
+        selections (Sequence[object]): GraphQL field selections to inspect.
+
+    Returns:
+        list[int | None]: Normalized limits for each recentMilestones selection.
+
+    """
+    limits: list[int | None] = []
+    for selection in selections:
+        if getattr(selection, "name", None) == "recentMilestones":
+            arguments = getattr(selection, "arguments", {}) or {}
+            raw_limit = arguments.get("limit", RECENT_MILESTONES_LIMIT)
+            limits.append(normalize_limit(raw_limit, MAX_LIMIT))
+        elif nested := getattr(selection, "selections", None):
+            limits.extend(_extract_recent_milestones_limits(nested))
+    return limits
+
+
+def _get_recent_milestones_prefetch(info: Info) -> Prefetch:
+    """Build a Prefetch for recent milestones bounded by the requested limit.
+
+    Args:
+        info (Info): GraphQL execution info for the parent field.
+
+    Returns:
+        Prefetch: Prefetch configured for the requested recentMilestones limit.
+
+    """
+    limits = _extract_recent_milestones_limits(getattr(info, "selected_fields", ()))
+    if not limits:
+        prefetch_limit: int | None = RECENT_MILESTONES_LIMIT
+    else:
+        valid_limits = [limit for limit in limits if limit is not None]
+        prefetch_limit = max(valid_limits) if valid_limits else None
+
+    queryset = (
+        Milestone.objects.none()
+        if prefetch_limit is None
+        else Milestone.objects.select_related(
+            "author",
+            "repository__organization",
+        ).order_by("-created_at")[:prefetch_limit]
+    )
+    return Prefetch(
+        "milestones",
+        queryset=queryset,
+        to_attr="prefetched_recent_milestones",
+    )
 
 
 @strawberry_django.type(
@@ -78,7 +125,7 @@ class RepositoryNode(strawberry.relay.Node):
         """Resolve recent issues."""
         return root.issues.order_by("-created_at")[:RECENT_ISSUES_LIMIT]
 
-    @strawberry_django.field(prefetch_related=[RECENT_MILESTONES_PREFETCH])
+    @strawberry_django.field(prefetch_related=[_get_recent_milestones_prefetch])
     def recent_milestones(
         self, root: Repository, limit: int = RECENT_MILESTONES_LIMIT
     ) -> list[MilestoneNode]:
@@ -86,15 +133,11 @@ class RepositoryNode(strawberry.relay.Node):
         if (normalized_limit := normalize_limit(limit, MAX_LIMIT)) is None:
             return []
 
-        if (
-            normalized_limit <= RECENT_MILESTONES_LIMIT
-            and (milestones := getattr(root, "prefetched_recent_milestones", None)) is not None
-        ):
+        if (milestones := getattr(root, "prefetched_recent_milestones", None)) is not None:
             return milestones[:normalized_limit]
 
         # Fallback is required for repository() (.get()) and topContributedRepositories (list),
-        # since strawberry-django's optimizer only applies prefetch hints to querysets,
-        # and when limit exceeds RECENT_MILESTONES_LIMIT.
+        # since strawberry-django's optimizer only applies prefetch hints to querysets.
         return root.recent_milestones[:normalized_limit]
 
     @strawberry_django.field(prefetch_related=["releases"])
