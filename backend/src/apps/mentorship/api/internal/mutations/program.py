@@ -48,10 +48,7 @@ def resolve_admins_from_logins(logins: list[str]) -> set:
         except GithubUser.DoesNotExist as e:
             msg = f"GitHub user '{login}' not found."
             logger.warning(msg, exc_info=True)
-            raise GraphQLError(
-                msg,
-                extensions={"code": "VALIDATION_ERROR", "field": "adminLogins"},
-            ) from e
+            raise MentorshipValidationError(msg, field="adminLogins") from e
 
     return admins
 
@@ -106,7 +103,7 @@ class ProgramMutation:
                 input_data.name,
                 msg,
             )
-            raise MentorshipValidationError(msg, field="ended_at")
+            raise MentorshipValidationError(msg, field="endedAt")
 
         try:
             program = Program.objects.create(
@@ -168,7 +165,7 @@ class ProgramMutation:
         ):
             msg = "End date must be after start date."
             logger.warning("Validation error updating program '%s': %s", program.key, msg)
-            raise MentorshipValidationError(msg, field="ended_at")
+            raise MentorshipValidationError(msg, field="endedAt")
 
         field_mapping = {
             "name": input_data.name,
@@ -193,10 +190,7 @@ class ProgramMutation:
             if not resolved_admins:
                 msg = "A mentorship program must retain at least one administrator."
                 logger.warning("Validation error updating program '%s': %s", program.key, msg)
-                raise GraphQLError(
-                    msg,
-                    extensions={"code": "VALIDATION_ERROR", "field": "adminLogins"},
-                )
+                raise MentorshipValidationError(msg, field="adminLogins")
 
         try:
             program.save()
@@ -223,7 +217,8 @@ class ProgramMutation:
             raise MentorshipNotFoundError(msg) from e
 
         if not program.has_admin(user):
-            raise MentorshipPermissionDeniedError("You must be an admin of this program to update its status.")
+            msg = "You must be an admin of this program to update its status."
+            raise MentorshipPermissionDeniedError(msg)
 
         program.status = input_data.status.value
         program.save()

@@ -64,7 +64,7 @@ class TestResolveMentorsFromLogins:
 
         assert "GitHub user 'bad_user' not found" in str(exc_info.value)
         assert exc_info.value.extensions.get("code") == "VALIDATION_ERROR"
-        assert exc_info.value.extensions.get("field") == "mentor_logins"
+        assert exc_info.value.extensions.get("field") == "mentorLogins"
 
     @patch("apps.mentorship.api.internal.mutations.module.Mentor")
     @patch("apps.mentorship.api.internal.mutations.module.GithubUser")
@@ -78,7 +78,7 @@ class TestValidateModuleDates:
     """Tests for _validate_module_dates."""
 
     @pytest.mark.parametrize(
-        ("started_at", "ended_at", "prog_start", "prog_end", "match"),
+        ("started_at", "ended_at", "prog_start", "prog_end", "match", "expected_field"),
         [
             (
                 None,
@@ -86,6 +86,7 @@ class TestValidateModuleDates:
                 datetime(2025, 1, 1, tzinfo=UTC),
                 datetime(2025, 12, 31, tzinfo=UTC),
                 "Both start and end dates are required",
+                "startedAt",
             ),
             (
                 datetime(2025, 1, 1, tzinfo=UTC),
@@ -93,6 +94,7 @@ class TestValidateModuleDates:
                 datetime(2025, 1, 1, tzinfo=UTC),
                 datetime(2025, 12, 31, tzinfo=UTC),
                 "Both start and end dates are required",
+                "startedAt",
             ),
             (
                 datetime(2025, 6, 30, tzinfo=UTC),
@@ -100,6 +102,7 @@ class TestValidateModuleDates:
                 datetime(2025, 1, 1, tzinfo=UTC),
                 datetime(2025, 12, 31, tzinfo=UTC),
                 "End date must be after start date",
+                "endedAt",
             ),
             (
                 datetime(2025, 3, 1, tzinfo=UTC),
@@ -107,6 +110,7 @@ class TestValidateModuleDates:
                 datetime(2025, 1, 1, tzinfo=UTC),
                 datetime(2025, 12, 31, tzinfo=UTC),
                 "End date must be after start date",
+                "endedAt",
             ),
             (
                 datetime(2024, 12, 1, tzinfo=UTC),
@@ -114,6 +118,7 @@ class TestValidateModuleDates:
                 datetime(2025, 1, 1, tzinfo=UTC),
                 datetime(2025, 12, 31, tzinfo=UTC),
                 "Module start date cannot be before program start date",
+                "startedAt",
             ),
             (
                 datetime(2025, 1, 1, tzinfo=UTC),
@@ -121,13 +126,19 @@ class TestValidateModuleDates:
                 datetime(2025, 1, 1, tzinfo=UTC),
                 datetime(2025, 12, 31, tzinfo=UTC),
                 "Module end date cannot be after program end date",
+                "endedAt",
             ),
         ],
     )
-    def test_invalid_dates(self, started_at, ended_at, prog_start, prog_end, match):
+    def test_invalid_dates(
+        self, started_at, ended_at, prog_start, prog_end, match, expected_field
+    ):
         """Test raises MentorshipValidationError for invalid date inputs."""
-        with pytest.raises(MentorshipValidationError, match=match):
+        with pytest.raises(MentorshipValidationError, match=match) as exc_info:
             _validate_module_dates(started_at, ended_at, prog_start, prog_end)
+
+        assert exc_info.value.extensions.get("code") == "VALIDATION_ERROR"
+        assert exc_info.value.extensions.get("field") == expected_field
 
     def test_valid_dates(self):
         """Test valid dates return normalized values."""
@@ -491,7 +502,7 @@ class TestModuleMutationAssignIssue:
 
         mutation = ModuleMutation()
         issue_id = GlobalID("IssueNode", "1")
-        with pytest.raises(ObjectDoesNotExist, match="Assignee not found"):
+        with pytest.raises(MentorshipNotFoundError, match="Assignee not found"):
             mutation.assign_issue_to_user(
                 info,
                 module_key="mod-1",
@@ -633,7 +644,7 @@ class TestModuleMutationUnassignIssue:
 
         mutation = ModuleMutation()
         issue_id = GlobalID("IssueNode", "1")
-        with pytest.raises(ObjectDoesNotExist, match="Assignee not found"):
+        with pytest.raises(MentorshipNotFoundError, match="Assignee not found"):
             mutation.unassign_issue_from_user(
                 info,
                 module_key="mod-1",
@@ -660,7 +671,7 @@ class TestModuleMutationUnassignIssue:
 
         mutation = ModuleMutation()
         issue_id = GlobalID("IssueNode", "42")
-        with pytest.raises(ObjectDoesNotExist, match="Issue not found in this module"):
+        with pytest.raises(MentorshipNotFoundError, match="Issue not found in this module"):
             mutation.unassign_issue_from_user(
                 info,
                 module_key="mod-1",
@@ -1705,7 +1716,7 @@ class TestModuleMutationMenteeDeadline:
         mutation = ModuleMutation()
         deadline_at = datetime(2025, 12, 1, tzinfo=UTC)
         issue_id = GlobalID("IssueNode", "1")
-        with pytest.raises(PermissionDenied, match="Only mentors of this module can set"):
+        with pytest.raises(MentorshipPermissionDeniedError, match="Only mentors of this module can set"):
             mutation.set_task_deadline(
                 info,
                 module_key="mod-1",
@@ -1749,7 +1760,7 @@ class TestModuleMutationMenteeDeadline:
         mutation = ModuleMutation()
         deadline_at = datetime(2025, 12, 1, tzinfo=UTC)
         issue_id = GlobalID("IssueNode", "1")
-        with pytest.raises(PermissionDenied, match="You can only set deadlines"):
+        with pytest.raises(MentorshipPermissionDeniedError, match="You can only set deadlines"):
             mutation.set_task_deadline(
                 info,
                 module_key="mod-1",

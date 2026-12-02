@@ -159,6 +159,7 @@ const ProgramForm = ({
     }
 
     try {
+      setBackendErrors({})
       await onSubmit(e)
     } catch (error) {
       const { validationErrors, hasValidationErrors } = extractGraphQLErrors(error)
@@ -198,8 +199,8 @@ const ProgramForm = ({
             placeholder="Enter program description"
             value={formData.description}
             onChange={(e) => handleInputChange('description', e.target.value)}
-            error={errors.description}
-            touched={touched.description}
+            error={errors.description || backendErrors.description}
+            touched={touched.description || Boolean(backendErrors.description)}
             required
           />
         </div>
@@ -216,8 +217,8 @@ const ProgramForm = ({
               handleInputChange('startedAt', value)
               setTouched((prev) => ({ ...prev, startedAt: true }))
             }}
-            error={errors.startedAt}
-            touched={touched.startedAt}
+            error={errors.startedAt || backendErrors.startedAt}
+            touched={touched.startedAt || Boolean(backendErrors.startedAt)}
             required
           />
           <FormDateInput
@@ -228,8 +229,8 @@ const ProgramForm = ({
               handleInputChange('endedAt', value)
               setTouched((prev) => ({ ...prev, endedAt: true }))
             }}
-            error={errors.endedAt}
-            touched={touched.endedAt}
+            error={errors.endedAt || backendErrors.endedAt}
+            touched={touched.endedAt || Boolean(backendErrors.endedAt)}
             required
             min={formData.startedAt || undefined}
           />
@@ -240,8 +241,8 @@ const ProgramForm = ({
             placeholder="Enter mentees limit (0 for unlimited)"
             value={formData.menteesLimit?.toString() ?? ''}
             onValueChange={(value) => handleInputChange('menteesLimit', Number(value) || 0)}
-            error={errors.menteesLimit}
-            touched={touched.menteesLimit}
+            error={errors.menteesLimit || backendErrors.menteesLimit}
+            touched={touched.menteesLimit || Boolean(backendErrors.menteesLimit)}
             min={0}
           />
         </div>
@@ -275,7 +276,7 @@ const ProgramForm = ({
                 setTouched((prev) => ({ ...prev, adminLogins: true }))
               }}
               error={errors.adminLogins || backendErrors.adminLogins}
-              touched={touched.adminLogins}
+              touched={touched.adminLogins || Boolean(backendErrors.adminLogins)}
               required
               className="w-full min-w-0 lg:col-span-2"
             />

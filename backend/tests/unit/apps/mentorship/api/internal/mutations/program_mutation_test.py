@@ -5,7 +5,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from django.db import IntegrityError
-from graphql import GraphQLError
 
 from apps.mentorship.api.internal.graphql_errors import (
     MentorshipNotFoundError,
@@ -106,11 +105,11 @@ class TestResolveAdminsFromLogins:
 
     @patch("apps.mentorship.api.internal.mutations.program.GithubUser")
     def test_resolve_github_user_not_found(self, mock_gh):
-        """Test GraphQLError when GitHub user not found."""
+        """Test MentorshipValidationError when GitHub user not found."""
         mock_gh.DoesNotExist = type("DoesNotExist", (Exception,), {})
         mock_gh.objects.get.side_effect = mock_gh.DoesNotExist
 
-        with pytest.raises(GraphQLError) as exc_info:
+        with pytest.raises(MentorshipValidationError) as exc_info:
             resolve_admins_from_logins(["unknown"])
 
         assert "GitHub user 'unknown' not found." in str(exc_info.value)
@@ -272,7 +271,7 @@ class TestCreateProgram:
             mutation.create_program(info, input_data)
 
         assert "End date must be after start date" in str(exc_info.value)
-        assert exc_info.value.extensions.get("field") == "ended_at"
+        assert exc_info.value.extensions.get("field") == "endedAt"
 
     def test_create_program_end_equals_start(self, mutation):
         """Test MentorshipValidationError when end date equals start date."""
@@ -292,7 +291,7 @@ class TestCreateProgram:
             mutation.create_program(info, input_data)
 
         assert "End date must be after start date" in str(exc_info.value)
-        assert exc_info.value.extensions.get("field") == "ended_at"
+        assert exc_info.value.extensions.get("field") == "endedAt"
 
 
 
@@ -383,7 +382,7 @@ class TestUpdateProgram:
             mutation.update_program(info, input_data)
 
         assert "End date must be after start date" in str(exc_info.value)
-        assert exc_info.value.extensions.get("field") == "ended_at"
+        assert exc_info.value.extensions.get("field") == "endedAt"
 
     @patch("apps.mentorship.api.internal.mutations.program.Program")
     def test_update_program_duplicate_name_integrity_error(self, mock_program, mutation):
@@ -410,7 +409,7 @@ class TestUpdateProgram:
             'duplicate key value violates unique constraint "mentorship_programs_name_key"'
         )
 
-        with pytest.raises(GraphQLError) as raised:
+        with pytest.raises(MentorshipValidationError) as raised:
             mutation.update_program(info, input_data)
 
         assert "name already exists" in str(raised.value)
@@ -460,7 +459,7 @@ class TestUpdateProgram:
         mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
         mock_resolve.return_value = set()
 
-        with pytest.raises(GraphQLError) as exc_info:
+        with pytest.raises(MentorshipValidationError) as exc_info:
             mutation.update_program(info, input_data)
 
         assert "A mentorship program must retain at least one administrator." in str(

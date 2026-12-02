@@ -200,8 +200,8 @@ const ModuleForm = ({
                     handleInputChange('description', e.target.value)
                     setTouched((prev) => ({ ...prev, description: true }))
                   }}
-                  error={errors.description}
-                  touched={touched.description}
+                  error={errors.description || validationErrors?.description}
+                  touched={touched.description || Boolean(validationErrors?.description)}
                   required
                 />
               </div>
@@ -218,8 +218,8 @@ const ModuleForm = ({
                     handleInputChange('startedAt', value)
                     setTouched((prev) => ({ ...prev, startedAt: true }))
                   }}
-                  error={errors.startedAt}
-                  touched={touched.startedAt}
+                  error={errors.startedAt || validationErrors?.startedAt}
+                  touched={touched.startedAt || Boolean(validationErrors?.startedAt)}
                   required
                   min={minDate}
                   max={maxDate}
@@ -232,8 +232,8 @@ const ModuleForm = ({
                     handleInputChange('endedAt', value)
                     setTouched((prev) => ({ ...prev, endedAt: true }))
                   }}
-                  error={errors.endedAt}
-                  touched={touched.endedAt}
+                  error={errors.endedAt || validationErrors?.endedAt}
+                  touched={touched.endedAt || Boolean(validationErrors?.endedAt)}
                   required
                   min={formData.startedAt || minDate || undefined}
                   max={maxDate}
@@ -312,7 +312,12 @@ const ModuleForm = ({
                   label="Mentor GitHub Usernames"
                   placeholder="johndoe, jane-doe"
                   value={formData.mentorLogins}
-                  onValueChange={(value) => handleInputChange('mentorLogins', value)}
+                  onValueChange={(value) => {
+                    handleInputChange('mentorLogins', value)
+                    setTouched((prev) => ({ ...prev, mentorLogins: true }))
+                  }}
+                  error={validationErrors?.mentorLogins}
+                  touched={touched.mentorLogins || Boolean(validationErrors?.mentorLogins)}
                   className="w-full min-w-0 lg:col-span-2"
                 />
                 <div className="flex w-full min-w-0 items-center gap-3 lg:col-span-2">

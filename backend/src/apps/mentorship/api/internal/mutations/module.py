@@ -7,7 +7,6 @@ import strawberry
 from django.db import transaction
 from django.db.utils import IntegrityError
 from django.utils import timezone
-from graphql import GraphQLError
 from strawberry.relay import GlobalID
 
 from apps.github.models import User as GithubUser
@@ -53,7 +52,7 @@ def resolve_mentors_from_logins(logins: list[str]) -> set[Mentor]:
         except GithubUser.DoesNotExist as e:
             msg = f"GitHub user '{login}' not found."
             logger.warning(msg, exc_info=True)
-            raise MentorshipValidationError(msg, field="mentor_logins") from e
+            raise MentorshipValidationError(msg, field="mentorLogins") from e
 
     return mentors
 
@@ -62,7 +61,7 @@ def _validate_module_dates(started_at, ended_at, program_started_at, program_end
     """Validate and normalize module start/end dates against program constraints."""
     if started_at is None or ended_at is None:
         msg = "Both start and end dates are required."
-        raise MentorshipValidationError(msg, field="started_at")
+        raise MentorshipValidationError(msg, field="startedAt")
 
     if timezone.is_naive(started_at):
         started_at = timezone.make_aware(started_at)
@@ -71,15 +70,15 @@ def _validate_module_dates(started_at, ended_at, program_started_at, program_end
 
     if ended_at <= started_at:
         msg = "End date must be after start date."
-        raise MentorshipValidationError(msg, field="ended_at")
+        raise MentorshipValidationError(msg, field="endedAt")
 
     if started_at < program_started_at:
         msg = "Module start date cannot be before program start date."
-        raise MentorshipValidationError(msg, field="started_at")
+        raise MentorshipValidationError(msg, field="startedAt")
 
     if ended_at > program_ended_at:
         msg = "Module end date cannot be after program end date."
-        raise MentorshipValidationError(msg, field="ended_at")
+        raise MentorshipValidationError(msg, field="endedAt")
 
     return started_at, ended_at
 
@@ -116,9 +115,8 @@ class ModuleMutation:
             raise MentorshipNotFoundError(msg) from e
 
         if not program.has_admin(user):
-            raise MentorshipPermissionDeniedError(
-                "You must be an admin of the program to create a module."
-            )
+            msg = "You must be an admin of the program to create a module."
+            raise MentorshipPermissionDeniedError(msg)
 
         started_at, ended_at = _validate_module_dates(
             input_data.started_at,
@@ -224,8 +222,7 @@ class ModuleMutation:
 
         issue = module.issues.filter(pk=get_issue_pk(issue_id)).first()
         if issue is None:
-            msg = "Issue not found in this module."
-            raise ObjectDoesNotExist(msg)
+            raise MentorshipNotFoundError(ISSUE_NOT_FOUND_MSG)
 
         issue.assignees.remove(gh_user)
 
@@ -278,7 +275,8 @@ class ModuleMutation:
 
         assignees = issue.assignees.all()
         if not assignees.exists():
-            raise MentorshipValidationError("Cannot set deadline: issue has no assignees.")
+            msg = "Cannot set deadline: issue has no assignees."
+            raise MentorshipValidationError(msg)
 
         if is_mentee and not is_mentor and not is_admin:
             github_user = getattr(user, "github_user", None)
@@ -345,7 +343,8 @@ class ModuleMutation:
 
         assignees = issue.assignees.all()
         if not assignees.exists():
-            raise MentorshipValidationError("Cannot clear deadline: issue has no assignees.")
+            msg = "Cannot clear deadline: issue has no assignees."
+            raise MentorshipValidationError(msg)
 
         tasks_to_update: list[Task] = []
         for assignee in assignees:
@@ -507,17 +506,18 @@ class ModuleMutation:
             raise MentorshipNotFoundError(msg) from e
 
         if not program.has_admin(user):
-            raise MentorshipPermissionDeniedError("You must be an admin of this program to reorder its modules.")
+            msg = "You must be an admin of this program to reorder its modules."
+            raise MentorshipPermissionDeniedError(msg)
 
         if len(set(input_data.module_keys)) != len(input_data.module_keys):
             msg = "Duplicate module keys are not allowed."
-            raise MentorshipValidationError(msg, field="module_keys")
+            raise MentorshipValidationError(msg, field="moduleKeys")
 
         modules_query = Module.objects.filter(program=program, key__in=input_data.module_keys)
 
         if modules_query.count() != len(input_data.module_keys):
             msg = "Provided module keys do not match the program's modules."
-            raise MentorshipValidationError(msg, field="module_keys")
+            raise MentorshipValidationError(msg, field="moduleKeys")
 
         modules = modules_query.select_for_update()
 
