@@ -20,12 +20,13 @@ if TYPE_CHECKING:
 
 MAX_LIMIT = 1000
 RECENT_ISSUES_LIMIT = 5
+RECENT_MILESTONES_LIMIT = 5
 RECENT_MILESTONES_PREFETCH = Prefetch(
     "milestones",
     queryset=Milestone.objects.select_related(
         "author",
         "repository__organization",
-    ).order_by("-created_at"),
+    ).order_by("-created_at")[:RECENT_MILESTONES_LIMIT],
     to_attr="prefetched_recent_milestones",
 )
 RECENT_RELEASES_LIMIT = 5
@@ -78,14 +79,22 @@ class RepositoryNode(strawberry.relay.Node):
         return root.issues.order_by("-created_at")[:RECENT_ISSUES_LIMIT]
 
     @strawberry_django.field(prefetch_related=[RECENT_MILESTONES_PREFETCH])
-    def recent_milestones(self, root: Repository, limit: int = 5) -> list[MilestoneNode]:
+    def recent_milestones(
+        self, root: Repository, limit: int = RECENT_MILESTONES_LIMIT
+    ) -> list[MilestoneNode]:
         """Resolve recent milestones."""
         if (normalized_limit := normalize_limit(limit, MAX_LIMIT)) is None:
             return []
 
-        if (milestones := getattr(root, "prefetched_recent_milestones", None)) is not None:
+        if (
+            normalized_limit <= RECENT_MILESTONES_LIMIT
+            and (milestones := getattr(root, "prefetched_recent_milestones", None)) is not None
+        ):
             return milestones[:normalized_limit]
 
+        # Fallback is required for repository() (.get()) and topContributedRepositories (list),
+        # since strawberry-django's optimizer only applies prefetch hints to querysets,
+        # and when limit exceeds RECENT_MILESTONES_LIMIT.
         return root.recent_milestones[:normalized_limit]
 
     @strawberry_django.field(prefetch_related=["releases"])

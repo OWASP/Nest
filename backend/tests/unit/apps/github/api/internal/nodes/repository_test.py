@@ -8,6 +8,7 @@ from apps.github.api.internal.nodes.organization import OrganizationNode
 from apps.github.api.internal.nodes.release import ReleaseNode
 from apps.github.api.internal.nodes.repository import (
     RECENT_ISSUES_LIMIT,
+    RECENT_MILESTONES_LIMIT,
     RECENT_MILESTONES_PREFETCH,
     RepositoryNode,
 )
@@ -184,10 +185,30 @@ class TestRepositoryNode(GraphQLNodeBaseTest):
         assert result == [mock_milestone]
         mock_milestones.__getitem__.assert_called_once_with(slice(None, 3, None))
 
+    def test_recent_milestones_method_limit_exceeds_prefetch(self):
+        """Test recent_milestones falls back when limit exceeds prefetch cap."""
+        mock_repository = Mock()
+        mock_repository.prefetched_recent_milestones = [Mock()]
+        mock_milestone = Mock()
+        mock_milestones = Mock()
+        mock_milestones.__getitem__ = Mock(return_value=[mock_milestone])
+        mock_repository.recent_milestones = mock_milestones
+
+        field = self._get_field_by_name("recent_milestones", RepositoryNode)
+        resolver = field.base_resolver.wrapped_func
+        result = resolver(None, mock_repository, limit=RECENT_MILESTONES_LIMIT + 1)
+
+        assert result == [mock_milestone]
+        mock_milestones.__getitem__.assert_called_once_with(
+            slice(None, RECENT_MILESTONES_LIMIT + 1, None)
+        )
+
     def test_recent_milestones_prefetch(self):
         """Test recent_milestones prefetch configuration."""
         assert RECENT_MILESTONES_PREFETCH.prefetch_through == "milestones"
         assert RECENT_MILESTONES_PREFETCH.to_attr == "prefetched_recent_milestones"
+        assert RECENT_MILESTONES_PREFETCH.queryset.query.low_mark == 0
+        assert RECENT_MILESTONES_PREFETCH.queryset.query.high_mark == RECENT_MILESTONES_LIMIT
         assert RECENT_MILESTONES_PREFETCH.queryset.query.order_by == ("-created_at",)
         assert RECENT_MILESTONES_PREFETCH.queryset.query.select_related == {
             "author": {},
