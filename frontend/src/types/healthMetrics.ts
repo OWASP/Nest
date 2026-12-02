@@ -5,7 +5,7 @@ export type ApexLineChartSeries = {
 
 export type ApexBarChartDataSeries = {
   x: string
-  y: number | null
+  y: number
   fill?: string
   fillColor?: string
   strokeColor?: string
@@ -32,15 +32,15 @@ export type HealthMetricsProps = {
   forksCount?: number
   isFundingRequirementsCompliant?: boolean
   isLeaderRequirementsCompliant?: boolean
-  lastCommitDays?: number | null
+  lastCommitDays?: number
   lastCommitDaysRequirement?: number
-  lastPullRequestDays?: number | null
+  lastPullRequestDays?: number
   lastPullRequestDaysRequirement?: number
-  lastReleaseDays?: number | null
+  lastReleaseDays?: number
   lastReleaseDaysRequirement?: number
   openIssuesCount?: number
   openPullRequestsCount?: number
-  owaspPageLastUpdateDays?: number | null
+  owaspPageLastUpdateDays?: number
   owaspPageLastUpdateDaysRequirement?: number
   projectName?: string
   projectKey?: string

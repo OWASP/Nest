@@ -92,19 +92,27 @@ class TestUpdateProjectHealthMetricsScoreCommand:
     @pytest.mark.parametrize(
         ("project_age_days", "expected_score"),
         [
-            (REQUIREMENT_DAYS - 1, MAX_SCORE),
-            (REQUIREMENT_DAYS, MAX_SCORE),
-            (REQUIREMENT_DAYS + 1, MAX_SCORE - MISSING_DATES_WEIGHT),
-            (None, MAX_SCORE - MISSING_DATES_WEIGHT),
+            pytest.param(REQUIREMENT_DAYS - 1, MAX_SCORE, id="younger-than-requirement"),
+            pytest.param(REQUIREMENT_DAYS, MAX_SCORE, id="equal-to-requirement"),
+            pytest.param(
+                REQUIREMENT_DAYS + 1,
+                MAX_SCORE - MISSING_DATES_WEIGHT,
+                id="older-than-requirement",
+            ),
+            pytest.param(None, MAX_SCORE - MISSING_DATES_WEIGHT, id="no-created-at"),
         ],
     )
     def test_handle_counts_missing_dates_from_project_start(
         self, project_age_days, expected_score
     ):
-        """Test missing activity dates earn points only within the project's first days."""
+        """Test missing dates count from the project start, or earn nothing without one."""
         project = Project(name="Test Project", level="lab")
         metric = ProjectHealthMetrics(
-            created_at=project_age_days and timezone.now() - timedelta(days=project_age_days),
+            created_at=(
+                None
+                if project_age_days is None
+                else timezone.now() - timedelta(days=project_age_days)
+            ),
             is_funding_requirements_compliant=True,
             is_leader_requirements_compliant=True,
             project=project,
@@ -122,3 +130,31 @@ class TestUpdateProjectHealthMetricsScoreCommand:
         call_command("owasp_update_project_health_scores", stdout=self.stdout)
 
         assert metric.score == expected_score
+
+    def test_handle_scores_activity_dates_without_created_at(self):
+        """Test activity dates earn points when the project start date is missing."""
+        activity_date = timezone.now() - timedelta(days=1)
+        project = Project(name="Test Project", level="lab")
+        metric = ProjectHealthMetrics(
+            created_at=None,
+            is_funding_requirements_compliant=True,
+            is_leader_requirements_compliant=True,
+            last_committed_at=activity_date,
+            last_released_at=activity_date,
+            owasp_page_last_updated_at=activity_date,
+            project=project,
+            pull_request_last_created_at=activity_date,
+        )
+        requirements = ProjectHealthRequirements(
+            last_commit_days=REQUIREMENT_DAYS,
+            last_pull_request_days=REQUIREMENT_DAYS,
+            last_release_days=REQUIREMENT_DAYS,
+            level=project.level,
+            owasp_page_last_update_days=REQUIREMENT_DAYS,
+        )
+        self.mock_metrics.return_value.select_related.return_value = [metric]
+        self.mock_requirements.return_value = [requirements]
+
+        call_command("owasp_update_project_health_scores", stdout=self.stdout)
+
+        assert metric.score == MAX_SCORE

@@ -5,9 +5,29 @@ from django.core.management.base import BaseCommand
 from apps.owasp.models.project_health_metrics import ProjectHealthMetrics
 from apps.owasp.models.project_health_requirements import ProjectHealthRequirements
 
+ACTIVITY_DATE_FIELDS = {
+    "last_commit_days": "last_committed_at",
+    "last_pull_request_days": "pull_request_last_created_at",
+    "last_release_days": "last_released_at",
+    "owasp_page_last_update_days": "owasp_page_last_updated_at",
+}
+
 
 class Command(BaseCommand):
     help = "Update OWASP project health scores."
+
+    @staticmethod
+    def is_missing_activity_without_start(metric: ProjectHealthMetrics, field: str) -> bool:
+        """Check if a days field has neither its activity date nor the project start date.
+
+        Args:
+            metric (ProjectHealthMetrics): The project health metrics to check.
+            field (str): The days field name.
+
+        """
+        if (date_field := ACTIVITY_DATE_FIELDS.get(field)) is None or metric.created_at:
+            return False
+        return getattr(metric, date_field) is None
 
     def handle(self, *args, **options):
         forward_fields = {
@@ -54,10 +74,9 @@ class Command(BaseCommand):
                     score += weight
 
             for field, weight in backward_fields.items():
-                if (value := getattr(metric, field)) is None and metric.created_at:
-                    # No activity yet, so count from the project start.
-                    value = metric.age_days
-                if value is not None and int(value) <= int(getattr(requirements, field)):
+                if self.is_missing_activity_without_start(metric, field):
+                    continue
+                if int(getattr(metric, field)) <= int(getattr(requirements, field)):
                     score += weight
 
             metric.score = score
