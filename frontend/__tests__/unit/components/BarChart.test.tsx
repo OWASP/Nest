@@ -217,6 +217,8 @@ describe('<BarChart />', () => {
     expect(options.chart.toolbar.show).toBe(false)
     expect(options.plotOptions.bar.horizontal).toBe(true)
     expect(options.plotOptions.bar.columnWidth).toBe('70%')
+    expect(options.xaxis).toBeUndefined()
+    expect(options.responsive).toEqual([{ breakpoint: 768, options: { xaxis: { tickAmount: 4 } } }])
     expect(options.legend.show).toBe(true)
     expect(options.legend.showForSingleSeries).toBe(true)
     expect(options.legend.customLegendItems).toEqual(['Actual', 'Requirement'])

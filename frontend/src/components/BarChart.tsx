@@ -3,6 +3,7 @@ import { useTheme } from 'next-themes'
 import React from 'react'
 import type { IconType } from 'react-icons'
 import { ApexBarChartDataSeries } from 'types/healthMetrics'
+import { desktopViewMinWidth } from 'utils/constants'
 import { toApexTooltipTheme } from 'utils/toApexTooltipTheme'
 import AnchorTitle from 'components/AnchorTitle'
 import SecondaryCard from 'components/SecondaryCard'
@@ -70,6 +71,12 @@ const BarChart: React.FC<{
           tooltip: {
             theme: toApexTooltipTheme(resolvedTheme),
           },
+          responsive: [
+            {
+              breakpoint: desktopViewMinWidth,
+              options: { xaxis: { tickAmount: 4 } },
+            },
+          ],
           dataLabels: {
             formatter: (
               val: string | number | number[],
