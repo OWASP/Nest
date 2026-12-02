@@ -23,7 +23,7 @@ class TestEmailLogAdmin:
         admin_instance = EmailLogAdmin(EmailLog, site)
 
         assert admin_instance.list_display == (
-            "get_user",
+            "user",
             "snapshot",
             "status",
             "error_message",
@@ -32,9 +32,9 @@ class TestEmailLogAdmin:
         assert admin_instance.list_filter == ("status", "created_at")
         assert admin_instance.list_select_related == (
             "snapshot",
-            "snapshot_subscription__user",
+            "user",
         )
-        assert admin_instance.search_fields == ("snapshot_subscription__user__email",)
+        assert admin_instance.search_fields == ("user__email",)
 
     def test_has_no_add_permission(self):
         """Test admin prevents manual creation."""
@@ -59,30 +59,10 @@ class TestEmailLogAdmin:
         admin_instance = EmailLogAdmin(EmailLog, site)
 
         assert admin_instance.readonly_fields == (
+            "user",
             "snapshot_subscription",
             "snapshot",
             "status",
             "error_message",
             "created_at",
         )
-
-    def test_get_user_with_subscription(self):
-        """Test get_user returns user from snapshot subscription."""
-        site = AdminSite()
-        admin_instance = EmailLogAdmin(EmailLog, site)
-
-        obj = MagicMock(spec=EmailLog)
-        obj.snapshot_subscription = MagicMock()
-        obj.snapshot_subscription.user = "snapshot_user"
-
-        assert admin_instance.get_user(obj) == "snapshot_user"
-
-    def test_get_user_no_subscription(self):
-        """Test get_user returns dash when no subscription set."""
-        site = AdminSite()
-        admin_instance = EmailLogAdmin(EmailLog, site)
-
-        obj = MagicMock(spec=EmailLog)
-        obj.snapshot_subscription = None
-
-        assert admin_instance.get_user(obj) == "—"
