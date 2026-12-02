@@ -172,10 +172,6 @@ class ProgramMutation:
         if started_at is not None or ended_at is not None:
             effective_started_at = started_at if started_at is not None else program.started_at
             effective_ended_at = ended_at if ended_at is not None else program.ended_at
-            if effective_started_at is not None and timezone.is_naive(effective_started_at):
-                effective_started_at = timezone.make_aware(effective_started_at)
-            if effective_ended_at is not None and timezone.is_naive(effective_ended_at):
-                effective_ended_at = timezone.make_aware(effective_ended_at)
             if (
                 effective_started_at is not None
                 and effective_ended_at is not None
