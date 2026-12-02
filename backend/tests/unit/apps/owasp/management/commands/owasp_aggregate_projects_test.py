@@ -269,5 +269,3 @@ class TestOwaspAggregateProjects:
         assert mock_project.updated_at is None
         assert mock_project.commits_count == 0
         assert mock_project.stars_count == 0
-
-
