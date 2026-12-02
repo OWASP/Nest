@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
 from django.db import IntegrityError
+from django.utils import timezone
 from graphql import GraphQLError
 
 from apps.mentorship.api.internal.mutations.program import (
@@ -530,19 +531,9 @@ class TestUpdateProgram:
 
         mock_prog.save.assert_not_called()
 
-    @patch(
-        "apps.mentorship.api.internal.mutations.program.timezone.is_naive",
-        side_effect=[True, False, False],
-    )
-    @patch("apps.mentorship.api.internal.mutations.program.timezone.make_aware")
     @patch("apps.mentorship.api.internal.mutations.program.Program")
-    def test_update_program_normalizes_naive_input_date(
-        self, mock_program, mock_make_aware, mock_is_naive, mutation
-    ):
+    def test_update_program_normalizes_naive_input_date(self, mock_program, mutation):
         """Test naive input_data dates are normalized before comparing with aware stored dates."""
-        aware_end = datetime(2025, 10, 1, tzinfo=UTC)
-        mock_make_aware.return_value = aware_end
-
         info = _make_info(MagicMock())
         input_data = MagicMock()
         input_data.key = "prog-1"
@@ -562,12 +553,11 @@ class TestUpdateProgram:
         mock_prog.ended_at = datetime(2025, 8, 1, tzinfo=UTC)
         mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
 
-        result = mutation.update_program(info, input_data)
+        with timezone.override("UTC"):
+            result = mutation.update_program(info, input_data)
 
         assert result == mock_prog
-        assert mock_is_naive.call_count == 3
-        mock_make_aware.assert_called_once()
-        assert mock_prog.ended_at == aware_end
+        assert mock_prog.ended_at == datetime(2025, 10, 1, tzinfo=UTC)
         mock_prog.save.assert_called_once()
 
     @patch("apps.mentorship.api.internal.mutations.program.resolve_admins_from_logins")
