@@ -161,14 +161,21 @@ class ProgramMutation:
             )
             raise PermissionDenied(msg)
 
-        if (
-            input_data.ended_at is not None
-            and input_data.started_at is not None
-            and input_data.ended_at <= input_data.started_at
-        ):
-            msg = "End date must be after start date."
-            logger.warning("Validation error updating program '%s': %s", program.key, msg)
-            raise ValidationError(msg)
+        if input_data.started_at is not None or input_data.ended_at is not None:
+            effective_started_at = (
+                input_data.started_at if input_data.started_at is not None else program.started_at
+            )
+            effective_ended_at = (
+                input_data.ended_at if input_data.ended_at is not None else program.ended_at
+            )
+            if (
+                effective_started_at is not None
+                and effective_ended_at is not None
+                and effective_ended_at <= effective_started_at
+            ):
+                msg = "End date must be after start date."
+                logger.warning("Validation error updating program '%s': %s", program.key, msg)
+                raise ValidationError(msg)
 
         field_mapping = {
             "name": input_data.name,

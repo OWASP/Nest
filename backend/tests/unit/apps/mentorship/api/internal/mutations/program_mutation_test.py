@@ -431,6 +431,76 @@ class TestUpdateProgram:
         mock_prog.save.assert_called_once()
         mock_prog.admins.set.assert_not_called()
 
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_update_program_only_ended_at_before_existing_started_at(self, mock_program, mutation):
+        """Test ValidationError when updating only ended_at to <= existing started_at."""
+        info = _make_info(MagicMock())
+        input_data = MagicMock()
+        input_data.key = "prog-1"
+        input_data.started_at = None
+        input_data.ended_at = datetime(2025, 1, 1, tzinfo=UTC)
+
+        mock_prog = MagicMock()
+        mock_prog.has_admin.return_value = True
+        mock_prog.started_at = datetime(2025, 6, 1, tzinfo=UTC)
+        mock_prog.ended_at = datetime(2025, 8, 1, tzinfo=UTC)
+        mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
+
+        with pytest.raises(ValidationError, match="End date must be after start date"):
+            mutation.update_program(info, input_data)
+
+        mock_prog.save.assert_not_called()
+
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_update_program_only_started_at_after_existing_ended_at(self, mock_program, mutation):
+        """Test ValidationError when updating only started_at to >= existing ended_at."""
+        info = _make_info(MagicMock())
+        input_data = MagicMock()
+        input_data.key = "prog-1"
+        input_data.started_at = datetime(2025, 9, 1, tzinfo=UTC)
+        input_data.ended_at = None
+
+        mock_prog = MagicMock()
+        mock_prog.has_admin.return_value = True
+        mock_prog.started_at = datetime(2025, 6, 1, tzinfo=UTC)
+        mock_prog.ended_at = datetime(2025, 8, 1, tzinfo=UTC)
+        mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
+
+        with pytest.raises(ValidationError, match="End date must be after start date"):
+            mutation.update_program(info, input_data)
+
+        mock_prog.save.assert_not_called()
+
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_update_program_only_ended_at_valid_after_existing_started_at(
+        self, mock_program, mutation
+    ):
+        """Test updating only ended_at succeeds when it remains after existing started_at."""
+        info = _make_info(MagicMock())
+        input_data = MagicMock()
+        input_data.key = "prog-1"
+        input_data.name = None
+        input_data.description = None
+        input_data.mentees_limit = None
+        input_data.started_at = None
+        input_data.ended_at = datetime(2025, 10, 1, tzinfo=UTC)
+        input_data.domains = None
+        input_data.tags = None
+        input_data.status = None
+        input_data.admin_logins = None
+
+        mock_prog = MagicMock()
+        mock_prog.has_admin.return_value = True
+        mock_prog.started_at = datetime(2025, 6, 1, tzinfo=UTC)
+        mock_prog.ended_at = datetime(2025, 8, 1, tzinfo=UTC)
+        mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
+
+        result = mutation.update_program(info, input_data)
+
+        assert result == mock_prog
+        assert mock_prog.ended_at == datetime(2025, 10, 1, tzinfo=UTC)
+        mock_prog.save.assert_called_once()
+
     @patch("apps.mentorship.api.internal.mutations.program.resolve_admins_from_logins")
     @patch("apps.mentorship.api.internal.mutations.program.Program")
     def test_update_program_empty_admin_logins_raises_graphql_error(
