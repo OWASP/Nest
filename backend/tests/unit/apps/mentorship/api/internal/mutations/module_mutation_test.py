@@ -444,7 +444,7 @@ class TestModuleMutationAssignIssue:
 
     @patch("apps.mentorship.api.internal.mutations.module.Module")
     def test_assign_issue_module_not_found(self, mock_module):
-        """Test ObjectDoesNotExist when module not found."""
+        """Test MentorshipNotFoundError when module not found."""
         user = MagicMock()
         info = self._make_info(user)
         mock_module.objects.select_related.return_value.filter.return_value.first.return_value = (
@@ -453,7 +453,7 @@ class TestModuleMutationAssignIssue:
 
         mutation = ModuleMutation()
         issue_id = GlobalID("IssueNode", "1")
-        with pytest.raises(ObjectDoesNotExist, match="Module not found"):
+        with pytest.raises(MentorshipNotFoundError, match="Module not found"):
             mutation.assign_issue_to_user(
                 info,
                 module_key="bad",
@@ -476,7 +476,7 @@ class TestModuleMutationAssignIssue:
 
         mutation = ModuleMutation()
         issue_id = GlobalID("IssueNode", "1")
-        with pytest.raises(PermissionDenied, match="Only mentors of this module can assign"):
+        with pytest.raises(MentorshipPermissionDeniedError, match="Only mentors of this module can assign"):
             mutation.assign_issue_to_user(
                 info,
                 module_key="mod-1",
@@ -529,7 +529,7 @@ class TestModuleMutationAssignIssue:
 
         mutation = ModuleMutation()
         issue_id = GlobalID("IssueNode", "1")
-        with pytest.raises(ObjectDoesNotExist, match="Issue not found in this module"):
+        with pytest.raises(MentorshipNotFoundError, match="Issue not found in this module"):
             mutation.assign_issue_to_user(
                 info,
                 module_key="mod-1",
@@ -595,7 +595,7 @@ class TestModuleMutationUnassignIssue:
 
         mutation = ModuleMutation()
         issue_id = GlobalID("IssueNode", "1")
-        with pytest.raises(ObjectDoesNotExist, match="Module not found"):
+        with pytest.raises(MentorshipNotFoundError, match="Module not found"):
             mutation.unassign_issue_from_user(
                 info,
                 module_key="bad",
@@ -618,7 +618,7 @@ class TestModuleMutationUnassignIssue:
 
         mutation = ModuleMutation()
         issue_id = GlobalID("IssueNode", "1")
-        with pytest.raises(PermissionDenied):
+        with pytest.raises(MentorshipPermissionDeniedError):
             mutation.unassign_issue_from_user(
                 info,
                 module_key="mod-1",
@@ -762,7 +762,7 @@ class TestModuleMutationSetTaskDeadline:
 
     @patch("apps.mentorship.api.internal.mutations.module.Module")
     def test_set_deadline_module_not_found(self, mock_module):
-        """Test ObjectDoesNotExist when module not found."""
+        """Test MentorshipNotFoundError when module not found."""
         user = MagicMock()
         info = self._make_info(user)
         mock_module.objects.select_related.return_value.filter.return_value.first.return_value = (
@@ -770,7 +770,7 @@ class TestModuleMutationSetTaskDeadline:
         )
 
         mutation = ModuleMutation()
-        with pytest.raises(ObjectDoesNotExist, match="Module not found"):
+        with pytest.raises(MentorshipNotFoundError, match="Module not found"):
             mutation.set_task_deadline(
                 info,
                 module_key="bad",
@@ -794,7 +794,7 @@ class TestModuleMutationSetTaskDeadline:
         mock_mod.program.has_admin.return_value = False
 
         mutation = ModuleMutation()
-        with pytest.raises(PermissionDenied, match="Only mentors of this module can set"):
+        with pytest.raises(MentorshipPermissionDeniedError, match="Only mentors of this module can set"):
             mutation.set_task_deadline(
                 info,
                 module_key="mod-1",
@@ -819,7 +819,7 @@ class TestModuleMutationSetTaskDeadline:
         issue_qs.prefetch_related.return_value.filter.return_value.first.return_value = None
 
         mutation = ModuleMutation()
-        with pytest.raises(ObjectDoesNotExist, match="Issue not found in this module"):
+        with pytest.raises(MentorshipNotFoundError, match="Issue not found in this module"):
             mutation.set_task_deadline(
                 info,
                 module_key="mod-1",
@@ -847,7 +847,7 @@ class TestModuleMutationSetTaskDeadline:
         issue_qs.prefetch_related.return_value.filter.return_value.first.return_value = mock_issue
 
         mutation = ModuleMutation()
-        with pytest.raises(ValidationError, match="Cannot set deadline: issue has no assignees"):
+        with pytest.raises(MentorshipValidationError, match="Cannot set deadline: issue has no assignees"):
             mutation.set_task_deadline(
                 info,
                 module_key="mod-1",
@@ -959,14 +959,13 @@ class TestModuleMutationSetTaskDeadline:
         "deadline",
         [
             datetime(2024, 12, 31, tzinfo=UTC),
-            datetime(2026, 1, 1, tzinfo=UTC),
         ],
     )
     @patch("apps.mentorship.api.internal.mutations.module.Mentor")
     @patch("apps.mentorship.api.internal.mutations.module.Module")
     @patch("apps.mentorship.api.internal.mutations.module.timezone")
-    def test_set_deadline_before_module_start(self, mock_tz, mock_module, mock_mentor):
-        """Test ValidationError when deadline is before the module's start date."""
+    def test_set_deadline_before_module_start(self, mock_tz, mock_module, mock_mentor, deadline):
+        """Test MentorshipValidationError when deadline is before the module's start date."""
         user = MagicMock()
         info = self._make_info(user)
         mock_mod = MagicMock()
@@ -983,26 +982,27 @@ class TestModuleMutationSetTaskDeadline:
         issue_qs = mock_mod.issues.select_related.return_value
         issue_qs.prefetch_related.return_value.filter.return_value.first.return_value = mock_issue
 
-        early_deadline = datetime(2024, 12, 31, tzinfo=UTC)
         mock_tz.is_naive.return_value = False
         mock_tz.now.return_value = datetime(2025, 6, 1, tzinfo=UTC)
 
         mutation = ModuleMutation()
         issue_id = GlobalID("IssueNode", "1")
-        with pytest.raises(ValidationError, match="within the module's start and end dates"):
+        with pytest.raises(
+            MentorshipValidationError, match="within the module's start and end dates"
+        ):
             mutation.set_task_deadline(
                 info,
                 module_key="mod-1",
                 program_key="prog-1",
                 issue_id=issue_id,
-                deadline_at=early_deadline,
+                deadline_at=deadline,
             )
 
     @patch("apps.mentorship.api.internal.mutations.module.Mentor")
     @patch("apps.mentorship.api.internal.mutations.module.Module")
     @patch("apps.mentorship.api.internal.mutations.module.timezone")
     def test_set_deadline_after_module_end(self, mock_tz, mock_module, mock_mentor):
-        """Test ValidationError when deadline is after the module's end date."""
+        """Test MentorshipValidationError when deadline is after the module's end date."""
         user = MagicMock()
         info = self._make_info(user)
         mock_mod = MagicMock()
@@ -1019,12 +1019,15 @@ class TestModuleMutationSetTaskDeadline:
         issue_qs = mock_mod.issues.select_related.return_value
         issue_qs.prefetch_related.return_value.filter.return_value.first.return_value = mock_issue
 
+        late_deadline = datetime(2026, 1, 1, tzinfo=UTC)
         mock_tz.is_naive.return_value = False
         mock_tz.now.return_value = datetime(2025, 6, 1, tzinfo=UTC)
 
         mutation = ModuleMutation()
         issue_id = GlobalID("IssueNode", "1")
-        with pytest.raises(ValidationError, match="within the module's start and end dates"):
+        with pytest.raises(
+            MentorshipValidationError, match="within the module's start and end dates"
+        ):
             mutation.set_task_deadline(
                 info,
                 module_key="mod-1",
@@ -1215,7 +1218,7 @@ class TestModuleMutationClearTaskDeadline:
 
         mutation = ModuleMutation()
         issue_id = GlobalID("IssueNode", "1")
-        with pytest.raises(ObjectDoesNotExist, match="Module not found"):
+        with pytest.raises(MentorshipNotFoundError, match="Module not found"):
             mutation.clear_task_deadline(
                 info, module_key="bad", program_key="bad", issue_id=issue_id
             )
@@ -1234,7 +1237,7 @@ class TestModuleMutationClearTaskDeadline:
 
         mutation = ModuleMutation()
         issue_id = GlobalID("IssueNode", "1")
-        with pytest.raises(PermissionDenied, match="Only mentors of this module can clear"):
+        with pytest.raises(MentorshipPermissionDeniedError, match="Only mentors of this module can clear"):
             mutation.clear_task_deadline(
                 info, module_key="mod-1", program_key="prog-1", issue_id=issue_id
             )
@@ -1256,7 +1259,7 @@ class TestModuleMutationClearTaskDeadline:
 
         mutation = ModuleMutation()
         issue_id = GlobalID("IssueNode", "1")
-        with pytest.raises(ObjectDoesNotExist, match="Issue not found in this module"):
+        with pytest.raises(MentorshipNotFoundError, match="Issue not found in this module"):
             mutation.clear_task_deadline(
                 info, module_key="mod-1", program_key="prog-1", issue_id=issue_id
             )
@@ -1281,7 +1284,7 @@ class TestModuleMutationClearTaskDeadline:
 
         mutation = ModuleMutation()
         issue_id = GlobalID("IssueNode", "1")
-        with pytest.raises(ValidationError, match="Cannot clear deadline: issue has no assignees"):
+        with pytest.raises(MentorshipValidationError, match="Cannot clear deadline: issue has no assignees"):
             mutation.clear_task_deadline(
                 info, module_key="mod-1", program_key="prog-1", issue_id=issue_id
             )
