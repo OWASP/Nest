@@ -2,6 +2,7 @@
 
 from django.db import models
 
+from apps.nest.models import User
 from apps.owasp.models.snapshot import Snapshot
 from apps.owasp.models.snapshot_subscription import SnapshotSubscription
 
@@ -9,7 +10,8 @@ from apps.owasp.models.snapshot_subscription import SnapshotSubscription
 class EmailLog(models.Model):
     """Model for tracking sent digest emails and preventing duplicates.
 
-    Each log entry links a SnapshotSubscription to the Snapshot it was sent for.
+    Each log entry links a user and optionally a SnapshotSubscription
+    to the Snapshot it was sent for.
     The unique constraint ensures no duplicate emails per subscription per snapshot.
     """
 
@@ -35,9 +37,16 @@ class EmailLog(models.Model):
         SENT = "sent", "Sent"
         FAILED = "failed", "Failed"
 
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="email_logs",
+    )
     snapshot_subscription = models.ForeignKey(
         SnapshotSubscription,
-        on_delete=models.CASCADE,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
         related_name="email_logs",
     )
     snapshot = models.ForeignKey(
@@ -54,7 +63,7 @@ class EmailLog(models.Model):
 
     def __str__(self):
         """Return a string representation."""
-        return f"{self.snapshot_subscription.user} — {self.snapshot.key} ({self.status})"
+        return f"{self.user} — {self.snapshot.key} ({self.status})"
 
     @classmethod
     def is_duplicate(cls, *, snapshot, snapshot_subscription):
@@ -87,6 +96,7 @@ class EmailLog(models.Model):
 
         """
         return cls.objects.create(
+            user=snapshot_subscription.user,
             snapshot=snapshot,
             snapshot_subscription=snapshot_subscription,
             status=cls.Status.SENT,
@@ -106,6 +116,7 @@ class EmailLog(models.Model):
 
         """
         return cls.objects.create(
+            user=snapshot_subscription.user,
             snapshot=snapshot,
             snapshot_subscription=snapshot_subscription,
             status=cls.Status.FAILED,
