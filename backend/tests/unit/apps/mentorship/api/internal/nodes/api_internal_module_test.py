@@ -58,7 +58,8 @@ class FakeModuleNode:
         return _call_module_resolver(self, "mentees")
 
     def mock_issue_mentees(self, issue_id: GlobalID):
-        return _call_module_resolver(self, "issue_mentees", issue_id=issue_id)
+        info = MagicMock()
+        return _call_module_resolver(self, "issue_mentees", info, issue_id=issue_id)
 
     def mock_project_name(self):
         return _call_module_resolver(self, "project_name")
@@ -84,7 +85,8 @@ class FakeModuleNode:
         return _call_module_resolver(self, "issue_by_id", info, issue_id=issue_id)
 
     def mock_interested_users(self, issue_id: GlobalID):
-        return _call_module_resolver(self, "interested_users", issue_id=issue_id)
+        info = MagicMock()
+        return _call_module_resolver(self, "interested_users", info, issue_id=issue_id)
 
     def mock_task_deadline(self, issue_id: GlobalID):
         info = MagicMock()
@@ -330,6 +332,7 @@ class TestModuleNodeResolvers:
         expected_deadline = datetime(2025, 10, 26, tzinfo=UTC)
 
         info = MagicMock()
+        info.context.current_module = mock_module_node
         info.context.task_deadlines_by_issue = {101: expected_deadline}
 
         deadline = _call_module_resolver(
@@ -340,6 +343,7 @@ class TestModuleNodeResolvers:
     def test_module_node_task_deadline_with_bulk_load_not_found(self, mock_module_node):
         """Test task_deadline with bulk load but issue not in mapping."""
         info = MagicMock()
+        info.context.current_module = mock_module_node
         info.context.task_deadlines_by_issue = {102: datetime(2025, 10, 26, tzinfo=UTC)}
 
         deadline = _call_module_resolver(
@@ -379,6 +383,7 @@ class TestModuleNodeResolvers:
         expected_assigned_at = datetime(2025, 9, 15, tzinfo=UTC)
 
         info = MagicMock()
+        info.context.current_module = mock_module_node
         info.context.task_assigned_at_by_issue = {202: expected_assigned_at}
 
         assigned_at = _call_module_resolver(
@@ -389,6 +394,7 @@ class TestModuleNodeResolvers:
     def test_module_node_task_assigned_at_with_bulk_load_not_found(self, mock_module_node):
         """Test task_assigned_at with bulk load but issue not in mapping."""
         info = MagicMock()
+        info.context.current_module = mock_module_node
         info.context.task_assigned_at_by_issue = {203: datetime(2025, 9, 15, tzinfo=UTC)}
 
         assigned_at = _call_module_resolver(
@@ -660,3 +666,207 @@ class TestModuleNodeMenteeAccess:
         )
 
         assert result is None
+
+
+class TestModuleNodeSubResolverAuthorization:
+    """Tests for authorization and context scoping on ModuleNode sub-resolvers."""
+
+    def test_interested_users_denied_for_unauthorized_and_mentee(self, mock_module_node):
+        """Only program admins and module mentors may view interested_users."""
+        info = MagicMock()
+        info.context.request.user = MagicMock()
+        mock_module_node.program.has_admin.return_value = False
+        mock_module_node.has_mentor.return_value = False
+        mock_module_node.has_mentee.return_value = True
+
+        result = _call_module_resolver(
+            mock_module_node, "interested_users", info, issue_id=GlobalID("IssueNode", "10")
+        )
+
+        assert result == []
+        mock_module_node.issues.filter.assert_not_called()
+
+    def test_interested_users_allowed_for_program_admin(self, mock_module_node):
+        """Program admins can view interested_users even if not a module mentor."""
+        info = MagicMock()
+        info.context.request.user = MagicMock()
+        mock_module_node.program.has_admin.return_value = True
+        mock_module_node.has_mentor.return_value = False
+
+        with patch(
+            "apps.mentorship.models.issue_user_interest.IssueUserInterest.objects"
+        ) as mock_interest_objects:
+            interest = MagicMock(user=MagicMock(login="applicant1"))
+            mock_interests = mock_interest_objects.select_related.return_value
+            mock_interests.filter.return_value.order_by.return_value = [interest]
+            result = _call_module_resolver(
+                mock_module_node, "interested_users", info, issue_id=GlobalID("IssueNode", "10")
+            )
+
+        assert result == [interest.user]
+
+    def test_issue_mentees_unauthorized_returns_empty(self, mock_module_node):
+        """Unauthorized callers receive [] from issue_mentees."""
+        info = MagicMock()
+        info.context.request.user = MagicMock()
+        mock_module_node.program.has_admin.return_value = False
+        mock_module_node.has_mentor.return_value = False
+        mock_module_node.has_mentee.return_value = False
+
+        result = _call_module_resolver(
+            mock_module_node, "issue_mentees", info, issue_id=GlobalID("IssueNode", "123")
+        )
+
+        assert result == []
+        mock_module_node.issues.filter.assert_not_called()
+
+    def test_issue_mentees_mentee_scoped_to_assigned_issues(self, mock_module_node):
+        """Mentees can only inspect issue_mentees for issues assigned to them."""
+        github_user = MagicMock()
+        user = MagicMock(github_user=github_user)
+        info = MagicMock()
+        info.context.request.user = user
+        mock_module_node.program.has_admin.return_value = False
+        mock_module_node.has_mentor.return_value = False
+        mock_module_node.has_mentee.return_value = True
+
+        with (
+            patch("apps.mentorship.models.task.Task.objects") as mock_task_objects,
+            patch("apps.github.models.user.User.objects") as mock_user_objects,
+        ):
+            mock_task_filter = mock_task_objects.filter.return_value.select_related.return_value
+            mock_task_filter.values_list.return_value.distinct.return_value = ["assignee_id_1"]
+            mock_user_objects.filter.return_value.order_by.return_value = [MagicMock()]
+
+            result = _call_module_resolver(
+                mock_module_node, "issue_mentees", info, issue_id=GlobalID("IssueNode", "123")
+            )
+
+        assert len(result) == 1
+        mock_module_node.issues.filter.assert_called_once_with(pk=123, assignees=github_user)
+
+    def test_issue_mentees_mentee_without_github_user_returns_empty(self, mock_module_node):
+        """Mentees without a linked github_user receive [] from issue_mentees."""
+        info = MagicMock()
+        info.context.request.user = MagicMock(github_user=None)
+        mock_module_node.program.has_admin.return_value = False
+        mock_module_node.has_mentor.return_value = False
+        mock_module_node.has_mentee.return_value = True
+
+        result = _call_module_resolver(
+            mock_module_node, "issue_mentees", info, issue_id=GlobalID("IssueNode", "123")
+        )
+
+        assert result == []
+        mock_module_node.issues.filter.assert_not_called()
+
+    @pytest.mark.parametrize("field_name", ["task_deadline", "task_assigned_at"])
+    def test_task_timestamps_unauthorized_returns_none_even_with_context_cache(
+        self, mock_module_node, field_name
+    ):
+        """Unauthorized callers receive None even when context cache is populated."""
+        info = MagicMock()
+        info.context.request.user = MagicMock()
+        info.context.current_module = mock_module_node
+        info.context.task_deadlines_by_issue = {101: datetime(2025, 10, 26, tzinfo=UTC)}
+        info.context.task_assigned_at_by_issue = {101: datetime(2025, 9, 15, tzinfo=UTC)}
+        mock_module_node.program.has_admin.return_value = False
+        mock_module_node.has_mentor.return_value = False
+        mock_module_node.has_mentee.return_value = False
+
+        result = _call_module_resolver(
+            mock_module_node, field_name, info, issue_id=GlobalID("IssueNode", "101")
+        )
+
+        assert result is None
+
+    @pytest.mark.parametrize("field_name", ["task_deadline", "task_assigned_at"])
+    def test_task_timestamps_mentee_denied_for_unassigned_issue(
+        self, mock_module_node, field_name
+    ):
+        """Mentees cannot query task_deadline or task_assigned_at for unassigned issues."""
+        github_user = MagicMock()
+        info = MagicMock()
+        info.context.request.user = MagicMock(github_user=github_user)
+        info.context.current_module = mock_module_node
+        info.context.task_deadlines_by_issue = {101: datetime(2025, 10, 26, tzinfo=UTC)}
+        info.context.task_assigned_at_by_issue = {101: datetime(2025, 9, 15, tzinfo=UTC)}
+        mock_module_node.program.has_admin.return_value = False
+        mock_module_node.has_mentor.return_value = False
+        mock_module_node.has_mentee.return_value = True
+        mock_module_node.issues.filter.return_value.exists.return_value = False
+
+        result = _call_module_resolver(
+            mock_module_node, field_name, info, issue_id=GlobalID("IssueNode", "101")
+        )
+
+        assert result is None
+        mock_module_node.issues.filter.assert_called_once_with(pk=101, assignees=github_user)
+
+    @pytest.mark.parametrize("field_name", ["task_deadline", "task_assigned_at"])
+    def test_task_timestamps_mentee_allowed_for_assigned_issue(self, mock_module_node, field_name):
+        """Mentees assigned to an issue can read its task timestamp."""
+        expected = datetime(2025, 10, 26, tzinfo=UTC)
+        github_user = MagicMock()
+        info = MagicMock()
+        info.context.request.user = MagicMock(github_user=github_user)
+        info.context.current_module = mock_module_node
+        info.context.task_deadlines_by_issue = {101: expected}
+        info.context.task_assigned_at_by_issue = {101: expected}
+        mock_module_node.program.has_admin.return_value = False
+        mock_module_node.has_mentor.return_value = False
+        mock_module_node.has_mentee.return_value = True
+        mock_module_node.issues.filter.return_value.exists.return_value = True
+
+        result = _call_module_resolver(
+            mock_module_node, field_name, info, issue_id=GlobalID("IssueNode", "101")
+        )
+
+        assert result == expected
+        mock_module_node.issues.filter.assert_called_once_with(pk=101, assignees=github_user)
+
+    @pytest.mark.parametrize(
+        ("field_name", "context_attr", "db_field"),
+        [
+            ("task_deadline", "task_deadlines_by_issue", "deadline_at"),
+            ("task_assigned_at", "task_assigned_at_by_issue", "assigned_at"),
+        ],
+    )
+    def test_task_timestamps_ignore_cache_from_other_module(
+        self, mock_module_node, field_name, context_attr, db_field
+    ):
+        """Cached mappings from another module must not be reused across modules."""
+        stale_dt = datetime(2025, 1, 1, tzinfo=UTC)
+        actual_dt = datetime(2025, 11, 2, tzinfo=UTC)
+        other_module = FakeModuleNode()
+
+        info = MagicMock()
+        info.context.current_module = other_module
+        setattr(info.context, context_attr, {101: stale_dt})
+
+        with patch("apps.mentorship.models.task.Task.objects") as mock_task_objects:
+            mock_order_by = mock_task_objects.filter.return_value.order_by.return_value
+            mock_order_by.values_list.return_value.first.return_value = actual_dt
+            result = _call_module_resolver(
+                mock_module_node, field_name, info, issue_id=GlobalID("IssueNode", "101")
+            )
+
+        assert result == actual_dt
+        mock_task_objects.filter.assert_called_once_with(
+            module=mock_module_node, issue_id=101, **{f"{db_field}__isnull": False}
+        )
+
+    def test_issue_by_id_clears_stale_context_cache_for_different_module(self, mock_module_node):
+        """issue_by_id resets cached task maps when switching current_module."""
+        info = MagicMock()
+        info.context.current_module = FakeModuleNode()
+        info.context.task_deadlines_by_issue = {101: datetime(2025, 1, 1, tzinfo=UTC)}
+        info.context.task_assigned_at_by_issue = {101: datetime(2025, 1, 1, tzinfo=UTC)}
+
+        _call_module_resolver(
+            mock_module_node, "issue_by_id", info, issue_id=GlobalID("IssueNode", "42")
+        )
+
+        assert info.context.current_module is mock_module_node
+        assert info.context.task_deadlines_by_issue is None
+        assert info.context.task_assigned_at_by_issue is None
