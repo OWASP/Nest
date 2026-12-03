@@ -6,6 +6,7 @@ import strawberry
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 from graphql import GraphQLError
 
 from apps.github.models import User as GithubUser
@@ -161,21 +162,31 @@ class ProgramMutation:
             )
             raise PermissionDenied(msg)
 
-        if (
-            input_data.ended_at is not None
-            and input_data.started_at is not None
-            and input_data.ended_at <= input_data.started_at
-        ):
-            msg = "End date must be after start date."
-            logger.warning("Validation error updating program '%s': %s", program.key, msg)
-            raise ValidationError(msg)
+        started_at = input_data.started_at
+        if started_at is not None and timezone.is_naive(started_at):
+            started_at = timezone.make_aware(started_at)
+        ended_at = input_data.ended_at
+        if ended_at is not None and timezone.is_naive(ended_at):
+            ended_at = timezone.make_aware(ended_at)
+
+        if started_at is not None or ended_at is not None:
+            effective_started_at = started_at if started_at is not None else program.started_at
+            effective_ended_at = ended_at if ended_at is not None else program.ended_at
+            if (
+                effective_started_at is not None
+                and effective_ended_at is not None
+                and effective_ended_at <= effective_started_at
+            ):
+                msg = "End date must be after start date."
+                logger.warning("Validation error updating program '%s': %s", program.key, msg)
+                raise ValidationError(msg)
 
         field_mapping = {
             "name": input_data.name,
             "description": input_data.description,
             "mentees_limit": input_data.mentees_limit,
-            "started_at": input_data.started_at,
-            "ended_at": input_data.ended_at,
+            "started_at": started_at,
+            "ended_at": ended_at,
             "domains": input_data.domains,
             "tags": input_data.tags,
         }
