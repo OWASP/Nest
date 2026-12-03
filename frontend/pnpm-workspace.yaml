@@ -62,7 +62,8 @@ minimumReleaseAgeExclude:
   - brace-expansion@5.0.12
   - browserslist@4.28.7
   - caniuse-lite@1.0.30001806
-  - dompurify@3.4.17
+  - cross-spawn@7.1.2
+  - dompurify@3.4.18
   - electron-to-chromium@1.5.396
   - enhanced-resolve@5.24.3
   - es-module-lexer@2.3.1
@@ -88,13 +89,13 @@ minimumReleaseAgeExclude:
   - sharp@0.35.5
   - shell-quote@1.11.0
   - source-map-js@1.2.2
-  - terser@5.49.0
+  - terser@5.51.4
   - tmp@0.2.7
   - undici@8.12.3
   - uuid@11.1.1
   - webpack-sources@3.5.1
   - webpack@5.104.1
-  - ws@8.22.0
+  - ws@8.23.1
   - zod@4.6.7
 
 overrides:
@@ -113,8 +114,12 @@ overrides:
   brace-expansion@5: 5.0.12
   browserslist: 4.28.7
   compression: 1.8.2
+  # GHSA-ghv9-86vm-4v8m is fixed in 7.1.0. GHSA-w3gc-668g-rf8f is fixed in 7.1.1.
+  # 7.1.2 restores the batch-file directory for commands resolved from PATH.
+  cross-spawn@7: 7.1.2
   # GHSA-cg2g-xh64-v4q7, GHSA-mrv2-3pqr-j5jr, GHSA-c6gr-qvv4-5v3f: fixed in 3.4.17.
-  dompurify: 3.4.17
+  # GHSA-qm7q-q8h9-jg8q: SAFE_FOR_TEMPLATES bypass, fixed in 3.4.18.
+  dompurify: 3.4.18
   # GHSA-333x-w4r6-6crp, GHSA-w74x-v6f9-j3xg, GHSA-wjr9-j795-jxcr, GHSA-xhq7-xmqj-769h: fixed in 3.1.9.
   fast-uri: 3.1.9
   # GHSA-3g3m-2fjr-6pw4 is fixed in 14.0.2. GHSA-qxr8-q827-836c is fixed in 14.0.6.
@@ -141,6 +146,9 @@ overrides:
   # GHSA-pqg4-j6r4-53mv: quote() injection after a comment token, fixed in 1.11.0.
   shell-quote: 1.11.0
   source-map-js: 1.2.2
+  # GHSA-6jpm-p5cq-9q44: input sourcemap sourcesContent leak, fixed in 5.51.3.
+  # 5.51.4 drops source maps that 5.51.3 published by mistake.
+  terser@5: 5.51.4
   test-exclude: 7.0.2
   tmp: 0.2.7
   # jsdom 30 wants undici ^8.9.0. GHSA-4qv8-2p9j-2685, GHSA-f72v-6w45-q472,
@@ -148,7 +156,8 @@ overrides:
   undici: 8.12.3
   uuid: 11.1.1
   webpack@5: 5.104.1
-  ws@8: 8.22.0
+  # GHSA-37g9-w4hg-h9qr: unbounded automatic pong responses, fixed in 8.23.0.
+  ws@8: 8.23.1
   zod: 4.6.7
 
 publicHoistPattern:
