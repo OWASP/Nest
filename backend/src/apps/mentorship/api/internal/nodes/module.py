@@ -23,6 +23,61 @@ from apps.mentorship.models.task import Task
 MAX_LIMIT = 1000
 
 
+def _has_admin_or_mentor(module: "ModuleNode", user: object) -> bool:
+    """Return whether the user is a program admin or module mentor."""
+    return bool(module.program and (module.program.has_admin(user) or module.has_mentor(user)))
+
+
+def _get_module_access(module: "ModuleNode", user: object) -> tuple[bool, bool, object | None]:
+    """Return role flags and linked GitHub user for a module caller."""
+    is_admin_or_mentor = _has_admin_or_mentor(module, user)
+    is_mentee = bool(module.has_mentee(user))
+    github_user = (
+        getattr(user, "github_user", None) if is_mentee and not is_admin_or_mentor else None
+    )
+    return is_admin_or_mentor, is_mentee, github_user
+
+
+def _get_task_timestamp(
+    module: "ModuleNode",
+    info: Info,
+    issue_id: GlobalID,
+    *,
+    context_attr: str,
+    field_name: str,
+) -> datetime | None:
+    """Return a task timestamp for an issue if the caller is authorized."""
+    is_admin_or_mentor, is_mentee, github_user = _get_module_access(
+        module, info.context.request.user
+    )
+    if not is_admin_or_mentor and (not is_mentee or github_user is None):
+        return None
+
+    issue_pk = get_issue_pk(issue_id)
+    if (
+        not is_admin_or_mentor
+        and not module.issues.filter(pk=issue_pk, assignees=github_user).exists()
+    ):
+        return None
+
+    if getattr(info.context, "current_module", None) == module:
+        mapping = getattr(info.context, context_attr, None)
+        if mapping is not None:
+            return mapping.get(issue_pk)
+
+    filter_kwargs = {
+        "module": module,
+        "issue_id": issue_pk,
+        f"{field_name}__isnull": False,
+    }
+    return (
+        Task.objects.filter(**filter_kwargs)
+        .order_by("-assigned_at")
+        .values_list(field_name, flat=True)
+        .first()
+    )
+
+
 @strawberry.type
 class ModuleNode:
     """A GraphQL node representing a mentorship module."""
@@ -66,11 +121,19 @@ class ModuleNode:
         return list(User.objects.filter(id__in=mentee_users).order_by("login"))
 
     @strawberry.field
-    def issue_mentees(self, issue_id: GlobalID) -> list[UserNode]:
+    def issue_mentees(self, info: Info, issue_id: GlobalID) -> list[UserNode]:
         """Return mentees assigned to this module's issue identified by its Nest ID."""
-        issue_ids = list(
-            self.issues.filter(pk=get_issue_pk(issue_id)).values_list("id", flat=True)
+        is_admin_or_mentor, is_mentee, github_user = _get_module_access(
+            self, info.context.request.user
         )
+        if not is_admin_or_mentor and (not is_mentee or github_user is None):
+            return []
+
+        issue_filters: dict[str, object] = {"pk": get_issue_pk(issue_id)}
+        if not is_admin_or_mentor:
+            issue_filters["assignees"] = github_user
+
+        issue_ids = list(self.issues.filter(**issue_filters).values_list("id", flat=True))
         if not issue_ids:
             return []
 
@@ -94,12 +157,10 @@ class ModuleNode:
         self, info: Info, limit: int = 20, offset: int = 0, label: str | None = None
     ) -> list[IssueNode]:
         """Return paginated issues linked to this module, optionally filtered by label."""
-        user = info.context.request.user
-        is_admin_or_mentor = self.program and (
-            self.program.has_admin(user) or self.has_mentor(user)
+        is_admin_or_mentor, is_mentee, github_user = _get_module_access(
+            self, info.context.request.user
         )
-        is_mentee = self.has_mentee(user)
-        if not is_admin_or_mentor and not is_mentee:
+        if not is_admin_or_mentor and (not is_mentee or github_user is None):
             return []
 
         info.context.current_module = self
@@ -140,9 +201,6 @@ class ModuleNode:
         )
 
         if is_mentee and not is_admin_or_mentor:
-            github_user = getattr(user, "github_user", None)
-            if github_user is None:
-                return []
             queryset = queryset.filter(assignees=github_user)
 
         if label and label != "all":
@@ -153,20 +211,15 @@ class ModuleNode:
     @strawberry.field
     def issues_count(self, info: Info, label: str | None = None) -> int:
         """Return the count of issues visible to the caller, optionally filtered by label."""
-        user = info.context.request.user
-        is_admin_or_mentor = self.program and (
-            self.program.has_admin(user) or self.has_mentor(user)
+        is_admin_or_mentor, is_mentee, github_user = _get_module_access(
+            self, info.context.request.user
         )
-        is_mentee = self.has_mentee(user)
-        if not is_admin_or_mentor and not is_mentee:
+        if not is_admin_or_mentor and (not is_mentee or github_user is None):
             return 0
 
         queryset = self.issues
 
         if is_mentee and not is_admin_or_mentor:
-            github_user = getattr(user, "github_user", None)
-            if github_user is None:
-                return 0
             queryset = queryset.filter(assignees=github_user)
 
         if label and label != "all":
@@ -188,15 +241,16 @@ class ModuleNode:
     @strawberry.field
     def issue_by_id(self, info: Info, issue_id: GlobalID) -> IssueNode | None:
         """Return a single issue by its Nest ID within this module's linked issues."""
-        user = info.context.request.user
-        is_admin_or_mentor = self.program and (
-            self.program.has_admin(user) or self.has_mentor(user)
+        is_admin_or_mentor, is_mentee, github_user = _get_module_access(
+            self, info.context.request.user
         )
-        is_mentee = self.has_mentee(user)
-        if not is_admin_or_mentor and not is_mentee:
+        if not is_admin_or_mentor and (not is_mentee or github_user is None):
             return None
 
-        info.context.current_module = self
+        if getattr(info.context, "current_module", None) != self:
+            info.context.current_module = self
+            info.context.task_deadlines_by_issue = None
+            info.context.task_assigned_at_by_issue = None
 
         issues = (
             self.issues.select_related("repository", "author")
@@ -209,16 +263,16 @@ class ModuleNode:
         )
 
         if is_mentee and not is_admin_or_mentor:
-            github_user = getattr(user, "github_user", None)
-            if github_user is None:
-                return None
             issues = issues.filter(assignees=github_user)
 
         return issues.first()
 
     @strawberry.field
-    def interested_users(self, issue_id: GlobalID) -> list[UserNode]:
+    def interested_users(self, info: Info, issue_id: GlobalID) -> list[UserNode]:
         """Return users interested in this module's issue identified by its Nest ID."""
+        if not _has_admin_or_mentor(self, info.context.request.user):
+            return []
+
         issue_ids = list(
             self.issues.filter(pk=get_issue_pk(issue_id)).values_list("id", flat=True)
         )
@@ -234,38 +288,23 @@ class ModuleNode:
     @strawberry.field
     def task_deadline(self, info: Info, issue_id: GlobalID) -> datetime | None:
         """Return the deadline for the latest assigned task linked to this module and issue."""
-        mapping = getattr(info.context, "task_deadlines_by_issue", None)
-        if mapping is not None:
-            return mapping.get(get_issue_pk(issue_id))
-
-        # fallback (single issue query)
-        return (
-            Task.objects.filter(
-                module=self,
-                issue_id=get_issue_pk(issue_id),
-                deadline_at__isnull=False,
-            )
-            .order_by("-assigned_at")
-            .values_list("deadline_at", flat=True)
-            .first()
+        return _get_task_timestamp(
+            self,
+            info,
+            issue_id,
+            context_attr="task_deadlines_by_issue",
+            field_name="deadline_at",
         )
 
     @strawberry.field
     def task_assigned_at(self, info: Info, issue_id: GlobalID) -> datetime | None:
         """Return the latest assignment time for tasks linked to this module and issue."""
-        mapping = getattr(info.context, "task_assigned_at_by_issue", None)
-        if mapping is not None:
-            return mapping.get(get_issue_pk(issue_id))
-
-        return (
-            Task.objects.filter(
-                module=self,
-                issue_id=get_issue_pk(issue_id),
-                assigned_at__isnull=False,
-            )
-            .order_by("-assigned_at")
-            .values_list("assigned_at", flat=True)
-            .first()
+        return _get_task_timestamp(
+            self,
+            info,
+            issue_id,
+            context_attr="task_assigned_at_by_issue",
+            field_name="assigned_at",
         )
 
     @strawberry.field
