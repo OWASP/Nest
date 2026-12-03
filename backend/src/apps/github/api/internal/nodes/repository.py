@@ -1,12 +1,16 @@
 """GitHub repository GraphQL node."""
 
-from collections.abc import Sequence
 from typing import TYPE_CHECKING, Annotated
 
 import strawberry
 import strawberry_django
 from django.db.models import Prefetch
-from strawberry.types import Info
+from graphql import (
+    GraphQLField,
+    GraphQLResolveInfo,
+    get_argument_values,
+)
+from graphql.language.ast import VariableNode
 
 from apps.common.utils import normalize_limit
 from apps.github.api.internal.nodes.issue import IssueNode
@@ -26,44 +30,57 @@ RECENT_MILESTONES_LIMIT = 5
 RECENT_RELEASES_LIMIT = 5
 
 
-def _extract_recent_milestones_limits(selections: Sequence[object]) -> list[int | None]:
-    """Extract normalized limits from recentMilestones selections.
+def _get_recent_milestones_limit(info: GraphQLResolveInfo) -> int | None:
+    """Extract normalized limit for recentMilestones from GraphQL resolve info.
 
     Args:
-        selections (Sequence[object]): GraphQL field selections to inspect.
+        info (GraphQLResolveInfo): GraphQL resolve info for the recentMilestones field.
 
     Returns:
-        list[int | None]: Normalized limits for each recentMilestones selection.
+        int | None: Normalized limit, or None if the requested limit is invalid.
 
     """
-    limits: list[int | None] = []
-    for selection in selections:
-        if getattr(selection, "name", None) == "recentMilestones":
-            arguments = getattr(selection, "arguments", {}) or {}
-            raw_limit = arguments.get("limit", RECENT_MILESTONES_LIMIT)
-            limits.append(normalize_limit(raw_limit, MAX_LIMIT))
-        elif nested := getattr(selection, "selections", None):
-            limits.extend(_extract_recent_milestones_limits(nested))
-    return limits
+    field_nodes = getattr(info, "field_nodes", None) or ()
+    field_node = field_nodes[0] if field_nodes else None
+    if field_node is None or field_node.name.value != "recentMilestones":
+        return RECENT_MILESTONES_LIMIT
+
+    variable_values = getattr(info, "variable_values", None) or {}
+    parent_type = getattr(info, "parent_type", None)
+    fields = getattr(parent_type, "fields", None)
+    field_def = fields.get(field_node.name.value) if fields else None
+
+    if isinstance(field_def, GraphQLField):
+        arguments = get_argument_values(field_def, field_node, variable_values)
+        return normalize_limit(arguments.get("limit", RECENT_MILESTONES_LIMIT), MAX_LIMIT)
+
+    limit_arg = next(
+        (arg for arg in (field_node.arguments or ()) if arg.name.value == "limit"),
+        None,
+    )
+    if limit_arg is None:
+        return RECENT_MILESTONES_LIMIT
+
+    arg_value = limit_arg.value
+    raw_limit = (
+        variable_values.get(arg_value.name.value, RECENT_MILESTONES_LIMIT)
+        if isinstance(arg_value, VariableNode)
+        else getattr(arg_value, "value", None)
+    )
+    return normalize_limit(raw_limit, MAX_LIMIT)
 
 
-def _get_recent_milestones_prefetch(info: Info) -> Prefetch:
+def _get_recent_milestones_prefetch(info: GraphQLResolveInfo) -> Prefetch:
     """Build a Prefetch for recent milestones bounded by the requested limit.
 
     Args:
-        info (Info): GraphQL execution info for the parent field.
+        info (GraphQLResolveInfo): GraphQL resolve info for the recentMilestones field.
 
     Returns:
         Prefetch: Prefetch configured for the requested recentMilestones limit.
 
     """
-    limits = _extract_recent_milestones_limits(getattr(info, "selected_fields", ()))
-    if not limits:
-        prefetch_limit: int | None = RECENT_MILESTONES_LIMIT
-    else:
-        valid_limits = [limit for limit in limits if limit is not None]
-        prefetch_limit = max(valid_limits) if valid_limits else None
-
+    prefetch_limit = _get_recent_milestones_limit(info)
     queryset = (
         Milestone.objects.none()
         if prefetch_limit is None
