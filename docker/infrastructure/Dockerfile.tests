@@ -1,8 +1,8 @@
 ARG OWASP_GID=1000
 ARG OWASP_UID=1000
 
-# Keep hashicorp/terraform digest in sync with docker/code-checks/Dockerfile.
-FROM hashicorp/terraform:1.17.1@sha256:a5d5a5a892c98f60fcbfa81eac2a40fc19e7b3fa7719bccae10ff6111d22524a AS terraform
+# Keep ghcr.io/opentofu/opentofu digest in sync with docker/code-checks/Dockerfile.
+FROM ghcr.io/opentofu/opentofu:1.13.11-minimal@sha256:e7cb7de7e0da44750e7023987ce7a9792c32965a538d21427dce33015fdb607e AS opentofu
 FROM python:3.13.17-alpine3.23@sha256:df8241c52fff8aefebb789ce9e140fb20e9f1f1ff9e5bca28b2064831eb6ff04 AS builder
 
 ARG OWASP_GID
@@ -67,7 +67,7 @@ ENV FORCE_COLOR=1 \
 WORKDIR /home/owasp
 USER owasp
 
-COPY --from=terraform --chmod=555 --chown=root:root /bin/terraform /usr/local/bin/terraform
+COPY --from=opentofu --chmod=555 --chown=root:root /usr/local/bin/tofu /usr/local/bin/tofu
 COPY --from=builder --chown=owasp:owasp /home/owasp /home/owasp
 
 WORKDIR /home/owasp/infrastructure
