@@ -207,6 +207,7 @@ class TestIssueNode(GraphQLNodeBaseTest):
 
         mock_info = Mock()
         mock_info.context = Mock()
+        mock_info.context.current_module = None
         mock_info.context.task_deadlines_by_issue = None
 
         with patch("apps.mentorship.models.task.Task.objects") as mock_task_objects:
@@ -218,4 +219,27 @@ class TestIssueNode(GraphQLNodeBaseTest):
             assert result == expected_date
             mock_task_objects.filter.assert_called_once_with(
                 issue=mock_issue, deadline_at__isnull=False
+            )
+
+    def test_task_deadline_without_bulk_load_mapping_scoped_to_current_module(self):
+        """Test task_deadline fallback scopes query to info.context.current_module when set."""
+        expected_date = datetime(2025, 10, 26, tzinfo=UTC)
+        mock_issue = Mock()
+        mock_issue.pk = 123
+        mock_module = Mock()
+
+        mock_info = Mock()
+        mock_info.context = Mock()
+        mock_info.context.current_module = mock_module
+        mock_info.context.task_deadlines_by_issue = None
+
+        with patch("apps.mentorship.models.task.Task.objects") as mock_task_objects:
+            mock_query = mock_task_objects.filter.return_value.order_by.return_value
+            mock_query.values_list.return_value.first.return_value = expected_date
+
+            field = self._get_field_by_name("task_deadline", IssueNode)
+            result = field.base_resolver.wrapped_func(None, mock_issue, mock_info)
+            assert result == expected_date
+            mock_task_objects.filter.assert_called_once_with(
+                issue=mock_issue, deadline_at__isnull=False, module=mock_module
             )

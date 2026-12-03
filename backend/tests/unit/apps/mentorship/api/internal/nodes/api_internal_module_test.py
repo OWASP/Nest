@@ -705,6 +705,68 @@ class TestModuleNodeSubResolverAuthorization:
 
         assert result == [interest.user]
 
+    def test_interested_users_allowed_for_mentor_only(self, mock_module_node):
+        """Module mentors can view interested_users even when not a program admin."""
+        info = MagicMock()
+        info.context.request.user = MagicMock()
+        mock_module_node.program.has_admin.return_value = False
+        mock_module_node.has_mentor.return_value = True
+        mock_module_node.has_mentee.return_value = False
+
+        with patch(
+            "apps.mentorship.models.issue_user_interest.IssueUserInterest.objects"
+        ) as mock_interest_objects:
+            interest = MagicMock(user=MagicMock(login="applicant1"))
+            mock_interests = mock_interest_objects.select_related.return_value
+            mock_interests.filter.return_value.order_by.return_value = [interest]
+            result = _call_module_resolver(
+                mock_module_node, "interested_users", info, issue_id=GlobalID("IssueNode", "10")
+            )
+
+        assert result == [interest.user]
+
+    def test_issue_mentees_allowed_for_mentor_only(self, mock_module_node):
+        """Module mentors can view issue_mentees even when not a program admin."""
+        info = MagicMock()
+        info.context.request.user = MagicMock()
+        mock_module_node.program.has_admin.return_value = False
+        mock_module_node.has_mentor.return_value = True
+        mock_module_node.has_mentee.return_value = False
+
+        with (
+            patch("apps.mentorship.models.task.Task.objects") as mock_task_objects,
+            patch("apps.github.models.user.User.objects") as mock_user_objects,
+        ):
+            mock_task_filter = mock_task_objects.filter.return_value.select_related.return_value
+            mock_task_filter.values_list.return_value.distinct.return_value = ["assignee_id_1"]
+            mock_user_objects.filter.return_value.order_by.return_value = [MagicMock()]
+
+            result = _call_module_resolver(
+                mock_module_node, "issue_mentees", info, issue_id=GlobalID("IssueNode", "123")
+            )
+
+        assert len(result) == 1
+        mock_module_node.issues.filter.assert_called_once_with(pk=123)
+
+    @pytest.mark.parametrize("field_name", ["task_deadline", "task_assigned_at"])
+    def test_task_timestamps_allowed_for_mentor_only(self, mock_module_node, field_name):
+        """Module mentors can read task timestamps even when not a program admin."""
+        expected = datetime(2025, 10, 26, tzinfo=UTC)
+        info = MagicMock()
+        info.context.request.user = MagicMock()
+        info.context.current_module = mock_module_node
+        info.context.task_deadlines_by_issue = {101: expected}
+        info.context.task_assigned_at_by_issue = {101: expected}
+        mock_module_node.program.has_admin.return_value = False
+        mock_module_node.has_mentor.return_value = True
+        mock_module_node.has_mentee.return_value = False
+
+        result = _call_module_resolver(
+            mock_module_node, field_name, info, issue_id=GlobalID("IssueNode", "101")
+        )
+
+        assert result == expected
+
     def test_issue_mentees_unauthorized_returns_empty(self, mock_module_node):
         """Unauthorized callers receive [] from issue_mentees."""
         info = MagicMock()
