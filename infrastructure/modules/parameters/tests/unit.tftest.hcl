@@ -578,7 +578,7 @@ run "test_slack_bot_token_path_format" {
 run "test_django_secret_key_length" {
   command = plan
   assert {
-    condition     = random_string.django_secret_key.length == 50
+    condition     = random_password.django_secret_key.length == 50
     error_message = "Django secret key must be 50 characters long."
   }
 }
@@ -586,7 +586,7 @@ run "test_django_secret_key_length" {
 run "test_django_secret_key_has_special_chars" {
   command = plan
   assert {
-    condition     = random_string.django_secret_key.special == true
+    condition     = random_password.django_secret_key.special == true
     error_message = "Django secret key must include special characters."
   }
 }
@@ -594,7 +594,7 @@ run "test_django_secret_key_has_special_chars" {
 run "test_nextauth_secret_length" {
   command = plan
   assert {
-    condition     = random_string.nextauth_secret.length == 32
+    condition     = random_password.nextauth_secret.length == 32
     error_message = "NextAuth secret must be 32 characters long."
   }
 }
@@ -602,7 +602,7 @@ run "test_nextauth_secret_length" {
 run "test_nextauth_secret_has_special_chars" {
   command = plan
   assert {
-    condition     = random_string.nextauth_secret.special == true
+    condition     = random_password.nextauth_secret.special == true
     error_message = "NextAuth secret must include special characters."
   }
 }

@@ -180,7 +180,7 @@ resource "aws_ssm_parameter" "django_secret_key" {
   name        = "/${var.project_name}/${var.environment}/DJANGO_SECRET_KEY"
   tags        = var.common_tags
   type        = "SecureString"
-  value       = random_string.django_secret_key.result
+  value       = random_password.django_secret_key.result
 }
 
 resource "aws_ssm_parameter" "django_settings_module" {
@@ -314,7 +314,7 @@ resource "aws_ssm_parameter" "nextauth_secret" {
   name        = "/${var.project_name}/${var.environment}/NEXTAUTH_SECRET"
   tags        = var.common_tags
   type        = "SecureString"
-  value       = random_string.nextauth_secret.result
+  value       = random_password.nextauth_secret.result
 }
 
 resource "aws_ssm_parameter" "nextauth_url" {
@@ -343,12 +343,12 @@ resource "aws_ssm_parameter" "slack_bot_token" {
 }
 
 
-resource "random_string" "django_secret_key" {
+resource "random_password" "django_secret_key" {
   length  = 50
   special = true
 }
 
-resource "random_string" "nextauth_secret" {
+resource "random_password" "nextauth_secret" {
   length  = 32
   special = true
 }
