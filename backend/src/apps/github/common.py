@@ -254,10 +254,11 @@ def sync_issue_comments(gh_client: Github, issue: Issue):
         gh_repository = gh_client.get_repo(repository.path)
         gh_issue = gh_repository.get_issue(number=issue.number)
 
+        # With no stored comments, fetch them all: the issue's own `updated_at` is
+        # never older than its comments, so it would filter existing ones out.
+        latest_comment = issue.latest_comment
         since = (
-            (issue.latest_comment.updated_at or issue.latest_comment.created_at)
-            if issue.latest_comment
-            else getattr(issue, "updated_at", None)
+            (latest_comment.updated_at or latest_comment.created_at) if latest_comment else None
         )
 
         gh_comments = gh_issue.get_comments(since=since) if since else gh_issue.get_comments()
