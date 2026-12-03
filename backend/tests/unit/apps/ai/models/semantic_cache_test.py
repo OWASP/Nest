@@ -3,6 +3,9 @@
 import math
 from unittest.mock import Mock, patch
 
+import pytest
+from django.db import connection
+
 from apps.ai.models.chunk import EMBEDDING_DIMENSIONS
 from apps.ai.models.semantic_cache import SemanticCache
 from apps.common.models import TimestampedModel
@@ -59,6 +62,43 @@ class TestSemanticCacheModel:
 
 
 class TestSemanticCacheGetCachedResponse:
+    @pytest.mark.parametrize("entry_ids", [None, (), (41,)])
+    def test_scoped_lookup_cannot_search_unowned_entries(self, mocker, entry_ids):
+        objects = mocker.patch("apps.ai.models.semantic_cache.SemanticCache.objects")
+        embedder = mocker.patch("apps.ai.embeddings.factory.get_embedder")
+        embedder.return_value.embed_query.return_value = [0.1] * EMBEDDING_DIMENSIONS
+        (
+            objects.filter.return_value.annotate.return_value.filter.return_value
+        ).order_by.return_value.first.return_value = None
+        assert SemanticCache.get_cached_response("test", entry_ids=entry_ids) is None
+        filters = objects.filter.call_args.kwargs
+        if entry_ids:
+            assert filters["pk__in"] == entry_ids
+        elif entry_ids is not None:
+            assert filters["pk__isnull"] is True
+            assert "pk__in" not in filters
+        else:
+            assert "pk__in" not in filters
+            assert "pk__isnull" not in filters
+
+    @pytest.mark.parametrize(
+        ("entry_ids", "predicate"),
+        [((), '"id" IS NULL'), ((41,), '"id" IN')],
+    )
+    def test_scoped_misses_execute_sql(self, mocker, entry_ids, predicate):
+        embedder = mocker.patch("apps.ai.embeddings.factory.get_embedder")
+        embedder.return_value.embed_query.return_value = [0.1] * EMBEDDING_DIMENSIONS
+        cursor = mocker.patch.object(connection, "cursor").return_value
+        cursor.fetchmany.return_value = []
+
+        assert SemanticCache.get_cached_response("test", entry_ids=entry_ids) is None
+
+        cursor.execute.assert_called_once()
+        sql, params = cursor.execute.call_args.args
+        assert predicate in sql
+        if entry_ids:
+            assert 41 in params
+
     @patch("apps.ai.embeddings.factory.get_embedder")
     @patch("apps.ai.models.semantic_cache.SemanticCache.objects")
     def test_cache_hit_returns_response_text(self, mock_objects, mock_get_embedder):

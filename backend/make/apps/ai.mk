@@ -55,3 +55,26 @@ ai-update-slack-message-chunks:
 ai-update-slack-message-context:
 	@echo "Updating Slack message context"
 	@CMD="python manage.py ai_update_slack_message_context" $(MAKE) backend-exec-nestbot-command
+
+##@ AI Evaluation
+
+AI_TEST_ENV_FILE ?= .env.unit-tests
+AI_EVALUATION_ARGS ?=
+AI_EVALUATION_TEST_PATHS := tests/unit/apps/ai/evaluation/ \
+	tests/unit/apps/ai/models/semantic_cache_test.py tests/unit/apps/ai/semantic_cache_test.py
+
+.PHONY: test-ai-evaluation ai-evaluate ai-evaluate-cache
+test-ai-evaluation: ## Run AI evaluation unit tests
+ifeq ($(EXEC_MODE),direct)
+	@cd backend
+	poetry run -- dotenv -f "$(AI_TEST_ENV_FILE)" run --no-override -- \
+		pytest $(AI_EVALUATION_TEST_PATHS) -o addopts='' -q
+else
+	@$(MAKE) backend-test-unit PYTEST_ARGS="$(AI_EVALUATION_TEST_PATHS) -o addopts='' -q"
+endif
+
+ai-evaluate: ## Run an AI benchmark (requires --live in AI_EVALUATION_ARGS)
+	@CMD="python manage.py ai_evaluate $(AI_EVALUATION_ARGS)" $(MAKE) backend-exec-nestbot-command
+
+ai-evaluate-cache: ## Compare bypassed/cold/warm cache (requires --live in AI_EVALUATION_ARGS)
+	@CMD="python manage.py ai_evaluate --scope assistant_flow --scenario relevant --cache-comparison $(AI_EVALUATION_ARGS)" $(MAKE) backend-exec-nestbot-command
