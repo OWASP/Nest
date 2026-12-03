@@ -68,9 +68,17 @@ FROM python:3.13.18-alpine3.23@sha256:bf88c40985006a79ca25458159a4da1dffc457f9ae
 ARG OWASP_GID
 ARG OWASP_UID
 
+# Package floors clear Alpine 3.23 fixes for CVE-2026-140044 and the OpenSSL 3.5.10 advisories.
 RUN apk --no-cache update && \
     apk --no-cache upgrade && \
-    apk --no-cache add make "postgresql16-client>=16.16-r0" && \
+    apk --no-cache add \
+        "busybox>=1.37.0-r31" \
+        "busybox-binsh>=1.37.0-r31" \
+        "ssl_client>=1.37.0-r31" \
+        "libcrypto3>=3.5.10-r0" \
+        "libssl3>=3.5.10-r0" \
+        "make>=4.4.1-r3" \
+        "postgresql16-client>=16.16-r0" && \
     rm -rf /usr/local/lib/python*/site-packages/pip \
            /usr/local/lib/python*/site-packages/pip-*.dist-info \
            /usr/local/bin/pip* \
@@ -125,12 +133,25 @@ FROM python:3.13.18-alpine3.23@sha256:bf88c40985006a79ca25458159a4da1dffc457f9ae
 ARG OWASP_GID
 ARG OWASP_UID
 
+# Package floors clear Alpine 3.23 fixes for CVE-2026-140044 and the OpenSSL 3.5.10 advisories.
 RUN apk --no-cache update && \
     apk --no-cache upgrade && \
-    apk --no-cache add ffmpeg make "postgresql16-client>=16.16-r0" \
-    # WeasyPrint dependencies: https://doc.courtbouillon.org/weasyprint/stable/first_steps.html
-    so:libfontconfig.so.1 so:libgobject-2.0.so.0 so:libharfbuzz-subset.so.0 \
-    so:libharfbuzz.so.0 so:libpango-1.0.so.0 so:libpangoft2-1.0.so.0 ttf-freefont && \
+    apk --no-cache add \
+        "busybox>=1.37.0-r31" \
+        "busybox-binsh>=1.37.0-r31" \
+        "ssl_client>=1.37.0-r31" \
+        "ffmpeg>=8.0.1-r1" \
+        "libcrypto3>=3.5.10-r0" \
+        "libssl3>=3.5.10-r0" \
+        "make>=4.4.1-r3" \
+        "postgresql16-client>=16.16-r0" \
+        # WeasyPrint dependencies: https://doc.courtbouillon.org/weasyprint/stable/first_steps.html
+        "fontconfig>=2.17.1-r0" \
+        "glib>=2.86.5-r0" \
+        "harfbuzz>=12.2.0-r0" \
+        "harfbuzz-subset>=12.2.0-r0" \
+        "pango>=1.56.4-r0" \
+        "ttf-freefont>=20120503-r4" && \
     rm -rf /usr/local/lib/python*/site-packages/pip \
            /usr/local/lib/python*/site-packages/pip-*.dist-info \
            /usr/local/bin/pip* \

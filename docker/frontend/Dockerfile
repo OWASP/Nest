@@ -24,7 +24,7 @@ RUN mkdir -p ${APK_CACHE_DIR} && \
 
 RUN --mount=type=cache,target=${APK_CACHE_DIR} \
     apk --no-cache update && \
-    apk --no-cache add libc6-compat
+    apk --no-cache add "libc6-compat>=1.1.0-r4"
 
 WORKDIR /app
 
@@ -59,8 +59,15 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
 
 # libstdc++ is required by the Node binary (ldd); busybox wget/shell cover ECS health checks.
+# Package floors clear Alpine 3.24 fixes for CVE-2026-140044 and the OpenSSL 3.5.9 advisories.
 RUN apk --no-cache upgrade && \
-    apk --no-cache add libstdc++=15.2.0-r5 && \
+    apk --no-cache add \
+        "busybox>=1.37.0-r32" \
+        "busybox-binsh>=1.37.0-r32" \
+        "ssl_client>=1.37.0-r32" \
+        "libcrypto3>=3.5.9-r2" \
+        "libssl3>=3.5.9-r2" \
+        "libstdc++>=15.2.0-r5" && \
     addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 -G nodejs nextjs && \
     rm -rf /var/cache/apk/* /var/tmp/* /tmp/*
