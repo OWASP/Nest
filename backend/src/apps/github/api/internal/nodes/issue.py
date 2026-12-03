@@ -101,11 +101,12 @@ class IssueNode(strawberry.relay.Node):
         if mapping is not None:
             return mapping.get(root.pk)
 
+        filters: dict[str, object] = {"issue": root, "deadline_at__isnull": False}
+        if (current_module := getattr(info.context, "current_module", None)) is not None:
+            filters["module"] = current_module
+
         return (
-            Task.objects.filter(
-                issue=root,
-                deadline_at__isnull=False,
-            )
+            Task.objects.filter(**filters)
             .order_by("-assigned_at")
             .values_list("deadline_at", flat=True)
             .first()
