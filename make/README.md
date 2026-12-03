@@ -28,10 +28,10 @@ Use one singular, goal-based filename for each target group:
 - `check.mk` — quality checks and `check-test*` compositions
 - `help.mk`
 - `maintenance.mk`
+- `opentofu.mk`
 - `run.mk`
 - `security.mk`
 - `shell.mk`
-- `terraform.mk`
 - `test.mk`
 
 Keep the root `makefile` as a thin aggregator that includes these files.
