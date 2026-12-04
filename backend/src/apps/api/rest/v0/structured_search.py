@@ -3,7 +3,6 @@
 from typing import TypedDict
 
 from django.db.models import Q
-from pyparsing import QuotedString
 
 from apps.common.search.query_parser import (
     QueryParser,
@@ -32,9 +31,6 @@ STRING_LOOKUP_MAPPING = {
     "exact": "",
 }
 
-# Decode string values only at the ORM boundary; the shared parser preserves quotes.
-STRING_VALUE = QuotedString(quote_char='"', esc_char="\\") | QueryParser.UNQUOTED_VALUE
-
 
 def apply_structured_search(
     queryset,
@@ -44,6 +40,9 @@ def apply_structured_search(
     string_lookup: str = "icontains",
 ):
     """Apply structured search filtering to a Django queryset.
+
+    Quote delimiters are removed from string values before filtering. A string
+    value that cannot be decoded is skipped.
 
     Args:
         queryset: Base queryset.
@@ -84,14 +83,9 @@ def apply_structured_search(
         operator = condition.get("op", "=")
 
         if field_type == "string":
-            value = STRING_VALUE.parse_string(value, parse_all=True)[0]
-            # PostgreSQL text cannot contain NUL or unpaired Unicode surrogates.
-            if "\0" in value:
-                continue
-            # Combine valid surrogate pairs while rejecting unpaired surrogates.
             try:
-                value = value.encode("utf-16-le", errors="surrogatepass").decode("utf-16-le")
-            except UnicodeDecodeError:
+                value = QueryParser.decode_string_value(value)
+            except QueryParserError:
                 continue
             lookup_suffix = STRING_LOOKUP_MAPPING.get(
                 field_config.get("lookup", string_lookup),

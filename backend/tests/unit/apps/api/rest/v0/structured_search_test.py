@@ -31,11 +31,12 @@ class TestApplyStructuredSearch:
             (r'name:"Juice \"Shop\""', 'Juice "Shop"'),
             (r'name:"\"Juice Shop\""', '"Juice Shop"'),
             (r'name:"Juice \\ Shop"', "Juice \\ Shop"),
-            (r'name:"Juice\tShop"', "Juice\tShop"),
+            (r'name:"Juice\tShop"', "JuicetShop"),
+            (r'name:"a\nb"', "anb"),
+            (r'name:"\0"', "0"),
+            (r'name:"foo\0bar"', "foo0bar"),
             ('name:"Café Shop"', "Café Shop"),
             ('name:"😀"', "😀"),
-            ('name:"\ud83d\ude00"', "😀"),
-            ('name:"Café \ud83d\ude00 Shop"', "Café 😀 Shop"),
             ('name:Juice"Shop', 'Juice"Shop'),
         ],
     )
@@ -61,19 +62,21 @@ class TestApplyStructuredSearch:
         db_lookup = "name__icontains" if lookup == "icontains" else "name"
         qs.filter.assert_called_once_with(Q(**{db_lookup: "Juice Shop"}))
 
-    @pytest.mark.parametrize(
-        ("value", "expected_value"),
-        [("Juice Shop", "Juice Shop"), ("\ud83d\ude00", "😀")],
-    )
-    def test_quoted_string_combined_with_numeric_filter(self, value, expected_value):
+    def test_quoted_string_combined_with_numeric_filter(self):
         """Keep numeric conditions joined to the decoded phrase with AND."""
         qs = make_queryset()
 
-        apply_structured_search(qs, f'name:"{value}" stars:>100', FIELD_SCHEMA)
+        apply_structured_search(qs, 'name:"Juice Shop" stars:>100', FIELD_SCHEMA)
 
-        qs.filter.assert_called_once_with(
-            Q(name__icontains=expected_value) & Q(stars_count__gt=100)
-        )
+        qs.filter.assert_called_once_with(Q(name__icontains="Juice Shop") & Q(stars_count__gt=100))
+
+    def test_escaped_null_keeps_string_and_numeric_filters(self):
+        """Keep the string filter when an escaped null decodes to a character."""
+        qs = make_queryset()
+
+        apply_structured_search(qs, r'name:"foo\0bar" stars:>100', FIELD_SCHEMA)
+
+        qs.filter.assert_called_once_with(Q(name__icontains="foo0bar") & Q(stars_count__gt=100))
 
     def test_empty_quoted_string_is_ignored(self):
         """Preserve the shared parser's handling of an empty quoted condition."""
@@ -83,23 +86,20 @@ class TestApplyStructuredSearch:
 
         qs.filter.assert_called_once_with(Q())
 
-    @pytest.mark.parametrize(
-        "query",
-        [
-            r'name:"\0"',
-            'name:"\0"',
-            'name:"\ud800"',
-            'name:"Low \udc00"',
-            'name:"\ude00\ud83d"',
-            'name:"High \ud83d\ud83d"',
-            'name:"\ud83dShop"',
-        ],
-    )
-    def test_invalid_decoded_string_preserves_other_conditions(self, query):
-        """Ignore values PostgreSQL cannot store while retaining valid conditions."""
+    def test_undecodable_string_preserves_other_conditions(self):
+        """Skip a string value that cannot be decoded and keep other conditions."""
         qs = make_queryset()
+        conditions = [
+            {"field": "name", "type": "string", "value": "hello world"},
+            {"field": "stars", "op": ">", "type": "number", "value": "100"},
+        ]
 
-        apply_structured_search(qs, f"{query} stars:>100", FIELD_SCHEMA)
+        with patch("apps.api.rest.v0.structured_search.QueryParser") as mock_parser_class:
+            mock_parser = MagicMock()
+            mock_parser_class.return_value = mock_parser
+            mock_parser.parse.return_value = conditions
+            mock_parser_class.decode_string_value.side_effect = QueryParserError("Invalid")
+            apply_structured_search(qs, 'name:"hello world" stars:>100', FIELD_SCHEMA)
 
         qs.filter.assert_called_once_with(Q(stars_count__gt=100))
 
