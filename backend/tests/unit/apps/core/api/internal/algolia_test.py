@@ -378,3 +378,35 @@ class TestChaptersPostgresBackend:
 
         assert result == {"hits": [], "nbPages": 0}
         mock_search_chapters.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("index_name", "has_backend_in_key"),
+        [
+            ("chapters", True),
+            ("chapters_created_at_desc", True),
+            ("projects", False),
+        ],
+    )
+    @patch("apps.core.api.internal.algolia.get_search_results", return_value=MOCKED_SEARCH_RESULTS)
+    def test_cache_key_includes_chapters_backend(
+        self, mock_search, index_name, has_backend_in_key, mock_redis_cache, settings
+    ):
+        settings.CHAPTERS_SEARCH_BACKEND = "postgres"
+        request = Mock()
+        request.META = {"HTTP_X_FORWARDED_FOR": CLIENT_IP_ADDRESS}
+        request.method = "POST"
+        request.body = json.dumps(
+            {
+                "facetFilters": [],
+                "hitsPerPage": 10,
+                "indexName": index_name,
+                "page": 1,
+                "query": "owasp",
+            }
+        )
+
+        algolia_search(request)
+
+        mock_search.assert_called_once()
+        cache_key = mock_redis_cache.get.call_args.args[0]
+        assert cache_key.endswith(":postgres") is has_backend_in_key

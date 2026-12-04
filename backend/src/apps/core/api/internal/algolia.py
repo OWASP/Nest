@@ -58,7 +58,10 @@ def algolia_search(request: HttpRequest) -> JsonResponse | HttpResponseNotAllowe
             cache_key = f"{cache_key}:{json.dumps(facet_filters, sort_keys=True)}"
 
         if index_name == "chapters":
-            cache_key = f"{cache_key}:{ip_address}:{settings.CHAPTERS_SEARCH_BACKEND}"
+            cache_key = f"{cache_key}:{ip_address}"
+
+        if parse_index_name(index_name)[0] == "chapters":
+            cache_key = f"{cache_key}:{settings.CHAPTERS_SEARCH_BACKEND}"
 
         result = cache.get(cache_key)
         if result is not None:

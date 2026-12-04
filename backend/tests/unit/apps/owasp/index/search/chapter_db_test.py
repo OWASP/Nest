@@ -1,11 +1,13 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
+from django.db.models import Q
 
 from apps.owasp.index.search import chapter_db
 from apps.owasp.index.search.chapter_db import (
     apply_facet_filters,
     build_hit,
+    facet_filter_to_q,
     get_top_contributors_by_repository,
     parse_index_name,
     search_chapters,
@@ -32,12 +34,23 @@ class TestApplyFacetFilters:
         queryset = MagicMock()
         queryset.filter.return_value = queryset
         apply_facet_filters(queryset, ["idx_is_active:true", "idx_country:India"])
-        queryset.filter.assert_any_call(is_active=True)
-        queryset.filter.assert_any_call(country="India")
+        assert [c.args[0] for c in queryset.filter.call_args_list] == [
+            Q(is_active=True),
+            Q(country="India"),
+        ]
+
+    def test_inactive_filter(self):
+        assert facet_filter_to_q("idx_is_active:false") == Q(is_active=False)
+
+    def test_nested_group_is_or(self):
+        queryset = MagicMock()
+        queryset.filter.return_value = queryset
+        apply_facet_filters(queryset, [["idx_country:India", "idx_country:Germany", "x:y"]])
+        queryset.filter.assert_called_once_with(Q(country="India") | Q(country="Germany"))
 
     def test_ignores_unknown_and_malformed_filters(self):
         queryset = MagicMock()
-        assert apply_facet_filters(queryset, ["idx_other:x", "nocolon", 5]) is queryset
+        assert apply_facet_filters(queryset, ["idx_other:x", "nocolon", 5, [5]]) is queryset
         queryset.filter.assert_not_called()
 
     def test_none(self):
@@ -90,39 +103,31 @@ class TestTopContributorsByRepository:
         assert get_top_contributors_by_repository([]) == {}
 
     @patch.object(chapter_db, "RepositoryContributor")
-    def test_groups_and_limits(self, mock_model):
+    def test_groups_by_repository(self, mock_model):
         rows = [
             {
-                "repository_id": 1,
-                "user__avatar_url": f"a{i}",
-                "user__login": f"u{i}",
-                "user__name": f"n{i}",
-                "total_contributions": 100 - i,
+                "repository_id": repository_id,
+                "user__avatar_url": f"a{login}",
+                "user__login": login,
+                "user__name": f"n{login}",
+                "total_contributions": count,
             }
-            for i in range(20)
-        ] + [
-            {
-                "repository_id": 2,
-                "user__avatar_url": "b",
-                "user__login": "v",
-                "user__name": "vn",
-                "total_contributions": 5,
-            }
+            for repository_id, login, count in ((1, "u0", 100), (1, "u1", 90), (2, "v", 5))
         ]
         chain = mock_model.objects.by_humans.return_value.to_community_repositories.return_value
         query = chain.filter.return_value.values.return_value.annotate.return_value
-        query.order_by.return_value = rows
+        query.annotate.return_value.filter.return_value.order_by.return_value = rows
 
         result = get_top_contributors_by_repository([1, 2])
 
-        assert len(result[1]) == chapter_db.TOP_CONTRIBUTORS_LIMIT
         assert result[1][0] == {
-            "avatar_url": "a0",
+            "avatar_url": "au0",
             "contributions_count": 100,
             "id": "u0",
             "login": "u0",
-            "name": "n0",
+            "name": "nu0",
         }
+        assert [c["login"] for c in result[1]] == ["u0", "u1"]
         assert [c["login"] for c in result[2]] == ["v"]
 
 

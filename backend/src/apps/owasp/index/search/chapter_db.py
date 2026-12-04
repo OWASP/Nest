@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+from functools import reduce
+from operator import or_
 from typing import Any
 
 from django.contrib.postgres.search import TrigramSimilarity, TrigramWordSimilarity
@@ -10,12 +12,24 @@ from django.db.models import (
     Case,
     F,
     FloatField,
+    Q,
     Sum,
     TextField,
     Value,
     When,
+    Window,
 )
-from django.db.models.functions import ACos, Cast, Coalesce, Cos, Greatest, Least, Radians, Sin
+from django.db.models.functions import (
+    ACos,
+    Cast,
+    Coalesce,
+    Cos,
+    Greatest,
+    Least,
+    Radians,
+    RowNumber,
+    Sin,
+)
 
 from apps.github.models.repository_contributor import RepositoryContributor
 from apps.owasp.models.chapter import Chapter
@@ -49,27 +63,47 @@ def parse_index_name(index_name: str) -> tuple[str, str | None]:
     return index_name, None
 
 
-def apply_facet_filters(queryset, facet_filters: list[str] | None):
-    """Apply the Algolia style `attribute:value` facet filters the chapters page sends.
+def facet_filter_to_q(facet_filter) -> Q | None:
+    """Convert one `attribute:value` facet filter to a Q object.
+
+    Args:
+        facet_filter: The facet filter, e.g. "idx_country:India".
+
+    Returns:
+        Q | None: The condition, or None for an unsupported or malformed filter.
+
+    """
+    if not isinstance(facet_filter, str) or ":" not in facet_filter:
+        return None
+
+    attribute, _, value = facet_filter.partition(":")
+    if attribute == "idx_is_active":
+        return Q(is_active=value.lower() == "true")
+    if attribute == "idx_country":
+        return Q(country=value)
+    return None
+
+
+def apply_facet_filters(queryset, facet_filters: list | None):
+    """Apply the Algolia style `attribute:value` facet filters.
 
     Only `idx_is_active` and `idx_country` are supported. Any other filter is ignored.
+    A nested list is an OR group, as in Algolia.
 
     Args:
         queryset: The chapters queryset.
-        facet_filters (list[str], optional): The facet filters, e.g. ["idx_country:India"].
+        facet_filters (list, optional): The facet filters, e.g. ["idx_country:India"] or
+            [["idx_country:India", "idx_country:Germany"]].
 
     Returns:
         The filtered queryset.
 
     """
     for facet_filter in facet_filters or []:
-        if not isinstance(facet_filter, str) or ":" not in facet_filter:
-            continue
-        attribute, _, value = facet_filter.partition(":")
-        if attribute == "idx_is_active":
-            queryset = queryset.filter(is_active=value.lower() == "true")
-        elif attribute == "idx_country":
-            queryset = queryset.filter(country=value)
+        group = facet_filter if isinstance(facet_filter, list) else [facet_filter]
+        conditions = [q for q in map(facet_filter_to_q, group) if q is not None]
+        if conditions:
+            queryset = queryset.filter(reduce(or_, conditions))
     return queryset
 
 
@@ -160,21 +194,27 @@ def get_top_contributors_by_repository(repository_ids: list[int]) -> dict[int, l
         .filter(repository_id__in=repository_ids)
         .values("repository_id", "user__avatar_url", "user__login", "user__name")
         .annotate(total_contributions=Sum("contributions_count"))
-        .order_by("repository_id", "-total_contributions")
+        .annotate(
+            rank=Window(
+                expression=RowNumber(),
+                partition_by=F("repository_id"),
+                order_by=F("total_contributions").desc(),
+            )
+        )
+        .filter(rank__lte=TOP_CONTRIBUTORS_LIMIT)
+        .order_by("repository_id", "rank")
     )
     result: dict[int, list[dict]] = {}
     for row in rows:
-        contributors = result.setdefault(row["repository_id"], [])
-        if len(contributors) < TOP_CONTRIBUTORS_LIMIT:
-            contributors.append(
-                {
-                    "avatar_url": row["user__avatar_url"],
-                    "contributions_count": row["total_contributions"],
-                    "id": row["user__login"],
-                    "login": row["user__login"],
-                    "name": row["user__name"],
-                }
-            )
+        result.setdefault(row["repository_id"], []).append(
+            {
+                "avatar_url": row["user__avatar_url"],
+                "contributions_count": row["total_contributions"],
+                "id": row["user__login"],
+                "login": row["user__login"],
+                "name": row["user__name"],
+            }
+        )
     return result
 
 
