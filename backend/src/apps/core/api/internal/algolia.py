@@ -17,6 +17,7 @@ from apps.common.utils import get_user_ip_address
 from apps.core.constants import CACHE_PREFIX
 from apps.core.utils.index import deep_camelize, get_params_for_index
 from apps.core.validators import validate_search_params
+from apps.owasp.index.search.chapter_db import parse_index_name, search_chapters
 
 CACHE_TTL_IN_SECONDS = 3600  # 1 hour
 
@@ -104,6 +105,18 @@ def get_search_results(
         dict: The search results containing hits and number of pages.
 
     """
+    if index_name.split("_", maxsplit=1)[0] == "chapters" and (
+        settings.CHAPTERS_SEARCH_BACKEND == "postgres"
+    ):
+        _, order_by = parse_index_name(index_name)
+        return search_chapters(
+            query,
+            facet_filters=facet_filters,
+            hits_per_page=hits_per_page,
+            order_by=order_by,
+            page=page,
+        )
+
     search_params = get_params_for_index(index_name.split("_", maxsplit=1)[0])
     search_params.update(
         {

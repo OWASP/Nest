@@ -321,3 +321,41 @@ class TestAlgoliaSearch:
 
         assert result["hits"] == [{"id": 1, "name": "Test"}]
         assert result["nbPages"] == 5
+
+
+class TestChaptersPostgresBackend:
+    @patch("apps.core.api.internal.algolia.search_chapters")
+    def test_dispatches_to_postgres(self, mock_search_chapters, settings):
+        settings.CHAPTERS_SEARCH_BACKEND = "postgres"
+        mock_search_chapters.return_value = MOCKED_SEARCH_RESULTS
+
+        result = get_search_results(
+            "chapters_created_at_desc",
+            "owasp",
+            1,
+            10,
+            ["idx_is_active:true"],
+            ip_address=CLIENT_IP_ADDRESS,
+        )
+
+        assert result == MOCKED_SEARCH_RESULTS
+        mock_search_chapters.assert_called_once_with(
+            "owasp",
+            facet_filters=["idx_is_active:true"],
+            hits_per_page=10,
+            order_by="-created_at",
+            page=1,
+        )
+
+    @patch("apps.core.api.internal.algolia.search_chapters")
+    @patch("apps.core.api.internal.algolia.IndexBase.get_client")
+    def test_default_backend_is_algolia(self, mock_get_client, mock_search_chapters, settings):
+        settings.CHAPTERS_SEARCH_BACKEND = "algolia"
+        mock_get_client.return_value.search.return_value.results = [
+            Mock(to_dict=Mock(return_value={"hits": [], "nbPages": 0}))
+        ]
+
+        result = get_search_results("chapters", "owasp", 1, 10, [], ip_address=CLIENT_IP_ADDRESS)
+
+        assert result == {"hits": [], "nbPages": 0}
+        mock_search_chapters.assert_not_called()
