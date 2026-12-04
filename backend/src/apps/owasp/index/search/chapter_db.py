@@ -10,16 +10,18 @@ from django.db.models import (
     Case,
     F,
     FloatField,
+    Sum,
     TextField,
     Value,
     When,
 )
-from django.db.models.functions import ACos, Cast, Cos, Greatest, Least, Radians, Sin
+from django.db.models.functions import ACos, Cast, Coalesce, Cos, Greatest, Least, Radians, Sin
 
+from apps.github.models.repository_contributor import RepositoryContributor
 from apps.owasp.models.chapter import Chapter
 
 EARTH_RADIUS_KM = 6371.0
-MAX_HITS_WITH_TOP_CONTRIBUTORS = 100
+TOP_CONTRIBUTORS_LIMIT = 15
 SIMILARITY_THRESHOLD = 0.3
 SORT_FIELDS = {"created_at": "created_at", "updated_at": "updated_at"}
 
@@ -111,44 +113,77 @@ def annotate_relevance(queryset, query: str):
         tags_text=Cast("tags", TextField()),
     )
 
-    def contains_or_similar(field: str, weight: float):
+    def raw_score(field: str):
         word_similarity = TrigramWordSimilarity(query, field)
         exact = Case(
             When(**{f"{field}__icontains": query}, then=Value(1.0)),
             default=Value(0.0),
             output_field=FloatField(),
         )
-        return Greatest(exact, word_similarity, TrigramSimilarity(field, query)) * Value(weight)
+        return Greatest(exact, word_similarity, TrigramSimilarity(field, query))
 
-    location_scores = [
-        contains_or_similar(field, LOCATION_WEIGHT)
-        for field in ("suggested_location", "country", "region", "postal_code")
-    ]
-    people_and_tag_scores = [
-        Case(
-            When(**{f"{field}__icontains": query}, then=Value(PEOPLE_AND_TAG_WEIGHT)),
-            default=Value(0.0),
-            output_field=FloatField(),
-        )
-        for field in ("leaders_text", "tags_text")
-    ]
+    weighted_fields = (
+        ("name", NAME_WEIGHT),
+        ("suggested_location", LOCATION_WEIGHT),
+        ("country", LOCATION_WEIGHT),
+        ("region", LOCATION_WEIGHT),
+        ("postal_code", LOCATION_WEIGHT),
+        ("leaders_text", PEOPLE_AND_TAG_WEIGHT),
+        ("tags_text", PEOPLE_AND_TAG_WEIGHT),
+    )
+    raw_scores = [(raw_score(field), weight) for field, weight in weighted_fields]
 
     queryset = queryset.annotate(
-        relevance=Greatest(
-            contains_or_similar("name", NAME_WEIGHT),
-            *location_scores,
-            *people_and_tag_scores,
-        )
+        match_score=Greatest(*(score for score, _ in raw_scores)),
+        relevance=Greatest(*(score * Value(weight) for score, weight in raw_scores)),
     )
-    return queryset.filter(relevance__gte=SIMILARITY_THRESHOLD)
+    return queryset.filter(match_score__gte=SIMILARITY_THRESHOLD)
 
 
-def build_hit(chapter: Chapter, *, include_top_contributors: bool) -> dict[str, Any]:
+def get_top_contributors_by_repository(repository_ids: list[int]) -> dict[int, list[dict]]:
+    """Load the top contributors of several repositories with one query.
+
+    Args:
+        repository_ids (list[int]): The repository ids.
+
+    Returns:
+        dict: The top contributors keyed by repository id, in the same shape that
+            `RepositoryContributor.get_top_contributors` returns.
+
+    """
+    if not repository_ids:
+        return {}
+
+    rows = (
+        RepositoryContributor.objects.by_humans()
+        .to_community_repositories()
+        .filter(repository_id__in=repository_ids)
+        .values("repository_id", "user__avatar_url", "user__login", "user__name")
+        .annotate(total_contributions=Sum("contributions_count"))
+        .order_by("repository_id", "-total_contributions")
+    )
+    result: dict[int, list[dict]] = {}
+    for row in rows:
+        contributors = result.setdefault(row["repository_id"], [])
+        if len(contributors) < TOP_CONTRIBUTORS_LIMIT:
+            contributors.append(
+                {
+                    "avatar_url": row["user__avatar_url"],
+                    "contributions_count": row["total_contributions"],
+                    "id": row["user__login"],
+                    "login": row["user__login"],
+                    "name": row["user__name"],
+                }
+            )
+    return result
+
+
+def build_hit(chapter: Chapter, *, top_contributors: list[dict]) -> dict[str, Any]:
     """Build a search hit shaped like the Algolia chapters hit.
 
     Args:
         chapter (Chapter): The chapter.
-        include_top_contributors (bool): Whether to look up the chapter's top contributors.
+        top_contributors (list): The chapter's top contributors.
 
     Returns:
         dict: The hit.
@@ -167,7 +202,7 @@ def build_hit(chapter: Chapter, *, include_top_contributors: bool) -> dict[str, 
         "idx_suggested_location": chapter.idx_suggested_location,
         "idx_summary": chapter.idx_summary,
         "idx_tags": chapter.idx_tags,
-        "idx_top_contributors": (chapter.idx_top_contributors if include_top_contributors else []),
+        "idx_top_contributors": top_contributors,
         "idx_updated_at": chapter.idx_updated_at,
         "idx_url": chapter.idx_url,
     }
@@ -205,31 +240,42 @@ def search_chapters(
     )
     queryset = apply_facet_filters(queryset, facet_filters)
 
+    queryset = queryset.annotate(
+        effective_created_at=Coalesce("created_at", "owasp_repository__created_at"),
+        effective_updated_at=Coalesce("updated_at", "owasp_repository__updated_at"),
+    )
+
     query = (query or "").strip()
-    ordering: list[str] = []
     if query:
         queryset = annotate_relevance(queryset, query)
-        ordering.append("-relevance")
 
     if order_by:
-        ordering.append(order_by)
+        # Sorted replicas rank by their date only, the query just filters.
+        direction = "-" if order_by.startswith("-") else ""
+        ordering = [f"{direction}effective_{order_by.removeprefix('-')}"]
     else:
+        ordering = ["-relevance"] if query else []
         if around:
             queryset = annotate_distance(queryset, *around)
             ordering.append("distance_km")
-        ordering.extend(["created_at", "-updated_at"])
+        ordering.extend(["effective_created_at", "-effective_updated_at"])
     ordering.append("key")
 
     queryset = queryset.order_by(*ordering)
 
     total = queryset.count()
     offset = (page - 1) * hits_per_page
-    chapters = queryset[offset : offset + hits_per_page]
-    include_top_contributors = hits_per_page <= MAX_HITS_WITH_TOP_CONTRIBUTORS
+    chapters = list(queryset[offset : offset + hits_per_page])
+    top_contributors = get_top_contributors_by_repository(
+        [c.owasp_repository_id for c in chapters if c.owasp_repository_id]
+    )
 
     return {
         "hits": [
-            build_hit(chapter, include_top_contributors=include_top_contributors)
+            build_hit(
+                chapter,
+                top_contributors=top_contributors.get(chapter.owasp_repository_id, []),
+            )
             for chapter in chapters
         ],
         "nbPages": math.ceil(total / hits_per_page) if hits_per_page else 0,

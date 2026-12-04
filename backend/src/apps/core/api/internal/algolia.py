@@ -58,7 +58,7 @@ def algolia_search(request: HttpRequest) -> JsonResponse | HttpResponseNotAllowe
             cache_key = f"{cache_key}:{json.dumps(facet_filters, sort_keys=True)}"
 
         if index_name == "chapters":
-            cache_key = f"{cache_key}:{ip_address}"
+            cache_key = f"{cache_key}:{ip_address}:{settings.CHAPTERS_SEARCH_BACKEND}"
 
         result = cache.get(cache_key)
         if result is not None:
@@ -105,17 +105,17 @@ def get_search_results(
         dict: The search results containing hits and number of pages.
 
     """
-    if index_name.split("_", maxsplit=1)[0] == "chapters" and (
-        settings.CHAPTERS_SEARCH_BACKEND == "postgres"
-    ):
-        _, order_by = parse_index_name(index_name)
-        return search_chapters(
-            query,
-            facet_filters=facet_filters,
-            hits_per_page=hits_per_page,
-            order_by=order_by,
-            page=page,
-        )
+    if settings.CHAPTERS_SEARCH_BACKEND == "postgres":
+        base_name, order_by = parse_index_name(index_name)
+        if base_name == "chapters":
+            result = search_chapters(
+                query,
+                facet_filters=facet_filters,
+                hits_per_page=hits_per_page,
+                order_by=order_by,
+                page=page,
+            )
+            return {"hits": deep_camelize(result["hits"]), "nbPages": result["nbPages"]}
 
     search_params = get_params_for_index(index_name.split("_", maxsplit=1)[0])
     search_params.update(
