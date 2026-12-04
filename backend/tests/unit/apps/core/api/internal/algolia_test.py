@@ -321,3 +321,92 @@ class TestAlgoliaSearch:
 
         assert result["hits"] == [{"id": 1, "name": "Test"}]
         assert result["nbPages"] == 5
+
+
+class TestChaptersPostgresBackend:
+    @patch("apps.core.api.internal.algolia.search_chapters")
+    def test_dispatches_to_postgres(self, mock_search_chapters, settings):
+        settings.CHAPTERS_SEARCH_BACKEND = "postgres"
+        mock_search_chapters.return_value = {
+            "hits": [{"idx_key": "london", "idx_name": "OWASP London"}],
+            "nbPages": 2,
+        }
+
+        result = get_search_results(
+            "chapters_created_at_desc",
+            "owasp",
+            1,
+            10,
+            ["idx_is_active:true"],
+            ip_address=CLIENT_IP_ADDRESS,
+        )
+
+        assert result == {"hits": [{"key": "london", "name": "OWASP London"}], "nbPages": 2}
+        mock_search_chapters.assert_called_once_with(
+            "owasp",
+            facet_filters=["idx_is_active:true"],
+            hits_per_page=10,
+            order_by="-created_at",
+            page=1,
+        )
+
+    @patch("apps.core.api.internal.algolia.search_chapters")
+    @patch("apps.core.api.internal.algolia.IndexBase.get_client")
+    def test_unknown_chapters_replica_is_not_served_by_postgres(
+        self, mock_get_client, mock_search_chapters, settings
+    ):
+        settings.CHAPTERS_SEARCH_BACKEND = "postgres"
+        mock_get_client.return_value.search.return_value.results = [
+            Mock(to_dict=Mock(return_value={"hits": [], "nbPages": 0}))
+        ]
+
+        get_search_results(
+            "chapters_unknown_desc", "owasp", 1, 10, [], ip_address=CLIENT_IP_ADDRESS
+        )
+
+        mock_search_chapters.assert_not_called()
+
+    @patch("apps.core.api.internal.algolia.search_chapters")
+    @patch("apps.core.api.internal.algolia.IndexBase.get_client")
+    def test_default_backend_is_algolia(self, mock_get_client, mock_search_chapters, settings):
+        assert settings.CHAPTERS_SEARCH_BACKEND == "algolia"
+        mock_get_client.return_value.search.return_value.results = [
+            Mock(to_dict=Mock(return_value={"hits": [], "nbPages": 0}))
+        ]
+
+        result = get_search_results("chapters", "owasp", 1, 10, [], ip_address=CLIENT_IP_ADDRESS)
+
+        assert result == {"hits": [], "nbPages": 0}
+        mock_search_chapters.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("index_name", "has_backend_in_key"),
+        [
+            ("chapters", True),
+            ("chapters_created_at_desc", True),
+            ("projects", False),
+        ],
+    )
+    @patch("apps.core.api.internal.algolia.get_search_results", return_value=MOCKED_SEARCH_RESULTS)
+    def test_cache_key_includes_chapters_backend(
+        self, mock_search, index_name, has_backend_in_key, mock_redis_cache, settings
+    ):
+        settings.CHAPTERS_SEARCH_BACKEND = "postgres"
+        request = Mock()
+        request.META = {"HTTP_X_FORWARDED_FOR": CLIENT_IP_ADDRESS}
+        request.method = "POST"
+        request.body = json.dumps(
+            {
+                "facetFilters": [],
+                "hitsPerPage": 10,
+                "indexName": index_name,
+                "page": 1,
+                "query": "owasp",
+            }
+        )
+
+        algolia_search(request)
+
+        mock_search.assert_called_once()
+        cache_key = mock_redis_cache.get.call_args.args[0]
+        assert cache_key.endswith(":postgres") is has_backend_in_key
