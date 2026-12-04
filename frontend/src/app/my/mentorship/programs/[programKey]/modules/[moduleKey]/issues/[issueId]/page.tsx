@@ -185,10 +185,14 @@ const ModuleIssueDetailsPage = () => {
   const labels = issue.labels || []
   const isAssignee = assignees.some((a) => a.login === currentUserLogin)
   // Admins/mentors can set a deadline on any assigned issue; a mentee can only do
-  // so when the module allows it and the issue is assigned to them.
+  // so when the module allows it and the issue is assigned only to them.
+  // On shared issues the deadline stays visible but read-only for mentees.
   const canEditDeadline = isMentee
-    ? Boolean(menteeCanManageDeadlines && isAssignee)
+    ? Boolean(menteeCanManageDeadlines && isAssignee && assignees.length === 1)
     : assignees.length > 0
+  const isSharedDeadlineLocked = Boolean(
+    isMentee && menteeCanManageDeadlines && isAssignee && assignees.length > 1
+  )
 
   let issueStatusClass: string
   let issueStatusLabel: string
@@ -333,6 +337,12 @@ const ModuleIssueDetailsPage = () => {
                     </button>
                   )}
                 </div>
+                {isSharedDeadlineLocked && (
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    This issue has multiple assignees, so only a mentor or program admin can change
+                    its deadline.
+                  </p>
+                )}
               </div>
             </div>
           </SecondaryCard>
