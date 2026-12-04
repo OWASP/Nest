@@ -123,6 +123,10 @@ beforeAll(() => {
     jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
       return setTimeout(cb, 0)
     })
+    // Pair with the requestAnimationFrame mock above so pending callbacks can be cancelled.
+    jest.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation((id) => {
+      clearTimeout(id)
+    })
 
     Object.defineProperty(globalThis, 'runAnimationFrameCallbacks', {
       value: () => {},
