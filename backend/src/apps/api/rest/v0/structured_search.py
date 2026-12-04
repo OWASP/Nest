@@ -85,7 +85,12 @@ def apply_structured_search(
         if field_type == "string":
             try:
                 value = QueryParser.decode_string_value(value)
-            except QueryParserError:
+                # Combine valid surrogate pairs and reject unpaired surrogates.
+                value = value.encode("utf-16-le", errors="surrogatepass").decode("utf-16-le")
+            except (QueryParserError, UnicodeDecodeError):
+                continue
+            # PostgreSQL text cannot contain NUL.
+            if "\x00" in value:
                 continue
             lookup_suffix = STRING_LOOKUP_MAPPING.get(
                 field_config.get("lookup", string_lookup),
