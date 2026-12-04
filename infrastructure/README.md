@@ -236,20 +236,13 @@ Migrate and load data into the new database.
 
 1. **Upload `nest.dump`**
 
-- `module.storage` creates shared and fixtures bucket to store `nest.dump`. Public read of `owasp-nest-shared-data` is for local/CI purposes only. The fixtures bucket is used to populate the database in upcoming steps.
-- Upload `nest.dump` to these buckets (Use `make fetch-nest-dump` to get one).
+- `module.storage` creates the fixtures bucket to store `nest.dump`. This bucket is used to populate the database in upcoming steps.
+- Upload `nest.dump` to this buckets (Use `make fetch-nest-dump` to get one).
 - **CLI** (after `cd infrastructure/live`):
 
     ```bash
-    aws s3 cp ../../backend/data/nest.dump "s3://$(terraform output -raw shared_data_bucket_name)/nest.dump"
     aws s3 cp ../../backend/data/nest.dump "s3://$(terraform output -raw fixtures_bucket_name)/nest.dump"
     ```
-
-Optional helpful commands:
-
-- **Dump:** `make dump-data` -> `backend/data/nest.dump`.
-- **Upload:**  `make upload-nest-dump`
-- **Fetch:**  `make fetch-nest-dump`
 
 1. **Run ECS Tasks**:
 
