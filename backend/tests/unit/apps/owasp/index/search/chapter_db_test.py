@@ -116,9 +116,14 @@ class TestTopContributorsByRepository:
         ]
         chain = mock_model.objects.by_humans.return_value.to_community_repositories.return_value
         query = chain.filter.return_value.values.return_value.annotate.return_value
-        query.annotate.return_value.filter.return_value.order_by.return_value = rows
+        ranked = query.annotate.return_value
+        ranked.filter.return_value.order_by.return_value = rows
 
         result = get_top_contributors_by_repository([1, 2])
+
+        # The cap is applied in the query, not after fetching the rows.
+        ranked.filter.assert_called_once_with(rank__lte=chapter_db.TOP_CONTRIBUTORS_LIMIT)
+        ranked.filter.return_value.order_by.assert_called_once_with("repository_id", "rank")
 
         assert result[1][0] == {
             "avatar_url": "au0",
