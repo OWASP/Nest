@@ -132,15 +132,23 @@ class TestBaseBadgeCommand(SimpleTestCase):
         badge = MagicMock()
         mock_badge.objects.get_or_create.return_value = (badge, False)
 
+        new_user = MagicMock()
         eligible_users = MagicMock()
-        eligible_users.exclude.return_value = [MagicMock()]
+        eligible_users.exclude.return_value = [new_user]
         MockCommand.get_eligible_users = MagicMock(return_value=eligible_users)
 
         rows = mock_user_badge.objects.filter.return_value
         rows.update.return_value = 1
         rows.exclude.return_value.count.return_value = 0
-        # The real bulk_save() empties the list it is given.
-        mock_user_badge.bulk_save.side_effect = lambda objects, **_: objects.clear()
+
+        saved_rows = []
+
+        def save_and_clear(objects, **_):
+            # The real bulk_save() empties the list it is given.
+            saved_rows.extend(objects)
+            objects.clear()
+
+        mock_user_badge.bulk_save.side_effect = save_and_clear
 
         out = StringIO()
         cmd = MockCommand()
@@ -148,5 +156,7 @@ class TestBaseBadgeCommand(SimpleTestCase):
         cmd.handle()
 
         eligible_users.exclude.assert_called_once_with(user_badges__badge=badge)
+        mock_user_badge.assert_called_once_with(user=new_user, badge=badge, is_active=True)
         mock_user_badge.bulk_save.assert_called_once()
+        assert saved_rows == [mock_user_badge.return_value]
         assert "Added 'Test Badge' badge to 2 users" in out.getvalue()
