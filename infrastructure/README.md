@@ -234,15 +234,22 @@ ECR Repositories are used to store images used by ECS (Frontend + Backend + Sche
 
 Migrate and load data into the new database.
 
-1. **Shared bucket and `nest.dump`**
+1. **Upload `nest.dump`**
 
-- Terraform (`module.storage` → `shared_data_bucket` in `infrastructure/modules/storage`) provisions **`owasp-nest-shared-data`**. Public read of **`nest.dump`** at that bucket's root (HTTPS) is for **local/CI** only. ECS **load-data** reads **`nest.dump`** at the root of each environment's **fixtures** bucket.
-- **Dump:** `make dump-data` → `backend/data/nest.dump`. **Upload / fetch:** `make upload-nest-dump` / `make fetch-nest-dump` (host AWS credentials; optional **`SHARED_DATA_BUCKET`**).
+- `module.storage` creates shared and fixtures bucket to store `nest.dump`. Public read of `owasp-nest-shared-data` is for local/CI purposes only. The fixtures bucket is used to populate the database in upcoming steps.
+- Upload `nest.dump` to these buckets (Use `make fetch-nest-dump` to get one).
 - **CLI** (after `cd infrastructure/live`):
 
     ```bash
     aws s3 cp ../../backend/data/nest.dump "s3://$(terraform output -raw shared_data_bucket_name)/nest.dump"
+    aws s3 cp ../../backend/data/nest.dump "s3://$(terraform output -raw fixtures_bucket_name)/nest.dump"
     ```
+
+Optional helpful commands:
+
+- **Dump:** `make dump-data` -> `backend/data/nest.dump`.
+- **Upload:**  `make upload-nest-dump`
+- **Fetch:**  `make fetch-nest-dump`
 
 1. **Run ECS Tasks**:
 
@@ -276,12 +283,6 @@ aws ecs run-task \
   --network-configuration "awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$SECURITY_GROUP],assignPublicIp=DISABLED}" \
   --task-definition nest-staging-migrate \
   --region AWS_REGION
-```
-
-1. Copy a custom-format `nest.dump` (`pg_dump --format=custom`, the format produced by `make dump-data`) into the root of this environment's fixtures bucket before load-data. `pg_restore` cannot load a plain SQL file. From `infrastructure/live`:
-
-```bash
-aws s3 cp ../../backend/data/nest.dump "s3://$(terraform output -raw fixtures_bucket_name)/nest.dump"
 ```
 
 1. Run load-data task and wait for it to be complete:
