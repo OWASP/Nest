@@ -237,7 +237,7 @@ Migrate and load data into the new database.
 1. **Upload `nest.dump`**
 
 - `module.storage` creates the fixtures bucket to store `nest.dump`. This bucket is used to populate the database in upcoming steps.
-- Upload `nest.dump` to this buckets (Use `make fetch-nest-dump` to get one).
+- Upload `nest.dump` to this bucket (Use `make fetch-nest-dump` to get one).
 - **CLI** (after `cd infrastructure/live`):
 
     ```bash
