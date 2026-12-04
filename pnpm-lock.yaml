@@ -8,6 +8,7 @@ overrides:
   brace-expansion@1: 1.1.21
   brace-expansion@5: 5.0.12
   browserslist: 4.28.7
+  cross-spawn@7: 7.1.2
   minimatch@10: 11.0.9
   zod@4: 4.6.7
 
@@ -22,8 +23,8 @@ importers:
         specifier: 16.4.6
         version: 16.4.6(eslint@10.14.0)
       cve-lite-cli:
-        specifier: 1.41.0
-        version: 1.41.0
+        specifier: 1.41.1
+        version: 1.41.1
       eslint:
         specifier: 10.14.0
         version: 10.14.0
@@ -55,11 +56,11 @@ importers:
         specifier: 17.14.0
         version: 17.14.0
       prettier:
-        specifier: 3.9.10
-        version: 3.9.10
+        specifier: 3.10.0
+        version: 3.10.0
       prettier-plugin-tailwindcss:
         specifier: 0.8.1
-        version: 0.8.1(prettier@3.9.10)
+        version: 0.8.1(prettier@3.10.0)
       typescript-eslint:
         specifier: 8.72.2
         version: 8.72.2(eslint@10.14.0)(typescript@6.0.3)
@@ -500,12 +501,12 @@ packages:
   convert-source-map@2.0.0:
     resolution: {integrity: sha512-Kvp459HrV2FEJ1CAsi1Ku+MY3kasH19TFykTz2xWmMeq6bk2NU3XXvfJ+Q61m0xktWwt+1HSYf3JZsTms3aRJg==}
 
-  cross-spawn@7.0.6:
-    resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
+  cross-spawn@7.1.2:
+    resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
 
-  cve-lite-cli@1.41.0:
-    resolution: {integrity: sha512-L3cFBziZ2yfeiBcUuR1x73BG+uAAp0WJIZ1tydsPcjw94fT84XcMoVvzbV27uE2HUw9LQEm31PoznYMxh0T/1Q==}
+  cve-lite-cli@1.41.1:
+    resolution: {integrity: sha512-mHMrtDHwzlRp9N8wTpm8QHIzxhdv67CF60OKg41a2Htw+2SvBS8N+OI9VfpQN4rS9nPDpv5O5RHd1P+HQHibYg==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -1279,8 +1280,8 @@ packages:
       prettier-plugin-svelte:
         optional: true
 
-  prettier@3.9.10:
-    resolution: {integrity: sha512-skGHTH1Yb9QvaTC4hWnRTzEYtCpApF0UMBPz+t/0ZPzP8ihefo/btKd+QA7pUE0fEwA1SbS/NmhyEcstdXOIdA==}
+  prettier@3.10.0:
+    resolution: {integrity: sha512-mBi4765LgjO1PFjlEs7pUeK0nb1bw71c+N4/ItfeUWNdY5cV2pRKaFpbbFRYmDJMO+5ZwzGxHRqHxFZna7iv5w==}
     engines: {node: '>=14'}
     hasBin: true
 
@@ -2114,13 +2115,13 @@ snapshots:
 
   convert-source-map@2.0.0: {}
 
-  cross-spawn@7.0.6:
+  cross-spawn@7.1.2:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
       which: 2.0.2
 
-  cve-lite-cli@1.41.0:
+  cve-lite-cli@1.41.1:
     dependencies:
       better-sqlite3: 12.11.1
       fflate: 0.8.3
@@ -2447,7 +2448,7 @@ snapshots:
       '@humanwhocodes/retry': 0.4.3
       '@types/estree': 1.0.10
       ajv: 6.15.0
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       debug: 4.4.3
       escape-string-regexp: 4.0.0
       eslint-scope: 9.1.2
@@ -2966,11 +2967,11 @@ snapshots:
 
   prelude-ls@1.2.1: {}
 
-  prettier-plugin-tailwindcss@0.8.1(prettier@3.9.10):
+  prettier-plugin-tailwindcss@0.8.1(prettier@3.10.0):
     dependencies:
-      prettier: 3.9.10
+      prettier: 3.10.0
 
-  prettier@3.9.10: {}
+  prettier@3.10.0: {}
 
   prop-types@15.8.1:
     dependencies:
