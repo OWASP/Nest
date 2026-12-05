@@ -357,6 +357,59 @@ class TestCreateProgram:
         assert "at least one letter or number" in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
+    def test_create_program_key_too_long(self, mutation):
+        """Test GraphQLError when the generated key exceeds the key field length."""
+        user = MagicMock()
+        user.username = "testuser"
+        user.github_user = MagicMock()
+        user.github_user.is_project_leader = True
+        info = _make_info(user)
+
+        input_data = MagicMock()
+        input_data.name = "a" * 201
+        input_data.started_at = datetime(2025, 1, 1, tzinfo=UTC)
+        input_data.ended_at = datetime(2025, 12, 31, tzinfo=UTC)
+
+        with pytest.raises(GraphQLError) as raised:
+            mutation.create_program(info, input_data)
+
+        assert "too long" in str(raised.value)
+        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+
+    @pytest.mark.parametrize(
+        "error_message",
+        [
+            'duplicate key value violates unique constraint "mentorship_programs_name_key"',
+            "UNIQUE constraint failed: mentorship_programs.name",
+        ],
+    )
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_create_program_name_integrity_error(self, mock_program, mutation, error_message):
+        """Test GraphQLError fallback when create violates name uniqueness at DB level."""
+        user = MagicMock()
+        user.username = "testuser"
+        user.github_user = MagicMock()
+        user.github_user.is_project_leader = True
+        info = _make_info(user)
+
+        input_data = MagicMock()
+        input_data.name = "Web Security"
+        input_data.description = "Desc"
+        input_data.mentees_limit = 5
+        input_data.started_at = datetime(2025, 1, 1, tzinfo=UTC)
+        input_data.ended_at = datetime(2025, 12, 31, tzinfo=UTC)
+        input_data.domains = []
+        input_data.tags = []
+
+        _mock_program_conflict(mock_program)
+        mock_program.objects.create.side_effect = IntegrityError(error_message)
+
+        with pytest.raises(GraphQLError) as raised:
+            mutation.create_program(info, input_data)
+
+        assert "A program with this name already exists." in str(raised.value)
+        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+
     @pytest.mark.parametrize(
         "error_message",
         [
@@ -569,6 +622,72 @@ class TestUpdateProgram:
 
         assert "web-security" in str(raised.value)
         assert "already in use" in str(raised.value)
+        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+        mock_prog.save.assert_not_called()
+
+    def _make_update_input(self, name):
+        input_data = MagicMock()
+        input_data.key = "prog-1"
+        input_data.name = name
+        input_data.description = "Updated desc"
+        input_data.mentees_limit = 10
+        input_data.started_at = None
+        input_data.ended_at = None
+        input_data.domains = None
+        input_data.tags = None
+        input_data.status = None
+        input_data.admin_logins = None
+        return input_data
+
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_update_program_duplicate_name(self, mock_program, mutation):
+        """GraphQLError when updated name exactly matches another program (pre-check)."""
+        info = _make_info(MagicMock())
+        input_data = self._make_update_input("Web Security")
+
+        mock_prog = MagicMock()
+        mock_prog.has_admin.return_value = True
+        mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
+        _mock_program_conflict(mock_program, "Web Security", exclude=True)
+
+        with pytest.raises(GraphQLError) as raised:
+            mutation.update_program(info, input_data)
+
+        assert "A program with this name already exists." in str(raised.value)
+        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+        mock_prog.save.assert_not_called()
+
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_update_program_empty_slug(self, mock_program, mutation):
+        """GraphQLError when updated name produces an empty slug."""
+        info = _make_info(MagicMock())
+        input_data = self._make_update_input("---")
+
+        mock_prog = MagicMock()
+        mock_prog.has_admin.return_value = True
+        mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
+
+        with pytest.raises(GraphQLError) as raised:
+            mutation.update_program(info, input_data)
+
+        assert "at least one letter or number" in str(raised.value)
+        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+        mock_prog.save.assert_not_called()
+
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_update_program_key_too_long(self, mock_program, mutation):
+        """GraphQLError when updated name generates an oversized key."""
+        info = _make_info(MagicMock())
+        input_data = self._make_update_input("a" * 201)
+
+        mock_prog = MagicMock()
+        mock_prog.has_admin.return_value = True
+        mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
+
+        with pytest.raises(GraphQLError) as raised:
+            mutation.update_program(info, input_data)
+
+        assert "too long" in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
         mock_prog.save.assert_not_called()
 

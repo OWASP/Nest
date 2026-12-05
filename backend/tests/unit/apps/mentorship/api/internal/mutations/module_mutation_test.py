@@ -183,7 +183,11 @@ class TestModuleMutationCreateModule:
             "project_name": "Project",
         }
         defaults.update(overrides)
-        return MagicMock(**defaults)
+        # MagicMock(name=...) sets the mock's repr name, so assign the attribute afterwards.
+        name = defaults.pop("name")
+        input_data = MagicMock(**defaults)
+        input_data.name = name
+        return input_data
 
     @patch("apps.mentorship.api.internal.mutations.module.resolve_mentors_from_logins")
     @patch("apps.mentorship.api.internal.mutations.module.Module")
@@ -442,6 +446,32 @@ class TestModuleMutationCreateModule:
 
         assert "at least one letter or number" in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+
+    @patch("apps.mentorship.api.internal.mutations.module.Module")
+    @patch("apps.mentorship.api.internal.mutations.module.Project")
+    @patch("apps.mentorship.api.internal.mutations.module.Program")
+    @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
+    def test_create_module_key_too_long(
+        self, mock_validate, mock_program, mock_project, mock_module
+    ):
+        """Test GraphQLError when the generated key exceeds the key field length."""
+        user = MagicMock()
+        info = self._make_info(user)
+        input_data = self._make_input_data(name="a" * 201)
+
+        mock_prog = MagicMock()
+        mock_prog.has_admin.return_value = True
+        mock_program.objects.get.return_value = mock_prog
+        mock_project.objects.get.return_value = MagicMock()
+        mock_validate.return_value = (input_data.started_at, input_data.ended_at)
+
+        mutation = ModuleMutation()
+        with pytest.raises(GraphQLError) as raised:
+            mutation.create_module(info, input_data)
+
+        assert "too long" in str(raised.value)
+        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+        mock_module.objects.create.assert_not_called()
 
     @pytest.mark.parametrize(
         "error_message",
@@ -1430,7 +1460,11 @@ class TestModuleMutationUpdateModule:
             "project_name": "Project",
         }
         defaults.update(overrides)
-        return MagicMock(**defaults)
+        # MagicMock(name=...) sets the mock's repr name, so assign the attribute afterwards.
+        name = defaults.pop("name")
+        input_data = MagicMock(**defaults)
+        input_data.name = name
+        return input_data
 
     @patch("apps.mentorship.api.internal.mutations.module.Project")
     @patch("apps.mentorship.api.internal.mutations.module.resolve_mentors_from_logins")
@@ -1629,6 +1663,87 @@ class TestModuleMutationUpdateModule:
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
         mock_mod.mentors.set.assert_not_called()
         mock_mod.save.assert_not_called()
+
+    def _setup_update(self, mock_validate, mock_module, mock_project, input_data):
+        mock_mod = MagicMock()
+        mock_mod.id = 1
+        mock_mod.pk = 1
+        mock_mod.program.has_admin.return_value = True
+        mod_qs = mock_module.objects.select_related.return_value
+        mod_qs.select_for_update.return_value.get.return_value = mock_mod
+        mock_validate.return_value = (input_data.started_at, input_data.ended_at)
+        mock_project.objects.get.return_value = MagicMock()
+        return mock_mod
+
+    @patch("apps.mentorship.api.internal.mutations.module.Project")
+    @patch("apps.mentorship.api.internal.mutations.module.Module")
+    @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
+    def test_update_module_duplicate_name(self, mock_validate, mock_module, mock_project):
+        """Test GraphQLError when updated module name exactly matches another module."""
+        info = self._make_info(MagicMock())
+        input_data = self._make_input_data(name="Web Security", mentor_logins=["mentor1"])
+        mock_mod = self._setup_update(mock_validate, mock_module, mock_project, input_data)
+        self._mock_conflict(mock_module, "Web Security")
+
+        mutation = ModuleMutation()
+        with pytest.raises(GraphQLError) as raised:
+            mutation.update_module(info, input_data)
+
+        assert "This module name already exists in this program." in str(raised.value)
+        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+        mock_mod.mentors.set.assert_not_called()
+        mock_mod.save.assert_not_called()
+
+    @patch("apps.mentorship.api.internal.mutations.module.Project")
+    @patch("apps.mentorship.api.internal.mutations.module.Module")
+    @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
+    def test_update_module_empty_slug(self, mock_validate, mock_module, mock_project):
+        """Test GraphQLError when updated module name produces an empty slug."""
+        info = self._make_info(MagicMock())
+        input_data = self._make_input_data(name="---")
+        mock_mod = self._setup_update(mock_validate, mock_module, mock_project, input_data)
+
+        mutation = ModuleMutation()
+        with pytest.raises(GraphQLError) as raised:
+            mutation.update_module(info, input_data)
+
+        assert "at least one letter or number" in str(raised.value)
+        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+        mock_mod.save.assert_not_called()
+
+    @patch("apps.mentorship.api.internal.mutations.module.Project")
+    @patch("apps.mentorship.api.internal.mutations.module.Module")
+    @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
+    def test_update_module_key_too_long(self, mock_validate, mock_module, mock_project):
+        """Test GraphQLError when updated module name generates an oversized key."""
+        info = self._make_info(MagicMock())
+        input_data = self._make_input_data(name="a" * 201)
+        mock_mod = self._setup_update(mock_validate, mock_module, mock_project, input_data)
+
+        mutation = ModuleMutation()
+        with pytest.raises(GraphQLError) as raised:
+            mutation.update_module(info, input_data)
+
+        assert "too long" in str(raised.value)
+        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+        mock_mod.save.assert_not_called()
+
+    @patch("apps.mentorship.api.internal.mutations.module.Project")
+    @patch("apps.mentorship.api.internal.mutations.module.Module")
+    @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
+    def test_update_module_excludes_current_module(self, mock_validate, mock_module, mock_project):
+        """Test the uniqueness check excludes the module being updated."""
+        info = self._make_info(MagicMock())
+        input_data = self._make_input_data(name="Updated Module")
+        mock_mod = self._setup_update(mock_validate, mock_module, mock_project, input_data)
+        mock_mod.program.experience_levels = ["advanced"]
+        self._mock_conflict(mock_module)
+
+        mutation = ModuleMutation()
+        mutation.update_module(info, input_data)
+
+        mock_module.objects.filter.return_value.exclude.assert_called_once_with(pk=1)
+        mock_mod.save.assert_called_once()
 
     @patch("apps.mentorship.api.internal.mutations.module.Project")
     @patch("apps.mentorship.api.internal.mutations.module.Module")

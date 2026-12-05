@@ -6,6 +6,7 @@ from datetime import datetime
 import strawberry
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.db.utils import IntegrityError
 from django.utils import timezone
 from graphql import GraphQLError
@@ -35,6 +36,8 @@ NOT_MENTOR_CLEAR_DEADLINE_MSG = "Only mentors of this module can clear deadlines
 NOT_MENTOR_SET_DEADLINE_MSG = "Only mentors of this module can set deadlines."
 NOT_MENTOR_UNASSIGN_MSG = "Only mentors of this module can unassign issues."
 NOT_MENTEE_ASSIGNEE_SET_DEADLINE_MSG = "You can only set deadlines for issues assigned to you."
+
+KEY_MAX_LENGTH = 200
 
 logger = logging.getLogger(__name__)
 
@@ -102,8 +105,11 @@ def _validate_module_name_uniqueness(
     if not key:
         msg = "Module name must contain at least one letter or number."
         raise GraphQLError(msg, extensions={"code": "VALIDATION_ERROR", "field": "name"})
+    if len(key) > KEY_MAX_LENGTH:
+        msg = "Module name produces a key that is too long. Please use a shorter name."
+        raise GraphQLError(msg, extensions={"code": "VALIDATION_ERROR", "field": "name"})
 
-    queryset = Module.objects.filter(program=program, key=key)
+    queryset = Module.objects.filter(Q(name=name) | Q(key=key), program=program)
     if exclude_pk is not None:
         queryset = queryset.exclude(pk=exclude_pk)
 
