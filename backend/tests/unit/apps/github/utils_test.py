@@ -66,6 +66,7 @@ class TestUtils:
             ("github.com/user/repo", None),
             ("https://github.com/OWASP/Nest", "OWASP/Nest"),
             ("https://github.com/OWASP/Nest.git", "OWASP/Nest"),
+            ("https://github.com/OWASP/Nest.git#readme", "OWASP/Nest"),
         ],
     )
     def test_get_repository_path(self, url, expected):
