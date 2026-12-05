@@ -37,7 +37,7 @@ NOT_MENTOR_SET_DEADLINE_MSG = "Only mentors of this module can set deadlines."
 NOT_MENTOR_UNASSIGN_MSG = "Only mentors of this module can unassign issues."
 NOT_MENTEE_ASSIGNEE_SET_DEADLINE_MSG = "You can only set deadlines for issues assigned to you."
 
-KEY_MAX_LENGTH = 200
+KEY_MAX_LENGTH = Module.key.field.max_length
 
 logger = logging.getLogger(__name__)
 
@@ -103,7 +103,7 @@ def _validate_module_name_uniqueness(
     """Validate that a module name produces a unique, non-empty key within its program."""
     key = slugify(name)
     if not key:
-        msg = "Module name must contain at least one letter or number."
+        msg = "Module name must contain at least one ASCII letter or number."
         raise GraphQLError(msg, extensions={"code": "VALIDATION_ERROR", "field": "name"})
     if len(key) > KEY_MAX_LENGTH:
         msg = "Module name produces a key that is too long. Please use a shorter name."

@@ -9,10 +9,12 @@ from django.db import IntegrityError
 from graphql import GraphQLError
 
 from apps.mentorship.api.internal.mutations.program import (
+    KEY_MAX_LENGTH,
     ProgramMutation,
     resolve_admins_from_logins,
 )
 from apps.mentorship.api.internal.nodes.enum import ProgramStatusEnum
+from apps.mentorship.models import Program
 
 
 @pytest.fixture(autouse=True)
@@ -357,7 +359,7 @@ class TestCreateProgram:
         with pytest.raises(GraphQLError) as raised:
             mutation.create_program(info, input_data)
 
-        assert "at least one letter or number" in str(raised.value)
+        assert "at least one ASCII letter or number" in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
     def test_create_program_key_too_long(self, mutation):
@@ -673,7 +675,24 @@ class TestUpdateProgram:
         with pytest.raises(GraphQLError) as raised:
             mutation.update_program(info, input_data)
 
-        assert "at least one letter or number" in str(raised.value)
+        assert "at least one ASCII letter or number" in str(raised.value)
+        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+        mock_prog.save.assert_not_called()
+
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_update_program_non_ascii_name_rejected(self, mock_program, mutation):
+        """Names with only non-ASCII letters yield an empty slug and a clear message."""
+        info = _make_info(MagicMock())
+        input_data = self._make_update_input("सुरक्षा")
+
+        mock_prog = MagicMock()
+        mock_prog.has_admin.return_value = True
+        mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
+
+        with pytest.raises(GraphQLError) as raised:
+            mutation.update_program(info, input_data)
+
+        assert "at least one ASCII letter or number" in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
         mock_prog.save.assert_not_called()
 
@@ -865,3 +884,8 @@ class TestUpdateProgramStatus:
 
         with pytest.raises(PermissionDenied):
             mutation.update_program_status(info, input_data)
+
+
+def test_program_key_max_length_matches_model():
+    """The validation limit follows the model's key field."""
+    assert Program.key.field.max_length == KEY_MAX_LENGTH

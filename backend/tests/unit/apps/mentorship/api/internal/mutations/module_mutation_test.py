@@ -11,10 +11,12 @@ from graphql import GraphQLError
 from strawberry.relay import GlobalID
 
 from apps.mentorship.api.internal.mutations.module import (
+    KEY_MAX_LENGTH,
     ModuleMutation,
     _validate_module_dates,
     resolve_mentors_from_logins,
 )
+from apps.mentorship.models import Module
 from apps.mentorship.models.task import Task
 
 
@@ -444,7 +446,7 @@ class TestModuleMutationCreateModule:
         with pytest.raises(GraphQLError) as raised:
             mutation.create_module(info, input_data)
 
-        assert "at least one letter or number" in str(raised.value)
+        assert "at least one ASCII letter or number" in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
     @patch("apps.mentorship.api.internal.mutations.module.Module")
@@ -1707,7 +1709,24 @@ class TestModuleMutationUpdateModule:
         with pytest.raises(GraphQLError) as raised:
             mutation.update_module(info, input_data)
 
-        assert "at least one letter or number" in str(raised.value)
+        assert "at least one ASCII letter or number" in str(raised.value)
+        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+        mock_mod.save.assert_not_called()
+
+    @patch("apps.mentorship.api.internal.mutations.module.Project")
+    @patch("apps.mentorship.api.internal.mutations.module.Module")
+    @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
+    def test_update_module_non_ascii_name_rejected(self, mock_validate, mock_module, mock_project):
+        """Names with only non-ASCII letters yield an empty slug and a clear message."""
+        info = self._make_info(MagicMock())
+        input_data = self._make_input_data(name="सुरक्षा")
+        mock_mod = self._setup_update(mock_validate, mock_module, mock_project, input_data)
+
+        mutation = ModuleMutation()
+        with pytest.raises(GraphQLError) as raised:
+            mutation.update_module(info, input_data)
+
+        assert "at least one ASCII letter or number" in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
         mock_mod.save.assert_not_called()
 
@@ -2108,3 +2127,8 @@ class TestModuleMutationMenteeDeadline:
         )
         assert result is not None
         mock_task.objects.bulk_update.assert_called_once()
+
+
+def test_module_key_max_length_matches_model():
+    """The validation limit follows the model's key field."""
+    assert Module.key.field.max_length == KEY_MAX_LENGTH
