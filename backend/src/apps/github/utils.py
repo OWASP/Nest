@@ -94,7 +94,11 @@ def get_repository_path(url: str) -> str | None:
 
     """
     match = GITHUB_REPOSITORY_RE.search(url.split("#", maxsplit=1)[0])
-    return "/".join((match.group(1), match.group(2))) if match else None
+    if not match:
+        return None
+
+    repository_name = match.group(2).removesuffix(".git")
+    return "/".join((match.group(1), repository_name))
 
 
 def normalize_url(url: str, *, check_path: bool = False) -> str | None:
