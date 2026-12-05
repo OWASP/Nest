@@ -3,6 +3,7 @@
  * Targeting 90-95% code coverage.
  */
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import '@testing-library/jest-dom'
 import React from 'react'
 import ModuleForm, { ProjectSelector } from 'components/ModuleForm'
@@ -256,6 +257,7 @@ jest.mock('components/forms/shared/FormTextInput', () => ({
     onValueChange,
     error,
     touched,
+    disabled,
   }: {
     id: string
     label: string
@@ -263,6 +265,7 @@ jest.mock('components/forms/shared/FormTextInput', () => ({
     onValueChange: (value: string) => void
     error?: string
     touched?: boolean
+    disabled?: boolean
   }) => (
     <div data-testid={`text-input-${id}`}>
       <label htmlFor={id}>{label}</label>
@@ -270,6 +273,7 @@ jest.mock('components/forms/shared/FormTextInput', () => ({
         id={id}
         type="text"
         value={value}
+        disabled={disabled}
         onChange={(e) => onValueChange(e.target.value)}
         data-testid={`input-${id}`}
       />
@@ -665,7 +669,7 @@ describe('ModuleForm', () => {
     })
 
     it('clears mutation error for name field when name input changes', async () => {
-      const user = userEvent.setup()
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
       const { rerender } = render(
         <ModuleForm
           formData={validFormData}
@@ -700,6 +704,18 @@ describe('ModuleForm', () => {
       await waitFor(() => {
         expect(screen.queryByTestId('module-name-error')).not.toBeInTheDocument()
       })
+    })
+
+    it('disables the name input while the form is submitting', () => {
+      renderModuleForm({ formData: validFormData, loading: true })
+
+      expect(screen.getByLabelText('Name')).toBeDisabled()
+    })
+
+    it('enables the name input when the form is not submitting', () => {
+      renderModuleForm({ formData: validFormData, loading: false })
+
+      expect(screen.getByLabelText('Name')).toBeEnabled()
     })
 
     it('does not display mutation error when validationErrors is empty', () => {

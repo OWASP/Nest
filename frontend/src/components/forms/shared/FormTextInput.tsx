@@ -26,6 +26,7 @@ interface FormTextInputProps {
   onBlur?: () => void
   maxLength?: number
   showCharCount?: boolean
+  disabled?: boolean
 }
 
 export const FormTextInput = ({
@@ -43,6 +44,7 @@ export const FormTextInput = ({
   onBlur,
   maxLength,
   showCharCount = false,
+  disabled = false,
 }: FormTextInputProps) => {
   const charCount = value.length
   const isNearLimit = maxLength !== undefined && charCount >= maxLength - 10
@@ -64,6 +66,7 @@ export const FormTextInput = ({
         onValueChange={onValueChange}
         onBlur={onBlur}
         isRequired={required}
+        isDisabled={disabled}
         isInvalid={touched && !!error}
         errorMessage={touched ? error : undefined}
         min={min}
