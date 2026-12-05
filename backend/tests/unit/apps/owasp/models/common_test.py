@@ -425,12 +425,6 @@ Release Notes: https://github.com/OWASP/www-project-machine-learning-security-to
         """Test sync_leaders with both existing and new leaders."""
         mock_content_type.objects.get_for_model.return_value = self.content_type
 
-        existing_leader = Mock()
-        existing_leader.member_name = "John Doe"
-        existing_leader.member_email = "old@example.com"
-
-        mock_entity_member.objects.filter.return_value = [existing_leader]
-
         leaders_emails = {
             "John Doe": "new@example.com",  # Update existing
             "Jane Smith": "jane@example.com",  # New leader
@@ -442,6 +436,41 @@ Release Notes: https://github.com/OWASP/www-project-machine-learning-security-to
         leaders_to_save = call_args[0][1]
 
         assert len(leaders_to_save) == 2  # Updated existing + new leader
+
+    @patch("apps.owasp.models.common.ContentType")
+    @patch("apps.owasp.models.common.EntityMember")
+    @patch("apps.owasp.models.common.BulkSaveModel")
+    def test_sync_leaders_deactivates_removed_leaders(
+        self, mock_bulk_save, mock_entity_member, mock_content_type
+    ):
+        """Test sync_leaders deactivates leaders no longer listed on the page."""
+        mock_content_type.objects.get_for_model.return_value = self.content_type
+        self.model.id = 42
+
+        self.model.sync_leaders({"John Doe": "john@example.com", "Jane Smith": None})
+
+        mock_entity_member.objects.filter.assert_called_once_with(
+            entity_id=42,
+            entity_type=self.content_type,
+            is_active=True,
+            role=mock_entity_member.Role.LEADER,
+        )
+        queryset = mock_entity_member.objects.filter.return_value
+        queryset.exclude.assert_called_once_with(member_name__in=["John Doe", "Jane Smith"])
+        queryset.exclude.return_value.update.assert_called_once_with(is_active=False)
+
+    @patch("apps.owasp.models.common.ContentType")
+    @patch("apps.owasp.models.common.EntityMember")
+    @patch("apps.owasp.models.common.BulkSaveModel")
+    def test_sync_leaders_empty_dict_keeps_existing_leaders(
+        self, mock_bulk_save, mock_entity_member, mock_content_type
+    ):
+        """Test sync_leaders with no leaders leaves stored leaders active."""
+        mock_content_type.objects.get_for_model.return_value = self.content_type
+
+        self.model.sync_leaders({})
+
+        mock_entity_member.objects.filter.assert_not_called()
 
     @pytest.mark.parametrize(
         ("name", "expected_owasp_name"),

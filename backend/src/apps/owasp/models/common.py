@@ -364,3 +364,12 @@ class RepositoryBasedEntityModel(models.Model):
 
         if leaders:
             BulkSaveModel.bulk_save(EntityMember, leaders)
+
+            # Leaders no longer listed on the entity page lose their active status, so
+            # they stop passing leader permission checks (programs, certificates, badges).
+            EntityMember.objects.filter(
+                entity_id=self.id,
+                entity_type=content_type,
+                is_active=True,
+                role=EntityMember.Role.LEADER,
+            ).exclude(member_name__in=list(leaders_emails)).update(is_active=False)
