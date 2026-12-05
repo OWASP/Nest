@@ -167,6 +167,18 @@ describe('Metadata', () => {
     expect(screen.getByText('2 locations')).toBeInTheDocument()
   })
 
+  it('puts the details and the map in one row when there are no statistics', () => {
+    render(<Metadata geolocationData={mockGeoData} showGeolocation={true} />)
+    expect(screen.getByTestId('secondary-card')).toHaveClass('md:col-span-3')
+    expect(screen.getByTestId('chapter-map').parentElement).toHaveClass('md:col-span-4')
+  })
+
+  it('keeps the full-width details column when the map has no locations', () => {
+    render(<Metadata geolocationData={[]} showGeolocation={true} />)
+    expect(screen.getByTestId('secondary-card')).toHaveClass('md:col-span-7')
+    expect(screen.queryByTestId('chapter-map')).not.toBeInTheDocument()
+  })
+
   it('renders social links when showSocialLinks is true', () => {
     const details = [{ label: 'Organization', value: 'Org Name' }]
     const socialLinks = ['https://github.com/test', 'https://twitter.com/test']
