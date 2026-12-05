@@ -103,7 +103,10 @@ def _validate_module_name_uniqueness(
     """Validate that a module name produces a unique, non-empty key within its program."""
     key = slugify(name)
     if not key:
-        msg = "Module name must contain at least one ASCII letter or number."
+        msg = (
+            "Module name produces an empty key. "
+            "Please include Latin letters or numbers (for example, A-Z or 0-9)."
+        )
         raise GraphQLError(msg, extensions={"code": "VALIDATION_ERROR", "field": "name"})
     if len(key) > KEY_MAX_LENGTH:
         msg = "Module name produces a key that is too long. Please use a shorter name."

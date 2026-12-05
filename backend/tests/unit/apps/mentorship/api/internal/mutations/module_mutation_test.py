@@ -446,7 +446,7 @@ class TestModuleMutationCreateModule:
         with pytest.raises(GraphQLError) as raised:
             mutation.create_module(info, input_data)
 
-        assert "at least one ASCII letter or number" in str(raised.value)
+        assert "produces an empty key" in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
     @patch("apps.mentorship.api.internal.mutations.module.Module")
@@ -1709,7 +1709,7 @@ class TestModuleMutationUpdateModule:
         with pytest.raises(GraphQLError) as raised:
             mutation.update_module(info, input_data)
 
-        assert "at least one ASCII letter or number" in str(raised.value)
+        assert "produces an empty key" in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
         mock_mod.save.assert_not_called()
 
@@ -1726,7 +1726,7 @@ class TestModuleMutationUpdateModule:
         with pytest.raises(GraphQLError) as raised:
             mutation.update_module(info, input_data)
 
-        assert "at least one ASCII letter or number" in str(raised.value)
+        assert "produces an empty key" in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
         mock_mod.save.assert_not_called()
 

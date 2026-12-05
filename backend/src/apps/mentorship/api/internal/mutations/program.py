@@ -74,7 +74,10 @@ def _validate_program_name_uniqueness(name: str, *, exclude_pk: int | None = Non
     """Validate that a program name produces a unique, non-empty key."""
     key = slugify(name)
     if not key:
-        msg = "Program name must contain at least one ASCII letter or number."
+        msg = (
+            "Program name produces an empty key. "
+            "Please include Latin letters or numbers (for example, A-Z or 0-9)."
+        )
         raise GraphQLError(msg, extensions={"code": "VALIDATION_ERROR", "field": "name"})
     if len(key) > KEY_MAX_LENGTH:
         msg = "Program name produces a key that is too long. Please use a shorter name."

@@ -359,7 +359,7 @@ class TestCreateProgram:
         with pytest.raises(GraphQLError) as raised:
             mutation.create_program(info, input_data)
 
-        assert "at least one ASCII letter or number" in str(raised.value)
+        assert "produces an empty key" in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
     def test_create_program_key_too_long(self, mutation):
@@ -675,7 +675,7 @@ class TestUpdateProgram:
         with pytest.raises(GraphQLError) as raised:
             mutation.update_program(info, input_data)
 
-        assert "at least one ASCII letter or number" in str(raised.value)
+        assert "produces an empty key" in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
         mock_prog.save.assert_not_called()
 
@@ -692,7 +692,7 @@ class TestUpdateProgram:
         with pytest.raises(GraphQLError) as raised:
             mutation.update_program(info, input_data)
 
-        assert "at least one ASCII letter or number" in str(raised.value)
+        assert "produces an empty key" in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
         mock_prog.save.assert_not_called()
 
