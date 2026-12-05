@@ -102,6 +102,7 @@ asvs
 atheris
 attisdropped
 bangbang
+binsh
 boardofdirectors
 bsky
 carryforward
@@ -133,6 +134,8 @@ ephemerals
 euo
 facebookexternalhit
 fdp
+fossology
+fossologyscanner
 fpr
 gamesec
 geocoders
@@ -196,15 +199,18 @@ nestbot
 ngx
 nohup
 noinput
+nomos
 nosniff
 notab
 nspname
 numfmt
+ojo
 openblas
 opencre
 openstreetmap
 owasppcitoolkit
 owtf
+pango
 pdfgen
 pdfium
 pentest

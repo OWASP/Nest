@@ -49,7 +49,10 @@ def resolve_admins_from_logins(logins: list[str]) -> set:
         except GithubUser.DoesNotExist as e:
             msg = f"GitHub user '{login}' not found."
             logger.warning(msg, exc_info=True)
-            raise ValueError(msg) from e
+            raise GraphQLError(
+                msg,
+                extensions={"code": "VALIDATION_ERROR", "field": "adminLogins"},
+            ) from e
 
     return admins
 
@@ -239,14 +242,25 @@ class ProgramMutation:
 
         program_key = _validate_program_name_uniqueness(program.name, exclude_pk=program.pk)
 
+        resolved_admins = None
+        if input_data.admin_logins is not None:
+            resolved_admins = resolve_admins_from_logins(input_data.admin_logins)
+            if not resolved_admins:
+                msg = "A mentorship program must retain at least one administrator."
+                logger.warning("Validation error updating program '%s': %s", program.key, msg)
+                raise GraphQLError(
+                    msg,
+                    extensions={"code": "VALIDATION_ERROR", "field": "adminLogins"},
+                )
+
         try:
             with transaction.atomic():
                 program.save()
         except IntegrityError as e:
             _handle_program_save_integrity_error(e, key=program_key)
 
-        if input_data.admin_logins is not None:
-            program.admins.set(resolve_admins_from_logins(input_data.admin_logins))
+        if resolved_admins is not None:
+            program.admins.set(resolved_admins)
 
         return program
 
