@@ -2,9 +2,12 @@
 
 from typing import Any
 
+from django.db.models import QuerySet
 from django.http import Http404
 from ninja import Field, Schema
 from ninja.pagination import PaginationBase
+
+UNIQUE_ORDERING_FIELDS = {"-id", "-pk", "id", "pk"}
 
 
 class CustomPagination(PaginationBase):
@@ -40,7 +43,7 @@ class CustomPagination(PaginationBase):
 
         offset = (page - 1) * page_size
 
-        items = list(queryset[offset : offset + page_size])
+        items = list(self.with_tie_breaker(queryset)[offset : offset + page_size])
 
         return {
             "current_page": page,
@@ -50,3 +53,21 @@ class CustomPagination(PaginationBase):
             "total_count": total_count,
             "total_pages": total_pages,
         }
+
+    @staticmethod
+    def with_tie_breaker(queryset: QuerySet | list[Any]) -> QuerySet | list[Any]:
+        """Return the queryset ordered by the primary key after its own ordering.
+
+        Rows with equal values in the ordering fields can come back in a different order for
+        each page query, so some items would repeat across pages and others would be skipped.
+        """
+        if not isinstance(queryset, QuerySet):
+            return queryset
+
+        ordering = queryset.query.order_by or (
+            queryset.query.get_meta().ordering if queryset.query.default_ordering else ()
+        )
+        if any(field in UNIQUE_ORDERING_FIELDS for field in ordering):
+            return queryset
+
+        return queryset.order_by(*ordering, "pk")
