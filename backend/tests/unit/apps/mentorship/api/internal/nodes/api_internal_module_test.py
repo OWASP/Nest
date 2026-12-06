@@ -245,6 +245,7 @@ class TestModuleNodeResolvers:
         """Test the issue_by_id resolver."""
         issue = mock_module_node.mock_issue_by_id(issue_id=GlobalID("IssueNode", "456"))
         assert issue is not None
+        assert issue.current_module is mock_module_node
         mock_module_node.issues.select_related.assert_called_once_with("repository", "author")
         mock_module_node.issues.select_related.return_value.prefetch_related.assert_called_once_with(
             "assignees", "labels", MERGED_PULL_REQUESTS_PREFETCH
@@ -416,6 +417,7 @@ class TestModuleNodeResolvers:
         with patch("apps.mentorship.models.task.Task.objects"):
             issues_list = mock_module_node.mock_issues()
         assert len(issues_list) == 1
+        assert issues_list[0].current_module is mock_module_node
         mock_qs.filter.assert_not_called()
 
     def test_module_node_issues_label_all(self, mock_module_node):
@@ -671,13 +673,16 @@ class TestModuleNodeMenteeAccess:
 class TestModuleNodeSubResolverAuthorization:
     """Tests for authorization and context scoping on ModuleNode sub-resolvers."""
 
-    def test_interested_users_denied_for_unauthorized_and_mentee(self, mock_module_node):
+    @pytest.mark.parametrize("has_mentee", [True, False])
+    def test_interested_users_denied_for_unauthorized_and_mentee(
+        self, mock_module_node, has_mentee
+    ):
         """Only program admins and module mentors may view interested_users."""
         info = MagicMock()
         info.context.request.user = MagicMock()
         mock_module_node.program.has_admin.return_value = False
         mock_module_node.has_mentor.return_value = False
-        mock_module_node.has_mentee.return_value = True
+        mock_module_node.has_mentee.return_value = has_mentee
 
         result = _call_module_resolver(
             mock_module_node, "interested_users", info, issue_id=GlobalID("IssueNode", "10")
@@ -748,15 +753,20 @@ class TestModuleNodeSubResolverAuthorization:
         assert len(result) == 1
         mock_module_node.issues.filter.assert_called_once_with(pk=123)
 
-    @pytest.mark.parametrize("field_name", ["task_deadline", "task_assigned_at"])
-    def test_task_timestamps_allowed_for_mentor_only(self, mock_module_node, field_name):
+    @pytest.mark.parametrize(
+        ("field_name", "expected"),
+        [
+            ("task_deadline", datetime(2025, 10, 26, tzinfo=UTC)),
+            ("task_assigned_at", datetime(2025, 9, 15, tzinfo=UTC)),
+        ],
+    )
+    def test_task_timestamps_allowed_for_mentor_only(self, mock_module_node, field_name, expected):
         """Module mentors can read task timestamps even when not a program admin."""
-        expected = datetime(2025, 10, 26, tzinfo=UTC)
         info = MagicMock()
         info.context.request.user = MagicMock()
         info.context.current_module = mock_module_node
-        info.context.task_deadlines_by_issue = {101: expected}
-        info.context.task_assigned_at_by_issue = {101: expected}
+        info.context.task_deadlines_by_issue = {101: datetime(2025, 10, 26, tzinfo=UTC)}
+        info.context.task_assigned_at_by_issue = {101: datetime(2025, 9, 15, tzinfo=UTC)}
         mock_module_node.program.has_admin.return_value = False
         mock_module_node.has_mentor.return_value = True
         mock_module_node.has_mentee.return_value = False
@@ -865,16 +875,23 @@ class TestModuleNodeSubResolverAuthorization:
         assert result is None
         mock_module_node.issues.filter.assert_called_once_with(pk=101, assignees=github_user)
 
-    @pytest.mark.parametrize("field_name", ["task_deadline", "task_assigned_at"])
-    def test_task_timestamps_mentee_allowed_for_assigned_issue(self, mock_module_node, field_name):
+    @pytest.mark.parametrize(
+        ("field_name", "expected"),
+        [
+            ("task_deadline", datetime(2025, 10, 26, tzinfo=UTC)),
+            ("task_assigned_at", datetime(2025, 9, 15, tzinfo=UTC)),
+        ],
+    )
+    def test_task_timestamps_mentee_allowed_for_assigned_issue(
+        self, mock_module_node, field_name, expected
+    ):
         """Mentees assigned to an issue can read its task timestamp."""
-        expected = datetime(2025, 10, 26, tzinfo=UTC)
         github_user = MagicMock()
         info = MagicMock()
         info.context.request.user = MagicMock(github_user=github_user)
         info.context.current_module = mock_module_node
-        info.context.task_deadlines_by_issue = {101: expected}
-        info.context.task_assigned_at_by_issue = {101: expected}
+        info.context.task_deadlines_by_issue = {101: datetime(2025, 10, 26, tzinfo=UTC)}
+        info.context.task_assigned_at_by_issue = {101: datetime(2025, 9, 15, tzinfo=UTC)}
         mock_module_node.program.has_admin.return_value = False
         mock_module_node.has_mentor.return_value = False
         mock_module_node.has_mentee.return_value = True
@@ -901,6 +918,7 @@ class TestModuleNodeSubResolverAuthorization:
         stale_dt = datetime(2025, 1, 1, tzinfo=UTC)
         actual_dt = datetime(2025, 11, 2, tzinfo=UTC)
         other_module = FakeModuleNode()
+        other_module.id = strawberry.ID("2")
         mock_module_node.program.has_admin.return_value = True
         mock_module_node.has_mentor.return_value = False
 
@@ -922,11 +940,13 @@ class TestModuleNodeSubResolverAuthorization:
 
     def test_issue_by_id_clears_stale_context_cache_for_different_module(self, mock_module_node):
         """issue_by_id resets cached task maps when switching current_module."""
+        other_module = FakeModuleNode()
+        other_module.id = strawberry.ID("2")
         mock_module_node.program.has_admin.return_value = True
         mock_module_node.has_mentor.return_value = False
 
         info = MagicMock()
-        info.context.current_module = FakeModuleNode()
+        info.context.current_module = other_module
         info.context.task_deadlines_by_issue = {101: datetime(2025, 1, 1, tzinfo=UTC)}
         info.context.task_assigned_at_by_issue = {101: datetime(2025, 1, 1, tzinfo=UTC)}
 
