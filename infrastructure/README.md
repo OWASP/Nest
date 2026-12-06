@@ -234,9 +234,11 @@ ECR Repositories are used to store images used by ECS (Frontend + Backend + Sche
 
 ### Roll out signed developer fixtures
 
-The shared public bucket serves the fixture used by local development and CI. Apply the shared
-bucket policy before enabling verification so readers can fetch the signature version referenced
-by the fixture. Publish a signed fixture first, then enable verification in CI and local loads.
+The shared public bucket serves the fixture used by local development and CI. In the Terraform
+deployment that manages this bucket, set `create_shared_data_bucket = true` in
+`infrastructure/live/terraform.tfvars` and apply Terraform before publishing a signed fixture
+or enabling verification. The staging example disables this flag by default. If another
+deployment already manages the shared bucket, apply the policy and lifecycle changes there.
 
 1. Choose the exact GitHub Actions workflow identity approved to publish the shared fixture.
 2. From that workflow, sign the fixture with `cosign sign-blob --yes --bundle nest.dump.sigstore.json nest.dump`.
@@ -248,8 +250,10 @@ by the fixture. Publish a signed fixture first, then enable verification in CI a
    each load, including when the existing ETag matches.
 
 Use the signed upload command for subsequent releases. A failed archive upload leaves the
-previous archive pointing at its original bundle version. If restore verification fails, check
-that the archive was published with the approved signer and that its bundle version is readable.
+previous archive pointing at its original bundle version under `signatures/`. The bucket's
+expiration rule applies to archive versions and retains signature versions. If restore verification
+fails, check that the archive was published with the approved signer and that its bundle version
+is readable.
 
 ### Load data into an environment
 

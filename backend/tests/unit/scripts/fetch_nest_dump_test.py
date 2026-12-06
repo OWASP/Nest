@@ -68,7 +68,10 @@ class TestMain:
             "ETag": '"same-etag"',
             "Body": _mock_probe_body(),
         }
-        with patch("scripts.common.backend_root", return_value=tmp_path):
+        with (
+            patch("scripts.common.backend_root", return_value=tmp_path),
+            patch("scripts.fetch_nest_dump.TemporaryDirectory", side_effect=PermissionError),
+        ):
             assert fetch_nest_dump.main() == 0
         mock_client.return_value.download_file.assert_not_called()
 
@@ -179,7 +182,7 @@ class TestSignedFetch:
 
         def verify(path: Path, bundle: Path, identity: str) -> bool:
             assert path.read_bytes() == (b"cached data" if cached else b"nest.dump")
-            assert bundle.read_bytes() == b"nest.dump.sigstore.json"
+            assert bundle.read_bytes() == b"signatures/nest.dump.sigstore.json"
             assert identity == self.identity
             return verified
 
@@ -187,6 +190,7 @@ class TestSignedFetch:
             assert fetch_nest_dump.main() == (0 if verified else 1)
         verifier.assert_called_once()
         assert s3.download_file.call_count == (1 if cached else 2)
+        assert s3.download_file.call_args_list[0].args[1] == "signatures/nest.dump.sigstore.json"
         assert s3.download_file.call_args_list[0].kwargs["ExtraArgs"] == {
             "ExpectedBucketOwner": common.SHARED_DATA_BUCKET_OWNER_ACCOUNT_ID,
             "VersionId": "bundle-v1",
@@ -218,4 +222,6 @@ class TestSignedFetch:
 
         assert fetch_nest_dump.main() == 1
         assert "Failed to download nest.dump or its signature bundle" in caplog.text
+        s3.download_file.assert_called_once()
+        assert s3.download_file.call_args.args[1] == "signatures/nest.dump.sigstore.json"
         assert not common.nest_dump_path().exists()

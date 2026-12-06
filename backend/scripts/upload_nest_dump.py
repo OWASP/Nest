@@ -10,9 +10,13 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
+from contextlib import ExitStack
 from pathlib import Path
+from shutil import copyfile
+from tempfile import TemporaryDirectory
 
 import boto3
+from boto3.exceptions import S3UploadFailedError
 from botocore.exceptions import BotoCoreError, ClientError
 
 from scripts.common import (
@@ -57,39 +61,47 @@ def main() -> int:
         return 1
 
     bundle = local_path.with_name(local_path.name + NEST_DUMP_BUNDLE_SUFFIX)
-    if signing_identity:
-        if not bundle.is_file():
-            logger.error("Signature bundle not found: %s", bundle)
-            return 1
-        if not verify_nest_dump(local_path, bundle, signing_identity):
-            return 1
+    if signing_identity and not bundle.is_file():
+        logger.error("Signature bundle not found: %s", bundle)
+        return 1
 
-    client = boto3.client("s3", region_name=AWS_REGION)
     upload_args: dict[str, str | dict[str, str]] = {
         "ServerSideEncryption": "AES256",
         "ExpectedBucketOwner": owner,
     }
-    logger.info("Uploading %s -> s3://%s/%s", local_path, bucket, NEST_DUMP_S3_OBJECT_KEY)
     try:
-        if signing_identity:
-            result = client.put_object(
-                Body=bundle.read_bytes(),
-                Bucket=bucket,
-                Key=NEST_DUMP_BUNDLE_OBJECT_KEY,
-                **upload_args,
+        with ExitStack() as stack:
+            archive = local_path
+            if signing_identity:
+                scratch = Path(stack.enter_context(TemporaryDirectory(prefix="nest-dump-upload-")))
+                archive = scratch / local_path.name
+                signature = scratch / bundle.name
+                copyfile(local_path, archive)
+                copyfile(bundle, signature)
+                if not verify_nest_dump(archive, signature, signing_identity):
+                    return 1
+
+            client = boto3.client("s3", region_name=AWS_REGION)
+            logger.info("Uploading %s -> s3://%s/%s", local_path, bucket, NEST_DUMP_S3_OBJECT_KEY)
+            if signing_identity:
+                result = client.put_object(
+                    Body=signature.read_bytes(),
+                    Bucket=bucket,
+                    Key=NEST_DUMP_BUNDLE_OBJECT_KEY,
+                    **upload_args,
+                )
+                version = result.get("VersionId")
+                if not version or version == "null":
+                    logger.error("Versioning must be enabled on the shared fixture bucket.")
+                    return 1
+                upload_args["Metadata"] = {NEST_DUMP_BUNDLE_VERSION_METADATA: version}
+            client.upload_file(
+                str(archive),
+                bucket,
+                NEST_DUMP_S3_OBJECT_KEY,
+                ExtraArgs=upload_args,
             )
-            version = result.get("VersionId")
-            if not version or version == "null":
-                logger.error("Versioning must be enabled on the shared fixture bucket.")
-                return 1
-            upload_args["Metadata"] = {NEST_DUMP_BUNDLE_VERSION_METADATA: version}
-        client.upload_file(
-            str(local_path),
-            bucket,
-            NEST_DUMP_S3_OBJECT_KEY,
-            ExtraArgs=upload_args,
-        )
-    except (BotoCoreError, ClientError, OSError) as exc:
+    except (BotoCoreError, ClientError, OSError, S3UploadFailedError) as exc:
         logger.warning("Upload failed: %s", exc)
         return 1
 

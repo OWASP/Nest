@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 
 import boto3
@@ -77,13 +77,17 @@ def main() -> int:
     local_etag = load_local_etag(etag_path)
 
     cached = target.is_file() and local_etag == remote_etag
+    if cached and not signing_identity:
+        logger.info("nest.dump is up to date (ETag matches).")
+        return 0
+
     bundle_version = probe.get("Metadata", {}).get(NEST_DUMP_BUNDLE_VERSION_METADATA)
     if signing_identity and not bundle_version:
         logger.error("nest.dump is missing its signature bundle version.")
         return 1
 
     with TemporaryDirectory(dir=target.parent, prefix=f"{target.name}.") as scratch:
-        bundle = Path(scratch) / NEST_DUMP_BUNDLE_OBJECT_KEY
+        bundle = Path(scratch) / PurePosixPath(NEST_DUMP_BUNDLE_OBJECT_KEY).name
         candidate = target if cached else Path(scratch) / target.name
         try:
             if signing_identity:

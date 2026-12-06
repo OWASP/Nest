@@ -9,6 +9,10 @@ terraform {
   }
 }
 
+locals {
+  signature_bundle_key = "signatures/${var.public_read_object_key}.sigstore.json"
+}
+
 resource "aws_s3_bucket" "nest_shared_data" {
   bucket = var.bucket_name
 
@@ -46,10 +50,10 @@ resource "aws_s3_bucket_policy" "nest_shared_data" {
       },
       {
         # Anonymous clients need the public Cosign bundle referenced by the dump metadata.
-        Action    = ["s3:GetObjectVersion"]
+        Action    = ["s3:GetObject", "s3:GetObjectVersion"]
         Effect    = "Allow"
         Principal = "*" # NOSONAR: Only versions of the public signature bundle.
-        Resource  = ["${aws_s3_bucket.nest_shared_data.arn}/${var.public_read_object_key}.sigstore.json"]
+        Resource  = ["${aws_s3_bucket.nest_shared_data.arn}/${local.signature_bundle_key}"]
         Sid       = "AllowPublicReadNestDumpSignatureVersion"
       },
       {
@@ -95,14 +99,34 @@ resource "aws_s3_bucket_lifecycle_configuration" "nest_shared_data" {
   bucket = aws_s3_bucket.nest_shared_data.id
 
   rule {
-    id     = "delete-old-versions"
+    id     = "abort-incomplete-multipart-uploads"
     status = "Enabled"
+
+    filter {}
 
     abort_incomplete_multipart_upload {
       days_after_initiation = var.abort_incomplete_multipart_upload_days
     }
+  }
+
+  rule {
+    id     = "delete-old-fixture-versions"
+    status = "Enabled"
+
+    # Current archives can reference noncurrent bundles, so retain bundle versions.
+    filter {
+      prefix = var.public_read_object_key
+    }
+
     noncurrent_version_expiration {
       noncurrent_days = var.noncurrent_version_expiration_days
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = !startswith(local.signature_bundle_key, var.public_read_object_key)
+      error_message = "The archive expiration prefix must exclude the signature bundle key."
     }
   }
 }
