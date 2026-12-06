@@ -172,13 +172,15 @@ class TestIssueNode(GraphQLNodeBaseTest):
     def test_task_deadline_with_bulk_load_mapping(self):
         """Test task_deadline field when mapping exists with issue deadline."""
         expected_date = datetime(2025, 10, 26, tzinfo=UTC)
+        mock_module = Mock()
         mock_issue = Mock()
         mock_issue.number = 42
         mock_issue.pk = 123
+        mock_issue.current_module = mock_module
 
         mock_info = Mock()
         mock_info.context = Mock()
-        mock_info.context.current_module = Mock()
+        mock_info.context.current_module = mock_module
         mock_info.context.task_deadlines_by_issue = {123: expected_date}
 
         field = self._get_field_by_name("task_deadline", IssueNode)
@@ -187,13 +189,15 @@ class TestIssueNode(GraphQLNodeBaseTest):
 
     def test_task_deadline_with_bulk_load_mapping_no_deadline(self):
         """Test task_deadline field when mapping exists but issue not in mapping."""
+        mock_module = Mock()
         mock_issue = Mock()
         mock_issue.number = 42
         mock_issue.pk = 123
+        mock_issue.current_module = mock_module
 
         mock_info = Mock()
         mock_info.context = Mock()
-        mock_info.context.current_module = Mock()
+        mock_info.context.current_module = mock_module
         mock_info.context.task_deadlines_by_issue = {456: datetime(2025, 10, 26, tzinfo=UTC)}
 
         field = self._get_field_by_name("task_deadline", IssueNode)
@@ -201,14 +205,15 @@ class TestIssueNode(GraphQLNodeBaseTest):
         assert result is None
 
     def test_task_deadline_ignores_bulk_load_mapping_without_current_module(self):
-        """Test task_deadline ignores cached map when current_module is not set."""
+        """Test general IssueNode ignores sibling module context and cached map."""
         expected_date = datetime(2025, 11, 1, tzinfo=UTC)
         mock_issue = Mock()
         mock_issue.pk = 123
+        mock_issue.current_module = None
 
         mock_info = Mock()
         mock_info.context = Mock()
-        mock_info.context.current_module = None
+        mock_info.context.current_module = Mock()
         mock_info.context.task_deadlines_by_issue = {123: datetime(2025, 10, 26, tzinfo=UTC)}
 
         with patch("apps.mentorship.models.task.Task.objects") as mock_task_objects:
@@ -228,6 +233,7 @@ class TestIssueNode(GraphQLNodeBaseTest):
         mock_issue = Mock()
         mock_issue.number = 42
         mock_issue.pk = 123
+        mock_issue.current_module = None
 
         mock_info = Mock()
         mock_info.context = Mock()
@@ -246,11 +252,12 @@ class TestIssueNode(GraphQLNodeBaseTest):
             )
 
     def test_task_deadline_without_bulk_load_mapping_scoped_to_current_module(self):
-        """Test task_deadline fallback scopes query to info.context.current_module when set."""
+        """Test task_deadline fallback scopes query to root.current_module when set."""
         expected_date = datetime(2025, 10, 26, tzinfo=UTC)
+        mock_module = Mock()
         mock_issue = Mock()
         mock_issue.pk = 123
-        mock_module = Mock()
+        mock_issue.current_module = mock_module
 
         mock_info = Mock()
         mock_info.context = Mock()

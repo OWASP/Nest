@@ -206,7 +206,10 @@ class ModuleNode:
         if label and label != "all":
             queryset = queryset.filter(labels__name=label)
 
-        return list(queryset.order_by("-updated_at")[offset : offset + normalized_limit])
+        issues = list(queryset.order_by("-updated_at")[offset : offset + normalized_limit])
+        for issue in issues:
+            issue.current_module = self
+        return issues
 
     @strawberry.field
     def issues_count(self, info: Info, label: str | None = None) -> int:
@@ -265,7 +268,10 @@ class ModuleNode:
         if is_mentee and not is_admin_or_mentor:
             issues = issues.filter(assignees=github_user)
 
-        return issues.first()
+        issue = issues.first()
+        if issue is not None:
+            issue.current_module = self
+        return issue
 
     @strawberry.field
     def interested_users(self, info: Info, issue_id: GlobalID) -> list[UserNode]:
