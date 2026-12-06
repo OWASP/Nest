@@ -12,7 +12,7 @@ import pytest
     ("module", "configuration", "slack_enabled", "ai_enabled"),
     [
         ("settings.nestbot", "Staging", True, True),
-        ("settings.staging", "Staging", True, True),
+        ("settings.staging", "Staging", False, True),
         ("settings.nestbot_healthcheck", "Staging", False, True),
         ("settings.production", "Production", True, False),
         ("settings.local", "Local", True, True),

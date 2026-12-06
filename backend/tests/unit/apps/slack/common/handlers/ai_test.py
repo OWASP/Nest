@@ -6,11 +6,13 @@ import pytest
 
 from apps.slack.commands.ai import Ai
 from apps.slack.common.handlers.ai import (
+    SLACK_SECTION_TEXT_LIMIT,
     get_blocks,
     get_default_response,
     get_error_blocks,
     get_response_blocks,
     process_ai_query,
+    split_section_text,
 )
 
 
@@ -250,6 +252,7 @@ def test_fenced_content_stays_literal_in_blocks_and_fallback(mocker):
     assert "&lt;@U123&gt;" in posted["text"]
     assert "&lt;!channel&gt;" in posted["text"]
     assert "**literal**" in posted["text"]
+    assert "[link](https://example.com)" in posted["text"]
     assert posted["mrkdwn"] is False
     assert posted["parse"] == "none"
 
@@ -267,3 +270,27 @@ def test_response_block_count_stays_within_slack_limit(sections):
         assert blocks[-1]["text"]["type"] == "plain_text"
     else:
         assert blocks[-1]["text"]["text"] == f"**literal {sections - 1}** <@U123>\n"
+
+
+def test_split_section_text_prefers_line_breaks():
+    """Split at the last line break within the limit and hard-split longer lines."""
+    assert split_section_text("aaa\nbbb\ncc", limit=5) == ["aaa\n", "bbb\n", "cc"]
+    assert split_section_text("abcdefg", limit=3) == ["abc", "def", "g"]
+
+
+def test_long_section_is_split_within_slack_limit():
+    """Split a section longer than Slack's text limit into several blocks."""
+    content = "x" * 7000 + "\n"
+    blocks = get_response_blocks(f"```\n{content}```")
+    assert len(blocks) == 3
+    assert all(len(block["text"]["text"]) <= SLACK_SECTION_TEXT_LIMIT for block in blocks)
+    assert "".join(block["text"]["text"] for block in blocks) == content
+
+
+def test_whitespace_only_response_returns_error_blocks(mocker):
+    """Return error blocks instead of an empty message when nothing is visible."""
+    error = mocker.patch(
+        "apps.slack.common.handlers.ai.get_error_blocks", return_value=[{"type": "error"}]
+    )
+    assert get_response_blocks("```\n   \n```") == [{"type": "error"}]
+    error.assert_called_once()

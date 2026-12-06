@@ -117,7 +117,7 @@ class TestLLMConfig:
         )
 
     @pytest.mark.parametrize("missing", ["BEDROCK_MODEL_NAME", "AWS_DEFAULT_REGION"])
-    @pytest.mark.parametrize("value", ["", "   "])
+    @pytest.mark.parametrize("value", ["", "   ", None])
     @patch("apps.ai.common.llm_config.LLM")
     def test_get_llm_bedrock_requires_explicit_configuration(self, mock_llm, missing, value):
         """Do not silently choose a model or region for Bedrock."""
@@ -125,8 +125,11 @@ class TestLLMConfig:
             "LLM_PROVIDER": "bedrock",
             "BEDROCK_MODEL_NAME": "approved-profile",
             "AWS_DEFAULT_REGION": "eu-west-1",
-            missing: value,
         }
+        if value is None:
+            del env[missing]
+        else:
+            env[missing] = value
         with patch.dict(os.environ, env, clear=True), pytest.raises(ValueError, match="required"):
             get_llm()
         mock_llm.assert_not_called()

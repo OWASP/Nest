@@ -21,4 +21,4 @@ def test_named_template_escaping(name, expected):
 
 
 def test_inline_templates_escape_html():
-    assert env.from_string("{{ value }}").render(value="<script>") == "&lt;script&gt;"
+    assert env.from_string("{{ value }}").render(value="<script>&") == "&lt;script&gt;&amp;"

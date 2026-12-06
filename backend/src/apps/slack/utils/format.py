@@ -70,7 +70,9 @@ def format_ai_response_for_slack(text: str) -> str:
             if index % 2:
                 # Keep Slack code delimiters when removing them would activate formatting.
                 literal = section[1:-1]
-                if not re.search(r"[*_~]|<[@#!]|\[[^\]]+\]\(|<(?:https?://|mailto:)", literal):
+                if not re.search(
+                    r"[*_~]|^\s*>|<[@#!]|\[[^\]]+\]\(|<(?:https?://|mailto:)", literal
+                ):
                     formatted = literal
             else:
                 formatted = re.sub(r"\*\*(.+?)\*\*", r"*\1*", section)
@@ -89,7 +91,9 @@ def split_fenced_sections(text: str) -> list[tuple[bool, str]]:
     parts: list[tuple[bool, str]] = []
     section: list[str] = []
     fence_length = 0
-    for line in text.strip().splitlines(keepends=True):
+    # Move a fence that opens after prose on the same line onto its own line.
+    text = re.sub(r"(?m)^([^\n`]*[^\s`])[ \t]*(`{3,}[^`\n]*)$", r"\1\n\2", text.strip())
+    for line in text.splitlines(keepends=True):
         fence = re.fullmatch(r"[ \t]*(`{3,})([^`]*)", line.rstrip("\r\n"))
         if fence and (
             not fence_length or (len(fence[1]) >= fence_length and not fence[2].strip())

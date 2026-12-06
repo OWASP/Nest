@@ -272,7 +272,7 @@ class TestMessageAutoReply:
         mocker.patch(
             "apps.slack.services.message_auto_reply.Message.objects.get", return_value=mock_message
         )
-        mocker.patch(
+        process = mocker.patch(
             "apps.slack.services.message_auto_reply.process_ai_query", return_value="answer"
         )
         app = mocker.patch.object(SlackConfig, "app")
@@ -281,6 +281,7 @@ class TestMessageAutoReply:
             {"messages": [{"ts": mock_message.slack_message_id, "reply_count": 1}]},
         ]
         generate_ai_reply_if_unanswered(mock_message.id)
+        process.assert_called_once()
         app.client.chat_postMessage.assert_not_called()
 
 

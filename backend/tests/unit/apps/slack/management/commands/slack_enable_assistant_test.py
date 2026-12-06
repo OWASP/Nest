@@ -44,6 +44,7 @@ def test_enable_existing_channel_preserves_settings(records):
     assert conversation.is_private is True
     assert conversation.workspace_id == 1
     conversation.save.assert_called_with(update_fields=["is_nest_bot_assistant_enabled"])
+    assert conversation.save.call_count == 2
 
 
 @pytest.mark.parametrize("is_private", [True, False])

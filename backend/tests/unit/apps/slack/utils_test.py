@@ -22,6 +22,7 @@ from apps.slack.utils import (
     get_text,
     strip_markdown,
 )
+from apps.slack.utils.format import split_fenced_sections
 
 MOCK_GSOC_PROJECTS = {
     "2023": [
@@ -682,3 +683,17 @@ def test_whole_response_fence_stays_literal_in_final_slack_block():
 def test_links_and_inline_code_are_matched_together(source, expected):
     """Convert a complete link with code in its label, while leaving code examples literal."""
     assert format_links_for_slack(source) == expected
+
+
+def test_split_fenced_sections_handles_mid_line_opener():
+    """Treat a fence opened after prose on the same line as a fence opener."""
+    assert split_fenced_sections("Run this: ```bash\nls **x**\n```\nAfter **bold**") == [
+        (False, "Run this:\n"),
+        (True, "ls **x**\n"),
+        (False, "After **bold**"),
+    ]
+
+
+def test_inline_code_starting_with_quote_marker_stays_literal():
+    """Keep code delimiters when unwrapping would turn the text into a blockquote."""
+    assert format_ai_response_for_slack("`> quote`") == "`> quote`"

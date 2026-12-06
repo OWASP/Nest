@@ -20,6 +20,7 @@ class Local(Base):
     DEBUG = True
     IS_LOCAL_ENVIRONMENT = True
     LOGGING = {}
+    NESTBOT_AI_ASSISTANT_ENABLED = values.BooleanValue(default=True)
     PUBLIC_IP_ADDRESS = values.Value()
 
     # "Lax" is required locally because the frontend (port 3000) and backend (port 8000)
