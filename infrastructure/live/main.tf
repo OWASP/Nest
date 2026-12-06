@@ -154,6 +154,14 @@ module "nestbot_build_cache" {
   name        = "${var.project_name}-${var.environment}-nestbot-cache"
 }
 
+module "nestbot_ecr" {
+  source = "../modules/ecr"
+  count  = var.environment == "staging" ? 1 : 0
+
+  common_tags = local.common_tags
+  name        = "${var.project_name}-${var.environment}-nestbot"
+}
+
 module "kms" {
   source = "../modules/kms"
 
