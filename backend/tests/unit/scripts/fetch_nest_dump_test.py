@@ -38,6 +38,10 @@ def _mock_probe_body() -> MagicMock:
 
 
 class TestMain:
+    @pytest.fixture(autouse=True)
+    def clear_signing_identity(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv("NEST_DUMP_SIGNING_IDENTITY", raising=False)
+
     @patch("scripts.fetch_nest_dump.boto3.client")
     def test_probe_failure_returns_1(
         self,

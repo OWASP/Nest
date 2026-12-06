@@ -29,6 +29,10 @@ class TestParseArgs:
 
 
 class TestMain:
+    @pytest.fixture(autouse=True)
+    def clear_signing_identity(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv("NEST_DUMP_SIGNING_IDENTITY", raising=False)
+
     @patch("scripts.upload_nest_dump.boto3.client")
     def test_missing_file_returns_1(self, mock_client: MagicMock) -> None:
         with patch(
