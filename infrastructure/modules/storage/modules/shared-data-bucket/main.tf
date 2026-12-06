@@ -45,9 +45,10 @@ resource "aws_s3_bucket_policy" "nest_shared_data" {
         Sid       = "AllowPublicReadNestDump"
       },
       {
+        # Anonymous clients need the public Cosign bundle referenced by the dump metadata.
         Action    = ["s3:GetObjectVersion"]
         Effect    = "Allow"
-        Principal = "*"
+        Principal = "*" # NOSONAR: Only versions of the public signature bundle.
         Resource  = ["${aws_s3_bucket.nest_shared_data.arn}/${var.public_read_object_key}.sigstore.json"]
         Sid       = "AllowPublicReadNestDumpSignatureVersion"
       },
