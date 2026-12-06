@@ -446,6 +446,7 @@ export default function GlobalSearch() {
                 <button
                   type="button"
                   onClick={() => {
+                    searchVersionRef.current++
                     setSearchQuery(result)
                     setIsSearching(true)
                     debouncedSearch(result)
