@@ -129,13 +129,13 @@ To do this locally:
 - Copy the contents from the template file into your new local terraform variables file:
 
     ```bash
-    cp terraform.tfvars.staging.example terraform.tfvars
+    cp terraform.staging.tfvars.example terraform.tfvars
     ```
 
 - Copy the contents from the template file into your new local terraform backend file:
 
     ```bash
-    cp terraform.tfbackend.staging.example terraform.tfbackend
+    cp terraform.staging.tfbackend.example terraform.tfbackend
     ```
 
   > [!NOTE]
@@ -234,14 +234,14 @@ ECR Repositories are used to store images used by ECS (Frontend + Backend + Sche
 
 Migrate and load data into the new database.
 
-1. **Shared bucket and `nest.dump`**
+1. **Upload `nest.dump`**
 
-- Terraform (`module.storage` → `shared_data_bucket` in `infrastructure/modules/storage`) provisions **`owasp-nest-shared-data`**. Public read of **`nest.dump`** at the bucket root (HTTPS) is for **local/CI** only. ECS **load-data** uses the **fixtures** bucket at **`databases/nest.dump`** per environment.
-- **Dump:** `make dump-data` → `backend/data/nest.dump`. **Upload / fetch:** `make upload-nest-dump` / `make fetch-nest-dump` (host AWS credentials; optional **`SHARED_DATA_BUCKET`**).
+- `module.storage` creates the fixtures bucket to store `nest.dump`. This bucket is used to populate the database in upcoming steps.
+- Upload `nest.dump` to this bucket (Run `make fetch-nest-dump` in project root to get one).
 - **CLI** (after `cd infrastructure/live`):
 
     ```bash
-    aws s3 cp ../../backend/data/nest.dump "s3://$(terraform output -raw shared_data_bucket_name)/nest.dump"
+    aws s3 cp ../../backend/data/nest.dump "s3://$(terraform output -raw fixtures_bucket_name)/nest.dump"
     ```
 
 1. **Run ECS Tasks**:
