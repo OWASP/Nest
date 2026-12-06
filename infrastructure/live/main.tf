@@ -146,6 +146,14 @@ module "frontend_build_cache" {
   name        = "${var.project_name}-${var.environment}-frontend-cache"
 }
 
+module "nestbot_build_cache" {
+  source = "../modules/ecr-cache"
+  count  = var.environment == "staging" ? 1 : 0
+
+  common_tags = local.common_tags
+  name        = "${var.project_name}-${var.environment}-nestbot-cache"
+}
+
 module "kms" {
   source = "../modules/kms"
 
