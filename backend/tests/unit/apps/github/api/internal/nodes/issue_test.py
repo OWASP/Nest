@@ -274,3 +274,28 @@ class TestIssueNode(GraphQLNodeBaseTest):
             mock_task_objects.filter.assert_called_once_with(
                 issue=mock_issue, deadline_at__isnull=False, module=mock_module
             )
+
+    def test_task_deadline_ignores_other_module_cached_mapping(self):
+        """Test tagged issue ignores another module's cached mapping."""
+        expected_date = datetime(2025, 11, 2, tzinfo=UTC)
+        module_a = Mock()
+        module_b = Mock()
+        mock_issue = Mock()
+        mock_issue.pk = 123
+        mock_issue.current_module = module_a
+
+        mock_info = Mock()
+        mock_info.context = Mock()
+        mock_info.context.current_module = module_b
+        mock_info.context.task_deadlines_by_issue = {123: datetime(2025, 10, 26, tzinfo=UTC)}
+
+        with patch("apps.mentorship.models.task.Task.objects") as mock_task_objects:
+            mock_query = mock_task_objects.filter.return_value.order_by.return_value
+            mock_query.values_list.return_value.first.return_value = expected_date
+
+            field = self._get_field_by_name("task_deadline", IssueNode)
+            result = field.base_resolver.wrapped_func(None, mock_issue, mock_info)
+            assert result == expected_date
+            mock_task_objects.filter.assert_called_once_with(
+                issue=mock_issue, deadline_at__isnull=False, module=module_a
+            )
