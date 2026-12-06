@@ -277,6 +277,7 @@ export default function GlobalSearch() {
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newQuery = e.target.value
+    searchVersionRef.current++
     setSearchQuery(newQuery)
     setIsSearching(newQuery.trim() !== '')
     debouncedSearch(newQuery)
@@ -448,6 +449,7 @@ export default function GlobalSearch() {
                 <button
                   type="button"
                   onClick={() => {
+                    searchVersionRef.current++
                     setSearchQuery(result)
                     setIsSearching(true)
                     debouncedSearch(result)
