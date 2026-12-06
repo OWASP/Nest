@@ -901,6 +901,8 @@ class TestModuleNodeSubResolverAuthorization:
         stale_dt = datetime(2025, 1, 1, tzinfo=UTC)
         actual_dt = datetime(2025, 11, 2, tzinfo=UTC)
         other_module = FakeModuleNode()
+        mock_module_node.program.has_admin.return_value = True
+        mock_module_node.has_mentor.return_value = False
 
         info = MagicMock()
         info.context.current_module = other_module
@@ -920,6 +922,9 @@ class TestModuleNodeSubResolverAuthorization:
 
     def test_issue_by_id_clears_stale_context_cache_for_different_module(self, mock_module_node):
         """issue_by_id resets cached task maps when switching current_module."""
+        mock_module_node.program.has_admin.return_value = True
+        mock_module_node.has_mentor.return_value = False
+
         info = MagicMock()
         info.context.current_module = FakeModuleNode()
         info.context.task_deadlines_by_issue = {101: datetime(2025, 1, 1, tzinfo=UTC)}
