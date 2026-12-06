@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import boto3
 from botocore import UNSIGNED
@@ -16,10 +17,14 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from scripts.common import (
     AWS_REGION,
+    NEST_DUMP_BUNDLE_OBJECT_KEY,
+    NEST_DUMP_BUNDLE_VERSION_METADATA,
     NEST_DUMP_S3_OBJECT_KEY,
     nest_dump_path,
+    nest_dump_signing_identity,
     shared_data_bucket,
     shared_data_bucket_owner_account_id,
+    verify_nest_dump,
 )
 
 logger = logging.getLogger(__name__)
@@ -45,6 +50,7 @@ def main() -> int:
     etag_path = Path(str(target) + ".etag")
     bucket = shared_data_bucket()
     owner = shared_data_bucket_owner_account_id()
+    signing_identity = nest_dump_signing_identity()
 
     client = boto3.client(
         "s3",
@@ -70,23 +76,47 @@ def main() -> int:
     remote_etag = strip_etag_quotes(probe["ETag"])
     local_etag = load_local_etag(etag_path)
 
-    if target.is_file() and local_etag == remote_etag:
-        logger.info("nest.dump is up to date (ETag matches).")
-        return 0
-
-    logger.info("Downloading s3://%s/%s -> %s", bucket, NEST_DUMP_S3_OBJECT_KEY, target)
-    try:
-        client.download_file(
-            bucket,
-            NEST_DUMP_S3_OBJECT_KEY,
-            str(target),
-            ExtraArgs={"ExpectedBucketOwner": owner},
-        )
-    except (BotoCoreError, ClientError) as exc:
-        logger.warning("Download failed: %s", exc)
+    cached = target.is_file() and local_etag == remote_etag
+    bundle_version = probe.get("Metadata", {}).get(NEST_DUMP_BUNDLE_VERSION_METADATA)
+    if signing_identity and not bundle_version:
+        logger.error("nest.dump is missing its signature bundle version.")
         return 1
 
-    etag_path.write_text(remote_etag, encoding="utf-8")
+    with TemporaryDirectory(dir=target.parent, prefix=f"{target.name}.") as scratch:
+        bundle = Path(scratch) / NEST_DUMP_BUNDLE_OBJECT_KEY
+        candidate = target if cached else Path(scratch) / target.name
+        try:
+            if signing_identity:
+                client.download_file(
+                    bucket,
+                    NEST_DUMP_BUNDLE_OBJECT_KEY,
+                    str(bundle),
+                    ExtraArgs={"ExpectedBucketOwner": owner, "VersionId": bundle_version},
+                )
+            if not cached:
+                logger.info(
+                    "Downloading s3://%s/%s -> %s", bucket, NEST_DUMP_S3_OBJECT_KEY, target
+                )
+                client.download_file(
+                    bucket,
+                    NEST_DUMP_S3_OBJECT_KEY,
+                    str(candidate),
+                    ExtraArgs={"ExpectedBucketOwner": owner},
+                )
+        except (BotoCoreError, ClientError, OSError) as exc:
+            logger.warning("Failed to download nest.dump or its signature bundle: %s", exc)
+            return 1
+
+        if signing_identity and not verify_nest_dump(candidate, bundle, signing_identity):
+            return 1
+
+        if cached:
+            logger.info("nest.dump is up to date (ETag matches).")
+        else:
+            candidate.replace(target)
+            candidate_etag = Path(scratch) / etag_path.name
+            candidate_etag.write_text(remote_etag, encoding="utf-8")
+            candidate_etag.replace(etag_path)
     return 0
 
 

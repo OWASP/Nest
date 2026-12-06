@@ -96,4 +96,18 @@ run "test_bucket_policy_includes_public_read_and_https_deny" {
     ])
     error_message = "Bucket policy must allow public GetObject on the configured key and deny insecure transport."
   }
+
+  assert {
+    condition = one([
+      for statement in jsondecode(aws_s3_bucket_policy.nest_shared_data.policy).Statement :
+      statement if statement.Sid == "AllowPublicReadNestDumpSignatureVersion"
+      ]) == {
+      Action    = ["s3:GetObjectVersion"]
+      Effect    = "Allow"
+      Principal = "*"
+      Resource  = ["arn:aws:s3:::test-owasp-nest-shared-data/${var.public_read_object_key}.sigstore.json"]
+      Sid       = "AllowPublicReadNestDumpSignatureVersion"
+    }
+    error_message = "Anonymous version reads must be limited to the fixture signature bundle."
+  }
 }

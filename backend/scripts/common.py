@@ -2,12 +2,54 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
+from shutil import which
+from subprocess import CalledProcessError, TimeoutExpired, run
 
 AWS_REGION = os.environ.get("AWS_REGION", "us-east-2")
 NEST_DUMP_S3_OBJECT_KEY = "nest.dump"
+NEST_DUMP_BUNDLE_SUFFIX = ".sigstore.json"
+NEST_DUMP_BUNDLE_OBJECT_KEY = NEST_DUMP_S3_OBJECT_KEY + NEST_DUMP_BUNDLE_SUFFIX
+NEST_DUMP_BUNDLE_VERSION_METADATA = "signature-version"
 SHARED_DATA_BUCKET_OWNER_ACCOUNT_ID = "160885282306"
+
+logger = logging.getLogger(__name__)
+
+
+def nest_dump_signing_identity() -> str:
+    """Return the trusted GitHub Actions signing identity, if configured."""
+    return os.environ.get("NEST_DUMP_SIGNING_IDENTITY", "")
+
+
+def verify_nest_dump(path: Path, bundle: Path, identity: str) -> bool:
+    """Verify the archive against a trusted publisher using its Cosign bundle."""
+    cosign = which("cosign")
+    if cosign is None:
+        logger.error("nest.dump signature verification requires Cosign on PATH.")
+        return False
+
+    try:
+        run(  # noqa: S603
+            [
+                cosign,
+                "verify-blob",
+                "--certificate-identity",
+                identity,
+                "--certificate-oidc-issuer",
+                "https://token.actions.githubusercontent.com",
+                "--bundle",
+                str(bundle),
+                str(path),
+            ],
+            check=True,
+            timeout=120,
+        )
+    except (CalledProcessError, OSError, TimeoutExpired) as exc:
+        logger.warning("nest.dump signature verification failed: %s", exc)
+        return False
+    return True
 
 
 def backend_root() -> Path:

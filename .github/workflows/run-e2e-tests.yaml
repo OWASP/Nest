@@ -61,6 +61,8 @@ jobs:
 
       - name: Set up backend environment
         uses: ./.github/actions/setup-backend-environment
+        env:
+          NEST_DUMP_SIGNING_IDENTITY: ${{ vars.NEST_DUMP_SIGNING_IDENTITY }}
         with:
           backend_port: 9000
           db_name: nest_db_e2e

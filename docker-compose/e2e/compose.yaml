@@ -1,4 +1,16 @@
 services:
+  fixture-fetch:
+    profiles: [tools]
+    build:
+      context: ../../backend
+      dockerfile: ../docker/backend/Dockerfile
+      target: fixture-tools
+    command: python -m scripts.fetch_nest_dump
+    environment:
+      - NEST_DUMP_SIGNING_IDENTITY
+    volumes:
+      - ../../backend/data:/home/owasp/data
+
   backend:
     build:
       context: ../../backend

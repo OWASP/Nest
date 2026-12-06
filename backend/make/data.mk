@@ -76,12 +76,10 @@ backend-data-fetch-nest-dump:
 	@args=(
 		'-f=docker-compose/e2e/compose.yaml'
 		run
+		'--build'
 		'--no-deps'
 		'--rm'
-		backend
-		python
-		'-m'
-		scripts.fetch_nest_dump
+		fixture-fetch
 	)
 	DOCKER_BUILDKIT=1 docker compose "$${args[@]}"
 

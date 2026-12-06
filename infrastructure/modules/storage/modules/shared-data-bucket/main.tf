@@ -45,6 +45,13 @@ resource "aws_s3_bucket_policy" "nest_shared_data" {
         Sid       = "AllowPublicReadNestDump"
       },
       {
+        Action    = ["s3:GetObjectVersion"]
+        Effect    = "Allow"
+        Principal = "*"
+        Resource  = ["${aws_s3_bucket.nest_shared_data.arn}/${var.public_read_object_key}.sigstore.json"]
+        Sid       = "AllowPublicReadNestDumpSignatureVersion"
+      },
+      {
         Action = "s3:*"
         Condition = {
           Bool = {
