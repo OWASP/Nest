@@ -97,12 +97,14 @@ class IssueNode(strawberry.relay.Node):
     @strawberry.field
     def task_deadline(self, root: Issue, info: Info) -> datetime | None:
         """Return the deadline for the latest assigned task linked to this issue."""
-        mapping = getattr(info.context, "task_deadlines_by_issue", None)
-        if mapping is not None:
-            return mapping.get(root.pk)
+        current_module = getattr(info.context, "current_module", None)
+        if current_module is not None:
+            mapping = getattr(info.context, "task_deadlines_by_issue", None)
+            if mapping is not None:
+                return mapping.get(root.pk)
 
         filters: dict[str, object] = {"issue": root, "deadline_at__isnull": False}
-        if (current_module := getattr(info.context, "current_module", None)) is not None:
+        if current_module is not None:
             filters["module"] = current_module
 
         return (
