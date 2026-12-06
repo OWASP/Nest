@@ -41,6 +41,9 @@ def apply_structured_search(
 ):
     """Apply structured search filtering to a Django queryset.
 
+    Quote delimiters are removed from string values before filtering. A string
+    value that cannot be decoded is skipped.
+
     Args:
         queryset: Base queryset.
         query: Structured query string (e.g. "name:nest stars>100").
@@ -80,6 +83,15 @@ def apply_structured_search(
         operator = condition.get("op", "=")
 
         if field_type == "string":
+            try:
+                value = QueryParser.decode_string_value(value)
+                # Combine valid surrogate pairs and reject unpaired surrogates.
+                value = value.encode("utf-16-le", errors="surrogatepass").decode("utf-16-le")
+            except (QueryParserError, UnicodeDecodeError):
+                continue
+            # PostgreSQL text cannot contain NUL.
+            if "\x00" in value:
+                continue
             lookup_suffix = STRING_LOOKUP_MAPPING.get(
                 field_config.get("lookup", string_lookup),
                 "",
