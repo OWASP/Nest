@@ -17,6 +17,7 @@ from apps.common.utils import get_user_ip_address
 from apps.core.constants import CACHE_PREFIX
 from apps.core.utils.index import deep_camelize, get_params_for_index
 from apps.core.validators import validate_search_params
+from apps.owasp.index.search.chapter_db import parse_index_name, search_chapters
 
 CACHE_TTL_IN_SECONDS = 3600  # 1 hour
 
@@ -58,6 +59,9 @@ def algolia_search(request: HttpRequest) -> JsonResponse | HttpResponseNotAllowe
 
         if index_name == "chapters":
             cache_key = f"{cache_key}:{ip_address}"
+
+        if parse_index_name(index_name)[0] == "chapters":
+            cache_key = f"{cache_key}:{settings.CHAPTERS_SEARCH_BACKEND}"
 
         result = cache.get(cache_key)
         if result is not None:
@@ -104,6 +108,18 @@ def get_search_results(
         dict: The search results containing hits and number of pages.
 
     """
+    if settings.CHAPTERS_SEARCH_BACKEND == "postgres":
+        base_name, order_by = parse_index_name(index_name)
+        if base_name == "chapters":
+            result = search_chapters(
+                query,
+                facet_filters=facet_filters,
+                hits_per_page=hits_per_page,
+                order_by=order_by,
+                page=page,
+            )
+            return {"hits": deep_camelize(result["hits"]), "nbPages": result["nbPages"]}
+
     search_params = get_params_for_index(index_name.split("_", maxsplit=1)[0])
     search_params.update(
         {

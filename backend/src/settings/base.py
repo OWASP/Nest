@@ -132,6 +132,11 @@ class Base(Configuration):
     )
     ALGOLIA_WRITE_API_KEY = values.SecretValue(environ_name="ALGOLIA_WRITE_API_KEY")
 
+    # "algolia" or "postgres". Only the chapters index can be served by "postgres" for now.
+    CHAPTERS_SEARCH_BACKEND = values.Value(
+        default="algolia", environ_name="CHAPTERS_SEARCH_BACKEND"
+    )
+
     ALGOLIA = {
         "API_KEY": ALGOLIA_WRITE_API_KEY,
         "APPLICATION_ID": ALGOLIA_APPLICATION_ID,
