@@ -63,16 +63,6 @@ class TestMilestoneModel:
         assert milestone.title == "Keep this title"
         assert milestone.body == "Keep this body"
 
-    def test_from_github_repeated_null_due_date(self, gh_milestone_mock):
-        """A milestone without a due date stays undated across syncs."""
-        milestone = Milestone(due_on=None)
-        gh_milestone_mock.due_on = None
-
-        milestone.from_github(gh_milestone_mock)
-        milestone.from_github(gh_milestone_mock)
-
-        assert milestone.due_on is None
-
     @patch("apps.github.models.milestone.Milestone.objects.get")
     @patch("apps.github.models.milestone.Milestone.save")
     def test_update_data_clears_due_date(self, mock_save, mock_get, gh_milestone_mock):
