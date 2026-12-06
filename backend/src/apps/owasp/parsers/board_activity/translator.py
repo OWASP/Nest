@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import date
 from typing import TYPE_CHECKING
 
 from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
 
+from apps.common.utils import clean_url, truncate, validate_url
 from apps.owasp.models.board_discussion import BoardDiscussion
 from apps.owasp.models.board_meeting import BoardMeeting
 from apps.owasp.models.board_meeting_action import BoardMeetingAction
@@ -32,6 +34,65 @@ if TYPE_CHECKING:
 
     PersonResolver = Callable[..., list[EntityMember]]
 
+logger = logging.getLogger(__name__)
+
+
+def _sanitize_text(value: str, *, max_length: int, field_name: str) -> str:
+    """Strip and bound a text value to fit a model field limit.
+
+    Args:
+        value (str): Raw text extracted for the field.
+        max_length (int): Maximum allowed character length.
+        field_name (str): Target model field name for logging.
+
+    Returns:
+        str: Stripped text truncated to ``max_length`` if needed.
+
+    """
+    cleaned = value.strip()
+    if len(cleaned) <= max_length:
+        return cleaned
+
+    logger.warning(
+        "Truncating BoardMeeting.%s from %d to %d characters.",
+        field_name,
+        len(cleaned),
+        max_length,
+    )
+    return truncate(cleaned, max_length)
+
+
+def _sanitize_url(value: str, *, max_length: int, field_name: str) -> str:
+    """Clean, validate, and bound a URL value for a model URLField.
+
+    Args:
+        value (str): Raw URL string extracted for the field.
+        max_length (int): Maximum allowed URL character length.
+        field_name (str): Target model field name for logging.
+
+    Returns:
+        str: Validated URL string, or empty string if invalid or overlong.
+
+    """
+    if not value or not value.strip():
+        return ""
+
+    cleaned = clean_url(value)
+    if not cleaned or not validate_url(cleaned):
+        logger.warning("Dropping invalid URL for BoardMeeting.%s: %r", field_name, value)
+        return ""
+
+    if len(cleaned) > max_length:
+        logger.warning(
+            "Dropping overlong URL for BoardMeeting.%s (%d > %d characters).",
+            field_name,
+            len(cleaned),
+            max_length,
+        )
+        return ""
+
+    return cleaned
+
 
 def upsert(parsed: ParsedMeeting, *, source_path: str, source_checksum: str) -> BoardMeeting:
     """Upsert a parsed meeting and its child rows.
@@ -53,14 +114,30 @@ def upsert(parsed: ParsedMeeting, *, source_path: str, source_checksum: str) -> 
             defaults={
                 "attachments": [a.model_dump() for a in parsed.attachments],
                 "board": board,
-                "call_in_url": parsed.call_in_url,
+                "call_in_url": _sanitize_url(
+                    parsed.call_in_url,
+                    max_length=BoardMeeting.MAX_URL_LENGTH,
+                    field_name="call_in_url",
+                ),
                 "date": parsed.date,
                 "guests": list(parsed.guests),
-                "location": parsed.location,
+                "location": _sanitize_text(
+                    parsed.location,
+                    max_length=BoardMeeting.MAX_LOCATION_LENGTH,
+                    field_name="location",
+                ),
                 "quorum_present": parsed.quorum_present,
-                "recording_url": parsed.recording_url,
+                "recording_url": _sanitize_url(
+                    parsed.recording_url,
+                    max_length=BoardMeeting.MAX_URL_LENGTH,
+                    field_name="recording_url",
+                ),
                 "source_checksum": source_checksum,
-                "title": parsed.title,
+                "title": _sanitize_text(
+                    parsed.title,
+                    max_length=BoardMeeting.MAX_TITLE_LENGTH,
+                    field_name="title",
+                ),
                 "type": parsed.type,
             },
         )

@@ -98,6 +98,33 @@ class TestBoardMeetingModel:
         """Test source_checksum max_length is 64 (SHA-256 hex)."""
         assert BoardMeeting._meta.get_field("source_checksum").max_length == 64
 
+    def test_text_and_url_field_max_lengths(self):
+        """Test title, location, call_in_url, and recording_url max_length constraints."""
+        assert BoardMeeting._meta.get_field("title").max_length == BoardMeeting.MAX_TITLE_LENGTH
+        assert (
+            BoardMeeting._meta.get_field("location").max_length == BoardMeeting.MAX_LOCATION_LENGTH
+        )
+        assert (
+            BoardMeeting._meta.get_field("call_in_url").max_length == BoardMeeting.MAX_URL_LENGTH
+        )
+        assert (
+            BoardMeeting._meta.get_field("recording_url").max_length == BoardMeeting.MAX_URL_LENGTH
+        )
+
+    def test_clean_fields_accepts_long_valid_urls_and_bounded_text(self):
+        """Model field validation accepts long (>200 char) URLs and max-length text."""
+        long_url = f"https://teams.microsoft.com/l/meetup-join/{'a' * 250}"
+        meeting = BoardMeeting(
+            title="T" * BoardMeeting.MAX_TITLE_LENGTH,
+            location="L" * BoardMeeting.MAX_LOCATION_LENGTH,
+            call_in_url=long_url,
+            recording_url=long_url,
+            date=datetime(2025, 8, 26, 13, 0, tzinfo=UTC),
+            source_path="meetings-historical/2025/202508.md",
+        )
+
+        meeting.clean_fields(exclude=["board"])
+
     def test_has_timestamp_fields(self):
         """Test presence of TimestampedModel fields."""
         assert hasattr(BoardMeeting, "nest_created_at")
