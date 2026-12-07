@@ -4,15 +4,24 @@ ignoreScripts: true
 minimumReleaseAge: 30240
 
 minimumReleaseAgeExclude:
-  - '@next/eslint-plugin-next@16.3.8'
+  - '@isaacs/nonrecursive-glob-match@1.1.0'
+  - '@next/eslint-plugin-next@16.4.6'
   - brace-expansion@1.1.21
   - brace-expansion@5.0.12
   - browserslist@4.28.7
+  - cross-spawn@7.1.2
+  - minimatch@11.0.9
+  - zod@4.6.7
 
 overrides:
   brace-expansion@1: 1.1.21
   brace-expansion@5: 5.0.12
   browserslist: 4.28.7
+  # GHSA-ghv9-86vm-4v8m is fixed in 7.1.0. GHSA-w3gc-668g-rf8f is fixed in 7.1.1.
+  # 7.1.2 restores the batch-file directory for commands resolved from PATH.
+  cross-spawn@7: 7.1.2
+  minimatch@10: 11.0.9
+  zod@4: 4.6.7
 
 saveExact: true
 

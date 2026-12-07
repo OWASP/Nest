@@ -1,7 +1,7 @@
 output "django_secret_key" {
   description = "The existing generated Django secret key."
   sensitive   = true
-  value       = random_string.django_secret_key.result
+  value       = random_password.django_secret_key.result
 }
 
 output "django_ssm_parameter_arns" {
@@ -63,5 +63,5 @@ output "frontend_ssm_parameter_arns" {
 output "nextauth_secret" {
   description = "The existing generated NextAuth secret."
   sensitive   = true
-  value       = random_string.nextauth_secret.result
+  value       = random_password.nextauth_secret.result
 }

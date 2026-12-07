@@ -107,8 +107,8 @@ run "parameters_integration_cleanup" {
       output.django_ssm_parameter_arns["DJANGO_ALLOWED_HOSTS"] == aws_ssm_parameter.django_allowed_hosts.arn &&
       output.django_ssm_parameter_arns["DJANGO_GITHUB_APP_ID"] == aws_ssm_parameter.django_github_app_id[0].arn &&
       output.frontend_ssm_parameter_arns["NEXT_SERVER_GITHUB_CLIENT_ID"] == aws_ssm_parameter.next_server_github_client_id.arn &&
-      output.django_secret_key == random_string.django_secret_key.result &&
-      output.nextauth_secret == random_string.nextauth_secret.result
+      output.django_secret_key == random_password.django_secret_key.result &&
+      output.nextauth_secret == random_password.nextauth_secret.result
     )
     error_message = "Cleanup must retain configuration parameters and the generated values used by the secrets module."
   }

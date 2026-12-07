@@ -576,7 +576,7 @@ run "test_slack_bot_token_path_format" {
 run "test_django_secret_key_length" {
   command = plan
   assert {
-    condition     = random_string.django_secret_key.length == 50
+    condition     = random_password.django_secret_key.length == 50
     error_message = "Django secret key must be 50 characters long."
   }
 }
@@ -584,7 +584,7 @@ run "test_django_secret_key_length" {
 run "test_django_secret_key_has_special_chars" {
   command = plan
   assert {
-    condition     = random_string.django_secret_key.special == true
+    condition     = random_password.django_secret_key.special == true
     error_message = "Django secret key must include special characters."
   }
 }
@@ -592,7 +592,7 @@ run "test_django_secret_key_has_special_chars" {
 run "test_nextauth_secret_length" {
   command = plan
   assert {
-    condition     = random_string.nextauth_secret.length == 32
+    condition     = random_password.nextauth_secret.length == 32
     error_message = "NextAuth secret must be 32 characters long."
   }
 }
@@ -600,7 +600,7 @@ run "test_nextauth_secret_length" {
 run "test_nextauth_secret_has_special_chars" {
   command = plan
   assert {
-    condition     = random_string.nextauth_secret.special == true
+    condition     = random_password.nextauth_secret.special == true
     error_message = "NextAuth secret must include special characters."
   }
 }
@@ -637,8 +637,8 @@ run "test_cleanup_removes_only_legacy_credentials" {
       output.django_ssm_parameter_arns["DJANGO_ALLOWED_HOSTS"] == aws_ssm_parameter.django_allowed_hosts.arn &&
       output.django_ssm_parameter_arns["DJANGO_GITHUB_APP_ID"] == aws_ssm_parameter.django_github_app_id[0].arn &&
       output.frontend_ssm_parameter_arns["NEXT_SERVER_GITHUB_CLIENT_ID"] == aws_ssm_parameter.next_server_github_client_id.arn &&
-      output.django_secret_key == random_string.django_secret_key.result &&
-      output.nextauth_secret == random_string.nextauth_secret.result
+      output.django_secret_key == random_password.django_secret_key.result &&
+      output.nextauth_secret == random_password.nextauth_secret.result
     )
     error_message = "Cleanup must retain configuration parameters and the generated values used by the secrets module."
   }

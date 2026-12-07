@@ -1,11 +1,11 @@
 # PR1 baseline at 2e3b7d84, retained to test the external-version ownership handoff.
 terraform {
-  required_version = "~> 1.16.0"
+  required_version = "~> 1.17.0"
 
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "~> 6.66.0"
+      version = "~> 6.73.0"
     }
   }
 }
