@@ -2,7 +2,7 @@ ARG OWASP_GID=1000
 ARG OWASP_UID=1000
 
 # Shared builder setup for Production/Staging (builder-backend) and video (builder-video) images.
-FROM python:3.13.15-alpine3.23@sha256:6438599575cca0d1df94aeee0d2ae088d4d8846eab554b2ee7784a3a6df0d516 AS builder-base
+FROM python:3.13.18-alpine3.23@sha256:bf88c40985006a79ca25458159a4da1dffc457f9ae234e948b2d6df56ca5ebd2 AS builder-base
 
 ARG OWASP_GID
 ARG OWASP_UID
@@ -27,7 +27,7 @@ RUN --mount=type=cache,target=${APK_CACHE_DIR} \
 
 COPY --chmod=444 --chown=root:root requirements/build.txt /tmp/
 RUN --mount=type=cache,target=${PIP_CACHE_DIR} \
-    python -m pip install --require-hashes --requirement /tmp/build.txt
+    python -m pip install --only-binary :all: --require-hashes --requirement /tmp/build.txt
 
 WORKDIR /home/owasp
 
@@ -57,18 +57,32 @@ RUN ln -s . backend
 
 RUN find /home/owasp/.venv -depth -type d -name __pycache__ -exec rm -rf {} + && \
     find /home/owasp/.venv -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete && \
-    (find /home/owasp/.venv -depth -type d -name tests -exec rm -rf {} + 2>/dev/null || true)
+    (find /home/owasp/.venv -depth -type d -name tests -exec rm -rf {} + 2>/dev/null || true) && \
+    rm -rf /home/owasp/.venv/lib/python*/site-packages/pip \
+           /home/owasp/.venv/lib/python*/site-packages/pip-*.dist-info \
+           /home/owasp/.venv/bin/pip*
 
 # Runtime for Production/Staging backend.
-FROM python:3.13.15-alpine3.23@sha256:6438599575cca0d1df94aeee0d2ae088d4d8846eab554b2ee7784a3a6df0d516 AS backend
+FROM python:3.13.18-alpine3.23@sha256:bf88c40985006a79ca25458159a4da1dffc457f9ae234e948b2d6df56ca5ebd2 AS backend
 
 ARG OWASP_GID
 ARG OWASP_UID
 
+# Package floors clear Alpine 3.23 fixes for CVE-2026-140044 and the OpenSSL 3.5.10 advisories.
 RUN apk --no-cache update && \
     apk --no-cache upgrade && \
-    apk --no-cache add make postgresql16-client=16.15-r0 && \
-    rm -rf /var/cache/apk/* /var/tmp/* /tmp/* && \
+    apk --no-cache add \
+        "busybox>=1.37.0-r31" \
+        "busybox-binsh>=1.37.0-r31" \
+        "ssl_client>=1.37.0-r31" \
+        "libcrypto3>=3.5.10-r0" \
+        "libssl3>=3.5.10-r0" \
+        "make>=4.4.1-r3" \
+        "postgresql16-client>=16.16-r0" && \
+    rm -rf /usr/local/lib/python*/site-packages/pip \
+           /usr/local/lib/python*/site-packages/pip-*.dist-info \
+           /usr/local/bin/pip* \
+           /var/cache/apk/* /var/tmp/* /tmp/* && \
     addgroup -S -g ${OWASP_GID} owasp && \
     adduser -S -h /home/owasp -u ${OWASP_UID} -G owasp owasp
 
@@ -108,21 +122,40 @@ RUN ln -s . backend
 
 RUN find /home/owasp/.venv -depth -type d -name __pycache__ -exec rm -rf {} + && \
     find /home/owasp/.venv -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete && \
-    (find /home/owasp/.venv -depth -type d -name tests -exec rm -rf {} + 2>/dev/null || true)
+    (find /home/owasp/.venv -depth -type d -name tests -exec rm -rf {} + 2>/dev/null || true) && \
+    rm -rf /home/owasp/.venv/lib/python*/site-packages/pip \
+           /home/owasp/.venv/lib/python*/site-packages/pip-*.dist-info \
+           /home/owasp/.venv/bin/pip*
 
 # Runtime for video generation: ffmpeg for encoding and WeasyPrint libs for slide rendering.
-FROM python:3.13.15-alpine3.23@sha256:6438599575cca0d1df94aeee0d2ae088d4d8846eab554b2ee7784a3a6df0d516 AS video
+FROM python:3.13.18-alpine3.23@sha256:bf88c40985006a79ca25458159a4da1dffc457f9ae234e948b2d6df56ca5ebd2 AS video
 
 ARG OWASP_GID
 ARG OWASP_UID
 
+# Package floors clear Alpine 3.23 fixes for CVE-2026-140044 and the OpenSSL 3.5.10 advisories.
 RUN apk --no-cache update && \
     apk --no-cache upgrade && \
-    apk --no-cache add ffmpeg make postgresql16-client=16.15-r0 \
-    # WeasyPrint dependencies: https://doc.courtbouillon.org/weasyprint/stable/first_steps.html
-    so:libfontconfig.so.1 so:libgobject-2.0.so.0 so:libharfbuzz-subset.so.0 \
-    so:libharfbuzz.so.0 so:libpango-1.0.so.0 so:libpangoft2-1.0.so.0 ttf-freefont && \
-    rm -rf /var/cache/apk/* /var/tmp/* /tmp/* && \
+    apk --no-cache add \
+        "busybox>=1.37.0-r31" \
+        "busybox-binsh>=1.37.0-r31" \
+        "ssl_client>=1.37.0-r31" \
+        "ffmpeg>=8.0.1-r1" \
+        "libcrypto3>=3.5.10-r0" \
+        "libssl3>=3.5.10-r0" \
+        "make>=4.4.1-r3" \
+        "postgresql16-client>=16.16-r0" \
+        # WeasyPrint dependencies: https://doc.courtbouillon.org/weasyprint/stable/first_steps.html
+        "fontconfig>=2.17.1-r0" \
+        "glib>=2.86.5-r0" \
+        "harfbuzz>=12.2.0-r0" \
+        "harfbuzz-subset>=12.2.0-r0" \
+        "pango>=1.56.4-r0" \
+        "ttf-freefont>=20120503-r4" && \
+    rm -rf /usr/local/lib/python*/site-packages/pip \
+           /usr/local/lib/python*/site-packages/pip-*.dist-info \
+           /usr/local/bin/pip* \
+           /var/cache/apk/* /var/tmp/* /tmp/* && \
     addgroup -S -g ${OWASP_GID} owasp && \
     adduser -S -h /home/owasp -u ${OWASP_UID} -G owasp owasp
 
