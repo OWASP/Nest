@@ -133,6 +133,8 @@ class ModuleNode:
         if (normalized_limit := normalize_limit(limit, MAX_LIMIT)) is None:
             return []
 
+        offset = max(0, offset)
+
         queryset = self.issues.select_related("repository", "author").prefetch_related(
             "assignees",
             "labels",

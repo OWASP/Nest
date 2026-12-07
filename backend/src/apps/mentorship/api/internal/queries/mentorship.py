@@ -126,6 +126,8 @@ class MentorshipQuery:
         if (normalized_limit := normalize_limit(limit, MAX_LIMIT)) is None:
             return []
 
+        offset = max(0, offset)
+
         try:
             module = Module.objects.only("id").get(key=module_key, program__key=program_key)
 
