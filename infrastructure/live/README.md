@@ -60,6 +60,7 @@ No providers.
 | <a name="module_frontend_build_cache"></a> [frontend\_build\_cache](#module\_frontend\_build\_cache) | ../modules/ecr-cache | n/a |
 | <a name="module_kms"></a> [kms](#module\_kms) | ../modules/kms | n/a |
 | <a name="module_nestbot_build_cache"></a> [nestbot\_build\_cache](#module\_nestbot\_build\_cache) | ../modules/ecr-cache | n/a |
+| <a name="module_nestbot_ecr"></a> [nestbot\_ecr](#module\_nestbot\_ecr) | ../modules/ecr-repository | n/a |
 | <a name="module_networking"></a> [networking](#module\_networking) | ../modules/networking | n/a |
 | <a name="module_parameters"></a> [parameters](#module\_parameters) | ../modules/parameters | n/a |
 | <a name="module_security"></a> [security](#module\_security) | ../modules/security | n/a |
