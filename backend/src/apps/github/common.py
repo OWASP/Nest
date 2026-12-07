@@ -265,7 +265,7 @@ def sync_issue_comments(gh_client: Github, issue: Issue):
 
         comments = []
         for gh_comment in gh_comments:
-            author = User.update_data(gh_comment.user)
+            author = User.update_data(gh_comment.user) if gh_comment.user else None
             if not author:
                 logger.warning("Could not sync author for comment %s", gh_comment.id)
                 continue

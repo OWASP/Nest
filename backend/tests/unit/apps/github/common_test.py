@@ -630,6 +630,22 @@ class TestSyncIssueComments:
 
         mock_gh_issue.get_comments.assert_called_once_with()
 
+    def test_sync_issue_comments_skips_comment_without_user(
+        self, mock_comment_deps, mock_gh_client, mock_issue
+    ):
+        """Test a comment with no author does not stop the other comments."""
+        mock_issue.latest_comment = None
+        gh_comment = MagicMock()
+        mock_gh_issue = mock_gh_client.get_repo.return_value.get_issue.return_value
+        mock_gh_issue.get_comments.return_value = [MagicMock(user=None), gh_comment]
+
+        sync_issue_comments(mock_gh_client, mock_issue)
+
+        mock_comment_deps["User"].update_data.assert_called_once_with(gh_comment.user)
+        mock_comment_deps["Comment"].bulk_save.assert_called_once_with(
+            [mock_comment_deps["Comment"].update_data.return_value]
+        )
+
     def test_sync_issue_comments_latest_comment_uses_created_at(
         self, mock_comment_deps, mock_gh_client, mock_issue
     ):
