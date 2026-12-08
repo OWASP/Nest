@@ -69,7 +69,7 @@
 | <a name="input_load_data_task_cpu"></a> [load\_data\_task\_cpu](#input\_load\_data\_task\_cpu) | The CPU for the load-data task. | `string` | `"512"` | no |
 | <a name="input_load_data_task_memory"></a> [load\_data\_task\_memory](#input\_load\_data\_task\_memory) | The memory for the load-data task. | `string` | `"4096"` | no |
 | <a name="input_mentorship_sync_modules_data_task_cpu"></a> [mentorship\_sync\_modules\_data\_task\_cpu](#input\_mentorship\_sync\_modules\_data\_task\_cpu) | The CPU for the mentorship-sync-modules-data task. | `string` | `"256"` | no |
-| <a name="input_mentorship_sync_modules_data_task_memory"></a> [mentorship\_sync\_modules\_data\_task\_memory](#input\_mentorship\_sync\_modules\_data\_task\_memory) | The memory for the mentorship-sync-modules-data task. | `string` | `"1024"` | no |
+| <a name="input_mentorship_sync_modules_data_task_memory"></a> [mentorship\_sync\_modules\_data\_task\_memory](#input\_mentorship\_sync\_modules\_data\_task\_memory) | The memory for the mentorship-sync-modules-data task. | `string` | `"2048"` | no |
 | <a name="input_migrate_task_cpu"></a> [migrate\_task\_cpu](#input\_migrate\_task\_cpu) | The CPU for the migrate task. | `string` | `"256"` | no |
 | <a name="input_migrate_task_memory"></a> [migrate\_task\_memory](#input\_migrate\_task\_memory) | The memory for the migrate task. | `string` | `"1024"` | no |
 | <a name="input_private_subnet_ids"></a> [private\_subnet\_ids](#input\_private\_subnet\_ids) | Private subnet IDs for ECS tasks. | `list(string)` | n/a | yes |
