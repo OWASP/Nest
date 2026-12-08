@@ -276,6 +276,33 @@ class TestDependencyLicenseCheck:
         assert parse_requirements_txt(req, tmp_path) == []
         assert "Skipping unrecognized requirement line" in caplog.text
 
+    def test_requirements_include_and_cycle_prevention(self, tmp_path: Path) -> None:
+        req_dir = tmp_path / "requirements"
+        pins_dir = req_dir / "pins"
+        pins_dir.mkdir(parents=True)
+        main_req = req_dir / "base.txt"
+        runtime_req = pins_dir / "runtime.txt"
+        main_req.write_text("-r pins/runtime.txt\npackaging==26.2\n", encoding="utf-8")
+        runtime_req.write_text(
+            "--requirement=../base.txt\nrequests==2.32.3\n",
+            encoding="utf-8",
+        )
+        parsed = parse_requirements_txt(main_req, tmp_path)
+        assert parsed == [
+            PackageRef(
+                ecosystem="pypi",
+                name="requests",
+                version="2.32.3",
+                source="requirements/pins/runtime.txt",
+            ),
+            PackageRef(
+                ecosystem="pypi",
+                name="packaging",
+                version="26.2",
+                source="requirements/base.txt",
+            ),
+        ]
+
     def test_main_returns_nonzero_on_failure(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

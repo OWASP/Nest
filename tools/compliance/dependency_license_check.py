@@ -407,19 +407,8 @@ def parse_poetry_lock(path: Path, root: Path) -> list[PackageRef]:
     ]
 
 
-def parse_requirements_txt(path: Path, root: Path) -> list[PackageRef]:
-    """Parse pinned ``name==version`` entries from a ``requirements*.txt`` file.
-
-    Args:
-        path (Path): Absolute path to the requirements file.
-        root (Path): Repository root for relative source reporting.
-
-    Returns:
-        list[PackageRef]: Parsed PyPI package references.
-
-    """
-    relative = path.relative_to(root).as_posix()
-    raw_lines = path.read_text(encoding="utf-8").splitlines()
+def _join_requirement_lines(raw_lines: Sequence[str]) -> list[str]:
+    """Join backslash-continued requirement lines while stripping blank and comment lines."""
     joined_lines: list[str] = []
     buffer = ""
     for line in raw_lines:
@@ -434,9 +423,71 @@ def parse_requirements_txt(path: Path, root: Path) -> list[PackageRef]:
         buffer = ""
     if buffer:
         joined_lines.append(buffer)
+    return joined_lines
+
+
+def _extract_requirement_include_target(entry: str) -> str | None:
+    """Return the included file target for ``-r`` / ``--requirement`` directives."""
+    for prefix in ("-r ", "--requirement ", "--requirement="):
+        if entry.startswith(prefix):
+            target = entry[len(prefix) :].split("#", 1)[0].strip()
+            return target or None
+    if entry.startswith("-r"):
+        return entry.removeprefix("-r").split("#", 1)[0].strip() or None
+    return None
+
+
+def _resolve_requirement_include(
+    entry: str,
+    containing_file: Path,
+    root: Path,
+) -> Path | None:
+    """Resolve an included requirements file path relative to ``containing_file``."""
+    target = _extract_requirement_include_target(entry)
+    if target is None:
+        return None
+    resolved_root = root.resolve()
+    include_path = (containing_file.parent / target).resolve()
+    if not include_path.is_relative_to(resolved_root) or not include_path.is_file():
+        message = f"Invalid included requirements file '{target}' in {containing_file}"
+        raise DependencyLicenseCheckError(message)
+    return include_path
+
+
+def parse_requirements_txt(
+    path: Path,
+    root: Path,
+    *,
+    _visited: set[Path] | None = None,
+) -> list[PackageRef]:
+    """Parse pinned ``name==version`` entries from a ``requirements*.txt`` file.
+
+    Args:
+        path (Path): Absolute path to the requirements file.
+        root (Path): Repository root for relative source reporting.
+
+    Returns:
+        list[PackageRef]: Parsed PyPI package references.
+
+    Raises:
+        DependencyLicenseCheckError: If an included requirements file is missing or invalid.
+
+    """
+    visited = _visited if _visited is not None else set()
+    resolved_path = path.resolve()
+    if resolved_path in visited:
+        return []
+    visited.add(resolved_path)
+
+    relative = resolved_path.relative_to(root.resolve()).as_posix()
+    joined_lines = _join_requirement_lines(resolved_path.read_text(encoding="utf-8").splitlines())
 
     refs: list[PackageRef] = []
     for entry in joined_lines:
+        include_path = _resolve_requirement_include(entry, resolved_path, root)
+        if include_path is not None:
+            refs.extend(parse_requirements_txt(include_path, root, _visited=visited))
+            continue
         if entry.startswith(("-", "--")):
             continue
         match = REQUIREMENT_LINE_RE.match(entry)
