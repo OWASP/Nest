@@ -434,8 +434,9 @@ def _extract_requirement_include_target(entry: str) -> str | None:
     cleaned = re.sub(r"(?:^|\s)#.*$", "", entry).strip()
     try:
         tokens = shlex.split(cleaned)
-    except ValueError:
-        return None
+    except ValueError as error:
+        message = f"Malformed requirements include {entry!r}: {error}"
+        raise DependencyLicenseCheckError(message) from error
     if not tokens:
         return None
     first = tokens[0]
