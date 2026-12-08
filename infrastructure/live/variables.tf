@@ -84,6 +84,12 @@ variable "create_shared_data_bucket" {
   default     = false
 }
 
+variable "create_nestbot_ecr_repositories" {
+  description = "Whether to create the nestbot ECR image and cache repositories."
+  type        = bool
+  default     = false
+}
+
 variable "db_allocated_storage" {
   description = "The allocated storage for the RDS database in GB."
   type        = number

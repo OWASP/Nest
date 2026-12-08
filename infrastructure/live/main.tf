@@ -148,7 +148,7 @@ module "frontend_build_cache" {
 
 module "nestbot_build_cache" {
   source = "../modules/ecr-cache"
-  count  = var.environment == "staging" ? 1 : 0
+  count  = var.create_nestbot_ecr_repositories ? 1 : 0
 
   common_tags = local.common_tags
   name        = "${var.project_name}-${var.environment}-nestbot-cache"
@@ -156,7 +156,7 @@ module "nestbot_build_cache" {
 
 module "nestbot_ecr" {
   source = "../modules/ecr-repository"
-  count  = var.environment == "staging" ? 1 : 0
+  count  = var.create_nestbot_ecr_repositories ? 1 : 0
 
   common_tags = local.common_tags
   name        = "${var.project_name}-${var.environment}-nestbot"
