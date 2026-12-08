@@ -59,6 +59,8 @@ No providers.
 | <a name="module_frontend"></a> [frontend](#module\_frontend) | ../modules/service | n/a |
 | <a name="module_frontend_build_cache"></a> [frontend\_build\_cache](#module\_frontend\_build\_cache) | ../modules/ecr-cache | n/a |
 | <a name="module_kms"></a> [kms](#module\_kms) | ../modules/kms | n/a |
+| <a name="module_nestbot_build_cache"></a> [nestbot\_build\_cache](#module\_nestbot\_build\_cache) | ../modules/ecr-cache | n/a |
+| <a name="module_nestbot_ecr"></a> [nestbot\_ecr](#module\_nestbot\_ecr) | ../modules/ecr-repository | n/a |
 | <a name="module_networking"></a> [networking](#module\_networking) | ../modules/networking | n/a |
 | <a name="module_parameters"></a> [parameters](#module\_parameters) | ../modules/parameters | n/a |
 | <a name="module_security"></a> [security](#module\_security) | ../modules/security | n/a |
@@ -84,6 +86,7 @@ No resources.
 | <a name="input_backend_max_count"></a> [backend\_max\_count](#input\_backend\_max\_count) | The maximum number of backend tasks for auto scaling. | `number` | `6` | no |
 | <a name="input_backend_min_count"></a> [backend\_min\_count](#input\_backend\_min\_count) | The minimum number of backend tasks for auto scaling. | `number` | `2` | no |
 | <a name="input_backend_use_fargate_spot"></a> [backend\_use\_fargate\_spot](#input\_backend\_use\_fargate\_spot) | Whether to use Fargate Spot for backend tasks. | `bool` | `true` | no |
+| <a name="input_create_nestbot_ecr_repositories"></a> [create\_nestbot\_ecr\_repositories](#input\_create\_nestbot\_ecr\_repositories) | Whether to create the nestbot ECR image and build cache repositories. | `bool` | `false` | no |
 | <a name="input_create_shared_data_bucket"></a> [create\_shared\_data\_bucket](#input\_create\_shared\_data\_bucket) | Whether to create the shared public data S3 bucket. | `bool` | `false` | no |
 | <a name="input_db_allocated_storage"></a> [db\_allocated\_storage](#input\_db\_allocated\_storage) | The allocated storage for the RDS database in GB. | `number` | `20` | no |
 | <a name="input_db_backup_retention_period"></a> [db\_backup\_retention\_period](#input\_db\_backup\_retention\_period) | The number of days to retain backups for. | `number` | `7` | no |
