@@ -282,11 +282,18 @@ class TestDependencyLicenseCheck:
         pins_dir.mkdir(parents=True)
         main_req = req_dir / "base.txt"
         runtime_req = pins_dir / "runtime.txt"
-        main_req.write_text("-r pins/runtime.txt\npackaging==26.2\n", encoding="utf-8")
-        runtime_req.write_text(
-            "--requirement=../base.txt\nrequests==2.32.3\n",
+        hash_req = pins_dir / "runtime.txt#legacy"
+        main_req.write_text(
+            '-r "pins/runtime.txt" # inline comment\n'
+            "-r pins/runtime.txt#legacy\n"
+            "packaging==26.2\n",
             encoding="utf-8",
         )
+        runtime_req.write_text(
+            '--requirement="../base.txt"\nrequests==2.32.3\n',
+            encoding="utf-8",
+        )
+        hash_req.write_text("urllib3==2.3.0\n", encoding="utf-8")
         parsed = parse_requirements_txt(main_req, tmp_path)
         assert parsed == [
             PackageRef(
@@ -294,6 +301,12 @@ class TestDependencyLicenseCheck:
                 name="requests",
                 version="2.32.3",
                 source="requirements/pins/runtime.txt",
+            ),
+            PackageRef(
+                ecosystem="pypi",
+                name="urllib3",
+                version="2.3.0",
+                source="requirements/pins/runtime.txt#legacy",
             ),
             PackageRef(
                 ecosystem="pypi",

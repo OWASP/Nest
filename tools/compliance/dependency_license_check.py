@@ -8,6 +8,7 @@ import http.client
 import json
 import logging
 import re
+import shlex
 import subprocess
 import threading
 import tomllib
@@ -428,13 +429,24 @@ def _join_requirement_lines(raw_lines: Sequence[str]) -> list[str]:
 
 def _extract_requirement_include_target(entry: str) -> str | None:
     """Return the included file target for ``-r`` / ``--requirement`` directives."""
-    for prefix in ("-r ", "--requirement ", "--requirement="):
-        if entry.startswith(prefix):
-            target = entry[len(prefix) :].split("#", 1)[0].strip()
-            return target or None
-    if entry.startswith("-r"):
-        return entry.removeprefix("-r").split("#", 1)[0].strip() or None
-    return None
+    if not entry.startswith(("-r", "--requirement")):
+        return None
+    cleaned = re.sub(r"(?:^|\s)#.*$", "", entry).strip()
+    try:
+        tokens = shlex.split(cleaned)
+    except ValueError:
+        return None
+    if not tokens:
+        return None
+    first = tokens[0]
+    target: str | None = None
+    if first in {"-r", "--requirement"}:
+        target = tokens[1] if len(tokens) > 1 else None
+    elif first.startswith("--requirement="):
+        target = first.removeprefix("--requirement=") or None
+    elif first.startswith("-r"):
+        target = first.removeprefix("-r") or None
+    return target
 
 
 def _resolve_requirement_include(
