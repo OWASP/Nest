@@ -49,43 +49,59 @@ def format_ai_response_for_slack(text: str) -> str:
     if not text:
         return text
 
-    # Strip leading/trailing whitespace
-    text = text.strip()
+    # Remove heading emphasis before adding Slack's outer bold markers.
+    def replace_heading(match: re.Match[str]) -> str:
+        """Apply outer Slack bold without reinterpreting inline code or stray emphasis."""
+        content = "".join(
+            section if index % 2 else re.sub(r"__(.+?)__", r"\1", section).replace("*", "")
+            for index, section in enumerate(re.split(r"(`[^`]+`)", match.group(1).strip()))
+        )
+        return f"*{content}*"
 
-    # Check if the entire response is wrapped in code blocks
-    # Pattern: starts with ``` and ends with ```
-    if text.startswith("```") and text.endswith("```"):
-        # Extract content from code block wrapper
-        # Remove first ``` and optional language identifier
-        text = re.sub(r"^```[\w]*\n?", "", text, count=1)
-        # Remove trailing ```
-        text = re.sub(r"\n?```$", "", text)
-        text = text.strip()
+    def format_text_section(content: str) -> str:
+        """Translate prose Markdown while preserving syntax inside literal code spans."""
+        content = re.sub(r"```+", "", content)
+        content = re.sub(
+            r"^#{1,6}[ \t]+([^\s][^\r\n]*)\r?$", replace_heading, content, flags=re.MULTILINE
+        )
+        sections = []
+        for index, section in enumerate(re.split(r"(`[^`]+`)", content)):
+            formatted = section
+            if index % 2:
+                # Keep Slack code delimiters when removing them would activate formatting.
+                literal = section[1:-1]
+                if not re.search(
+                    r"[*_~]|^\s*>|<[@#!]|\[[^\]]+\]\(|<(?:https?://|mailto:)", literal
+                ):
+                    formatted = literal
+            else:
+                formatted = re.sub(r"\*\*(.+?)\*\*", r"*\1*", section)
+                formatted = re.sub(r"__(.+?)__", r"*\1*", formatted)
+            sections.append(formatted)
+        return format_links_for_slack("".join(sections))
 
-    # Remove markdown code blocks (```language\ncode\n```) and convert to plain text
-    # This regex matches code blocks with optional language identifier
-    # Pattern: ```optional_lang\ncontent\n```
-    code_block_pattern = re.compile(r"```[\w]*\n(.*?)```", re.DOTALL)
+    return "".join(
+        content if fenced else format_text_section(content)
+        for fenced, content in split_fenced_sections(text)
+    ).strip("\r\n")
 
-    def replace_code_block(match):
-        # Convert code block content to plain text
-        # This prevents Slack from rendering it as a code block
-        # Preserve Slack channel links that might be inside code blocks
-        return match.group(1).strip()
 
-    text = code_block_pattern.sub(replace_code_block, text)
-
-    # Remove any remaining triple backticks that might have been missed
-    # (handles edge cases where regex didn't match)
-    # Also handle cases where backticks are on separate lines
-    text = re.sub(r"```+", "", text)
-
-    # Remove single backticks that might wrap inline code
-    # But preserve Slack channel/user links (format: <#...|...> or <@...|...>)
-    # Pattern: `text` but not part of Slack link syntax
-    text = re.sub(r"`([^`<]+)`", r"\1", text)
-
-    # Preserve Slack channel links (format: <#channel_id|channel_name>)
-    # These should not be modified by format_links_for_slack
-    # Convert markdown links to Slack format (but preserve existing Slack links)
-    return format_links_for_slack(text)
+def split_fenced_sections(text: str) -> list[tuple[bool, str]]:
+    """Separate literal fenced content from prose without interpreting its contents."""
+    parts: list[tuple[bool, str]] = []
+    section: list[str] = []
+    fence_length = 0
+    # Move a fence that opens after prose on the same line onto its own line.
+    text = re.sub(r"(?m)^([^\n`]*[^\s`])[ \t]*(`{3,}[^`\n]*)$", r"\1\n\2", text.strip())
+    for line in text.splitlines(keepends=True):
+        fence = re.fullmatch(r"[ \t]*(`{3,})([^`]*)", line.rstrip("\r\n"))
+        if fence and (
+            not fence_length or (len(fence[1]) >= fence_length and not fence[2].strip())
+        ):
+            parts.append((bool(fence_length), "".join(section)))
+            section = []
+            fence_length = 0 if fence_length else len(fence[1])
+        else:
+            section.append(line)
+    parts.append((bool(fence_length), "".join(section)))
+    return parts
