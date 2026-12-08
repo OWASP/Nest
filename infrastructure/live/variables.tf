@@ -78,14 +78,14 @@ variable "backend_use_fargate_spot" {
   default     = true
 }
 
-variable "create_shared_data_bucket" {
-  description = "Whether to create the shared public data S3 bucket."
+variable "create_nestbot_ecr_repositories" {
+  description = "Whether to create the nestbot ECR image and cache repositories."
   type        = bool
   default     = false
 }
 
-variable "create_nestbot_ecr_repositories" {
-  description = "Whether to create the nestbot ECR image and cache repositories."
+variable "create_shared_data_bucket" {
+  description = "Whether to create the shared public data S3 bucket."
   type        = bool
   default     = false
 }
