@@ -34,6 +34,7 @@ No modules.
 
 | Name | Description |
 | ---- | ----------- |
+| <a name="output_repository_arn"></a> [repository\_arn](#output\_repository\_arn) | The ARN of the ECR repository. |
 | <a name="output_repository_name"></a> [repository\_name](#output\_repository\_name) | The name of the ECR repository. |
 | <a name="output_repository_url"></a> [repository\_url](#output\_repository\_url) | The URL of the ECR repository. |
 <!-- END_TF_DOCS -->
