@@ -86,9 +86,9 @@ No modules.
 
 | Name | Description |
 | ---- | ----------- |
-| <a name="output_django_secret_key"></a> [django\_secret\_key](#output\_django\_secret\_key) | The existing generated Django secret key. |
+| <a name="output_django_secret_key"></a> [django\_secret\_key](#output\_django\_secret\_key) | The Terraform-generated Django secret key. |
 | <a name="output_django_ssm_parameter_arns"></a> [django\_ssm\_parameter\_arns](#output\_django\_ssm\_parameter\_arns) | Map of backend configuration names to SSM parameter ARNs. |
 | <a name="output_external_secret_values"></a> [external\_secret\_values](#output\_external\_secret\_values) | Retained SSM credential values for cutover verification, empty after cleanup. |
 | <a name="output_frontend_ssm_parameter_arns"></a> [frontend\_ssm\_parameter\_arns](#output\_frontend\_ssm\_parameter\_arns) | Map of frontend configuration names to SSM parameter ARNs. |
-| <a name="output_nextauth_secret"></a> [nextauth\_secret](#output\_nextauth\_secret) | The existing generated NextAuth secret. |
+| <a name="output_nextauth_secret"></a> [nextauth\_secret](#output\_nextauth\_secret) | The Terraform-generated secret key for NextAuth. |
 <!-- END_TF_DOCS -->

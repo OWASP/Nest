@@ -1,5 +1,5 @@
 output "django_secret_key" {
-  description = "The existing generated Django secret key."
+  description = "The Terraform-generated Django secret key."
   sensitive   = true
   value       = random_password.django_secret_key.result
 }
@@ -61,7 +61,7 @@ output "frontend_ssm_parameter_arns" {
 }
 
 output "nextauth_secret" {
-  description = "The existing generated NextAuth secret."
+  description = "The Terraform-generated secret key for NextAuth."
   sensitive   = true
   value       = random_password.nextauth_secret.result
 }
