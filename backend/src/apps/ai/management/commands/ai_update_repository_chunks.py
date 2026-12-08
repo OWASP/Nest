@@ -30,6 +30,7 @@ class Command(BaseChunkCommand):
                 is_archived=False,
                 is_empty=False,
             )
+            .exclude(key__regex=r"^www-(chapter|committee|project)-")
         )
 
     def get_default_queryset(self) -> QuerySet:

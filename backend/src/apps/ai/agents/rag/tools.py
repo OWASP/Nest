@@ -13,7 +13,7 @@ from apps.ai.models.chunk import Chunk
 def semantic_search(query: str, limit: int = 5) -> list[dict[str, Any]]:
     """Search OWASP content using semantic similarity.
 
-    This tool searches through OWASP content (from www-* repositories)
+    This tool searches through indexed OWASP content
     using embeddings to find semantically similar content.
 
     Use this tool when users ask complex questions that require:
