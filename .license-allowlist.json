@@ -1,0 +1,323 @@
+{
+  "allowed_licenses": [
+    "0BSD",
+    "Apache-2.0",
+    "Artistic-2.0",
+    "BlueOak-1.0.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "CC-BY-3.0",
+    "CC-BY-4.0",
+    "CC0-1.0",
+    "HPND",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "MIT-CMU",
+    "MPL-1.1",
+    "MPL-2.0",
+    "PSF-2.0",
+    "Python-2.0",
+    "Unlicense",
+    "WTFPL",
+    "Zlib"
+  ],
+  "aliases": {
+    "Apache 2": "Apache-2.0",
+    "Apache 2.0": "Apache-2.0",
+    "Apache License 2.0": "Apache-2.0",
+    "Apache License, Version 2.0": "Apache-2.0",
+    "Apache Software License": "Apache-2.0",
+    "Apache-2.0 license": "Apache-2.0",
+    "BSD 2-Clause": "BSD-2-Clause",
+    "BSD 3-Clause": "BSD-3-Clause",
+    "BSD License": "BSD-3-Clause",
+    "BSD-3-Clause License": "BSD-3-Clause",
+    "ISC License": "ISC",
+    "ISC License (ISCL)": "ISC",
+    "MIT Licence": "MIT",
+    "MIT license": "MIT",
+    "MIT License": "MIT",
+    "Modified BSD License": "BSD-3-Clause",
+    "Mozilla Public License 2.0 (MPL 2.0)": "MPL-2.0",
+    "MPL 2.0": "MPL-2.0",
+    "PSF": "PSF-2.0",
+    "PSFL": "PSF-2.0",
+    "Python": "PSF-2.0",
+    "Python Software Foundation License": "PSF-2.0"
+  },
+  "exceptions": {
+    "apk:bash": {
+      "license": "GPL-3.0-or-later",
+      "reason": "Existing Alpine container tooling dependency."
+    },
+    "apk:busybox": {
+      "license": "GPL-2.0-only",
+      "reason": "Existing Alpine base container shell/utilities dependency."
+    },
+    "apk:busybox-binsh": {
+      "license": "GPL-2.0-only",
+      "reason": "Existing Alpine base container shell dependency."
+    },
+    "apk:curl": {
+      "license": "curl",
+      "reason": "Existing Alpine fuzz-test container HTTP client dependency."
+    },
+    "apk:ffmpeg": {
+      "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+      "reason": "Existing Alpine video container media encoding dependency."
+    },
+    "apk:freetype": {
+      "license": "FTL OR GPL-2.0-or-later",
+      "reason": "Existing Alpine Lighthouse container font rendering dependency."
+    },
+    "apk:git": {
+      "license": "GPL-2.0-only",
+      "reason": "Existing Alpine dev/CI container VCS dependency."
+    },
+    "apk:glib": {
+      "license": "LGPL-2.1-or-later",
+      "reason": "Existing Alpine video container WeasyPrint dependency."
+    },
+    "apk:gnupg": {
+      "license": "GPL-3.0-or-later",
+      "reason": "Existing Alpine tools container signature verification dependency."
+    },
+    "apk:libc6-compat": {
+      "license": "NCSA",
+      "reason": "Existing Alpine frontend builder compatibility library."
+    },
+    "apk:libgcc": {
+      "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+      "reason": "Existing Alpine code-checks container GCC runtime dependency."
+    },
+    "apk:libstdc++": {
+      "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+      "reason": "Existing Alpine container C++ runtime dependency."
+    },
+    "apk:make": {
+      "license": "GPL-3.0-or-later",
+      "reason": "Existing Alpine backend container build/task runner dependency."
+    },
+    "apk:pango": {
+      "license": "LGPL-2.1-or-later",
+      "reason": "Existing Alpine video container WeasyPrint dependency."
+    },
+    "apk:postgresql16-client": {
+      "license": "PostgreSQL",
+      "reason": "Existing Alpine backend container PostgreSQL client dependency."
+    },
+    "apk:redis": {
+      "license": "AGPL-3.0-only OR SSPL-1.0",
+      "reason": "Existing Alpine local development container Redis CLI dependency."
+    },
+    "apk:sqlite-libs": {
+      "license": "blessing",
+      "reason": "Existing Alpine code-checks container SQLite dependency."
+    },
+    "apk:ssl_client": {
+      "license": "GPL-2.0-only",
+      "reason": "Existing Alpine base container TLS client dependency."
+    },
+    "apk:ttf-freefont": {
+      "license": "GPL-3.0-or-later",
+      "reason": "Existing Alpine container font dependency."
+    },
+    "npm:@cspell/dict-en-common-misspellings": {
+      "license": "CC BY-SA 4.0",
+      "reason": "Existing CSpell dictionary dev dependency."
+    },
+    "npm:@img/sharp-libvips-darwin-arm64": {
+      "license": "LGPL-3.0-or-later",
+      "reason": "Existing Next.js/sharp native image dependency."
+    },
+    "npm:@img/sharp-libvips-darwin-x64": {
+      "license": "LGPL-3.0-or-later",
+      "reason": "Existing Next.js/sharp native image dependency."
+    },
+    "npm:@img/sharp-libvips-linux-arm": {
+      "license": "LGPL-3.0-or-later",
+      "reason": "Existing Next.js/sharp native image dependency."
+    },
+    "npm:@img/sharp-libvips-linux-arm64": {
+      "license": "LGPL-3.0-or-later",
+      "reason": "Existing Next.js/sharp native image dependency."
+    },
+    "npm:@img/sharp-libvips-linux-ppc64": {
+      "license": "LGPL-3.0-or-later",
+      "reason": "Existing Next.js/sharp native image dependency."
+    },
+    "npm:@img/sharp-libvips-linux-riscv64": {
+      "license": "LGPL-3.0-or-later",
+      "reason": "Existing Next.js/sharp native image dependency."
+    },
+    "npm:@img/sharp-libvips-linux-s390x": {
+      "license": "LGPL-3.0-or-later",
+      "reason": "Existing Next.js/sharp native image dependency."
+    },
+    "npm:@img/sharp-libvips-linux-x64": {
+      "license": "LGPL-3.0-or-later",
+      "reason": "Existing Next.js/sharp native image dependency."
+    },
+    "npm:@img/sharp-libvips-linuxmusl-arm64": {
+      "license": "LGPL-3.0-or-later",
+      "reason": "Existing Next.js/sharp native image dependency."
+    },
+    "npm:@img/sharp-libvips-linuxmusl-x64": {
+      "license": "LGPL-3.0-or-later",
+      "reason": "Existing Next.js/sharp native image dependency."
+    },
+    "npm:@img/sharp-wasm32": {
+      "license": "Apache-2.0 AND LGPL-3.0-or-later AND MIT",
+      "reason": "Existing Next.js/sharp WASM dependency."
+    },
+    "npm:@img/sharp-win32-arm64": {
+      "license": "Apache-2.0 AND LGPL-3.0-or-later",
+      "reason": "Existing Next.js/sharp native image dependency."
+    },
+    "npm:@img/sharp-win32-ia32": {
+      "license": "Apache-2.0 AND LGPL-3.0-or-later",
+      "reason": "Existing Next.js/sharp native image dependency."
+    },
+    "npm:@img/sharp-win32-x64": {
+      "license": "Apache-2.0 AND LGPL-3.0-or-later",
+      "reason": "Existing Next.js/sharp native image dependency."
+    },
+    "npm:@react-leaflet/core": {
+      "license": "Hippocratic-2.1",
+      "reason": "Existing frontend map dependency."
+    },
+    "npm:apex-commons": {
+      "license": "SEE LICENSE IN LICENSE.md",
+      "reason": "Existing frontend charting dependency (pinned version uses ApexCharts Community/Commercial license in LICENSE.md)."
+    },
+    "npm:apexcharts": {
+      "license": "SEE LICENSE IN LICENSE.md",
+      "reason": "Existing frontend charting dependency (pinned version uses ApexCharts Community/Commercial license in LICENSE.md)."
+    },
+    "npm:react-apexcharts": {
+      "license": "SEE LICENSE IN LICENSE.md",
+      "reason": "Existing frontend charting dependency (pinned version uses ApexCharts Community/Commercial license in LICENSE.md)."
+    },
+    "npm:react-leaflet": {
+      "license": "Hippocratic-2.1",
+      "reason": "Existing frontend map dependency."
+    },
+    "npm:react-leaflet-cluster": {
+      "license": "SEE LICENSE IN LICENSE",
+      "reason": "Existing frontend map dependency (MIT in upstream repo)."
+    },
+    "npm:sentry": {
+      "license": "FSL-1.1-Apache-2.0",
+      "reason": "Existing Sentry SDK dependency (FSL-1.1-Apache-2.0)."
+    },
+    "pypi:colorama": {
+      "license": "UNKNOWN",
+      "reason": "PyPI metadata only declares versionless BSD classifier (BSD-3-Clause in upstream repo)."
+    },
+    "pypi:cssselect2": {
+      "license": "UNKNOWN",
+      "reason": "PyPI metadata only declares versionless BSD classifier (BSD-3-Clause in upstream repo)."
+    },
+    "pypi:cssutils": {
+      "license": "LGPL-3.0-or-later",
+      "reason": "Existing transitive dependency of premailer."
+    },
+    "pypi:django-configurations": {
+      "license": "BSD",
+      "reason": "Existing Django configuration dependency (BSD-3-Clause in upstream repo; PyPI declares bare 'BSD')."
+    },
+    "pypi:emoji": {
+      "license": "UNKNOWN",
+      "reason": "PyPI metadata only declares versionless BSD classifier (BSD-3-Clause in upstream repo)."
+    },
+    "pypi:encutils": {
+      "license": "LGPL-3.0-or-later",
+      "reason": "Existing transitive dependency of premailer."
+    },
+    "pypi:fastjsonschema": {
+      "license": "BSD",
+      "reason": "Existing build dependency (BSD-3-Clause in upstream repo; PyPI declares bare 'BSD')."
+    },
+    "pypi:ffmpeg-python": {
+      "license": "UNKNOWN",
+      "reason": "PyPI metadata only declares versionless Apache classifier (Apache-2.0 in upstream repo)."
+    },
+    "pypi:jinja2": {
+      "license": "UNKNOWN",
+      "reason": "PyPI metadata only declares versionless BSD classifier (BSD-3-Clause in upstream repo)."
+    },
+    "pypi:nodeenv": {
+      "license": "BSD",
+      "reason": "Existing pre-commit/tooling dependency (BSD-3-Clause in upstream repo; PyPI declares bare 'BSD')."
+    },
+    "pypi:pgvector": {
+      "license": "UNKNOWN",
+      "reason": "PyPI metadata omits license field (upstream repository is MIT)."
+    },
+    "pypi:pip-api": {
+      "license": "UNKNOWN",
+      "reason": "PyPI metadata only declares versionless Apache classifier (Apache-2.0 in upstream repo)."
+    },
+    "pypi:pip-audit": {
+      "license": "UNKNOWN",
+      "reason": "PyPI metadata only declares versionless Apache classifier (Apache-2.0 in upstream repo)."
+    },
+    "pypi:psycopg2-binary": {
+      "license": "LGPL with exceptions",
+      "reason": "Existing PostgreSQL driver dependency."
+    },
+    "pypi:pydyf": {
+      "license": "UNKNOWN",
+      "reason": "PyPI metadata only declares versionless BSD classifier (BSD-3-Clause in upstream repo)."
+    },
+    "pypi:pygithub": {
+      "license": "UNKNOWN",
+      "reason": "Existing core GitHub API client dependency (PyPI metadata only declares versionless LGPL classifier; upstream repo is LGPL-3.0-or-later)."
+    },
+    "pypi:pypdfium2": {
+      "license": "BSD-3-Clause, Apache-2.0, dependency licenses",
+      "reason": "Existing PDF rendering dependency (BSD-3-Clause/Apache-2.0)."
+    },
+    "pypi:pyphen": {
+      "license": "GPL-2.0-or-later AND LGPL-2.1-or-later AND MPL-1.1",
+      "reason": "Existing hyphenation dependency (tri-licensed GPL/LGPL/MPL-1.1; PyPI classifiers are conservatively joined with AND by the checker)."
+    },
+    "pypi:pytest-django": {
+      "license": "UNKNOWN",
+      "reason": "PyPI metadata only declares full license text and versionless BSD classifier (BSD-3-Clause in upstream repo)."
+    },
+    "pypi:python-dateutil": {
+      "license": "UNKNOWN",
+      "reason": "PyPI metadata only declares Dual License and versionless Apache/BSD classifiers (Apache-2.0 OR BSD-3-Clause in upstream repo)."
+    },
+    "pypi:reportlab": {
+      "license": "UNKNOWN",
+      "reason": "PyPI metadata only declares long license notice and versionless BSD classifier (BSD-3-Clause in upstream repo)."
+    },
+    "pypi:sqlparse": {
+      "license": "UNKNOWN",
+      "reason": "PyPI metadata only declares versionless BSD classifier (BSD-3-Clause in upstream repo)."
+    },
+    "pypi:starlette-testclient": {
+      "license": "UNKNOWN",
+      "reason": "PyPI metadata only declares versionless BSD classifier (BSD-3-Clause in upstream repo)."
+    },
+    "pypi:tinycss2": {
+      "license": "UNKNOWN",
+      "reason": "PyPI metadata only declares versionless BSD classifier (BSD-3-Clause in upstream repo)."
+    },
+    "pypi:trove-classifiers": {
+      "license": "UNKNOWN",
+      "reason": "PyPI metadata only declares versionless Apache classifier (Apache-2.0 in upstream repo)."
+    },
+    "pypi:weasyprint": {
+      "license": "UNKNOWN",
+      "reason": "PyPI metadata only declares versionless BSD classifier (BSD-3-Clause in upstream repo)."
+    },
+    "pypi:webencodings": {
+      "license": "BSD",
+      "reason": "Existing HTML/CSS encoding dependency (BSD-3-Clause in upstream repo; PyPI declares bare 'BSD')."
+    }
+  }
+}

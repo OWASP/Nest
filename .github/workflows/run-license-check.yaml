@@ -18,17 +18,26 @@ env:
 permissions: {}
 
 jobs:
-  run-fossology-license-check:
-    name: FOSSology
+  run-dependency-license-check:
+    name: Dependency license check
     permissions:
       contents: read
-    runs-on: ubuntu-26.04  # The FOSSology scanner image is amd64 only.
+    runs-on: ubuntu-26.04-arm
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Run FOSSology license check
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Install compliance script dependencies
+        run: |
+          python -m pip install --only-binary :all: --require-hashes -r .github/requirements/scripts.txt
+
+      - name: Run dependency license check
         run: make compliance-check
     timeout-minutes: 5
