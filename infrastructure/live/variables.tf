@@ -79,7 +79,7 @@ variable "backend_use_fargate_spot" {
 }
 
 variable "create_nestbot_ecr_repositories" {
-  description = "Whether to create the nestbot ECR image and cache repositories."
+  description = "Whether to create the nestbot ECR image and build cache repositories."
   type        = bool
   default     = false
 }
