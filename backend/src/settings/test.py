@@ -14,6 +14,7 @@ class Test(Base):
     }
 
     IS_TEST_ENVIRONMENT = True
+    NESTBOT_AI_ASSISTANT_ENABLED = True
 
     CSRF_COOKIE_SECURE = False
     SECURE_HSTS_SECONDS = 0

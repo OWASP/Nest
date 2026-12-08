@@ -1,12 +1,14 @@
 .PHONY: exec-backend-command exec-backend-command-e2e exec-backend-command-e2e-it \
 	exec-backend-command-fuzz exec-backend-command-fuzz-it exec-backend-command-it exec-db-command \
 	exec-db-command-e2e exec-db-command-e2e-it exec-db-command-fuzz exec-db-command-fuzz-it \
-	exec-db-command-it exec-db-command-staging exec-db-command-staging-it backend-exec-command \
+	exec-db-command-it exec-db-command-staging exec-db-command-staging-it exec-nestbot-command \
+	exec-nestbot-command-it backend-exec-command \
 	backend-exec-command-e2e backend-exec-command-e2e-it backend-exec-command-fuzz \
 	backend-exec-command-fuzz-it backend-exec-command-it backend-exec-db-command \
 	backend-exec-db-command-e2e backend-exec-db-command-e2e-it backend-exec-db-command-fuzz \
 	backend-exec-db-command-fuzz-it backend-exec-db-command-it backend-exec-db-command-staging \
-	backend-exec-db-command-staging-it backend-exec-db-shell backend-exec-shell
+	backend-exec-db-command-staging-it backend-exec-db-shell backend-exec-nestbot-command \
+	backend-exec-nestbot-command-it backend-exec-shell
 
 exec-backend-command: ## Run a command in the backend container
 	@$(MAKE) backend-exec-command
@@ -49,6 +51,12 @@ exec-db-command-staging: ## Run a command in the staging database container
 
 exec-db-command-staging-it: ## Run an interactive command in the staging database container
 	@$(MAKE) backend-exec-db-command-staging-it
+
+exec-nestbot-command: ## Run a command in the NestBot container
+	@$(MAKE) backend-exec-nestbot-command
+
+exec-nestbot-command-it: ## Run an interactive command in the NestBot container
+	@$(MAKE) backend-exec-nestbot-command-it
 
 # Implementation targets.
 
@@ -108,7 +116,16 @@ backend-exec-db-shell:
 backend-exec-shell:
 	@CMD="/bin/sh" $(MAKE) backend-exec-command-it
 
-.PHONY: backend-exec-nestbot-command
-
 backend-exec-nestbot-command:
+ifeq ($(EXEC_MODE),direct)
+	@cd backend && poetry run -- $(CMD)
+else
 	@docker exec -i nest-nestbot $(CMD)
+endif
+
+backend-exec-nestbot-command-it:
+ifeq ($(EXEC_MODE),direct)
+	@cd backend && poetry run -- $(CMD)
+else
+	@docker exec -i$(shell [ -t 0 ] && printf t) nest-nestbot $(CMD)
+endif

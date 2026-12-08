@@ -45,8 +45,10 @@ class Staging(Base):
     CSRF_TRUSTED_ORIGINS = ALLOWED_ORIGINS
 
     IS_STAGING_ENVIRONMENT = True
+    NESTBOT_AI_ASSISTANT_ENABLED = values.BooleanValue(default=True)
 
-    # NestBot is not provisioned on staging yet; ignore SSM Slack credentials.
+    # Slack is served by the dedicated NestBot service (settings.nestbot); keep it off here
+    # until the routing cutover lands.
     SLACK_BOT_TOKEN = OptionalSecretValue(environ=False)
     SLACK_COMMANDS_ENABLED = False
     SLACK_EVENTS_ENABLED = False
