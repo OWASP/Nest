@@ -39,11 +39,17 @@ make security-dependency-scan
 
 That target runs package-manager audits (Poetry / pnpm), OSV, and Trivy
 vulnerability scanning. When the finding is in a container image (including
-Node/npm-bundled packages), also run:
+installed packages under `.venv` / `node_modules`, and Node/npm-bundled
+packages), also run:
 
 ```bash
 make security-image-scan
 ```
+
+Image and repo/fs Trivy scans share
+[`.trivy.yaml`](https://github.com/OWASP/Nest/blob/main/.trivy.yaml)
+(MEDIUM+ severity). `.venv` / `node_modules` are not skipped, so installed
+packages are inventoried the same way in both paths.
 
 Also watch Dependabot pull requests and GitHub dependency alerts.
 
