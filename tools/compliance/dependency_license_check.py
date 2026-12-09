@@ -33,6 +33,7 @@ ALLOWLIST_NAME = ".license-allowlist.json"
 DEFAULT_MAX_WORKERS = 32
 DEFAULT_TIMEOUT_SECONDS = 15.0
 MAX_INLINE_LICENSE_LENGTH = 80
+MAX_SPDX_NESTING_DEPTH = 64
 HTTP_OK = 200
 HTTP_NOT_FOUND = 404
 FETCH_FAILED = "FETCH_FAILED"
@@ -58,6 +59,17 @@ APK_VALUE_OPTIONS = frozenset(
     }
 )
 APK_REPO_OPTIONS = frozenset({"--repository", "--repositories-file", "-X"})
+APK_VERSION_SUFFIX_RANKS: dict[str, int] = {
+    "alpha": -4,
+    "beta": -3,
+    "pre": -2,
+    "rc": -1,
+    "cvs": 1,
+    "svn": 2,
+    "git": 3,
+    "hg": 4,
+    "p": 5,
+}
 USER_AGENT = "owasp-nest-dependency-license-check/1.0"
 _THREAD_LOCAL = threading.local()
 _APK_INDEX_CACHE: dict[tuple[str, str], dict[str, tuple[str, str]]] = {}
@@ -87,24 +99,20 @@ CLASSIFIER_TO_SPDX: dict[str, str] = {
 REQUIREMENT_LINE_RE = re.compile(r"^([A-Za-z0-9_.\-]+)(?:\[[^\]]+\])?\s*==\s*([^\s;#\\]+)")
 SPDX_TOKEN_RE = re.compile(r"\(|\)|[^\s()]+")
 SPDX_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-+ ]*$")
-UNSUPPORTED_REQUIREMENT_OPTIONS = frozenset(
+SUPPORTED_REQUIREMENT_OPTIONS = frozenset(
     {
-        "-c",
-        "--constraint",
-        "-e",
-        "--editable",
-        "-i",
-        "--index-url",
-        "--extra-index-url",
-        "--no-index",
-        "-f",
-        "--find-links",
+        "--no-binary",
+        "--no-deps",
+        "--only-binary",
+        "--pre",
+        "--prefer-binary",
+        "--require-hashes",
     }
 )
 
 
 class DependencyLicenseCheckError(Exception):
-    """Raised when dependency license compliance check fails."""
+    """Dependency license check failure."""
 
     def __init__(self, message: str, *, exit_code: int = 1) -> None:
         """Initialize the dependency license check error.
@@ -474,24 +482,75 @@ def _parse_apk_index_text(
     return packages, provides
 
 
-def _parse_apk_version(raw: str) -> tuple[tuple[int, ...], str, int]:
-    """Parse an Alpine package version string into a comparable tuple."""
-    base, _, rev_part = raw.partition("-r")
-    rev = int(rev_part) if rev_part.isdigit() else 0
-    match = re.match(r"^([0-9]+(?:\.[0-9]+)*)(.*)$", base)
+@dataclass(frozen=True)
+class _ApkVersion:
+    """Parsed Alpine package version components for ``apk`` ordering."""
+
+    nums: tuple[int, ...]
+    letter: str
+    suffixes: tuple[tuple[int, int], ...]
+    extra: str
+    rev: int
+
+
+def _parse_apk_version(raw: str) -> _ApkVersion:
+    """Parse an Alpine package version string according to ``apk`` ordering rules."""
+    base, rev_sep, rev_part = raw.rpartition("-r")
+    if rev_sep and rev_part.isdigit():
+        rev = int(rev_part)
+    else:
+        base = raw
+        rev = 0
+    match = re.match(
+        r"^([0-9]+(?:\.[0-9]+)*)([a-z])?"
+        r"((?:_(?:alpha|beta|pre|rc|cvs|svn|git|hg|p)[0-9]*)*)(.*)$",
+        base,
+    )
     if not match:
-        return (), base, rev
+        return _ApkVersion(nums=(), letter="", suffixes=(), extra=base, rev=rev)
     nums = tuple(int(part) for part in match.group(1).split("."))
-    return nums, match.group(2), rev
+    letter = match.group(2) or ""
+    raw_suffixes = match.group(3)
+    suffixes = tuple(
+        (APK_VERSION_SUFFIX_RANKS[tag], int(num) if num else 0)
+        for tag, num in re.findall(
+            r"_(alpha|beta|pre|rc|cvs|svn|git|hg|p)([0-9]*)",
+            raw_suffixes,
+        )
+    )
+    return _ApkVersion(
+        nums=nums,
+        letter=letter,
+        suffixes=suffixes,
+        extra=match.group(4),
+        rev=rev,
+    )
+
+
+def _compare_apk_versions(lhs_raw: str, rhs_raw: str) -> int:
+    """Compare two Alpine version strings using ``apk`` ordering semantics."""
+    lhs = _parse_apk_version(lhs_raw)
+    rhs = _parse_apk_version(rhs_raw)
+    if lhs.nums != rhs.nums:
+        return -1 if lhs.nums < rhs.nums else 1
+    if lhs.letter != rhs.letter:
+        return -1 if lhs.letter < rhs.letter else 1
+    max_suffixes = max(len(lhs.suffixes), len(rhs.suffixes))
+    for index in range(max_suffixes):
+        lhs_suffix = lhs.suffixes[index] if index < len(lhs.suffixes) else (0, 0)
+        rhs_suffix = rhs.suffixes[index] if index < len(rhs.suffixes) else (0, 0)
+        if lhs_suffix != rhs_suffix:
+            return -1 if lhs_suffix < rhs_suffix else 1
+    if lhs.extra != rhs.extra:
+        return -1 if lhs.extra < rhs.extra else 1
+    if lhs.rev != rhs.rev:
+        return -1 if lhs.rev < rhs.rev else 1
+    return 0
 
 
 def _apk_prefix_match(installed_ver: str, target: str) -> bool:
     """Return whether ``installed_ver`` matches Alpine ``~`` prefix ``target``."""
-    return (
-        installed_ver == target
-        or installed_ver.startswith(f"{target}.")
-        or installed_ver.startswith(f"{target}-")
-    )
+    return installed_ver == target or installed_ver.startswith((f"{target}.", f"{target}-"))
 
 
 def _apk_version_satisfies(installed_ver: str, constraint: str) -> bool:
@@ -504,17 +563,16 @@ def _apk_version_satisfies(installed_ver: str, constraint: str) -> bool:
         return installed_ver == target
     if op in {"~", "=~"}:
         return _apk_prefix_match(installed_ver, target)
-    lhs = _parse_apk_version(installed_ver)
-    rhs = _parse_apk_version(target)
+    cmp_result = _compare_apk_versions(installed_ver, target)
     if op == ">~":
-        return _apk_prefix_match(installed_ver, target) or lhs > rhs
+        return _apk_prefix_match(installed_ver, target) or cmp_result > 0
     if op == "<~":
-        return _apk_prefix_match(installed_ver, target) or lhs < rhs
+        return _apk_prefix_match(installed_ver, target) or cmp_result < 0
     comparisons = {
-        ">=": lhs >= rhs,
-        "<=": lhs <= rhs,
-        ">": lhs > rhs,
-        "<": lhs < rhs,
+        ">=": cmp_result >= 0,
+        "<=": cmp_result <= 0,
+        ">": cmp_result > 0,
+        "<": cmp_result < 0,
     }
     return comparisons[op]
 
@@ -540,10 +598,15 @@ def default_fetch_apk_index(
     """
     resolved_arch = arch or _default_apk_arch()
     cache_key = (alpine_version, resolved_arch)
+    scan_failures: dict[tuple[str, str], str] | None = getattr(
+        _THREAD_LOCAL, "apk_scan_failures", None
+    )
     with _APK_INDEX_LOCK:
         cached = _APK_INDEX_CACHE.get(cache_key)
         if cached is not None:
             return cached
+        if scan_failures is not None and cache_key in scan_failures:
+            raise DependencyLicenseCheckError(scan_failures[cache_key])
         version_lock = _APK_INDEX_VERSION_LOCKS.setdefault(cache_key, threading.Lock())
 
     with version_lock:
@@ -551,20 +614,28 @@ def default_fetch_apk_index(
             cached = _APK_INDEX_CACHE.get(cache_key)
             if cached is not None:
                 return cached
+            if scan_failures is not None and cache_key in scan_failures:
+                raise DependencyLicenseCheckError(scan_failures[cache_key])
 
         licenses: dict[str, tuple[str, str]] = {}
         provides_licenses: dict[str, tuple[str, str]] = {}
-        for repo in ALPINE_REPOS:
-            url = ALPINE_APKINDEX_URL_TEMPLATE.format(
-                version=quote(alpine_version, safe="."),
-                repo=repo,
-                arch=quote(resolved_arch, safe=""),
-            )
-            pkgs, provs = _parse_apk_index_text(_fetch_apk_index_text(url))
-            for k, v in pkgs.items():
-                licenses.setdefault(k, v)
-            for k, v in provs.items():
-                provides_licenses.setdefault(k, v)
+        try:
+            for repo in ALPINE_REPOS:
+                url = ALPINE_APKINDEX_URL_TEMPLATE.format(
+                    version=quote(alpine_version, safe="."),
+                    repo=repo,
+                    arch=quote(resolved_arch, safe=""),
+                )
+                pkgs, provs = _parse_apk_index_text(_fetch_apk_index_text(url))
+                for k, v in pkgs.items():
+                    licenses.setdefault(k, v)
+                for k, v in provs.items():
+                    provides_licenses.setdefault(k, v)
+        except DependencyLicenseCheckError as error:
+            if scan_failures is not None:
+                with _APK_INDEX_LOCK:
+                    scan_failures[cache_key] = str(error)
+            raise
 
         merged = {**provides_licenses, **licenses}
         with _APK_INDEX_LOCK:
@@ -597,10 +668,9 @@ def fetch_apk_license(
         DependencyLicenseCheckError: If a pinned/constrained version cannot be verified.
 
     """
-    parts = version.split(":", 2)
-    alpine_version = parts[0]
-    arch = parts[1] if len(parts) > 1 and parts[1] else None
-    constraint = parts[2] if len(parts) > 2 else ""
+    alpine_version, _, remainder = version.partition(":")
+    raw_arch, _, constraint = remainder.partition(":")
+    arch = raw_arch or None
 
     if arch:
         try:
@@ -718,17 +788,21 @@ def _join_requirement_lines(raw_lines: Sequence[str]) -> list[str]:
     """Join backslash-continued requirement lines while stripping blank and comment lines."""
     joined_lines: list[str] = []
     buffer = ""
+    continuing = False
     for line in raw_lines:
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
-        if stripped.endswith("\\"):
-            buffer += stripped[:-1].strip() + " "
+        rstripped = line.rstrip()
+        content = rstripped if continuing else stripped
+        if rstripped.endswith("\\"):
+            buffer += content[:-1]
+            continuing = True
             continue
-        buffer += stripped
-        joined_lines.append(buffer)
+        joined_lines.append(buffer + content)
         buffer = ""
-    if buffer:
+        continuing = False
+    if continuing:
         joined_lines.append(buffer)
     return joined_lines
 
@@ -790,12 +864,15 @@ def parse_requirements_txt(
     Args:
         path (Path): Absolute path to the requirements file.
         root (Path): Repository root for relative source reporting.
+        _visited (set[Path], optional): Already-visited resolved requirement file
+            paths used to prevent include cycles. Defaults to ``None``.
 
     Returns:
         list[PackageRef]: Parsed PyPI package references.
 
     Raises:
-        DependencyLicenseCheckError: If an included requirements file is missing or invalid.
+        DependencyLicenseCheckError: If an included requirements file is missing or
+            invalid, or if the file contains unsupported source options or entries.
 
     """
     visited = _visited if _visited is not None else set()
@@ -815,7 +892,7 @@ def parse_requirements_txt(
             continue
         if entry.startswith(("-", "--")):
             opt = entry.split("=", 1)[0].split(None, 1)[0]
-            if opt in UNSUPPORTED_REQUIREMENT_OPTIONS or opt.startswith(("-c", "-e", "-i", "-f")):
+            if opt not in SUPPORTED_REQUIREMENT_OPTIONS:
                 message = f"Unsupported requirements source option '{opt}' in {relative}"
                 raise DependencyLicenseCheckError(message)
             continue
@@ -905,9 +982,43 @@ def _check_apk_repo_override(tokens: Sequence[str], relative: str) -> None:
     """Reject ``apk`` repository override flags that bypass default Alpine indexes."""
     for token in tokens:
         flag = token.split("=", 1)[0]
-        if flag in APK_REPO_OPTIONS or (token.startswith("-X") and len(token) > 2):
+        if flag in APK_REPO_OPTIONS or token.startswith("-X"):
             message = f"Unsupported apk repository override '{flag}' in {relative}"
             raise DependencyLicenseCheckError(message)
+
+
+def _extract_apk_arch_override(tokens: Sequence[str], relative: str) -> str | None:
+    """Extract an explicit ``--arch`` override from ``apk`` command tokens."""
+    arch_override: str | None = None
+    expect_arch = False
+    skip_next = False
+    for arg in tokens:
+        if expect_arch:
+            if not arg or arg.startswith("-"):
+                message = f"Missing value for apk --arch option in {relative}"
+                raise DependencyLicenseCheckError(message)
+            arch_override = arg
+            expect_arch = False
+            continue
+        if skip_next:
+            skip_next = False
+            continue
+        if arg == "--arch":
+            expect_arch = True
+            continue
+        if arg.startswith("--arch="):
+            value = arg.split("=", 1)[1]
+            if not value:
+                message = f"Missing value for apk --arch option in {relative}"
+                raise DependencyLicenseCheckError(message)
+            arch_override = value
+            continue
+        if arg in APK_VALUE_OPTIONS:
+            skip_next = True
+    if expect_arch:
+        message = f"Missing value for apk --arch option in {relative}"
+        raise DependencyLicenseCheckError(message)
+    return arch_override
 
 
 def _extract_apk_tokens(
@@ -960,10 +1071,54 @@ def _split_shell_commands(cmd_text: str) -> list[list[str]]:
     return commands
 
 
+def _expand_dockerfile_args(value: str, build_args: dict[str, str]) -> str:
+    """Expand ``ARG`` variable references inside a Dockerfile ``FROM`` instruction."""
+
+    def _replace(match: re.Match[str]) -> str:
+        braced_name = match.group(1)
+        operator = match.group(2)
+        default = match.group(3)
+        bare_name = match.group(4)
+        name = braced_name or bare_name
+        if name is None:
+            return match.group(0)
+        resolved = build_args.get(name)
+        if operator == ":-":
+            return resolved or (default or "")
+        if operator == "-":
+            return resolved if resolved is not None else (default or "")
+        return resolved if resolved is not None else match.group(0)
+
+    return re.sub(
+        r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?:(:?-)(.*?))?\}|\$([A-Za-z_][A-Za-z0-9_]*)",
+        _replace,
+        value,
+    )
+
+
+def _record_dockerfile_arg(stripped: str, build_args: dict[str, str]) -> None:
+    """Record default values from a global Dockerfile ``ARG`` instruction."""
+    arg_match = re.match(r"^ARG\s+(.+)$", stripped, re.IGNORECASE)
+    if not arg_match:
+        return
+    try:
+        tokens = shlex.split(arg_match.group(1))
+    except ValueError:
+        tokens = arg_match.group(1).split()
+    for token in tokens:
+        if "=" not in token:
+            continue
+        name, val = token.split("=", 1)
+        if name:
+            build_args[name] = val
+
+
 def _parse_dockerfile_from(
     stripped: str,
     stage_versions: dict[str, str],
+    build_args: dict[str, str],
     default_arch: str,
+    relative: str,
 ) -> tuple[bool, str | None]:
     """Parse a Dockerfile ``FROM`` instruction and return ``(matched, stage_version)``."""
     from_match = re.match(
@@ -973,35 +1128,71 @@ def _parse_dockerfile_from(
     )
     if not from_match:
         return False, None
-    image, alias = from_match.group(1), from_match.group(2)
-    alpine_match = re.search(r"alpine[:\-]?(\d+\.\d+)", image, re.IGNORECASE)
-    if alpine_match:
-        arch = _arch_from_platform_flag(stripped) or default_arch
-        stage_version = f"{alpine_match.group(1)}:{arch}"
+    raw_image, alias = from_match.group(1), from_match.group(2)
+    expanded_line = _expand_dockerfile_args(stripped, build_args)
+    expanded_image = _expand_dockerfile_args(raw_image, build_args)
+    if expanded_image in stage_versions:
+        stage_version: str | None = stage_versions[expanded_image]
     else:
-        stage_version = stage_versions.get(image)
+        alpine_match = re.search(r"alpine[:\-]?(\d+\.\d+)", expanded_image, re.IGNORECASE)
+        if alpine_match:
+            arch = _arch_from_platform_flag(expanded_line) or default_arch
+            stage_version = f"{alpine_match.group(1)}:{arch}"
+        elif "alpine" in expanded_image.lower():
+            message = f"Unresolvable Alpine release in Dockerfile FROM '{raw_image}' in {relative}"
+            raise DependencyLicenseCheckError(message)
+        else:
+            stage_version = None
     if alias and stage_version:
         stage_versions[alias] = stage_version
     return True, stage_version
 
 
+def _find_apk_add_index(cmd_tokens: Sequence[str]) -> int | None:
+    """Return the index of the ``add`` subcommand in ``apk`` tokens, if present."""
+    skip_next = False
+    for index, arg in enumerate(cmd_tokens[1:], start=1):
+        if skip_next:
+            skip_next = False
+            continue
+        if arg in APK_VALUE_OPTIONS or arg in APK_REPO_OPTIONS:
+            skip_next = True
+            continue
+        if arg.startswith("-"):
+            continue
+        if arg == "add":
+            return index
+        return None
+    return None
+
+
 def _parse_apk_command_tokens(
     cmd_tokens: Sequence[str],
-    current_version: str,
+    current_version: str | None,
     relative: str,
     seen: set[tuple[str, str]],
 ) -> list[PackageRef]:
     """Validate and extract ``apk add`` packages from a single command token list."""
-    if not cmd_tokens or cmd_tokens[0] not in {"apk", "/sbin/apk"} or "add" not in cmd_tokens[1:]:
+    if not cmd_tokens or cmd_tokens[0] not in {"apk", "/sbin/apk"}:
         return []
+    add_index = _find_apk_add_index(cmd_tokens)
+    if add_index is None:
+        return []
+    if current_version is None:
+        message = f"Cannot resolve Alpine release for apk add in {relative}"
+        raise DependencyLicenseCheckError(message)
     _check_apk_repo_override(cmd_tokens[1:], relative)
-    add_pos = cmd_tokens.index("add", 1) + 1
-    return _extract_apk_tokens(cmd_tokens[add_pos:], current_version, relative, seen)
+    arch_override = _extract_apk_arch_override(cmd_tokens[1:], relative)
+    effective_version = current_version
+    if arch_override is not None:
+        alpine_version, _, _ = current_version.partition(":")
+        effective_version = f"{alpine_version}:{arch_override}"
+    return _extract_apk_tokens(cmd_tokens[add_index + 1 :], effective_version, relative, seen)
 
 
 def _parse_exec_apk_run(
     cmd_part: str,
-    current_version: str,
+    current_version: str | None,
     relative: str,
     seen: set[tuple[str, str]],
 ) -> list[PackageRef] | None:
@@ -1019,7 +1210,7 @@ def _parse_exec_apk_run(
 
 def _parse_shell_apk_run(
     cmd_part: str,
-    current_version: str,
+    current_version: str | None,
     relative: str,
     seen: set[tuple[str, str]],
 ) -> list[PackageRef]:
@@ -1044,6 +1235,10 @@ def parse_dockerfile_apk(path: Path, root: Path) -> list[PackageRef]:
     Returns:
         list[PackageRef]: Parsed Alpine ``apk`` package references.
 
+    Raises:
+        DependencyLicenseCheckError: If an Alpine release, architecture, or repository
+            override is unsupported or unresolvable.
+
     """
     non_comment_lines = [
         line
@@ -1052,19 +1247,25 @@ def parse_dockerfile_apk(path: Path, root: Path) -> list[PackageRef]:
     ]
     joined = re.sub(r"\\\r?\n", " ", "\n".join(non_comment_lines))
     relative = path.relative_to(root).as_posix()
+    build_args: dict[str, str] = {}
     stage_versions: dict[str, str] = {}
     current_version: str | None = None
+    seen_from = False
     seen: set[tuple[str, str]] = set()
     refs: list[PackageRef] = []
     default_arch = _default_apk_arch()
 
     for line in joined.splitlines():
         stripped = line.strip()
-        is_from, next_version = _parse_dockerfile_from(stripped, stage_versions, default_arch)
-        if is_from:
-            current_version = next_version
+        if not seen_from and re.match(r"^ARG\s+", stripped, re.IGNORECASE):
+            _record_dockerfile_arg(stripped, build_args)
             continue
-        if current_version is None:
+        is_from, next_version = _parse_dockerfile_from(
+            stripped, stage_versions, build_args, default_arch, relative
+        )
+        if is_from:
+            seen_from = True
+            current_version = next_version
             continue
         run_match = re.match(r"^RUN\s+(?:--\S+\s+)*(.*)$", stripped, re.IGNORECASE)
         if not run_match:
@@ -1101,7 +1302,7 @@ def normalize_license_expression(raw_expr: str, aliases: dict[str, str]) -> str:
 
 
 class _SpdxParseError(ValueError):
-    """Raised when an SPDX license expression is syntactically invalid."""
+    """Invalid SPDX license expression error."""
 
 
 class _SpdxParser:
@@ -1113,11 +1314,19 @@ class _SpdxParser:
         allowed: frozenset[str],
         aliases: dict[str, str],
     ) -> None:
-        """Initialize the SPDX parser."""
+        """Initialize the SPDX parser.
+
+        Args:
+            tokens (list[str]): Tokenized SPDX license expression.
+            allowed (frozenset[str]): Allowed SPDX license identifiers.
+            aliases (dict[str, str]): Mapping from non-SPDX aliases to SPDX IDs.
+
+        """
         self._tokens = tokens
         self._allowed = allowed
         self._aliases = aliases
         self._pos = 0
+        self._depth = 0
 
     def _peek(self) -> str | None:
         return self._tokens[self._pos] if self._pos < len(self._tokens) else None
@@ -1157,8 +1366,14 @@ class _SpdxParser:
         if sym is None or sym in {"AND", "OR", "WITH", ")"}:
             raise _SpdxParseError
         if sym == "(":
+            if self._depth >= MAX_SPDX_NESTING_DEPTH:
+                raise _SpdxParseError
             self._consume()
-            inner = self._parse_or()
+            self._depth += 1
+            try:
+                inner = self._parse_or()
+            finally:
+                self._depth -= 1
             if self._peek() != ")":
                 raise _SpdxParseError
             self._consume()
@@ -1198,7 +1413,7 @@ def is_license_allowed(expr: str, policy: LicensePolicy) -> bool:
 
 
 class DependencyLicenseChecker:
-    """Audit third-party dependency lockfiles against a license allowlist policy."""
+    """Third-party dependency license checker."""
 
     def __init__(
         self,
@@ -1309,14 +1524,23 @@ class DependencyLicenseChecker:
 
         """
         unique_coords = sorted({(pkg.ecosystem, pkg.name, pkg.version) for pkg in packages})
+        apk_scan_failures: dict[tuple[str, str], str] = {}
 
         def _fetch_one(coord: tuple[str, str, str]) -> tuple[tuple[str, str, str], str]:
             ecosystem, name, version = coord
+            prev_failures = getattr(_THREAD_LOCAL, "apk_scan_failures", None)
+            _THREAD_LOCAL.apk_scan_failures = apk_scan_failures
             try:
                 lic = self._fetcher(ecosystem, name, version)
             except DependencyLicenseCheckError as error:
                 logger.warning("Could not resolve %s:%s@%s: %s", ecosystem, name, version, error)
                 lic = FETCH_FAILED
+            finally:
+                if prev_failures is None:
+                    if hasattr(_THREAD_LOCAL, "apk_scan_failures"):
+                        delattr(_THREAD_LOCAL, "apk_scan_failures")
+                else:
+                    _THREAD_LOCAL.apk_scan_failures = prev_failures
             return coord, lic
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=self.max_workers) as pool:

@@ -39,7 +39,15 @@ ALLOWLIST_PATH = REPOSITORY_ROOT / ALLOWLIST_NAME
 
 
 def write_fixture(root: Path) -> list[str]:
-    """Create a minimal repository fixture with manifests and policy."""
+    """Create a minimal repository fixture with manifests and policy.
+
+    Args:
+        root (Path): Temporary directory root for the fixture repository.
+
+    Returns:
+        list[str]: Repository-relative paths consumed by the injected path lister.
+
+    """
     (root / ALLOWLIST_NAME).write_text(
         json.dumps(
             {
@@ -149,6 +157,8 @@ class TestDependencyLicenseCheck:
         assert is_license_allowed("MIT OR SEE LICENSE IN FEEL-FREE.md", policy)
         assert not is_license_allowed("AND MIT", policy)
         assert not is_license_allowed("UNKNOWN", policy)
+        assert is_license_allowed("((Apache-2.0 OR MIT) AND MPL-2.0)", policy)
+        assert not is_license_allowed("(" * 1000 + "MIT" + ")" * 1000, policy)
 
         with_policy = LicensePolicy(
             allowed_licenses=frozenset({"Apache-2.0 WITH LLVM-exception"}),
@@ -268,6 +278,10 @@ class TestDependencyLicenseCheck:
         "line",
         [
             "--index-url https://private.example/simple\n",
+            "--index-ur https://private.example/simple\n",
+            "--extra-index-ur https://private.example/simple\n",
+            "--extra-index-ur=https://private.example/simple\n",
+            "--no-inde\n",
             "-e git+https://example.com/pkg.git#egg=pkg\n",
             "-e./local-pkg\n",
             "--editable=./local-pkg\n",
@@ -282,6 +296,26 @@ class TestDependencyLicenseCheck:
             DependencyLicenseCheckError, match="Unsupported requirements source option"
         ):
             parse_requirements_txt(req, tmp_path)
+
+    def test_requirements_preserves_continuation_and_supported_options(
+        self, tmp_path: Path
+    ) -> None:
+        req = tmp_path / "requirements.txt"
+        req.write_text(
+            "--require-hashes\n"
+            "--only-binary :all:\n"
+            "demo==1.2\\\n"
+            "3\n"
+            "packaging==26.2 \\\n"
+            "    --hash=sha256:abc\n",
+            encoding="utf-8",
+        )
+        assert parse_requirements_txt(req, tmp_path) == [
+            PackageRef(ecosystem="pypi", name="demo", version="1.23", source="requirements.txt"),
+            PackageRef(
+                ecosystem="pypi", name="packaging", version="26.2", source="requirements.txt"
+            ),
+        ]
 
     def test_exception_requires_nonblank_reason(self, tmp_path: Path) -> None:
         (tmp_path / ALLOWLIST_NAME).write_text(
@@ -317,9 +351,7 @@ class TestDependencyLicenseCheck:
         with tarfile.open(fileobj=buf, mode="w:gz"):
             pass
         payload = buf.getvalue()
-        fake_response = type(
-            "FakeResponse", (), {"status": 200, "read": lambda _self: payload}
-        )()
+        fake_response = type("FakeResponse", (), {"status": 200, "read": lambda _self: payload})()
         fake_conn = type(
             "FakeConn",
             (),
@@ -411,10 +443,106 @@ class TestDependencyLicenseCheck:
                     index_fetcher=fake_index,
                 )
 
+        assert (
+            fetch_apk_license(
+                "busybox",
+                "3.23",
+                index_fetcher=lambda _ver: {"busybox": ("1.37.0-r31", "GPL-2.0-only")},
+            )
+            == "GPL-2.0-only"
+        )
+        assert (
+            fetch_apk_license(
+                "busybox",
+                "3.23:aarch64",
+                index_fetcher=lambda _ver, _arch: {"busybox": ("1.37.0-r31", "GPL-2.0-only")},
+            )
+            == "GPL-2.0-only"
+        )
+
+    def test_apk_prerelease_version_ordering(self) -> None:
+        def rc_index(_ver: str, _arch: str) -> dict[str, tuple[str, str]]:
+            return {"demo": ("1.2_rc1-r0", "MIT")}
+
+        with pytest.raises(DependencyLicenseCheckError, match="does not satisfy"):
+            fetch_apk_license("demo", "3.23:x86_64:>=1.2-r0", index_fetcher=rc_index)
+
+        assert (
+            fetch_apk_license("demo", "3.23:x86_64:>=1.2_pre1-r0", index_fetcher=rc_index) == "MIT"
+        )
+
+        def final_index(_ver: str, _arch: str) -> dict[str, tuple[str, str]]:
+            return {"demo": ("1.2-r0", "MIT")}
+
+        assert (
+            fetch_apk_license("demo", "3.23:x86_64:>=1.2-r0", index_fetcher=final_index) == "MIT"
+        )
+        assert (
+            fetch_apk_license("demo", "3.23:x86_64:>=1.2_rc1-r0", index_fetcher=final_index)
+            == "MIT"
+        )
+        with pytest.raises(DependencyLicenseCheckError, match="does not satisfy"):
+            fetch_apk_license("demo", "3.23:x86_64:>=1.2_p1-r0", index_fetcher=final_index)
+
+    def test_apk_index_failure_shared_within_scan_and_retried_across_scans(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls: list[str] = []
+        fail_community = True
+
+        def _make_apkindex(pkg_name: str) -> bytes:
+            buf = io.BytesIO()
+            with tarfile.open(fileobj=buf, mode="w:gz") as archive:
+                data = f"P:{pkg_name}\nV:1.0.0-r0\nL:MIT\n\n".encode()
+                info = tarfile.TarInfo("APKINDEX")
+                info.size = len(data)
+                archive.addfile(info, io.BytesIO(data))
+            return buf.getvalue()
+
+        def fake_fetch_text(url: str) -> str:
+            calls.append(url)
+            if "/community/" in url and fail_community:
+                message = "community timeout"
+                raise DependencyLicenseCheckError(message)
+            pkg = "git" if "/main/" in url else "curl"
+            with tarfile.open(fileobj=io.BytesIO(_make_apkindex(pkg)), mode="r:gz") as archive:
+                member = archive.extractfile("APKINDEX")
+                assert member is not None
+                return member.read().decode("utf-8")
+
+        monkeypatch.setattr("dependency_license_check._fetch_apk_index_text", fake_fetch_text)
+        monkeypatch.setattr("dependency_license_check._APK_INDEX_CACHE", {})
+        checker = DependencyLicenseChecker(tmp_path, max_workers=4)
+        packages = [
+            PackageRef(
+                ecosystem="apk", name="git", version="3.97-shared:x86_64", source="Dockerfile"
+            ),
+            PackageRef(
+                ecosystem="apk", name="curl", version="3.97-shared:x86_64", source="Dockerfile"
+            ),
+            PackageRef(
+                ecosystem="apk", name="bash", version="3.97-shared:x86_64", source="Dockerfile"
+            ),
+        ]
+
+        first = checker.resolve_licenses(packages)
+        assert all(value == "FETCH_FAILED" for value in first.values())
+        assert len(calls) == 2
+
+        fail_community = False
+        second = checker.resolve_licenses(packages)
+        assert second == {
+            ("apk", "git", "3.97-shared:x86_64"): "MIT",
+            ("apk", "curl", "3.97-shared:x86_64"): "MIT",
+            ("apk", "bash", "3.97-shared:x86_64"): "UNKNOWN",
+        }
+        assert len(calls) == 4
+
     @pytest.mark.parametrize(
         ("content", "match"),
         [
             ("lockfileVersion: '9.0'\npackages:\n  '@1.2.3': {}\n", "malformed package key"),
+            ("lockfileVersion: '9.0'\npackages:\n  123: {}\n", "non-string package key"),
             (
                 "lockfileVersion: '9.0'\npackages:\n  'yolkbot@https://yolkbot.xyz': {}\n",
                 "Unsupported non-registry pnpm package",
@@ -469,6 +597,7 @@ class TestDependencyLicenseCheck:
             "RUN apk --repository https://dl-cdn.alpinelinux.org/alpine/edge/testing add git\n",
             "RUN apk add --repository https://dl-cdn.alpinelinux.org/alpine/edge/testing git\n",
             "RUN apk add -Xhttps://dl-cdn.alpinelinux.org/alpine/edge/testing git\n",
+            "RUN apk add -X https://dl-cdn.alpinelinux.org/alpine/edge/testing git\n",
         ],
     )
     def test_parse_dockerfile_apk_rejects_repository_override(
@@ -479,6 +608,62 @@ class TestDependencyLicenseCheck:
         with pytest.raises(
             DependencyLicenseCheckError, match="Unsupported apk repository override"
         ):
+            parse_dockerfile_apk(dockerfile, tmp_path)
+
+    def test_parse_dockerfile_apk_resolves_build_args_and_arch_override(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("dependency_license_check._default_apk_arch", lambda: "x86_64")
+        dockerfile = tmp_path / "Dockerfile"
+        dockerfile.write_text(
+            "ARG ALPINE_VERSION=3.23\n"
+            "FROM alpine:${ALPINE_VERSION} AS base\n"
+            "RUN apk --arch aarch64 --root /target add git\n"
+            "RUN apk add --arch=armhf curl\n"
+            "RUN apk add --no-cache bash\n",
+            encoding="utf-8",
+        )
+        assert parse_dockerfile_apk(dockerfile, tmp_path) == [
+            PackageRef(ecosystem="apk", name="git", version="3.23:aarch64", source="Dockerfile"),
+            PackageRef(ecosystem="apk", name="curl", version="3.23:armhf", source="Dockerfile"),
+            PackageRef(ecosystem="apk", name="bash", version="3.23:x86_64", source="Dockerfile"),
+        ]
+
+    @pytest.mark.parametrize(
+        ("content", "match"),
+        [
+            (
+                "ARG ALPINE_VERSION\nFROM alpine:${ALPINE_VERSION}\nRUN apk add git\n",
+                "Unresolvable Alpine release",
+            ),
+            (
+                "FROM alpine:latest\nRUN apk add git\n",
+                "Unresolvable Alpine release",
+            ),
+            (
+                "ARG BASE_IMAGE\nFROM ${BASE_IMAGE}\nRUN apk add git\n",
+                "Cannot resolve Alpine release",
+            ),
+            (
+                "FROM alpine:3.23\nRUN apk add --arch\n",
+                "Missing value for apk --arch",
+            ),
+            (
+                "FROM alpine:3.23\nRUN apk --arch= add git\n",
+                "Missing value for apk --arch",
+            ),
+            (
+                "FROM alpine:3.23\nRUN apk --arch --no-cache add git\n",
+                "Missing value for apk --arch",
+            ),
+        ],
+    )
+    def test_parse_dockerfile_apk_rejects_unresolvable_release_or_invalid_arch(
+        self, tmp_path: Path, content: str, match: str
+    ) -> None:
+        dockerfile = tmp_path / "Dockerfile"
+        dockerfile.write_text(content, encoding="utf-8")
+        with pytest.raises(DependencyLicenseCheckError, match=match):
             parse_dockerfile_apk(dockerfile, tmp_path)
 
     def test_list_repository_paths_uses_git(
@@ -538,6 +723,23 @@ class TestDependencyLicenseCheck:
             path_lister=lambda _: paths,
         )
         with pytest.raises(DependencyLicenseCheckError, match="1 violation"):
+            checker.check()
+
+    def test_check_reports_excessive_spdx_nesting_without_recursion_error(
+        self, tmp_path: Path
+    ) -> None:
+        paths = write_fixture(tmp_path)
+        licenses = {
+            ("pypi", "requests", "2.32.3"): "(" * 1500 + "MIT" + ")" * 1500,
+            ("pypi", "packaging", "26.2"): "GPL-3.0-only",
+            ("npm", "@scope/pkg", "1.2.3"): "MIT",
+        }
+        checker = DependencyLicenseChecker(
+            tmp_path,
+            fetcher=lambda eco, name, ver: licenses[(eco, name, ver)],
+            path_lister=lambda _: paths,
+        )
+        with pytest.raises(DependencyLicenseCheckError, match="2 violation"):
             checker.check()
 
     def test_exception_requires_license_key(self, tmp_path: Path) -> None:
@@ -675,9 +877,7 @@ class TestDependencyLicenseCheck:
         monkeypatch.setattr(DependencyLicenseChecker, "check", fail_check)
         assert main(["--repository-root", str(tmp_path)]) == 1
 
-    def test_main_paths_from_stdin(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_main_paths_from_stdin(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         paths = write_fixture(tmp_path)
         fake_stdin = type("FakeStdin", (), {"buffer": io.BytesIO("\0".join(paths).encode())})()
         monkeypatch.setattr(sys, "stdin", fake_stdin)
