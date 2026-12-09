@@ -490,6 +490,22 @@ class TestSanitizeText:
         assert len(result) <= 255
         assert result.endswith("...")
         assert "Truncating BoardMeeting.location" in caplog.text
+        assert translator._sanitize_text("abcdef", max_length=3, field_name="title") == "abc"
+
+    def test_strips_nul_bytes_and_counts_combining_marks(self, caplog):
+        """NUL bytes are removed and combining marks count toward the code-point limit."""
+        assert (
+            translator._sanitize_text("Board\x00 Meeting\x00", max_length=255, field_name="title")
+            == "Board Meeting"
+        )
+
+        combining_text = "x\u0338" * 300
+        with caplog.at_level(logging.WARNING):
+            result = translator._sanitize_text(combining_text, max_length=255, field_name="title")
+
+        assert len(result) == 255
+        assert result.endswith("...")
+        assert "\x00" not in result
 
 
 class TestSanitizeUrl:
@@ -504,15 +520,22 @@ class TestSanitizeUrl:
 
         assert not caplog.records
 
-    def test_cleans_and_preserves_valid_long_url(self, caplog):
-        """Valid URLs with trailing punctuation or >200 chars are cleaned and kept."""
+    def test_preserves_valid_long_url_and_query_punctuation(self, caplog):
+        """Valid URLs >200 chars and trailing query punctuation are preserved."""
         long_url = f"https://zoom.us/j/123456789?pwd={'x' * 220}"
+        url_with_bang = "https://example.com/meeting?pwd=secret!"
         with caplog.at_level(logging.WARNING):
-            result = translator._sanitize_url(
-                f"  {long_url}.  ", max_length=2048, field_name="call_in_url"
+            assert (
+                translator._sanitize_url(
+                    f"  {long_url}  ", max_length=2048, field_name="call_in_url"
+                )
+                == long_url
+            )
+            assert (
+                translator._sanitize_url(url_with_bang, max_length=2048, field_name="call_in_url")
+                == url_with_bang
             )
 
-        assert result == long_url
         assert not caplog.records
 
     @pytest.mark.parametrize(

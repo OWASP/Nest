@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
 
-from apps.common.utils import clean_url, truncate, validate_url
+from apps.common.utils import validate_url
 from apps.owasp.models.board_discussion import BoardDiscussion
 from apps.owasp.models.board_meeting import BoardMeeting
 from apps.owasp.models.board_meeting_action import BoardMeetingAction
@@ -38,18 +38,18 @@ logger = logging.getLogger(__name__)
 
 
 def _sanitize_text(value: str, *, max_length: int, field_name: str) -> str:
-    """Strip and bound a text value to fit a model field limit.
+    """Strip NUL bytes/whitespace and bound text by code points to fit a model limit.
 
     Args:
         value (str): Raw text extracted for the field.
-        max_length (int): Maximum allowed character length.
+        max_length (int): Maximum allowed code-point length.
         field_name (str): Target model field name for logging.
 
     Returns:
-        str: Stripped text truncated to ``max_length`` if needed.
+        str: Sanitized text truncated to at most ``max_length`` code points.
 
     """
-    cleaned = value.strip()
+    cleaned = value.replace("\x00", "").strip()
     if len(cleaned) <= max_length:
         return cleaned
 
@@ -59,11 +59,14 @@ def _sanitize_text(value: str, *, max_length: int, field_name: str) -> str:
         len(cleaned),
         max_length,
     )
-    return truncate(cleaned, max_length)
+    ellipsis = "..."
+    if max_length <= len(ellipsis):
+        return cleaned[:max_length]
+    return f"{cleaned[: max_length - len(ellipsis)]}{ellipsis}"
 
 
 def _sanitize_url(value: str, *, max_length: int, field_name: str) -> str:
-    """Clean, validate, and bound a URL value for a model URLField.
+    """Strip whitespace, validate, and bound a URL value for a model URLField.
 
     Args:
         value (str): Raw URL string extracted for the field.
@@ -74,11 +77,11 @@ def _sanitize_url(value: str, *, max_length: int, field_name: str) -> str:
         str: Validated URL string, or empty string if invalid or overlong.
 
     """
-    if not value or not value.strip():
+    cleaned = value.strip()
+    if not cleaned:
         return ""
 
-    cleaned = clean_url(value)
-    if not cleaned or not validate_url(cleaned):
+    if not validate_url(cleaned):
         logger.warning("Dropping invalid URL for BoardMeeting.%s: %r", field_name, value)
         return ""
 
