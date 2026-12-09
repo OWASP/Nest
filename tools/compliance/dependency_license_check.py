@@ -99,6 +99,9 @@ CLASSIFIER_TO_SPDX: dict[str, str] = {
 REQUIREMENT_LINE_RE = re.compile(r"^([A-Za-z0-9_.\-]+)(?:\[[^\]]+\])?\s*==\s*([^\s;#\\]+)")
 SPDX_TOKEN_RE = re.compile(r"\(|\)|[^\s()]+")
 SPDX_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-+ ]*$")
+SHELL_SEGMENT_TOKEN_RE = re.compile(
+    r"""'[^']*'|"[^"\\]*(?:\\.[^"\\]*)*"|\\.|(?:(?<=^)|(?<=\s))#[^\n]*|(&&|\|\||[;&|])|[^'"\\;&|\s]+|\s+"""
+)
 SUPPORTED_REQUIREMENT_OPTIONS = frozenset(
     {
         "--no-binary",
@@ -158,6 +161,35 @@ class LicenseViolation:
     reason: str
 
 
+def _validate_exception_entry(
+    raw_key: object,
+    entry: object,
+    path: Path,
+) -> tuple[str, dict[str, str]]:
+    """Validate a single policy exception entry and return its canonical key."""
+    if not isinstance(raw_key, str) or ":" not in raw_key:
+        message = f"Policy {path} exception key must be '<ecosystem>:<name>': {raw_key}"
+        raise DependencyLicenseCheckError(message)
+    if not isinstance(entry, dict):
+        message = f"Policy {path} exception '{raw_key}' must be an object"
+        raise DependencyLicenseCheckError(message)
+    lic = entry.get("license")
+    if not isinstance(lic, str) or not lic.strip():
+        message = f"Policy {path} exception '{raw_key}' must specify a 'license' string"
+        raise DependencyLicenseCheckError(message)
+    reason = entry.get("reason")
+    if not isinstance(reason, str) or not reason.strip():
+        message = f"Policy {path} exception '{raw_key}' must specify a nonblank 'reason' string"
+        raise DependencyLicenseCheckError(message)
+    if "version" in entry:
+        version = entry["version"]
+        if not isinstance(version, str) or not version.strip():
+            message = f"Policy {path} exception '{raw_key}' must specify a nonblank 'version'"
+            raise DependencyLicenseCheckError(message)
+    ecosystem, pkg_name = raw_key.split(":", 1)
+    return _canonical_package_key(ecosystem.lower(), pkg_name), entry
+
+
 def _parse_exceptions(raw_exceptions: object, path: Path) -> dict[str, dict[str, str]]:
     """Validate and normalize package-level policy exceptions."""
     if not isinstance(raw_exceptions, dict):
@@ -166,24 +198,11 @@ def _parse_exceptions(raw_exceptions: object, path: Path) -> dict[str, dict[str,
 
     normalized_exceptions: dict[str, dict[str, str]] = {}
     for raw_key, entry in raw_exceptions.items():
-        if not isinstance(raw_key, str) or ":" not in raw_key:
-            message = f"Policy {path} exception key must be '<ecosystem>:<name>': {raw_key}"
+        canonical_key, validated_entry = _validate_exception_entry(raw_key, entry, path)
+        if canonical_key in normalized_exceptions:
+            message = f"Policy {path} defines duplicate exception key '{canonical_key}'"
             raise DependencyLicenseCheckError(message)
-        if not isinstance(entry, dict):
-            message = f"Policy {path} exception '{raw_key}' must be an object"
-            raise DependencyLicenseCheckError(message)
-        lic = entry.get("license")
-        if not isinstance(lic, str) or not lic.strip():
-            message = f"Policy {path} exception '{raw_key}' must specify a 'license' string"
-            raise DependencyLicenseCheckError(message)
-        reason = entry.get("reason")
-        if not isinstance(reason, str) or not reason.strip():
-            message = (
-                f"Policy {path} exception '{raw_key}' must specify a nonblank 'reason' string"
-            )
-            raise DependencyLicenseCheckError(message)
-        ecosystem, pkg_name = raw_key.split(":", 1)
-        normalized_exceptions[_canonical_package_key(ecosystem.lower(), pkg_name)] = entry
+        normalized_exceptions[canonical_key] = validated_entry
     return normalized_exceptions
 
 
@@ -527,30 +546,52 @@ def _parse_apk_version(raw: str) -> _ApkVersion:
     )
 
 
+def _compare_apk_suffixes(
+    lhs_suffixes: tuple[tuple[int, int], ...],
+    rhs_suffixes: tuple[tuple[int, int], ...],
+) -> int:
+    """Compare Alpine version suffix sequences with ``(0, 0)`` padding."""
+    max_suffixes = max(len(lhs_suffixes), len(rhs_suffixes))
+    for index in range(max_suffixes):
+        lhs_suffix = lhs_suffixes[index] if index < len(lhs_suffixes) else (0, 0)
+        rhs_suffix = rhs_suffixes[index] if index < len(rhs_suffixes) else (0, 0)
+        if lhs_suffix != rhs_suffix:
+            return (lhs_suffix > rhs_suffix) - (lhs_suffix < rhs_suffix)
+    return 0
+
+
 def _compare_apk_versions(lhs_raw: str, rhs_raw: str) -> int:
     """Compare two Alpine version strings using ``apk`` ordering semantics."""
     lhs = _parse_apk_version(lhs_raw)
     rhs = _parse_apk_version(rhs_raw)
-    if lhs.nums != rhs.nums:
-        return -1 if lhs.nums < rhs.nums else 1
-    if lhs.letter != rhs.letter:
-        return -1 if lhs.letter < rhs.letter else 1
-    max_suffixes = max(len(lhs.suffixes), len(rhs.suffixes))
-    for index in range(max_suffixes):
-        lhs_suffix = lhs.suffixes[index] if index < len(lhs.suffixes) else (0, 0)
-        rhs_suffix = rhs.suffixes[index] if index < len(rhs.suffixes) else (0, 0)
-        if lhs_suffix != rhs_suffix:
-            return -1 if lhs_suffix < rhs_suffix else 1
-    if lhs.extra != rhs.extra:
-        return -1 if lhs.extra < rhs.extra else 1
-    if lhs.rev != rhs.rev:
-        return -1 if lhs.rev < rhs.rev else 1
-    return 0
+    return (
+        (lhs.nums > rhs.nums) - (lhs.nums < rhs.nums)
+        or (lhs.letter > rhs.letter) - (lhs.letter < rhs.letter)
+        or _compare_apk_suffixes(lhs.suffixes, rhs.suffixes)
+        or (lhs.extra > rhs.extra) - (lhs.extra < rhs.extra)
+        or (lhs.rev > rhs.rev) - (lhs.rev < rhs.rev)
+    )
 
 
 def _apk_prefix_match(installed_ver: str, target: str) -> bool:
     """Return whether ``installed_ver`` matches Alpine ``~`` prefix ``target``."""
-    return installed_ver == target or installed_ver.startswith((f"{target}.", f"{target}-"))
+    if installed_ver == target:
+        return True
+    lhs = _parse_apk_version(installed_ver)
+    rhs = _parse_apk_version(target)
+    if not rhs.nums or rhs.extra:
+        return False
+    if re.search(r"-r[0-9]+$", target):
+        return lhs == rhs
+    if rhs.suffixes:
+        return (
+            lhs.nums == rhs.nums
+            and lhs.letter == rhs.letter
+            and lhs.suffixes[: len(rhs.suffixes)] == rhs.suffixes
+        )
+    if rhs.letter:
+        return lhs.nums == rhs.nums and lhs.letter == rhs.letter
+    return lhs.nums[: len(rhs.nums)] == rhs.nums
 
 
 def _apk_version_satisfies(installed_ver: str, constraint: str) -> bool:
@@ -792,6 +833,10 @@ def _join_requirement_lines(raw_lines: Sequence[str]) -> list[str]:
     for line in raw_lines:
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
+            if continuing:
+                joined_lines.append(buffer)
+                buffer = ""
+                continuing = False
             continue
         rstripped = line.rstrip()
         content = rstripped if continuing else stripped
@@ -924,6 +969,35 @@ def _split_pnpm_package_key(raw_key: str) -> tuple[str, str] | None:
     return name, version
 
 
+def _parse_pnpm_package_entry(
+    key: object,
+    entry: object,
+    path: Path,
+    relative: str,
+) -> tuple[str, str]:
+    """Validate a single ``pnpm-lock.yaml`` package entry and return ``(name, version)``."""
+    if not isinstance(key, str):
+        message = f"Invalid pnpm lockfile {path}: non-string package key"
+        raise DependencyLicenseCheckError(message)
+    parsed = _split_pnpm_package_key(key)
+    if parsed is None:
+        message = f"Invalid pnpm lockfile {path}: malformed package key '{key}'"
+        raise DependencyLicenseCheckError(message)
+    if isinstance(entry, dict):
+        resolution = entry.get("resolution")
+        if isinstance(resolution, dict) and resolution.get("tarball") is not None:
+            message = f"Unsupported non-registry pnpm package '{key}' in {relative}"
+            raise DependencyLicenseCheckError(message)
+    _name, version = parsed
+    if (
+        version.startswith(("http://", "https://", "git+", "file:", "link:", "workspace:"))
+        or "://" in version
+    ):
+        message = f"Unsupported non-registry pnpm package '{key}' in {relative}"
+        raise DependencyLicenseCheckError(message)
+    return parsed
+
+
 def parse_pnpm_lock(path: Path, root: Path) -> list[PackageRef]:
     """Parse pinned packages from a ``pnpm-lock.yaml`` file.
 
@@ -956,24 +1030,12 @@ def parse_pnpm_lock(path: Path, root: Path) -> list[PackageRef]:
 
     seen: set[tuple[str, str]] = set()
     refs: list[PackageRef] = []
-    for key in packages:
-        if not isinstance(key, str):
-            message = f"Invalid pnpm lockfile {path}: non-string package key"
-            raise DependencyLicenseCheckError(message)
-        parsed = _split_pnpm_package_key(key)
-        if parsed is None:
-            message = f"Invalid pnpm lockfile {path}: malformed package key '{key}'"
-            raise DependencyLicenseCheckError(message)
+    for key, entry in packages.items():
+        parsed = _parse_pnpm_package_entry(key, entry, path, relative)
         if parsed in seen:
             continue
         seen.add(parsed)
         name, version = parsed
-        if (
-            version.startswith(("http://", "https://", "git+", "file:", "link:", "workspace:"))
-            or "://" in version
-        ):
-            message = f"Unsupported non-registry pnpm package '{key}' in {relative}"
-            raise DependencyLicenseCheckError(message)
         refs.append(PackageRef(ecosystem="npm", name=name, version=version, source=relative))
     return refs
 
@@ -987,37 +1049,30 @@ def _check_apk_repo_override(tokens: Sequence[str], relative: str) -> None:
             raise DependencyLicenseCheckError(message)
 
 
+def _validate_apk_arch_value(value: str | None, relative: str) -> str:
+    """Validate an explicit ``--arch`` option value."""
+    if not value or value.startswith("-"):
+        message = f"Missing value for apk --arch option in {relative}"
+        raise DependencyLicenseCheckError(message)
+    return value
+
+
 def _extract_apk_arch_override(tokens: Sequence[str], relative: str) -> str | None:
     """Extract an explicit ``--arch`` override from ``apk`` command tokens."""
     arch_override: str | None = None
-    expect_arch = False
-    skip_next = False
-    for arg in tokens:
-        if expect_arch:
-            if not arg or arg.startswith("-"):
-                message = f"Missing value for apk --arch option in {relative}"
-                raise DependencyLicenseCheckError(message)
-            arch_override = arg
-            expect_arch = False
-            continue
-        if skip_next:
-            skip_next = False
-            continue
+    index = 0
+    while index < len(tokens):
+        arg = tokens[index]
         if arg == "--arch":
-            expect_arch = True
+            value = tokens[index + 1] if index + 1 < len(tokens) else None
+            arch_override = _validate_apk_arch_value(value, relative)
+            index += 2
             continue
         if arg.startswith("--arch="):
-            value = arg.split("=", 1)[1]
-            if not value:
-                message = f"Missing value for apk --arch option in {relative}"
-                raise DependencyLicenseCheckError(message)
-            arch_override = value
-            continue
-        if arg in APK_VALUE_OPTIONS:
-            skip_next = True
-    if expect_arch:
-        message = f"Missing value for apk --arch option in {relative}"
-        raise DependencyLicenseCheckError(message)
+            arch_override = _validate_apk_arch_value(arg.split("=", 1)[1], relative)
+        elif arg in APK_VALUE_OPTIONS:
+            index += 1
+        index += 1
     return arch_override
 
 
@@ -1037,8 +1092,11 @@ def _extract_apk_tokens(
         if token in APK_VALUE_OPTIONS:
             skip_next = True
             continue
-        if token.startswith(("-", ".")):
+        if token.startswith("-"):
             continue
+        if token.startswith(".") or "/" in token or token.endswith(".apk"):
+            message = f"Unsupported local apk package '{token}' in {relative}"
+            raise DependencyLicenseCheckError(message)
         match = re.match(r"^([^<>=~]+)(.*)$", token)
         if not match:
             continue
@@ -1055,20 +1113,22 @@ def _extract_apk_tokens(
 
 def _split_shell_commands(cmd_text: str) -> list[list[str]]:
     """Split a shell command string into individual command token lists."""
-    lexer = shlex.shlex(cmd_text, posix=True, punctuation_chars=";&")
-    lexer.whitespace_split = True
-    commands: list[list[str]] = []
-    current: list[str] = []
-    for token in lexer:
-        if token in {"&&", "||", ";", "&"}:
-            if current:
-                commands.append(current)
-                current = []
-            continue
-        current.append(token)
-    if current:
-        commands.append(current)
-    return commands
+    segments: list[str] = []
+    start = 0
+    pos = 0
+    for match in SHELL_SEGMENT_TOKEN_RE.finditer(cmd_text):
+        if match.start() != pos:
+            message = "Malformed shell quoting"
+            raise ValueError(message)
+        pos = match.end()
+        if match.group(1):
+            segments.append(cmd_text[start : match.start()])
+            start = pos
+    if pos != len(cmd_text):
+        message = "Malformed shell quoting"
+        raise ValueError(message)
+    segments.append(cmd_text[start:])
+    return [tokens for seg in segments if (tokens := shlex.split(seg, comments=True))]
 
 
 def _expand_dockerfile_args(value: str, build_args: dict[str, str]) -> str:
@@ -1218,7 +1278,7 @@ def _parse_shell_apk_run(
     try:
         commands = _split_shell_commands(cmd_part)
     except ValueError:
-        commands = [seg.split() for seg in re.split(r"&&|;", cmd_part)]
+        commands = [seg.split() for seg in re.split(r"&&|\|\||;", cmd_part)]
     refs: list[PackageRef] = []
     for cmd_tokens in commands:
         refs.extend(_parse_apk_command_tokens(cmd_tokens, current_version, relative, seen))
@@ -1551,6 +1611,9 @@ class DependencyLicenseChecker:
         """Return whether a package is covered by an explicit policy exception."""
         exception = policy.exceptions.get(pkg.key)
         if exception is None:
+            return False
+        expected_version = exception.get("version")
+        if expected_version is not None and pkg.version != expected_version:
             return False
         expected = exception["license"]
         if expr == FETCH_FAILED:

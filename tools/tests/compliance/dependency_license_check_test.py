@@ -306,16 +306,56 @@ class TestDependencyLicenseCheck:
             "--only-binary :all:\n"
             "demo==1.2\\\n"
             "3\n"
+            "alpha==1.2\\\n"
+            "# comment ends continuation\n"
+            "--pre\n"
             "packaging==26.2 \\\n"
             "    --hash=sha256:abc\n",
             encoding="utf-8",
         )
         assert parse_requirements_txt(req, tmp_path) == [
             PackageRef(ecosystem="pypi", name="demo", version="1.23", source="requirements.txt"),
+            PackageRef(ecosystem="pypi", name="alpha", version="1.2", source="requirements.txt"),
             PackageRef(
                 ecosystem="pypi", name="packaging", version="26.2", source="requirements.txt"
             ),
         ]
+
+    def test_exception_rejects_duplicate_canonical_keys_and_blank_version(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / ALLOWLIST_NAME).write_text(
+            json.dumps(
+                {
+                    "allowed_licenses": ["MIT"],
+                    "exceptions": {
+                        "pypi:Legacy_Pkg": {"license": "LGPL-2.1-only", "reason": "First."},
+                        "pypi:legacy-pkg": {"license": "GPL-3.0-only", "reason": "Conflict."},
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        with pytest.raises(DependencyLicenseCheckError, match="duplicate exception key"):
+            LicensePolicy.from_file(tmp_path / ALLOWLIST_NAME)
+
+        (tmp_path / ALLOWLIST_NAME).write_text(
+            json.dumps(
+                {
+                    "allowed_licenses": ["MIT"],
+                    "exceptions": {
+                        "npm:apexcharts": {
+                            "version": "   ",
+                            "license": "SEE LICENSE IN LICENSE.md",
+                            "reason": "Blank version.",
+                        }
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        with pytest.raises(DependencyLicenseCheckError, match="nonblank 'version'"):
+            LicensePolicy.from_file(tmp_path / ALLOWLIST_NAME)
 
     def test_exception_requires_nonblank_reason(self, tmp_path: Path) -> None:
         (tmp_path / ALLOWLIST_NAME).write_text(
@@ -484,6 +524,30 @@ class TestDependencyLicenseCheck:
         with pytest.raises(DependencyLicenseCheckError, match="does not satisfy"):
             fetch_apk_license("demo", "3.23:x86_64:>=1.2_p1-r0", index_fetcher=final_index)
 
+    def test_apk_fuzzy_version_token_boundaries(self) -> None:
+        assert (
+            fetch_apk_license(
+                "demo",
+                "3.23:x86_64:~1.2",
+                index_fetcher=lambda _ver, _arch: {"demo": ("1.2_rc1-r0", "MIT")},
+            )
+            == "MIT"
+        )
+        assert (
+            fetch_apk_license(
+                "demo",
+                "3.23:x86_64:~1.2",
+                index_fetcher=lambda _ver, _arch: {"demo": ("1.2.1-r0", "MIT")},
+            )
+            == "MIT"
+        )
+        with pytest.raises(DependencyLicenseCheckError, match="does not satisfy"):
+            fetch_apk_license(
+                "demo",
+                "3.23:x86_64:~1.2",
+                index_fetcher=lambda _ver, _arch: {"demo": ("1.20-r0", "MIT")},
+            )
+
     def test_apk_index_failure_shared_within_scan_and_retried_across_scans(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -545,6 +609,14 @@ class TestDependencyLicenseCheck:
             ("lockfileVersion: '9.0'\npackages:\n  123: {}\n", "non-string package key"),
             (
                 "lockfileVersion: '9.0'\npackages:\n  'yolkbot@https://yolkbot.xyz': {}\n",
+                "Unsupported non-registry pnpm package",
+            ),
+            (
+                (
+                    "lockfileVersion: '9.0'\npackages:\n  'example@1.0.0':\n"
+                    "    resolution:\n      integrity: sha512-abc\n"
+                    "      tarball: https://downloads.example.net/example-1.0.0.tgz\n"
+                ),
                 "Unsupported non-registry pnpm package",
             ),
         ],
@@ -628,6 +700,33 @@ class TestDependencyLicenseCheck:
             PackageRef(ecosystem="apk", name="curl", version="3.23:armhf", source="Dockerfile"),
             PackageRef(ecosystem="apk", name="bash", version="3.23:x86_64", source="Dockerfile"),
         ]
+
+    def test_parse_dockerfile_apk_handles_or_operators_and_quoted_separator(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("dependency_license_check._default_apk_arch", lambda: "x86_64")
+        dockerfile = tmp_path / "Dockerfile"
+        dockerfile.write_text(
+            "FROM alpine:3.23\n"
+            "RUN false||apk add curl\n"
+            "RUN false || apk add bash\n"
+            'RUN echo "||" && apk add --virtual .build-deps git\n'
+            'RUN cmd "||" apk add ignored-after-quoted-or\n',
+            encoding="utf-8",
+        )
+        assert parse_dockerfile_apk(dockerfile, tmp_path) == [
+            PackageRef(ecosystem="apk", name="curl", version="3.23:x86_64", source="Dockerfile"),
+            PackageRef(ecosystem="apk", name="bash", version="3.23:x86_64", source="Dockerfile"),
+            PackageRef(ecosystem="apk", name="git", version="3.23:x86_64", source="Dockerfile"),
+        ]
+
+    def test_parse_dockerfile_apk_rejects_local_apk_files(self, tmp_path: Path) -> None:
+        dockerfile = tmp_path / "Dockerfile"
+        dockerfile.write_text(
+            "FROM alpine:3.23\nRUN apk add ./demo-1.0-r0.apk\n", encoding="utf-8"
+        )
+        with pytest.raises(DependencyLicenseCheckError, match="Unsupported local apk package"):
+            parse_dockerfile_apk(dockerfile, tmp_path)
 
     @pytest.mark.parametrize(
         ("content", "match"),
@@ -740,6 +839,51 @@ class TestDependencyLicenseCheck:
             path_lister=lambda _: paths,
         )
         with pytest.raises(DependencyLicenseCheckError, match="2 violation"):
+            checker.check()
+
+    def test_version_pinned_exception_rejects_unreviewed_release(self, tmp_path: Path) -> None:
+        paths = write_fixture(tmp_path)
+        (tmp_path / ALLOWLIST_NAME).write_text(
+            json.dumps(
+                {
+                    "allowed_licenses": ["Apache-2.0", "BSD-3-Clause"],
+                    "exceptions": {
+                        "npm:@scope/pkg": {
+                            "version": "1.2.3",
+                            "license": "SEE LICENSE IN LICENSE.md",
+                            "reason": "Reviewed pinned release.",
+                        }
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        licenses = {
+            ("pypi", "requests", "2.32.3"): "Apache-2.0",
+            ("pypi", "packaging", "26.2"): "BSD-3-Clause",
+            ("npm", "@scope/pkg", "1.2.3"): "SEE LICENSE IN LICENSE.md",
+        }
+        DependencyLicenseChecker(
+            tmp_path,
+            fetcher=lambda eco, name, ver: licenses[(eco, name, ver)],
+            path_lister=lambda _: paths,
+        ).check()
+
+        (tmp_path / "frontend" / "pnpm-lock.yaml").write_text(
+            "lockfileVersion: '9.0'\npackages:\n  '@scope/pkg@1.2.4':\n    resolution: {}\n",
+            encoding="utf-8",
+        )
+        bumped_licenses = {
+            ("pypi", "requests", "2.32.3"): "Apache-2.0",
+            ("pypi", "packaging", "26.2"): "BSD-3-Clause",
+            ("npm", "@scope/pkg", "1.2.4"): "SEE LICENSE IN LICENSE.md",
+        }
+        checker = DependencyLicenseChecker(
+            tmp_path,
+            fetcher=lambda eco, name, ver: bumped_licenses[(eco, name, ver)],
+            path_lister=lambda _: paths,
+        )
+        with pytest.raises(DependencyLicenseCheckError, match="1 violation"):
             checker.check()
 
     def test_exception_requires_license_key(self, tmp_path: Path) -> None:
