@@ -170,7 +170,7 @@ describe('Metadata', () => {
   it('puts the details and the map in one row when there are no statistics', () => {
     render(<Metadata geolocationData={mockGeoData} showGeolocation={true} />)
     expect(screen.getByTestId('secondary-card')).toHaveClass('md:col-span-3')
-    expect(screen.getByTestId('chapter-map')).toBeInTheDocument()
+    expect(screen.getByTestId('chapter-map').closest('.md\\:col-span-4')).toBeInTheDocument()
   })
 
   it('keeps the full-width details column when the map has no locations', () => {
