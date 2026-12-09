@@ -1156,7 +1156,8 @@ class TestDependencyLicenseCheck:
     def test_http_retries_429_500_and_body_read_failure_and_closes_connections(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr("dependency_license_check.time.sleep", lambda _s: None)
+        sleep_calls: list[float] = []
+        monkeypatch.setattr("dependency_license_check.time.sleep", sleep_calls.append)
         closed_conns: list[bool] = []
         responses: list[object] = [
             type(
@@ -1209,6 +1210,7 @@ class TestDependencyLicenseCheck:
         decoded = default_fetch_json("https://pypi.org/pypi/demo/1.0.0/json")
         assert decoded == {"info": {"license": "MIT"}}
         assert len(closed_conns) == 2
+        assert sleep_calls == [0.0, 1.0]
 
         read_attempts = {"value": 0}
 

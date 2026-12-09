@@ -105,6 +105,7 @@ APK_BINARY = "apk"
 APK_SBIN_BINARY = "/sbin/apk"
 APK_BINARIES = frozenset({APK_BINARY, APK_SBIN_BINARY})
 APK_REPO_OPTIONS = frozenset({"--repository", "--repositories-file", "-X"})
+MALFORMED_SHELL_QUOTING_ERROR = "Malformed shell quoting"
 APK_VERSION_SUFFIX_RANKS: dict[str, int] = {
     "alpha": -4,
     "beta": -3,
@@ -501,6 +502,7 @@ def _attempt_http_get(
     *,
     headers: dict[str, str],
     max_bytes: int,
+    attempt: int,
     can_retry: bool,
 ) -> tuple[int, bytes, float | None]:
     """Execute one HTTPS GET attempt, returning ``(status, body, retry_delay)``."""
@@ -510,7 +512,7 @@ def _attempt_http_get(
         conn.request("GET", path, headers=headers)
         response = conn.getresponse()
         if can_retry and response.status in RETRYABLE_HTTP_STATUSES:
-            delay = _retry_delay_seconds(response, 0)
+            delay = _retry_delay_seconds(response, attempt)
             close_resp = getattr(response, "close", None)
             if callable(close_resp):
                 close_resp()
@@ -546,7 +548,13 @@ def _http_get_bytes(
         can_retry = attempt + 1 < MAX_HTTP_ATTEMPTS
         try:
             status, body, retry_delay = _attempt_http_get(
-                parsed.netloc, path, url, headers=headers, max_bytes=max_bytes, can_retry=can_retry
+                parsed.netloc,
+                path,
+                url,
+                headers=headers,
+                max_bytes=max_bytes,
+                attempt=attempt,
+                can_retry=can_retry,
             )
         except (http.client.HTTPException, OSError, ValueError) as error:
             if can_retry:
@@ -556,7 +564,7 @@ def _http_get_bytes(
             raise DependencyLicenseCheckError(message) from error
 
         if retry_delay is not None:
-            time.sleep(retry_delay or HTTP_RETRY_BACKOFF_SECONDS * (2**attempt))
+            time.sleep(retry_delay)
             continue
         if status == HTTP_OK:
             return body
@@ -1556,8 +1564,7 @@ def _scan_backtick_end(text: str, start: int) -> int:
             escaped = True
         elif text[index] == "`":
             return index
-    message = "Malformed shell quoting"
-    raise ValueError(message)
+    raise ValueError(MALFORMED_SHELL_QUOTING_ERROR)
 
 
 def _scan_dollar_subst_end(text: str, start: int) -> int:
@@ -1579,8 +1586,7 @@ def _scan_dollar_subst_end(text: str, start: int) -> int:
                 depth -= 1
         index += 1
     if depth != 0:
-        message = "Malformed shell quoting"
-        raise ValueError(message)
+        raise ValueError(MALFORMED_SHELL_QUOTING_ERROR)
     return index
 
 
@@ -1673,8 +1679,7 @@ def _lex_shell_segments(cmd_text: str, relative: str | None = None) -> list[str]
         index += 1
 
     if escaped or in_single or in_double:
-        message = "Malformed shell quoting"
-        raise ValueError(message)
+        raise ValueError(MALFORMED_SHELL_QUOTING_ERROR)
     if start < length:
         segments.append(cmd_text[start:])
     return segments
