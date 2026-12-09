@@ -100,7 +100,7 @@ REQUIREMENT_LINE_RE = re.compile(r"^([A-Za-z0-9_.\-]+)(?:\[[^\]]+\])?\s*==\s*([^
 SPDX_TOKEN_RE = re.compile(r"\(|\)|[^\s()]+")
 SPDX_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-+ ]*$")
 SHELL_SEGMENT_TOKEN_RE = re.compile(
-    r"""'[^']*'|"[^"\\]*(?:\\.[^"\\]*)*"|\\.|(?:(?<=^)|(?<=\s))#[^\n]*|(&&|\|\||[;&|])|[^'"\\;&|\s]+|\s+"""
+    r"""'[^']*'|"[^"\\]*(?:\\.[^"\\]*)*"|\\.|(?:(?<=^)|(?<=[\s;&|]))#[^\n]*|(&&|\|\||[;&|])|[^'"\\;&|\s]+|\s+"""
 )
 SUPPORTED_REQUIREMENT_OPTIONS = frozenset(
     {
@@ -505,7 +505,7 @@ def _parse_apk_index_text(
 class _ApkVersion:
     """Parsed Alpine package version components for ``apk`` ordering."""
 
-    nums: tuple[int, ...]
+    nums: tuple[str, ...]
     letter: str
     suffixes: tuple[tuple[int, int], ...]
     extra: str
@@ -527,7 +527,7 @@ def _parse_apk_version(raw: str) -> _ApkVersion:
     )
     if not match:
         return _ApkVersion(nums=(), letter="", suffixes=(), extra=base, rev=rev)
-    nums = tuple(int(part) for part in match.group(1).split("."))
+    nums = tuple(match.group(1).split("."))
     letter = match.group(2) or ""
     raw_suffixes = match.group(3)
     suffixes = tuple(
@@ -544,6 +544,23 @@ def _parse_apk_version(raw: str) -> _ApkVersion:
         extra=match.group(4),
         rev=rev,
     )
+
+
+def _compare_apk_num_part(lhs_part: str, rhs_part: str) -> int:
+    """Compare a single dotted APK numeric token."""
+    if lhs_part.startswith("0") or rhs_part.startswith("0"):
+        return (lhs_part > rhs_part) - (lhs_part < rhs_part)
+    lhs_val, rhs_val = int(lhs_part), int(rhs_part)
+    return (lhs_val > rhs_val) - (lhs_val < rhs_val)
+
+
+def _compare_apk_nums(lhs_nums: tuple[str, ...], rhs_nums: tuple[str, ...]) -> int:
+    """Compare dotted APK numeric tokens preserving leading-zero fractional order."""
+    for lhs_part, rhs_part in zip(lhs_nums, rhs_nums, strict=False):
+        part_cmp = _compare_apk_num_part(lhs_part, rhs_part)
+        if part_cmp:
+            return part_cmp
+    return (len(lhs_nums) > len(rhs_nums)) - (len(lhs_nums) < len(rhs_nums))
 
 
 def _compare_apk_suffixes(
@@ -565,7 +582,7 @@ def _compare_apk_versions(lhs_raw: str, rhs_raw: str) -> int:
     lhs = _parse_apk_version(lhs_raw)
     rhs = _parse_apk_version(rhs_raw)
     return (
-        (lhs.nums > rhs.nums) - (lhs.nums < rhs.nums)
+        _compare_apk_nums(lhs.nums, rhs.nums)
         or (lhs.letter > rhs.letter) - (lhs.letter < rhs.letter)
         or _compare_apk_suffixes(lhs.suffixes, rhs.suffixes)
         or (lhs.extra > rhs.extra) - (lhs.extra < rhs.extra)

@@ -523,6 +523,20 @@ class TestDependencyLicenseCheck:
         )
         with pytest.raises(DependencyLicenseCheckError, match="does not satisfy"):
             fetch_apk_license("demo", "3.23:x86_64:>=1.2_p1-r0", index_fetcher=final_index)
+        with pytest.raises(DependencyLicenseCheckError, match="does not satisfy"):
+            fetch_apk_license(
+                "demo",
+                "3.23:x86_64:>=1.2-r0",
+                index_fetcher=lambda _ver, _arch: {"demo": ("1.02-r0", "MIT")},
+            )
+        assert (
+            fetch_apk_license(
+                "demo",
+                "3.23:x86_64:>=1.2-r0",
+                index_fetcher=lambda _ver, _arch: {"demo": ("1.10-r0", "MIT")},
+            )
+            == "MIT"
+        )
 
     def test_apk_fuzzy_version_token_boundaries(self) -> None:
         assert (
@@ -547,6 +561,20 @@ class TestDependencyLicenseCheck:
                 "3.23:x86_64:~1.2",
                 index_fetcher=lambda _ver, _arch: {"demo": ("1.20-r0", "MIT")},
             )
+        with pytest.raises(DependencyLicenseCheckError, match="does not satisfy"):
+            fetch_apk_license(
+                "demo",
+                "3.23:x86_64:~1.2",
+                index_fetcher=lambda _ver, _arch: {"demo": ("1.02-r0", "MIT")},
+            )
+        assert (
+            fetch_apk_license(
+                "demo",
+                "3.23:x86_64:~1.02",
+                index_fetcher=lambda _ver, _arch: {"demo": ("1.02-r0", "MIT")},
+            )
+            == "MIT"
+        )
 
     def test_apk_index_failure_shared_within_scan_and_retried_across_scans(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -710,7 +738,8 @@ class TestDependencyLicenseCheck:
             "FROM alpine:3.23\n"
             "RUN false||apk add curl\n"
             "RUN false || apk add bash\n"
-            'RUN echo "||" && apk add --virtual .build-deps git\n'
+            "RUN echo ok;# note || apk add nonexistent-review-package\n"
+            'RUN echo "||" && echo "ok;#not-comment" && apk add --virtual .build-deps git\n'
             'RUN cmd "||" apk add ignored-after-quoted-or\n',
             encoding="utf-8",
         )
