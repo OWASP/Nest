@@ -502,13 +502,22 @@ make compliance-check
 This runs compliance checks for the repository. Today that is the third-party
 dependency license check implemented in
 `tools/compliance/dependency_license_check.py`. It parses pinned `poetry.lock`,
-`requirements/*.txt`, and `pnpm-lock.yaml` manifests, resolves package licenses
-from PyPI and npm, and fails if any dependency declares a license outside
+`requirements/*.txt`, and `pnpm-lock.yaml` manifests as well as explicitly
+declared `apk add` commands on supported Alpine `FROM` stages in `Dockerfile*`
+files, resolves package licenses from PyPI, npm, and Alpine `APKINDEX`
+metadata, and fails if any dependency declares a license outside
 `.license-allowlist.json` (unless covered by an explicit package entry in
 `exceptions`). Add a license to `allowed_licenses` only if it is compatible with
 the project, and document any package-level override in `exceptions` with both
-the exact `license` string and a clear `reason`. The same command runs in CI as
-the standalone License check workflow (including on fork PRs).
+the exact `license` string and a clear `reason`.
+
+Scope and limitations: the checker verifies declared registry/index metadata
+rather than unpacking wheels, npm tarballs, or built container images. For
+Dockerfiles, it checks explicitly recognized `apk add` commands rather than
+pre-installed base-image OS packages, `apk upgrade` operations, or non-Alpine
+package managers, and PyPI classifier fallbacks conservatively join multiple
+license classifiers with `AND`. The same command runs in CI as the standalone
+License check workflow (including on fork PRs).
 
 #### Running SAST Scans Only
 

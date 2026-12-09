@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import io
 import json
 import subprocess
@@ -13,11 +14,16 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dependency_license_check import (
+    _ALL_CONNECTION_DICTS,
+    _ALL_CONNECTIONS_LOCK,
     ALLOWLIST_NAME,
+    MAX_JSON_RESPONSE_BYTES,
     DependencyLicenseChecker,
     DependencyLicenseCheckError,
     LicensePolicy,
     PackageRef,
+    _default_apk_arch,
+    close_https_connections,
     default_fetch_apk_index,
     default_fetch_json,
     extract_npm_license,
@@ -371,7 +377,9 @@ class TestDependencyLicenseCheck:
             LicensePolicy.from_file(tmp_path / ALLOWLIST_NAME)
 
     def test_default_fetch_json_rejects_non_object(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        fake_response = type("FakeResponse", (), {"status": 200, "read": lambda _self: b"[]"})()
+        fake_response = type(
+            "FakeResponse", (), {"status": 200, "read": lambda _self, *_args: b"[]"}
+        )()
         fake_conn = type(
             "FakeConn",
             (),
@@ -391,7 +399,9 @@ class TestDependencyLicenseCheck:
         with tarfile.open(fileobj=buf, mode="w:gz"):
             pass
         payload = buf.getvalue()
-        fake_response = type("FakeResponse", (), {"status": 200, "read": lambda _self: payload})()
+        fake_response = type(
+            "FakeResponse", (), {"status": 200, "read": lambda _self, *_args: payload}
+        )()
         fake_conn = type(
             "FakeConn",
             (),
@@ -415,7 +425,7 @@ class TestDependencyLicenseCheck:
             archive.addfile(info, io.BytesIO(data))
         truncated = buf.getvalue()[: len(buf.getvalue()) // 2]
         fake_response = type(
-            "FakeResponse", (), {"status": 200, "read": lambda _self: truncated}
+            "FakeResponse", (), {"status": 200, "read": lambda _self, *_args: truncated}
         )()
         fake_conn = type(
             "FakeConn",
@@ -433,7 +443,7 @@ class TestDependencyLicenseCheck:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         fake_response = type(
-            "FakeResponse", (), {"status": 200, "read": lambda _self: b"\xff\xfe"}
+            "FakeResponse", (), {"status": 200, "read": lambda _self, *_args: b"\xff\xfe"}
         )()
         fake_conn = type(
             "FakeConn",
@@ -1062,3 +1072,526 @@ class TestDependencyLicenseCheck:
 
         monkeypatch.setattr("dependency_license_check.fetch_package_license", fake_fetch)
         assert main(["--repository-root", str(tmp_path), "--paths-from-stdin"]) == 0
+
+    @pytest.mark.parametrize(
+        ("policy_payload", "match"),
+        [
+            (
+                {
+                    "allowed_licenses": ["MIT"],
+                    "exceptions": {"foo:pkg": {"license": "GPL-3.0-only", "reason": "Bad eco"}},
+                },
+                "unsupported ecosystem",
+            ),
+            (
+                {
+                    "allowed_licenses": ["MIT"],
+                    "exceptions": {":pkg": {"license": "GPL-3.0-only", "reason": "Empty eco"}},
+                },
+                "unsupported ecosystem",
+            ),
+            (
+                {
+                    "allowed_licenses": ["MIT"],
+                    "exceptions": {"pypi:": {"license": "GPL-3.0-only", "reason": "Empty name"}},
+                },
+                "nonblank package name",
+            ),
+            (
+                {"allowed_licenses": ["MIT", ""]},
+                "nonblank string list 'allowed_licenses'",
+            ),
+            (
+                {"allowed_licenses": ["MIT", "UNKNOWN"]},
+                "cannot include reserved value",
+            ),
+            (
+                {"allowed_licenses": ["MIT"], "aliases": {"UNKNOWN": "MIT"}},
+                "cannot map reserved license",
+            ),
+            (
+                {"allowed_licenses": ["MIT"], "aliases": {"unknown": "MIT"}},
+                "cannot map reserved license",
+            ),
+            (
+                {"allowed_licenses": ["MIT"], "aliases": {"Custom": "UNKNOWN"}},
+                "cannot map reserved license",
+            ),
+            (
+                {"allowed_licenses": ["MIT"], "aliases": {"": "MIT"}},
+                "nonblank string mapping",
+            ),
+        ],
+    )
+    def test_policy_rejects_malformed_and_reserved_entries(
+        self,
+        tmp_path: Path,
+        policy_payload: dict[str, object],
+        match: str,
+    ) -> None:
+        (tmp_path / ALLOWLIST_NAME).write_text(json.dumps(policy_payload), encoding="utf-8")
+        with pytest.raises(DependencyLicenseCheckError, match=match):
+            LicensePolicy.from_file(tmp_path / ALLOWLIST_NAME)
+
+    def test_spdx_evaluator_never_approves_reserved_unknown_even_if_configured(self) -> None:
+        policy = LicensePolicy(
+            allowed_licenses=frozenset({"MIT", "UNKNOWN", "FETCH_FAILED"}),
+            aliases={},
+            exceptions={},
+        )
+        assert not is_license_allowed("UNKNOWN", policy)
+        assert not is_license_allowed("FETCH_FAILED", policy)
+        assert not is_license_allowed("MIT AND UNKNOWN", policy)
+        assert not is_license_allowed("MIT AND AND Apache-2.0", policy)
+        assert not is_license_allowed("MIT WITH UNKNOWN", policy)
+
+        combo_policy = LicensePolicy(
+            allowed_licenses=frozenset({"MIT", "BSD-3-Clause"}),
+            aliases={},
+            exceptions={},
+        )
+        assert is_license_allowed("(MIT OR Apache-2.0) AND BSD-3-Clause", combo_policy)
+        assert not is_license_allowed("(MIT OR Apache-2.0) AND GPL-3.0-only", combo_policy)
+
+    def test_http_retries_429_500_and_body_read_failure_and_closes_connections(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("dependency_license_check.time.sleep", lambda _s: None)
+        closed_conns: list[bool] = []
+        responses: list[object] = [
+            type(
+                "FakeResp429",
+                (),
+                {
+                    "status": 429,
+                    "getheader": lambda _self, name: "0" if name == "Retry-After" else None,
+                    "read": lambda _self, *_args: b"{}",
+                },
+            )(),
+            type(
+                "FakeResp500",
+                (),
+                {
+                    "status": 500,
+                    "getheader": lambda _self, _name: None,
+                    "read": lambda _self, *_args: b"{}",
+                },
+            )(),
+            type(
+                "FakeRespOk",
+                (),
+                {
+                    "status": 200,
+                    "getheader": lambda _self, _name: None,
+                    "read": lambda _self, *_args: b'{"info": {"license": "MIT"}}',
+                },
+            )(),
+        ]
+        call_index = {"value": 0}
+
+        def make_fake_conn(_host: str) -> object:
+            def getresponse(_self: object) -> object:
+                idx = call_index["value"]
+                call_index["value"] += 1
+                return responses[idx]
+
+            return type(
+                "FakeConn",
+                (),
+                {
+                    "request": lambda *_args, **_kwargs: None,
+                    "getresponse": getresponse,
+                    "close": lambda _self: closed_conns.append(True),
+                },
+            )()
+
+        monkeypatch.setattr("dependency_license_check._get_https_connection", make_fake_conn)
+        decoded = default_fetch_json("https://pypi.org/pypi/demo/1.0.0/json")
+        assert decoded == {"info": {"license": "MIT"}}
+        assert len(closed_conns) == 2
+
+        read_attempts = {"value": 0}
+
+        def flaky_read(_self: object, *_args: object) -> bytes:
+            read_attempts["value"] += 1
+            if read_attempts["value"] == 1:
+                partial = b"partial"
+                raise http.client.IncompleteRead(partial)
+            return b'{"license": "MIT"}'
+
+        flaky_response = type(
+            "FlakyResp",
+            (),
+            {"status": 200, "getheader": lambda _self, _name: None, "read": flaky_read},
+        )()
+        monkeypatch.setattr(
+            "dependency_license_check._get_https_connection",
+            lambda _host: type(
+                "FakeConn",
+                (),
+                {
+                    "request": lambda *_args, **_kwargs: None,
+                    "getresponse": lambda _self: flaky_response,
+                    "close": lambda _self: None,
+                },
+            )(),
+        )
+        assert default_fetch_json("https://registry.npmjs.org/demo/1.0.0") == {"license": "MIT"}
+        assert read_attempts["value"] == 2
+
+    def test_http_rejects_oversized_response_and_malformed_json(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        oversized_header_resp = type(
+            "OversizedHeaderResp",
+            (),
+            {
+                "status": 200,
+                "getheader": lambda _self, name: (
+                    str(MAX_JSON_RESPONSE_BYTES + 1) if name == "Content-Length" else None
+                ),
+                "read": lambda _self, *_args: b"{}",
+            },
+        )()
+        monkeypatch.setattr(
+            "dependency_license_check._get_https_connection",
+            lambda _h: type(
+                "FakeConn",
+                (),
+                {
+                    "request": lambda *_args, **_kwargs: None,
+                    "getresponse": lambda _self: oversized_header_resp,
+                    "close": lambda _self: None,
+                },
+            )(),
+        )
+        with pytest.raises(DependencyLicenseCheckError, match="exceeded"):
+            default_fetch_json("https://pypi.org/pypi/demo/1.0.0/json")
+
+        oversized_body_resp = type(
+            "OversizedBodyResp",
+            (),
+            {
+                "status": 200,
+                "getheader": lambda _self, _name: None,
+                "read": lambda _self, *_args: b"x" * (MAX_JSON_RESPONSE_BYTES + 1),
+            },
+        )()
+        monkeypatch.setattr(
+            "dependency_license_check._get_https_connection",
+            lambda _h: type(
+                "FakeConn",
+                (),
+                {
+                    "request": lambda *_args, **_kwargs: None,
+                    "getresponse": lambda _self: oversized_body_resp,
+                    "close": lambda _self: None,
+                },
+            )(),
+        )
+        with pytest.raises(DependencyLicenseCheckError, match="exceeded"):
+            default_fetch_json("https://pypi.org/pypi/demo/1.0.0/json")
+
+        malformed_resp = type(
+            "MalformedResp",
+            (),
+            {
+                "status": 200,
+                "getheader": lambda _self, _name: None,
+                "read": lambda _self, *_args: b"{invalid",
+            },
+        )()
+        monkeypatch.setattr(
+            "dependency_license_check._get_https_connection",
+            lambda _h: type(
+                "FakeConn",
+                (),
+                {
+                    "request": lambda *_args, **_kwargs: None,
+                    "getresponse": lambda _self: malformed_resp,
+                    "close": lambda _self: None,
+                },
+            )(),
+        )
+        with pytest.raises(DependencyLicenseCheckError, match="Failed to fetch registry metadata"):
+            default_fetch_json("https://pypi.org/pypi/demo/1.0.0/json")
+
+    def test_apkindex_rejects_oversized_uncompressed_member(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as archive:
+            data = b"P:busybox\nV:1.37.0-r31\nL:GPL-2.0-only\n\n"
+            info = tarfile.TarInfo("APKINDEX")
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+        payload = buf.getvalue()
+        fake_response = type(
+            "FakeResp",
+            (),
+            {"status": 200, "getheader": lambda _self, _n: None, "read": lambda _s, *_a: payload},
+        )()
+        monkeypatch.setattr(
+            "dependency_license_check._get_https_connection",
+            lambda _h: type(
+                "FakeConn",
+                (),
+                {
+                    "request": lambda *_args, **_kwargs: None,
+                    "getresponse": lambda _self: fake_response,
+                    "close": lambda _self: None,
+                },
+            )(),
+        )
+        monkeypatch.setattr("dependency_license_check.MAX_APKINDEX_UNCOMPRESSED_BYTES", 10)
+        with pytest.raises(DependencyLicenseCheckError, match="Uncompressed Alpine APKINDEX"):
+            default_fetch_apk_index("3.97-oversized")
+
+    def test_close_https_connections_closes_tracked_connections(self) -> None:
+        closed: list[str] = []
+        fake_conn = type("FakeConn", (), {"close": lambda _self: closed.append("closed")})()
+        with _ALL_CONNECTIONS_LOCK:
+            bucket: dict[str, http.client.HTTPSConnection] = {
+                "pypi.org": fake_conn,  # type: ignore[dict-item]
+            }
+            _ALL_CONNECTION_DICTS.append(bucket)
+        close_https_connections()
+        assert closed == ["closed"]
+        assert bucket == {}
+
+    def test_apk_version_comparator_edge_cases_and_large_components(self) -> None:
+        assert (
+            fetch_apk_license(
+                "demo",
+                "3.23:x86_64:>1.2-r0",
+                index_fetcher=lambda _v, _a: {"demo": ("1.2-r1", "MIT")},
+            )
+            == "MIT"
+        )
+        assert (
+            fetch_apk_license(
+                "demo",
+                "3.23:x86_64:>1.2_rc1-r0",
+                index_fetcher=lambda _v, _a: {"demo": ("1.2_rc2-r0", "MIT")},
+            )
+            == "MIT"
+        )
+        assert (
+            fetch_apk_license(
+                "demo",
+                "3.23:x86_64:>1.2-r0",
+                index_fetcher=lambda _v, _a: {"demo": ("1.2.0-r0", "MIT")},
+            )
+            == "MIT"
+        )
+        assert (
+            fetch_apk_license(
+                "demo",
+                "3.23:x86_64:>1.2-r0",
+                index_fetcher=lambda _v, _a: {"demo": ("1.2_p1-r0", "MIT")},
+            )
+            == "MIT"
+        )
+        huge_high = f"1.{'9' * 5000}-r0"
+        huge_low = f"1.{'8' * 5000}-r0"
+        assert (
+            fetch_apk_license(
+                "demo",
+                f"3.23:x86_64:>{huge_low}",
+                index_fetcher=lambda _v, _a: {"demo": (huge_high, "MIT")},
+            )
+            == "MIT"
+        )
+        for bad_ver, bad_constraint in [
+            ("1.2-r0", ">=invalid"),
+            ("1.2-r0", ">==1.0"),
+            ("invalid", ">=1.0-r0"),
+        ]:
+            with pytest.raises(DependencyLicenseCheckError, match="does not satisfy"):
+                fetch_apk_license(
+                    "demo",
+                    f"3.23:x86_64:{bad_constraint}",
+                    index_fetcher=lambda _v, _a, ver=bad_ver: {"demo": (ver, "MIT")},
+                )
+
+    @pytest.mark.parametrize(
+        ("platform_flag", "expected_arch"),
+        [
+            ("linux/arm/v7", "armv7"),
+            ("linux/arm/v6", "armhf"),
+            ("linux/ppc64le", "ppc64le"),
+            ("linux/s390x", "s390x"),
+            ("linux/riscv64", "riscv64"),
+        ],
+    )
+    def test_parse_dockerfile_apk_maps_all_supported_platforms(
+        self,
+        tmp_path: Path,
+        platform_flag: str,
+        expected_arch: str,
+    ) -> None:
+        dockerfile = tmp_path / "Dockerfile"
+        dockerfile.write_text(
+            f"FROM --platform={platform_flag} alpine:3.23\nRUN apk add curl\n",
+            encoding="utf-8",
+        )
+        assert parse_dockerfile_apk(dockerfile, tmp_path) == [
+            PackageRef(
+                ecosystem="apk",
+                name="curl",
+                version=f"3.23:{expected_arch}",
+                source="Dockerfile",
+            )
+        ]
+
+    def test_parse_dockerfile_apk_and_default_arch_reject_unsupported_arch(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        dockerfile = tmp_path / "Dockerfile"
+        dockerfile.write_text(
+            "FROM --platform=linux/mips64le alpine:3.23\nRUN apk add curl\n",
+            encoding="utf-8",
+        )
+        with pytest.raises(DependencyLicenseCheckError, match="Unsupported Dockerfile --platform"):
+            parse_dockerfile_apk(dockerfile, tmp_path)
+
+        dockerfile.write_text(
+            "FROM alpine:3.23\nRUN apk add --arch mips64 curl\n",
+            encoding="utf-8",
+        )
+        with pytest.raises(DependencyLicenseCheckError, match="Unsupported apk --arch"):
+            parse_dockerfile_apk(dockerfile, tmp_path)
+
+        monkeypatch.setattr("dependency_license_check.platform.machine", lambda: "sparc64")
+        with pytest.raises(DependencyLicenseCheckError, match="Unsupported host architecture"):
+            _default_apk_arch()
+
+    @pytest.mark.parametrize(
+        ("run_instruction", "match"),
+        [
+            ('RUN PACKAGE=curl apk add "$PACKAGE"\n', "Unresolvable shell variable"),
+            ("RUN if true; then apk add curl; fi\n", "Unsupported shell control construct"),
+            ("RUN result=$(apk add curl)\n", "Unsupported shell command substitution"),
+            ("RUN result=`apk add curl`\n", "Unsupported shell command substitution"),
+            ('RUN sh -c "apk add curl"\n', "Unsupported shell wrapper"),
+            ('RUN ["sh", "-c", "apk add curl"]\n', "Unsupported shell wrapper"),
+            ("RUN (apk add curl)\n", "Unsupported shell control construct"),
+            ("RUN { apk add curl; }\n", "Unsupported shell control construct"),
+            ("RUN env FOO=1 apk add curl\n", "Unsupported env wrapper"),
+            ("RUN xargs apk add\n", "Unsupported xargs wrapper"),
+        ],
+    )
+    def test_parse_dockerfile_apk_rejects_shell_wrappers_and_variables(
+        self, tmp_path: Path, run_instruction: str, match: str
+    ) -> None:
+        dockerfile = tmp_path / "Dockerfile"
+        dockerfile.write_text(f"FROM alpine:3.23\n{run_instruction}", encoding="utf-8")
+        with pytest.raises(DependencyLicenseCheckError, match=match):
+            parse_dockerfile_apk(dockerfile, tmp_path)
+
+    def test_parse_dockerfile_apk_handles_single_quoted_subst_and_static_env(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("dependency_license_check._default_apk_arch", lambda: "x86_64")
+        dockerfile = tmp_path / "Dockerfile"
+        dockerfile.write_text(
+            "FROM alpine:3.23\nRUN echo '$(apk add fake-pkg)'\nRUN APK_FLAGS=1 apk add curl\n",
+            encoding="utf-8",
+        )
+        assert parse_dockerfile_apk(dockerfile, tmp_path) == [
+            PackageRef(ecosystem="apk", name="curl", version="3.23:x86_64", source="Dockerfile")
+        ]
+
+    def test_file_read_and_lockfile_validation_errors_are_normalized(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        bad_req = tmp_path / "bad.txt"
+        bad_req.write_bytes(b"\xff\xfe")
+        with pytest.raises(DependencyLicenseCheckError, match="Failed to read"):
+            parse_requirements_txt(bad_req, tmp_path)
+
+        missing_inc = tmp_path / "missing_inc.txt"
+        missing_inc.write_text("-r nonexistent.txt\n", encoding="utf-8")
+        with pytest.raises(
+            DependencyLicenseCheckError, match="Invalid included requirements file"
+        ):
+            parse_requirements_txt(missing_inc, tmp_path)
+
+        direct_url_req = tmp_path / "direct_url.txt"
+        direct_url_req.write_text("demo @ https://example.com/demo-1.0.0.whl\n", encoding="utf-8")
+        with pytest.raises(DependencyLicenseCheckError, match="Unsupported requirement entry"):
+            parse_requirements_txt(direct_url_req, tmp_path)
+
+        unreadable_req = tmp_path / "unreadable.txt"
+        unreadable_req.write_text("requests==2.32.3\n", encoding="utf-8")
+        orig_read_text = Path.read_text
+
+        def deny_read(self: Path, *args: object, **kwargs: object) -> str:
+            if self == unreadable_req.resolve():
+                error_msg = "Permission denied"
+                raise PermissionError(error_msg)
+            return orig_read_text(self, *args, **kwargs)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(Path, "read_text", deny_read)
+        with pytest.raises(DependencyLicenseCheckError, match="Failed to read"):
+            parse_requirements_txt(unreadable_req, tmp_path)
+        monkeypatch.undo()
+
+        bad_dockerfile = tmp_path / "Dockerfile"
+        bad_dockerfile.write_bytes(b"\xff\xfe")
+        with pytest.raises(DependencyLicenseCheckError, match="Failed to read"):
+            parse_dockerfile_apk(bad_dockerfile, tmp_path)
+
+        bad_poetry = tmp_path / "poetry.lock"
+        bad_poetry.write_text('[[package]]\nname = ""\nversion = "1.0.0"\n', encoding="utf-8")
+        with pytest.raises(DependencyLicenseCheckError, match="Invalid Poetry package entry"):
+            parse_poetry_lock(bad_poetry, tmp_path)
+
+        for bad_pnpm in [
+            "lockfileVersion: '5.4'\npackages: {}\n",
+            "lockfileVersion: '10.0'\npackages: {}\n",
+            "packages: {}\n",
+        ]:
+            pnpm_lock = tmp_path / "pnpm-lock.yaml"
+            pnpm_lock.write_text(bad_pnpm, encoding="utf-8")
+            with pytest.raises(DependencyLicenseCheckError, match="lockfileVersion"):
+                parse_pnpm_lock(pnpm_lock, tmp_path)
+
+    def test_checker_groups_duplicate_violations_and_rejects_invalid_utf8_paths(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (tmp_path / ALLOWLIST_NAME).write_text(
+            json.dumps({"allowed_licenses": ["MIT"]}),
+            encoding="utf-8",
+        )
+        (tmp_path / "requirements").mkdir()
+        (tmp_path / "requirements" / "a.txt").write_text("badpkg==1.0.0\n", encoding="utf-8")
+        (tmp_path / "requirements" / "b.txt").write_text("badpkg==1.0.0\n", encoding="utf-8")
+        checker = DependencyLicenseChecker(
+            tmp_path,
+            fetcher=lambda _e, _n, _v: "GPL-3.0-only",
+            path_lister=lambda _r: [
+                ALLOWLIST_NAME,
+                "requirements/a.txt",
+                "requirements/b.txt",
+            ],
+        )
+        _, packages = checker.collect_packages()
+        resolved = checker.resolve_licenses(packages)
+        policy = LicensePolicy.from_file(tmp_path / ALLOWLIST_NAME)
+        violations = checker.evaluate(packages, resolved, policy)
+        assert len(violations) == 1
+        assert violations[0].sources == ("requirements/a.txt", "requirements/b.txt")
+
+        monkeypatch.setattr(
+            "dependency_license_check.subprocess.run",
+            lambda *_a, **_kw: subprocess.CompletedProcess(
+                args=["git"], returncode=0, stdout=b"\xff\xfe\0", stderr=b""
+            ),
+        )
+        with pytest.raises(DependencyLicenseCheckError, match="invalid UTF-8 paths"):
+            DependencyLicenseChecker(tmp_path).list_repository_paths()
+
+        fake_stdin = type("FakeStdin", (), {"buffer": io.BytesIO(b"\xff\xfe\0")})()
+        monkeypatch.setattr(sys, "stdin", fake_stdin)
+        assert main(["--repository-root", str(tmp_path), "--paths-from-stdin"]) == 1
