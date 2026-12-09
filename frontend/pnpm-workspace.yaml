@@ -63,7 +63,7 @@ minimumReleaseAgeExclude:
   - browserslist@4.28.7
   - caniuse-lite@1.0.30001806
   - cross-spawn@7.1.2
-  - dompurify@3.4.18
+  - dompurify@3.5.1
   - electron-to-chromium@1.5.396
   - enhanced-resolve@5.24.3
   - es-module-lexer@2.3.1
@@ -73,7 +73,7 @@ minimumReleaseAgeExclude:
   - ip-address@10.7.4
   - js-yaml@4.3.2
   - markdown-it@15.0.3
-  - minimatch@11.0.9
+  - minimatch@11.0.11
   - modern-tar@0.8.6
   - nanoid@3.3.18
   - next-auth@4.24.15
@@ -119,7 +119,8 @@ overrides:
   cross-spawn@7: 7.1.2
   # GHSA-cg2g-xh64-v4q7, GHSA-mrv2-3pqr-j5jr, GHSA-c6gr-qvv4-5v3f: fixed in 3.4.17.
   # GHSA-qm7q-q8h9-jg8q: SAFE_FOR_TEMPLATES bypass, fixed in 3.4.18.
-  dompurify: 3.4.18
+  # CVE-2026-144292 / GHSA-hrxw-jjj6-2g2j: fixed in 3.5.0; pin latest patch 3.5.1.
+  dompurify: 3.5.1
   # GHSA-333x-w4r6-6crp, GHSA-w74x-v6f9-j3xg, GHSA-wjr9-j795-jxcr, GHSA-xhq7-xmqj-769h: fixed in 3.1.9.
   fast-uri: 3.1.9
   # GHSA-3g3m-2fjr-6pw4 is fixed in 14.0.2. GHSA-qxr8-q827-836c is fixed in 14.0.6.
@@ -129,8 +130,10 @@ overrides:
   ip-address: 10.7.4
   js-yaml: 4.3.2
   # GHSA-g3hv-75wg-m249: globparts amplification through 10.x, fixed in 11.0.1.
-  # 11.0.9 satisfies glob 14, which requires minimatch ^11.0.5.
-  minimatch@10: 11.0.9
+  # CVE-2026-141514 / GHSA-3924-r96c-gp9w: fixed in 11.0.10; pin latest patch 11.0.11.
+  # Remap v10 requests and force the patched v11 line used by glob 14.
+  minimatch@10: 11.0.11
+  minimatch@11: 11.0.11
   nanoid@3: 3.3.18
   postcss: 8.5.23
   protobufjs: 7.6.4
