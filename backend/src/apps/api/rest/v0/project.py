@@ -11,7 +11,7 @@ from ninja.pagination import RouterPaginated
 from ninja.responses import Response
 
 from apps.api.decorators.cache import cache_response
-from apps.api.rest.v0.common import Leader, ValidationErrorSchema
+from apps.api.rest.v0.common import TIMESTAMP_ORDERING, Leader, ValidationErrorSchema
 from apps.api.rest.v0.structured_search import FieldConfig, apply_structured_search
 from apps.owasp.models.enums.project import ProjectLevel, ProjectType
 from apps.owasp.models.project import Project as ProjectModel
@@ -117,7 +117,8 @@ def list_projects(
     if filters.type is not None:
         queryset = queryset.filter(type__in=filters.type)
 
-    return queryset.order_by(ordering or "-level_raw", "-stars_count", "-forks_count")
+    order = TIMESTAMP_ORDERING.get(ordering, ordering or "-level_raw")
+    return queryset.order_by(order, "-stars_count", "-forks_count")
 
 
 @router.get(

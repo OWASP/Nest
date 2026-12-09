@@ -4,11 +4,20 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from django.db.models import F, OuterRef, QuerySet, Subquery
+from django.db.models.functions import Coalesce
 from ninja import Field, FilterLookup, FilterSchema, Schema
 from pydantic import AfterValidator
 
 from apps.owasp.models.board_meeting_action import BoardMeetingAction
 from apps.owasp.models.entity_member import EntityMember
+
+
+TIMESTAMP_ORDERING = {
+    "created_at": Coalesce("created_at", "nest_created_at"),
+    "-created_at": Coalesce("created_at", "nest_created_at").desc(),
+    "updated_at": Coalesce("updated_at", "nest_updated_at"),
+    "-updated_at": Coalesce("updated_at", "nest_updated_at").desc(),
+}
 
 
 def normalize_datetime(value: datetime | None) -> datetime | None:

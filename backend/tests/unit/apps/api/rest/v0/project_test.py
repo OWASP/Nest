@@ -6,6 +6,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from django.db.models.functions import Coalesce
 from django.http import HttpResponse
 from pydantic import ValidationError
 
@@ -282,12 +283,12 @@ class TestListProjects:
         assert result == mock_type_filtered
 
     @pytest.mark.parametrize(
-        ("ordering", "expected_order"),
+        ("ordering", "expected_timestamp_order"),
         [
-            ("created_at", ("created_at", "-stars_count", "-forks_count")),
-            ("-created_at", ("-created_at", "-stars_count", "-forks_count")),
-            ("updated_at", ("updated_at", "-stars_count", "-forks_count")),
-            ("-updated_at", ("-updated_at", "-stars_count", "-forks_count")),
+            ("created_at", Coalesce("created_at", "nest_created_at")),
+            ("-created_at", Coalesce("created_at", "nest_created_at").desc()),
+            ("updated_at", Coalesce("updated_at", "nest_updated_at")),
+            ("-updated_at", Coalesce("updated_at", "nest_updated_at").desc()),
         ],
     )
     @patch("apps.api.rest.v0.project.apply_structured_search")
@@ -299,7 +300,7 @@ class TestListProjects:
         mock_request: MagicMock,
         mock_queryset: MagicMock,
         ordering: str,
-        expected_order: tuple[str, ...],
+        expected_timestamp_order: object,
     ) -> None:
         """Test list projects with different ordering options."""
         mock_filters = MagicMock()
@@ -311,7 +312,9 @@ class TestListProjects:
 
         list_projects(mock_request, mock_filters, ordering=ordering)
 
-        mock_queryset.order_by.assert_called_once_with(*expected_order)
+        mock_queryset.order_by.assert_called_once_with(
+            expected_timestamp_order, "-stars_count", "-forks_count"
+        )
 
 
 class TestProjectFilter:

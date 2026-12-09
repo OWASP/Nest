@@ -4,7 +4,6 @@ from datetime import datetime
 from http import HTTPStatus
 from typing import Literal
 
-from django.db.models.functions import Coalesce
 from django.http import HttpRequest
 from ninja import Field, Path, Query, Schema
 from ninja.decorators import decorate_view
@@ -12,17 +11,11 @@ from ninja.pagination import RouterPaginated
 from ninja.responses import Response
 
 from apps.api.decorators.cache import cache_response
-from apps.api.rest.v0.common import Leader, LocationFilter, ValidationErrorSchema
+from apps.api.rest.v0.common import TIMESTAMP_ORDERING, Leader, LocationFilter, ValidationErrorSchema
 from apps.owasp.models.chapter import Chapter as ChapterModel
 
 router = RouterPaginated(tags=["Chapters"])
 
-TIMESTAMP_ORDERING = {
-    "created_at": Coalesce("created_at", "nest_created_at"),
-    "-created_at": Coalesce("created_at", "nest_created_at").desc(),
-    "updated_at": Coalesce("updated_at", "nest_updated_at"),
-    "-updated_at": Coalesce("updated_at", "nest_updated_at").desc(),
-}
 
 
 class ChapterBase(Schema):
