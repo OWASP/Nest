@@ -53,6 +53,21 @@ export default function UserMenu({
   if (!isGitHubAuthEnabled) return null
 
   if (isSyncing) {
+    if (isDrawer) {
+      return (
+        <div
+          aria-hidden="true"
+          className="flex h-14 w-full items-center gap-3 rounded-md bg-[#87a1bc] px-3 dark:bg-slate-900"
+        >
+          <div className="h-10 w-10 shrink-0 animate-pulse rounded-full bg-gray-300 dark:bg-slate-700" />
+          <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+            <div className="h-3.5 w-24 animate-pulse rounded-md bg-gray-300 dark:bg-slate-700" />
+            <div className="h-3 w-16 animate-pulse rounded-md bg-gray-300 dark:bg-slate-700" />
+          </div>
+          <div className="h-4 w-4 shrink-0 animate-pulse rounded-sm bg-gray-300 dark:bg-slate-700" />
+        </div>
+      )
+    }
     return (
       <div className="flex items-center gap-3">
         <div className="flex h-10 w-10 items-center justify-center">
