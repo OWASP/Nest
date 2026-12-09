@@ -1239,6 +1239,89 @@ class TestDependencyLicenseCheck:
         assert default_fetch_json("https://registry.npmjs.org/demo/1.0.0") == {"license": "MIT"}
         assert read_attempts["value"] == 2
 
+        class _BytesSocket:
+            def __init__(self, payload: bytes) -> None:
+                self._stream = io.BytesIO(payload)
+
+            def makefile(self, *_args: object, **_kwargs: object) -> io.BytesIO:
+                return self._stream
+
+        def _make_real_http_response(raw_http: bytes) -> http.client.HTTPResponse:
+            resp = http.client.HTTPResponse(_BytesSocket(raw_http))  # type: ignore[arg-type]
+            resp.begin()
+            return resp
+
+        short_raw = b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n{}"
+        ok_raw = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}"
+        real_responses = [_make_real_http_response(short_raw), _make_real_http_response(ok_raw)]
+        real_idx = {"value": 0}
+
+        def make_real_conn(_host: str) -> object:
+            def getresponse(_self: object) -> http.client.HTTPResponse:
+                idx = real_idx["value"]
+                real_idx["value"] += 1
+                return real_responses[idx]
+
+            return type(
+                "FakeConn",
+                (),
+                {
+                    "request": lambda *_args, **_kwargs: None,
+                    "getresponse": getresponse,
+                    "close": lambda _self: None,
+                },
+            )()
+
+        monkeypatch.setattr("dependency_license_check._get_https_connection", make_real_conn)
+        assert default_fetch_json("https://pypi.org/pypi/short/1.0.0/json") == {}
+        assert real_idx["value"] == 2
+
+        oversized_503_then_ok = [
+            type(
+                "Fake503",
+                (),
+                {
+                    "status": 503,
+                    "getheader": lambda _self, name: (
+                        str(MAX_JSON_RESPONSE_BYTES + 1) if name == "Content-Length" else None
+                    ),
+                    "read": lambda _self, *_args: b"",
+                },
+            )(),
+            type(
+                "Fake200",
+                (),
+                {
+                    "status": 200,
+                    "getheader": lambda _self, _name: None,
+                    "read": lambda _self, *_args: b'{"license": "Apache-2.0"}',
+                },
+            )(),
+        ]
+        idx_503 = {"value": 0}
+
+        def make_503_conn(_host: str) -> object:
+            def getresponse(_self: object) -> object:
+                idx = idx_503["value"]
+                idx_503["value"] += 1
+                return oversized_503_then_ok[idx]
+
+            return type(
+                "FakeConn",
+                (),
+                {
+                    "request": lambda *_args, **_kwargs: None,
+                    "getresponse": getresponse,
+                    "close": lambda _self: None,
+                },
+            )()
+
+        monkeypatch.setattr("dependency_license_check._get_https_connection", make_503_conn)
+        assert default_fetch_json("https://registry.npmjs.org/retry503/1.0.0") == {
+            "license": "Apache-2.0"
+        }
+        assert idx_503["value"] == 2
+
     def test_http_rejects_oversized_response_and_malformed_json(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1347,6 +1430,42 @@ class TestDependencyLicenseCheck:
         with pytest.raises(DependencyLicenseCheckError, match="Uncompressed Alpine APKINDEX"):
             default_fetch_apk_index("3.97-oversized")
 
+        bomb_buf = io.BytesIO()
+        with tarfile.open(fileobj=bomb_buf, mode="w:gz") as archive:
+            padding = b"x" * 2048
+            pad_info = tarfile.TarInfo("PADDING")
+            pad_info.size = len(padding)
+            archive.addfile(pad_info, io.BytesIO(padding))
+            apk_data = b"P:busybox\nV:1.37.0-r31\nL:GPL-2.0-only\n\n"
+            apk_info = tarfile.TarInfo("APKINDEX")
+            apk_info.size = len(apk_data)
+            archive.addfile(apk_info, io.BytesIO(apk_data))
+        bomb_payload = bomb_buf.getvalue()
+        bomb_response = type(
+            "BombResp",
+            (),
+            {
+                "status": 200,
+                "getheader": lambda _self, _n: None,
+                "read": lambda _s, *_a: bomb_payload,
+            },
+        )()
+        monkeypatch.setattr(
+            "dependency_license_check._get_https_connection",
+            lambda _h: type(
+                "FakeConn",
+                (),
+                {
+                    "request": lambda *_args, **_kwargs: None,
+                    "getresponse": lambda _self: bomb_response,
+                    "close": lambda _self: None,
+                },
+            )(),
+        )
+        monkeypatch.setattr("dependency_license_check.MAX_APKINDEX_UNCOMPRESSED_BYTES", 512)
+        with pytest.raises(DependencyLicenseCheckError, match="Uncompressed Alpine APKINDEX"):
+            default_fetch_apk_index("3.96-bomb")
+
     def test_close_https_connections_closes_tracked_connections(self) -> None:
         closed: list[str] = []
         fake_conn = type("FakeConn", (), {"close": lambda _self: closed.append("closed")})()
@@ -1354,10 +1473,11 @@ class TestDependencyLicenseCheck:
             bucket: dict[str, http.client.HTTPSConnection] = {
                 "pypi.org": fake_conn,  # type: ignore[dict-item]
             }
-            _ALL_CONNECTION_DICTS.append(bucket)
+            _ALL_CONNECTION_DICTS[id(bucket)] = bucket
         close_https_connections()
         assert closed == ["closed"]
         assert bucket == {}
+        assert _ALL_CONNECTION_DICTS == {}
 
     def test_apk_version_comparator_edge_cases_and_large_components(self) -> None:
         assert (
@@ -1402,6 +1522,28 @@ class TestDependencyLicenseCheck:
             )
             == "MIT"
         )
+        assert (
+            fetch_apk_license(
+                "demo",
+                "3.23:x86_64:>=1.2-r0",
+                index_fetcher=lambda _v, _a: {"demo": ("01.2-r0", "MIT")},
+            )
+            == "MIT"
+        )
+        assert (
+            fetch_apk_license(
+                "demo",
+                "3.23:x86_64:~1.2",
+                index_fetcher=lambda _v, _a: {"demo": ("01.2-r0", "MIT")},
+            )
+            == "MIT"
+        )
+        with pytest.raises(DependencyLicenseCheckError, match="does not satisfy"):
+            fetch_apk_license(
+                "demo",
+                "3.23:x86_64:>=1.2-r0",
+                index_fetcher=lambda _v, _a: {"demo": ("1.02-r0", "MIT")},
+            )
         for bad_ver, bad_constraint in [
             ("1.2-r0", ">=invalid"),
             ("1.2-r0", ">==1.0"),
@@ -1495,11 +1637,15 @@ class TestDependencyLicenseCheck:
         monkeypatch.setattr("dependency_license_check._default_apk_arch", lambda: "x86_64")
         dockerfile = tmp_path / "Dockerfile"
         dockerfile.write_text(
-            "FROM alpine:3.23\nRUN echo '$(apk add fake-pkg)'\nRUN APK_FLAGS=1 apk add curl\n",
+            "FROM alpine:3.23\n"
+            "RUN echo '$(apk add fake-pkg)'\n"
+            "RUN echo x\\;#note; apk add curl # example: $(apk --version)\n"
+            "RUN APK_FLAGS=1 apk --cache-dir /var/cache/apk add bash\n",
             encoding="utf-8",
         )
         assert parse_dockerfile_apk(dockerfile, tmp_path) == [
-            PackageRef(ecosystem="apk", name="curl", version="3.23:x86_64", source="Dockerfile")
+            PackageRef(ecosystem="apk", name="curl", version="3.23:x86_64", source="Dockerfile"),
+            PackageRef(ecosystem="apk", name="bash", version="3.23:x86_64", source="Dockerfile"),
         ]
 
     def test_file_read_and_lockfile_validation_errors_are_normalized(
@@ -1550,12 +1696,24 @@ class TestDependencyLicenseCheck:
         for bad_pnpm in [
             "lockfileVersion: '5.4'\npackages: {}\n",
             "lockfileVersion: '10.0'\npackages: {}\n",
+            "lockfileVersion: '².0'\npackages: {}\n",
             "packages: {}\n",
         ]:
             pnpm_lock = tmp_path / "pnpm-lock.yaml"
             pnpm_lock.write_text(bad_pnpm, encoding="utf-8")
             with pytest.raises(DependencyLicenseCheckError, match="lockfileVersion"):
                 parse_pnpm_lock(pnpm_lock, tmp_path)
+
+        bad_res_pnpm = tmp_path / "pnpm-lock.yaml"
+        bad_res_pnpm.write_text(
+            (
+                "lockfileVersion: '9.0'\npackages:\n"
+                "  'demo@1.0.0':\n    resolution:\n      type: []\n"
+            ),
+            encoding="utf-8",
+        )
+        with pytest.raises(DependencyLicenseCheckError, match="non-string resolution type"):
+            parse_pnpm_lock(bad_res_pnpm, tmp_path)
 
     def test_checker_groups_duplicate_violations_and_rejects_invalid_utf8_paths(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -1589,8 +1747,9 @@ class TestDependencyLicenseCheck:
                 args=["git"], returncode=0, stdout=b"\xff\xfe\0", stderr=b""
             ),
         )
+        bad_git_checker = DependencyLicenseChecker(tmp_path)
         with pytest.raises(DependencyLicenseCheckError, match="invalid UTF-8 paths"):
-            DependencyLicenseChecker(tmp_path).list_repository_paths()
+            bad_git_checker.list_repository_paths()
 
         fake_stdin = type("FakeStdin", (), {"buffer": io.BytesIO(b"\xff\xfe\0")})()
         monkeypatch.setattr(sys, "stdin", fake_stdin)

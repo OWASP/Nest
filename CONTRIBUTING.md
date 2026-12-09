@@ -503,8 +503,8 @@ This runs compliance checks for the repository. Today that is the third-party
 dependency license check implemented in
 `tools/compliance/dependency_license_check.py`. It parses pinned `poetry.lock`,
 `requirements/*.txt`, and `pnpm-lock.yaml` manifests as well as explicitly
-declared `apk add` commands on supported Alpine `FROM` stages in `Dockerfile*`
-files, resolves package licenses from PyPI, npm, and Alpine `APKINDEX`
+declared `apk add` commands on supported Alpine `FROM` stages in `Dockerfile` and
+`Dockerfile.*` files, resolves package licenses from PyPI, npm, and Alpine `APKINDEX`
 metadata, and fails if any dependency declares a license outside
 `.license-allowlist.json` (unless covered by an explicit package entry in
 `exceptions`). Add a license to `allowed_licenses` only if it is compatible with

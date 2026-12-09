@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import gzip
 import http.client
 import io
 import json
@@ -89,7 +90,10 @@ ALPINE_REPOS = ("main", "community")
 APK_VALUE_OPTIONS = frozenset(
     {
         "--arch",
+        "--cache-dir",
+        "--cache-max-age",
         "--keys-dir",
+        "--progress-fd",
         "--root",
         "--virtual",
         "--wait",
@@ -97,6 +101,9 @@ APK_VALUE_OPTIONS = frozenset(
         "-t",
     }
 )
+APK_BINARY = "apk"
+APK_SBIN_BINARY = "/sbin/apk"
+APK_BINARIES = frozenset({APK_BINARY, APK_SBIN_BINARY})
 APK_REPO_OPTIONS = frozenset({"--repository", "--repositories-file", "-X"})
 APK_VERSION_SUFFIX_RANKS: dict[str, int] = {
     "alpha": -4,
@@ -112,7 +119,7 @@ APK_VERSION_SUFFIX_RANKS: dict[str, int] = {
 USER_AGENT = "owasp-nest-dependency-license-check/1.0"
 _THREAD_LOCAL = threading.local()
 _ALL_CONNECTIONS_LOCK = threading.Lock()
-_ALL_CONNECTION_DICTS: list[dict[str, http.client.HTTPSConnection]] = []
+_ALL_CONNECTION_DICTS: dict[int, dict[str, http.client.HTTPSConnection]] = {}
 _APK_INDEX_CACHE: dict[tuple[str, str], dict[str, tuple[str, str]]] = {}
 _APK_INDEX_LOCK = threading.Lock()
 _APK_INDEX_VERSION_LOCKS: dict[tuple[str, str], threading.Lock] = {}
@@ -140,10 +147,8 @@ CLASSIFIER_TO_SPDX: dict[str, str] = {
 REQUIREMENT_LINE_RE = re.compile(r"^([A-Za-z0-9_.\-]+)(?:\[[^\]]+\])?\s*==\s*([^\s;#\\]+)")
 SPDX_TOKEN_RE = re.compile(r"\(|\)|[^\s()]+")
 SPDX_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-+ ]*$")
-SHELL_SEGMENT_TOKEN_RE = re.compile(
-    r"""'[^']*'|"[^"\\]*(?:\\.[^"\\]*)*"|\\.|(?:(?<=^)|(?<=[\s;&|]))#[^\n]*|(&&|\|\||[;&|])|[^'"\\;&|\s]+|\s+"""
-)
-ENV_ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+APK_WORD_RE = re.compile(r"\bapk\b")
+ENV_ASSIGNMENT_RE = re.compile(r"^[A-Za-z_]\w*=", re.ASCII)
 SHELL_CONTROL_PREFIXES = frozenset(
     {
         "!",
@@ -281,6 +286,48 @@ def _parse_exceptions(raw_exceptions: object, path: Path) -> dict[str, dict[str,
     return normalized_exceptions
 
 
+def _parse_allowed_licenses(raw: dict[object, object], path: Path) -> frozenset[str]:
+    """Validate and normalize the policy ``allowed_licenses`` allowlist."""
+    allowed = raw.get("allowed_licenses")
+    if not isinstance(allowed, list) or not all(
+        isinstance(item, str) and item.strip() for item in allowed
+    ):
+        message = f"Policy {path} must define a nonblank string list 'allowed_licenses'"
+        raise DependencyLicenseCheckError(message)
+
+    normalized_allowed: list[str] = []
+    for item in allowed:
+        stripped = item.strip()
+        if stripped.upper() in RESERVED_UNALLOWABLE_LICENSES:
+            message = f"Policy {path} 'allowed_licenses' cannot include reserved value '{item}'"
+            raise DependencyLicenseCheckError(message)
+        normalized_allowed.append(stripped)
+    return frozenset(normalized_allowed)
+
+
+def _parse_aliases(raw: dict[object, object], path: Path) -> dict[str, str]:
+    """Validate and normalize the policy ``aliases`` mapping."""
+    aliases = raw.get("aliases", {})
+    if not isinstance(aliases, dict) or not all(
+        isinstance(k, str) and k.strip() and isinstance(v, str) and v.strip()
+        for k, v in aliases.items()
+    ):
+        message = f"Policy {path} 'aliases' must be a nonblank string mapping"
+        raise DependencyLicenseCheckError(message)
+
+    for alias_key, alias_value in aliases.items():
+        if (
+            alias_key.strip().upper() in RESERVED_UNALLOWABLE_LICENSES
+            or alias_value.strip().upper() in RESERVED_UNALLOWABLE_LICENSES
+        ):
+            message = (
+                f"Policy {path} 'aliases' cannot map reserved license "
+                f"'{alias_key}' -> '{alias_value}'"
+            )
+            raise DependencyLicenseCheckError(message)
+    return aliases
+
+
 @dataclass(frozen=True)
 class LicensePolicy:
     """Allowlist, alias normalization, and package exception policy."""
@@ -316,45 +363,9 @@ class LicensePolicy:
             message = f"Policy {path} must be a JSON object"
             raise DependencyLicenseCheckError(message)
 
-        allowed = raw.get("allowed_licenses")
-        if not isinstance(allowed, list) or not all(
-            isinstance(item, str) and item.strip() for item in allowed
-        ):
-            message = f"Policy {path} must define a nonblank string list 'allowed_licenses'"
-            raise DependencyLicenseCheckError(message)
-
-        normalized_allowed: list[str] = []
-        for item in allowed:
-            stripped = item.strip()
-            if stripped.upper() in RESERVED_UNALLOWABLE_LICENSES:
-                message = (
-                    f"Policy {path} 'allowed_licenses' cannot include reserved value '{item}'"
-                )
-                raise DependencyLicenseCheckError(message)
-            normalized_allowed.append(stripped)
-
-        aliases = raw.get("aliases", {})
-        if not isinstance(aliases, dict) or not all(
-            isinstance(k, str) and k.strip() and isinstance(v, str) and v.strip()
-            for k, v in aliases.items()
-        ):
-            message = f"Policy {path} 'aliases' must be a nonblank string mapping"
-            raise DependencyLicenseCheckError(message)
-
-        for alias_key, alias_value in aliases.items():
-            if (
-                alias_key.strip().upper() in RESERVED_UNALLOWABLE_LICENSES
-                or alias_value.strip().upper() in RESERVED_UNALLOWABLE_LICENSES
-            ):
-                message = (
-                    f"Policy {path} 'aliases' cannot map reserved license "
-                    f"'{alias_key}' -> '{alias_value}'"
-                )
-                raise DependencyLicenseCheckError(message)
-
         return cls(
-            allowed_licenses=frozenset(normalized_allowed),
-            aliases=aliases,
+            allowed_licenses=_parse_allowed_licenses(raw, path),
+            aliases=_parse_aliases(raw, path),
             exceptions=_parse_exceptions(raw.get("exceptions", {}), path),
         )
 
@@ -374,8 +385,8 @@ def _get_https_connection(host: str) -> http.client.HTTPSConnection:
     if connections is None:
         connections = {}
         _THREAD_LOCAL.connections = connections
-        with _ALL_CONNECTIONS_LOCK:
-            _ALL_CONNECTION_DICTS.append(connections)
+    with _ALL_CONNECTIONS_LOCK:
+        _ALL_CONNECTION_DICTS.setdefault(id(connections), connections)
     conn = connections.get(host)
     if conn is None:
         conn = http.client.HTTPSConnection(host, timeout=DEFAULT_TIMEOUT_SECONDS)
@@ -400,14 +411,15 @@ def _discard_https_connection(
 
 
 def close_https_connections() -> None:
-    """Close all cached keep-alive HTTPS connections across threads."""
+    """Close and unregister all cached keep-alive HTTPS connections across threads."""
     with _ALL_CONNECTIONS_LOCK:
-        for connections in _ALL_CONNECTION_DICTS:
-            for conn in list(connections.values()):
+        for connections in _ALL_CONNECTION_DICTS.values():
+            for conn in connections.values():
                 close = getattr(conn, "close", None)
                 if callable(close):
                     close()
             connections.clear()
+        _ALL_CONNECTION_DICTS.clear()
 
 
 def _retry_delay_seconds(response: http.client.HTTPResponse, attempt: int) -> float:
@@ -426,27 +438,92 @@ def _retry_delay_seconds(response: http.client.HTTPResponse, attempt: int) -> fl
     return max(0.0, min(parsed_delay, MAX_RETRY_AFTER_SECONDS))
 
 
+def _parse_content_length(response: http.client.HTTPResponse) -> int | None:
+    """Return a validated integer ``Content-Length`` header if present."""
+    getheader = getattr(response, "getheader", None)
+    if not callable(getheader):
+        return None
+    raw_length = getheader("Content-Length")
+    if not isinstance(raw_length, str):
+        return None
+    stripped = raw_length.strip()
+    if stripped.isascii() and stripped.isdigit():
+        return int(stripped)
+    return None
+
+
 def _read_response_bytes(
     response: http.client.HTTPResponse,
     max_bytes: int,
     url: str,
 ) -> bytes:
-    """Read an HTTP response body while enforcing ``max_bytes``."""
-    getheader = getattr(response, "getheader", None)
-    if callable(getheader):
-        raw_length = getheader("Content-Length")
-        if (
-            isinstance(raw_length, str)
-            and raw_length.strip().isdigit()
-            and int(raw_length.strip()) > max_bytes
-        ):
-            message = f"Response from {url} exceeded {max_bytes} bytes"
-            raise _ResponseSizeError(message)
-    body = response.read(max_bytes + 1)
-    if len(body) > max_bytes:
+    """Read an HTTP response body while enforcing ``max_bytes`` and length checks."""
+    expected_length = _parse_content_length(response)
+    if expected_length is not None and expected_length > max_bytes:
+        close_resp = getattr(response, "close", None)
+        if callable(close_resp):
+            close_resp()
         message = f"Response from {url} exceeded {max_bytes} bytes"
         raise _ResponseSizeError(message)
+    body = response.read(max_bytes + 1)
+    if len(body) > max_bytes:
+        close_resp = getattr(response, "close", None)
+        if callable(close_resp):
+            close_resp()
+        message = f"Response from {url} exceeded {max_bytes} bytes"
+        raise _ResponseSizeError(message)
+    if expected_length is not None and len(body) < expected_length:
+        close_resp = getattr(response, "close", None)
+        if callable(close_resp):
+            close_resp()
+        raise http.client.IncompleteRead(body, expected_length - len(body))
     return body
+
+
+def _raise_http_status_error(
+    status: int,
+    url: str,
+    status_error_template: str,
+    not_found_template: str | None,
+) -> None:
+    """Raise a ``DependencyLicenseCheckError`` for a non-200 HTTP status."""
+    if status == HTTP_NOT_FOUND and not_found_template is not None:
+        message = not_found_template.format(url=url)
+        raise DependencyLicenseCheckError(message)
+    message = status_error_template.format(status=status, url=url)
+    raise DependencyLicenseCheckError(message)
+
+
+def _attempt_http_get(
+    host: str,
+    path: str,
+    url: str,
+    *,
+    headers: dict[str, str],
+    max_bytes: int,
+    can_retry: bool,
+) -> tuple[int, bytes, float | None]:
+    """Execute one HTTPS GET attempt, returning ``(status, body, retry_delay)``."""
+    conn: http.client.HTTPSConnection | None = None
+    try:
+        conn = _get_https_connection(host)
+        conn.request("GET", path, headers=headers)
+        response = conn.getresponse()
+        if can_retry and response.status in RETRYABLE_HTTP_STATUSES:
+            delay = _retry_delay_seconds(response, 0)
+            close_resp = getattr(response, "close", None)
+            if callable(close_resp):
+                close_resp()
+            _discard_https_connection(host, conn)
+            return response.status, b"", delay
+        body = _read_response_bytes(response, max_bytes, url)
+    except _ResponseSizeError as error:
+        _discard_https_connection(host, conn)
+        raise DependencyLicenseCheckError(str(error)) from error
+    except (http.client.HTTPException, OSError, ValueError):
+        _discard_https_connection(host, conn)
+        raise
+    return response.status, body, None
 
 
 def _http_get_bytes(
@@ -466,34 +543,24 @@ def _http_get_bytes(
 
     path = parsed.path + (f"?{parsed.query}" if parsed.query else "")
     for attempt in range(MAX_HTTP_ATTEMPTS):
-        conn: http.client.HTTPSConnection | None = None
+        can_retry = attempt + 1 < MAX_HTTP_ATTEMPTS
         try:
-            conn = _get_https_connection(parsed.netloc)
-            conn.request("GET", path, headers=headers)
-            response = conn.getresponse()
-            body = _read_response_bytes(response, max_bytes, url)
-        except _ResponseSizeError as error:
-            _discard_https_connection(parsed.netloc, conn)
-            raise DependencyLicenseCheckError(str(error)) from error
+            status, body, retry_delay = _attempt_http_get(
+                parsed.netloc, path, url, headers=headers, max_bytes=max_bytes, can_retry=can_retry
+            )
         except (http.client.HTTPException, OSError, ValueError) as error:
-            _discard_https_connection(parsed.netloc, conn)
-            if attempt + 1 < MAX_HTTP_ATTEMPTS:
+            if can_retry:
                 time.sleep(HTTP_RETRY_BACKOFF_SECONDS * (2**attempt))
                 continue
             message = f"{error_prefix} from {url}: {error}"
             raise DependencyLicenseCheckError(message) from error
 
-        if response.status == HTTP_OK:
-            return body
-        if response.status in RETRYABLE_HTTP_STATUSES and attempt + 1 < MAX_HTTP_ATTEMPTS:
-            _discard_https_connection(parsed.netloc, conn)
-            time.sleep(_retry_delay_seconds(response, attempt))
+        if retry_delay is not None:
+            time.sleep(retry_delay or HTTP_RETRY_BACKOFF_SECONDS * (2**attempt))
             continue
-        if response.status == HTTP_NOT_FOUND and not_found_template is not None:
-            message = not_found_template.format(url=url)
-            raise DependencyLicenseCheckError(message)
-        message = status_error_template.format(status=response.status, url=url)
-        raise DependencyLicenseCheckError(message)
+        if status == HTTP_OK:
+            return body
+        _raise_http_status_error(status, url, status_error_template, not_found_template)
 
     message = f"{error_prefix} from {url}: exhausted retries"
     raise DependencyLicenseCheckError(message)
@@ -656,7 +723,15 @@ def _fetch_apk_index_text(url: str) -> str:
         status_error_template="Alpine APKINDEX HTTP error {status} for {url}",
     )
     try:
-        with tarfile.open(fileobj=io.BytesIO(body), mode="r:gz") as archive:
+        with gzip.GzipFile(fileobj=io.BytesIO(body), mode="rb") as gz_stream:
+            tar_bytes = gz_stream.read(MAX_APKINDEX_UNCOMPRESSED_BYTES + 1)
+        if len(tar_bytes) > MAX_APKINDEX_UNCOMPRESSED_BYTES:
+            message = (
+                f"Uncompressed Alpine APKINDEX from {url} exceeded "
+                f"{MAX_APKINDEX_UNCOMPRESSED_BYTES} bytes"
+            )
+            raise DependencyLicenseCheckError(message)
+        with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:") as archive:
             try:
                 member = archive.extractfile("APKINDEX")
             except KeyError as error:
@@ -735,9 +810,10 @@ def _parse_apk_version(raw: str) -> _ApkVersion:
         base = raw
         rev = "0"
     match = re.match(
-        r"^([0-9]+(?:\.[0-9]+)*)([a-z])?"
-        r"((?:_(?:alpha|beta|pre|rc|cvs|svn|git|hg|p)[0-9]*)*)(.*)$",
+        r"^(\d+(?:\.\d+)*)([a-z])?"
+        r"((?:_(?:alpha|beta|pre|rc|cvs|svn|git|hg|p)\d*)*)(.*)$",
         base,
+        re.ASCII,
     )
     if not match:
         return _ApkVersion(nums=(), letter="", suffixes=(), extra=base, rev=rev)
@@ -747,8 +823,9 @@ def _parse_apk_version(raw: str) -> _ApkVersion:
     suffixes = tuple(
         (APK_VERSION_SUFFIX_RANKS[tag], _normalize_decimal_str(num) if num else "0")
         for tag, num in re.findall(
-            r"_(alpha|beta|pre|rc|cvs|svn|git|hg|p)([0-9]*)",
+            r"_(alpha|beta|pre|rc|cvs|svn|git|hg|p)(\d*)",
             raw_suffixes,
+            re.ASCII,
         )
     )
     return _ApkVersion(
@@ -760,8 +837,12 @@ def _parse_apk_version(raw: str) -> _ApkVersion:
     )
 
 
-def _compare_apk_num_part(lhs_part: str, rhs_part: str) -> int:
+def _compare_apk_num_part(lhs_part: str, rhs_part: str, *, is_first: bool = False) -> int:
     """Compare a single dotted APK numeric token."""
+    if is_first:
+        return _compare_decimal_strings(
+            _normalize_decimal_str(lhs_part), _normalize_decimal_str(rhs_part)
+        )
     if lhs_part.startswith("0") or rhs_part.startswith("0"):
         return (lhs_part > rhs_part) - (lhs_part < rhs_part)
     return _compare_decimal_strings(lhs_part, rhs_part)
@@ -769,8 +850,8 @@ def _compare_apk_num_part(lhs_part: str, rhs_part: str) -> int:
 
 def _compare_apk_nums(lhs_nums: tuple[str, ...], rhs_nums: tuple[str, ...]) -> int:
     """Compare dotted APK numeric tokens preserving leading-zero fractional order."""
-    for lhs_part, rhs_part in zip(lhs_nums, rhs_nums, strict=False):
-        part_cmp = _compare_apk_num_part(lhs_part, rhs_part)
+    for index, (lhs_part, rhs_part) in enumerate(zip(lhs_nums, rhs_nums, strict=False)):
+        part_cmp = _compare_apk_num_part(lhs_part, rhs_part, is_first=(index == 0))
         if part_cmp:
             return part_cmp
     return (len(lhs_nums) > len(rhs_nums)) - (len(lhs_nums) < len(rhs_nums))
@@ -806,6 +887,13 @@ def _compare_apk_versions(lhs_raw: str, rhs_raw: str) -> int:
     )
 
 
+def _normalize_apk_nums_for_prefix(nums: tuple[str, ...]) -> tuple[str, ...]:
+    """Normalize only the first APK version component for prefix matching."""
+    if not nums:
+        return ()
+    return (_normalize_decimal_str(nums[0]), *nums[1:])
+
+
 def _apk_prefix_match(installed_ver: str, target: str) -> bool:
     """Return whether ``installed_ver`` matches Alpine ``~`` prefix ``target``."""
     if installed_ver == target:
@@ -814,17 +902,23 @@ def _apk_prefix_match(installed_ver: str, target: str) -> bool:
     rhs = _parse_apk_version(target)
     if not rhs.nums or rhs.extra:
         return False
-    if re.search(r"-r[0-9]+$", target):
-        return lhs == rhs
+    lhs_nums = _normalize_apk_nums_for_prefix(lhs.nums)
+    rhs_nums = _normalize_apk_nums_for_prefix(rhs.nums)
+    if re.search(r"-r\d+$", target, re.ASCII):
+        return (
+            lhs_nums == rhs_nums
+            and lhs.letter == rhs.letter
+            and (lhs.suffixes == rhs.suffixes and lhs.extra == rhs.extra and lhs.rev == rhs.rev)
+        )
     if rhs.suffixes:
         return (
-            lhs.nums == rhs.nums
+            lhs_nums == rhs_nums
             and lhs.letter == rhs.letter
             and lhs.suffixes[: len(rhs.suffixes)] == rhs.suffixes
         )
     if rhs.letter:
-        return lhs.nums == rhs.nums and lhs.letter == rhs.letter
-    return lhs.nums[: len(rhs.nums)] == rhs.nums
+        return lhs_nums == rhs_nums and lhs.letter == rhs.letter
+    return lhs_nums[: len(rhs_nums)] == rhs_nums
 
 
 def _apk_version_satisfies(installed_ver: str, constraint: str) -> bool:
@@ -849,6 +943,37 @@ def _apk_version_satisfies(installed_ver: str, constraint: str) -> bool:
         "<": cmp_result < 0,
     }
     return comparisons[op]
+
+
+def _lookup_apk_cache(
+    cache_key: tuple[str, str],
+    scan_failures: dict[tuple[str, str], str] | None,
+) -> dict[str, tuple[str, str]] | None:
+    """Return a cached ``APKINDEX`` or raise any recorded scan failure for ``cache_key``."""
+    cached = _APK_INDEX_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    if scan_failures is not None and cache_key in scan_failures:
+        raise DependencyLicenseCheckError(scan_failures[cache_key])
+    return None
+
+
+def _fetch_merged_apk_index(alpine_version: str, resolved_arch: str) -> dict[str, tuple[str, str]]:
+    """Fetch and merge ``main`` and ``community`` Alpine ``APKINDEX`` entries."""
+    licenses: dict[str, tuple[str, str]] = {}
+    provides_licenses: dict[str, tuple[str, str]] = {}
+    for repo in ALPINE_REPOS:
+        url = ALPINE_APKINDEX_URL_TEMPLATE.format(
+            version=quote(alpine_version, safe="."),
+            repo=repo,
+            arch=quote(resolved_arch, safe=""),
+        )
+        pkgs, provs = _parse_apk_index_text(_fetch_apk_index_text(url))
+        for k, v in pkgs.items():
+            licenses.setdefault(k, v)
+        for k, v in provs.items():
+            provides_licenses.setdefault(k, v)
+    return {**provides_licenses, **licenses}
 
 
 def default_fetch_apk_index(
@@ -876,45 +1001,42 @@ def default_fetch_apk_index(
         _THREAD_LOCAL, "apk_scan_failures", None
     )
     with _APK_INDEX_LOCK:
-        cached = _APK_INDEX_CACHE.get(cache_key)
-        if cached is not None:
+        if (cached := _lookup_apk_cache(cache_key, scan_failures)) is not None:
             return cached
-        if scan_failures is not None and cache_key in scan_failures:
-            raise DependencyLicenseCheckError(scan_failures[cache_key])
         version_lock = _APK_INDEX_VERSION_LOCKS.setdefault(cache_key, threading.Lock())
 
     with version_lock:
         with _APK_INDEX_LOCK:
-            cached = _APK_INDEX_CACHE.get(cache_key)
-            if cached is not None:
+            if (cached := _lookup_apk_cache(cache_key, scan_failures)) is not None:
                 return cached
-            if scan_failures is not None and cache_key in scan_failures:
-                raise DependencyLicenseCheckError(scan_failures[cache_key])
-
-        licenses: dict[str, tuple[str, str]] = {}
-        provides_licenses: dict[str, tuple[str, str]] = {}
         try:
-            for repo in ALPINE_REPOS:
-                url = ALPINE_APKINDEX_URL_TEMPLATE.format(
-                    version=quote(alpine_version, safe="."),
-                    repo=repo,
-                    arch=quote(resolved_arch, safe=""),
-                )
-                pkgs, provs = _parse_apk_index_text(_fetch_apk_index_text(url))
-                for k, v in pkgs.items():
-                    licenses.setdefault(k, v)
-                for k, v in provs.items():
-                    provides_licenses.setdefault(k, v)
+            merged = _fetch_merged_apk_index(alpine_version, resolved_arch)
         except DependencyLicenseCheckError as error:
             if scan_failures is not None:
                 with _APK_INDEX_LOCK:
                     scan_failures[cache_key] = str(error)
             raise
 
-        merged = {**provides_licenses, **licenses}
         with _APK_INDEX_LOCK:
             _APK_INDEX_CACHE[cache_key] = merged
         return merged
+
+
+def _resolve_apk_index(
+    alpine_version: str,
+    arch: str | None,
+    index_fetcher: (
+        Callable[[str, str], dict[str, tuple[str, str] | str]]
+        | Callable[[str], dict[str, tuple[str, str] | str]]
+    ),
+) -> dict[str, tuple[str, str] | str]:
+    """Fetch an Alpine ``APKINDEX`` mapping for ``alpine_version`` and optional ``arch``."""
+    if not arch:
+        return index_fetcher(alpine_version)  # type: ignore[call-arg]
+    try:
+        return index_fetcher(alpine_version, arch)  # type: ignore[call-arg]
+    except TypeError:
+        return index_fetcher(alpine_version)  # type: ignore[call-arg]
 
 
 def fetch_apk_license(
@@ -944,15 +1066,7 @@ def fetch_apk_license(
     """
     alpine_version, _, remainder = version.partition(":")
     raw_arch, _, constraint = remainder.partition(":")
-    arch = raw_arch or None
-
-    if arch:
-        try:
-            index = index_fetcher(alpine_version, arch)  # type: ignore[call-arg]
-        except TypeError:
-            index = index_fetcher(alpine_version)  # type: ignore[call-arg]
-    else:
-        index = index_fetcher(alpine_version)  # type: ignore[call-arg]
+    index = _resolve_apk_index(alpine_version, raw_arch or None, index_fetcher)
 
     entry = index.get(name)
     if entry is None:
@@ -1014,6 +1128,32 @@ def fetch_package_license(
     raise DependencyLicenseCheckError(message)
 
 
+def _parse_poetry_package(pkg: dict[object, object], relative: str) -> PackageRef:
+    """Validate and convert a single ``poetry.lock`` package entry."""
+    pkg_name = pkg.get("name")
+    pkg_version = pkg.get("version")
+    if (
+        not isinstance(pkg_name, str)
+        or not pkg_name.strip()
+        or not isinstance(pkg_version, str)
+        or not pkg_version.strip()
+    ):
+        message = f"Invalid Poetry package entry in {relative}"
+        raise DependencyLicenseCheckError(message)
+    pkg_source = pkg.get("source")
+    if pkg_source is not None:
+        source_type = pkg_source.get("type") if isinstance(pkg_source, dict) else None
+        if source_type != "pypi":
+            message = f"Unsupported Poetry source '{source_type}' for {pkg_name} in {relative}"
+            raise DependencyLicenseCheckError(message)
+    return PackageRef(
+        ecosystem="pypi",
+        name=pkg_name,
+        version=pkg_version,
+        source=relative,
+    )
+
+
 def parse_poetry_lock(path: Path, root: Path) -> list[PackageRef]:
     """Parse pinned packages from a ``poetry.lock`` file.
 
@@ -1043,33 +1183,7 @@ def parse_poetry_lock(path: Path, root: Path) -> list[PackageRef]:
         message = f"Invalid Poetry package table in {relative}"
         raise DependencyLicenseCheckError(message)
 
-    refs: list[PackageRef] = []
-    for pkg in raw_packages:
-        pkg_name = pkg["name"]
-        pkg_version = pkg["version"]
-        if (
-            not isinstance(pkg_name, str)
-            or not pkg_name.strip()
-            or not isinstance(pkg_version, str)
-            or not pkg_version.strip()
-        ):
-            message = f"Invalid Poetry package entry in {relative}"
-            raise DependencyLicenseCheckError(message)
-        pkg_source = pkg.get("source")
-        if pkg_source is not None:
-            source_type = pkg_source.get("type") if isinstance(pkg_source, dict) else None
-            if source_type != "pypi":
-                message = f"Unsupported Poetry source '{source_type}' for {pkg_name} in {relative}"
-                raise DependencyLicenseCheckError(message)
-        refs.append(
-            PackageRef(
-                ecosystem="pypi",
-                name=pkg_name,
-                version=pkg_version,
-                source=relative,
-            )
-        )
-    return refs
+    return [_parse_poetry_package(pkg, relative) for pkg in raw_packages]
 
 
 def _join_requirement_lines(raw_lines: Sequence[str]) -> list[str]:
@@ -1241,11 +1355,14 @@ def _parse_pnpm_package_entry(
         raise DependencyLicenseCheckError(message)
     if isinstance(entry, dict):
         resolution = entry.get("resolution")
-        if isinstance(resolution, dict) and (
-            resolution.get("tarball") is not None or resolution.get("type") in {"directory", "git"}
-        ):
-            message = f"Unsupported non-registry pnpm package '{key}' in {relative}"
-            raise DependencyLicenseCheckError(message)
+        if isinstance(resolution, dict):
+            res_type = resolution.get("type")
+            if res_type is not None and not isinstance(res_type, str):
+                message = f"Invalid pnpm lockfile {path}: non-string resolution type for '{key}'"
+                raise DependencyLicenseCheckError(message)
+            if resolution.get("tarball") is not None or res_type in {"directory", "git"}:
+                message = f"Unsupported non-registry pnpm package '{key}' in {relative}"
+                raise DependencyLicenseCheckError(message)
     _name, version = parsed
     if (
         version.startswith(("http://", "https://", "git+", "file:", "link:", "workspace:"))
@@ -1267,7 +1384,7 @@ def _validate_pnpm_lockfile_version(
         message = f"Invalid pnpm lockfile {path}: missing or unsupported lockfileVersion"
         raise DependencyLicenseCheckError(message)
     major_part = str(raw_version).strip().split(".", 1)[0]
-    if not major_part.isdigit():
+    if not major_part.isascii() or not major_part.isdigit():
         message = f"Unsupported pnpm lockfileVersion '{raw_version}' in {relative}"
         raise DependencyLicenseCheckError(message)
     major = int(major_part)
@@ -1358,6 +1475,30 @@ def _extract_apk_arch_override(tokens: Sequence[str], relative: str) -> str | No
     return arch_override
 
 
+def _split_apk_package_spec(token: str) -> tuple[str, str] | None:
+    """Split an ``apk add`` package spec into ``(name, constraint)``."""
+    constraint_match = re.search(r"[<>=~]", token)
+    if constraint_match is None:
+        return token, ""
+    if constraint_match.start() == 0:
+        return None
+    return token[: constraint_match.start()], token[constraint_match.start() :]
+
+
+def _iter_apk_operands(tokens: Sequence[str]) -> list[str]:
+    """Return non-flag operand tokens from ``apk add`` arguments."""
+    operands: list[str] = []
+    skip_next = False
+    for token in tokens:
+        if skip_next:
+            skip_next = False
+        elif token in APK_VALUE_OPTIONS:
+            skip_next = True
+        elif not token.startswith("-"):
+            operands.append(token)
+    return operands
+
+
 def _extract_apk_tokens(
     tokens: Sequence[str],
     version: str,
@@ -1366,23 +1507,14 @@ def _extract_apk_tokens(
 ) -> list[PackageRef]:
     """Extract unique ``apk`` package references from ``apk add`` argument tokens."""
     refs: list[PackageRef] = []
-    skip_next = False
-    for token in tokens:
-        if skip_next:
-            skip_next = False
-            continue
-        if token in APK_VALUE_OPTIONS:
-            skip_next = True
-            continue
-        if token.startswith("-"):
-            continue
+    for token in _iter_apk_operands(tokens):
         if token.startswith(".") or "/" in token or token.endswith(".apk"):
             message = f"Unsupported local apk package '{token}' in {relative}"
             raise DependencyLicenseCheckError(message)
-        match = re.match(r"^([^<>=~]+)(.*)$", token)
-        if not match:
+        parsed_spec = _split_apk_package_spec(token)
+        if parsed_spec is None:
             continue
-        pkg_name, constraint = match.group(1), match.group(2)
+        pkg_name, constraint = parsed_spec
         ref_version = f"{version}:{constraint}" if constraint else version
         if (pkg_name, ref_version) in seen:
             continue
@@ -1393,24 +1525,168 @@ def _extract_apk_tokens(
     return refs
 
 
-def _split_shell_commands(cmd_text: str) -> list[list[str]]:
-    """Split a shell command string into individual command token lists."""
-    segments: list[str] = []
-    start = 0
-    pos = 0
-    for match in SHELL_SEGMENT_TOKEN_RE.finditer(cmd_text):
-        if match.start() != pos:
-            message = "Malformed shell quoting"
-            raise ValueError(message)
-        pos = match.end()
-        if match.group(1):
-            segments.append(cmd_text[start : match.start()])
-            start = pos
-    if pos != len(cmd_text):
+def _advance_quote_state(
+    char: str,
+    *,
+    escaped: bool,
+    in_single: bool,
+    in_double: bool,
+) -> tuple[bool, bool, bool, bool]:
+    """Advance shell quote and escape state for one character."""
+    if escaped:
+        return False, in_single, in_double, True
+    if in_single:
+        return False, char != "'", in_double, True
+    if char == "\\":
+        return True, False, in_double, True
+    if char == '"':
+        return False, False, not in_double, True
+    if char == "'" and not in_double:
+        return False, True, False, True
+    return False, in_single, in_double, False
+
+
+def _scan_backtick_end(text: str, start: int) -> int:
+    """Return the index of the closing backtick starting at ``start``."""
+    escaped = False
+    for index in range(start, len(text)):
+        if escaped:
+            escaped = False
+        elif text[index] == "\\":
+            escaped = True
+        elif text[index] == "`":
+            return index
+    message = "Malformed shell quoting"
+    raise ValueError(message)
+
+
+def _scan_dollar_subst_end(text: str, start: int) -> int:
+    """Return the index after the closing ``)`` for a ``$(`` substitution."""
+    depth = 1
+    in_single = False
+    in_double = False
+    escaped = False
+    index = start
+    while index < len(text) and depth > 0:
+        char = text[index]
+        escaped, in_single, in_double, handled = _advance_quote_state(
+            char, escaped=escaped, in_single=in_single, in_double=in_double
+        )
+        if not handled and not in_single and not in_double:
+            if char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+        index += 1
+    if depth != 0:
         message = "Malformed shell quoting"
         raise ValueError(message)
-    segments.append(cmd_text[start:])
-    return [tokens for seg in segments if (tokens := shlex.split(seg, comments=True))]
+    return index
+
+
+def _check_shell_substitution(
+    cmd_text: str,
+    index: int,
+    relative: str | None,
+) -> int | None:
+    """Scan a ``$(...)`` or backtick substitution and reject ``apk`` invocations."""
+    char = cmd_text[index]
+    if char == "`":
+        end = _scan_backtick_end(cmd_text, index + 1)
+        if relative is not None and APK_WORD_RE.search(cmd_text[index + 1 : end]):
+            message = f"Unsupported shell command substitution with apk in {relative}"
+            raise DependencyLicenseCheckError(message)
+        return end + 1
+    if char == "$" and cmd_text.startswith("$(", index):
+        end = _scan_dollar_subst_end(cmd_text, index + 2)
+        if relative is not None and APK_WORD_RE.search(cmd_text[index + 2 : end - 1]):
+            message = f"Unsupported shell command substitution with apk in {relative}"
+            raise DependencyLicenseCheckError(message)
+        return end
+    return None
+
+
+def _consume_unquoted_boundary(
+    cmd_text: str,
+    index: int,
+    start: int,
+    *,
+    at_word_start: bool,
+    segments: list[str],
+) -> tuple[int, int, bool] | None:
+    """Handle unquoted shell comments and command separators."""
+    char = cmd_text[index]
+    if char == "#" and at_word_start:
+        segments.append(cmd_text[start:index])
+        newline = cmd_text.find("\n", index)
+        if newline == -1:
+            return len(cmd_text), len(cmd_text), True
+        return newline + 1, newline + 1, True
+    if char in {";", "&", "|"}:
+        segments.append(cmd_text[start:index])
+        doubled = char in {"&", "|"} and index + 1 < len(cmd_text) and cmd_text[index + 1] == char
+        next_index = index + (2 if doubled else 1)
+        return next_index, next_index, True
+    return None
+
+
+def _lex_shell_segments(cmd_text: str, relative: str | None = None) -> list[str]:
+    """Split ``cmd_text`` into unquoted command segments, ignoring shell comments."""
+    segments: list[str] = []
+    start = 0
+    index = 0
+    length = len(cmd_text)
+    in_single = False
+    in_double = False
+    escaped = False
+    at_word_start = True
+
+    while index < length:
+        was_active = escaped or in_single
+        char = cmd_text[index]
+        escaped, in_single, in_double, handled = _advance_quote_state(
+            char, escaped=escaped, in_single=in_single, in_double=in_double
+        )
+        if handled:
+            at_word_start = False
+            index += 1
+            continue
+        if (
+            not was_active
+            and (subst_end := _check_shell_substitution(cmd_text, index, relative)) is not None
+        ):
+            at_word_start = False
+            index = subst_end
+            continue
+        if (
+            not in_double
+            and (
+                boundary := _consume_unquoted_boundary(
+                    cmd_text, index, start, at_word_start=at_word_start, segments=segments
+                )
+            )
+            is not None
+        ):
+            index, start, at_word_start = boundary
+            continue
+        at_word_start = not in_double and char.isspace()
+        index += 1
+
+    if escaped or in_single or in_double:
+        message = "Malformed shell quoting"
+        raise ValueError(message)
+    if start < length:
+        segments.append(cmd_text[start:])
+    return segments
+
+
+def _split_shell_commands(cmd_text: str, relative: str | None = None) -> list[list[str]]:
+    """Split a shell command string into individual command token lists."""
+    return [
+        tokens
+        for seg in _lex_shell_segments(cmd_text, relative)
+        if (tokens := shlex.split(seg, comments=True))
+    ]
 
 
 def _expand_dockerfile_args(value: str, build_args: dict[str, str]) -> str:
@@ -1432,21 +1708,24 @@ def _expand_dockerfile_args(value: str, build_args: dict[str, str]) -> str:
         return resolved if resolved is not None else match.group(0)
 
     return re.sub(
-        r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?:(:?-)(.*?))?\}|\$([A-Za-z_][A-Za-z0-9_]*)",
+        r"\$\{([A-Za-z_]\w*)(?:(:?-)(.*?))?\}|\$([A-Za-z_]\w*)",
         _replace,
         value,
+        flags=re.ASCII,
     )
 
 
 def _record_dockerfile_arg(stripped: str, build_args: dict[str, str]) -> None:
     """Record default values from a global Dockerfile ``ARG`` instruction."""
-    arg_match = re.match(r"^ARG\s+(.+)$", stripped, re.IGNORECASE)
-    if not arg_match:
+    if stripped[:3].upper() != "ARG" or len(stripped) < len("ARG ") or not stripped[3].isspace():
+        return
+    arg_body = stripped[3:].lstrip()
+    if not arg_body:
         return
     try:
-        tokens = shlex.split(arg_match.group(1))
+        tokens = shlex.split(arg_body)
     except ValueError:
-        tokens = arg_match.group(1).split()
+        tokens = arg_body.split()
     for token in tokens:
         if "=" not in token:
             continue
@@ -1490,82 +1769,9 @@ def _parse_dockerfile_from(
     return True, stage_version
 
 
-def _has_apk_command_substitution(cmd_text: str) -> bool:
-    """Return whether ``cmd_text`` invokes ``apk`` inside shell command substitution."""
-    in_single = False
-    in_double = False
-    escaped = False
-    index = 0
-    length = len(cmd_text)
-    while index < length:
-        char = cmd_text[index]
-        if escaped:
-            escaped = False
-            index += 1
-            continue
-        if in_single:
-            if char == "'":
-                in_single = False
-            index += 1
-            continue
-        if char == "\\":
-            escaped = True
-            index += 1
-            continue
-        if char == '"':
-            in_double = not in_double
-            index += 1
-            continue
-        if char == "'" and not in_double:
-            in_single = True
-            index += 1
-            continue
-        if char == "`":
-            end = index + 1
-            sub_escaped = False
-            while end < length:
-                if sub_escaped:
-                    sub_escaped = False
-                elif cmd_text[end] == "\\":
-                    sub_escaped = True
-                elif cmd_text[end] == "`":
-                    break
-                end += 1
-            if re.search(r"\bapk\b", cmd_text[index + 1 : end]):
-                return True
-            index = end + 1
-            continue
-        if char == "$" and index + 1 < length and cmd_text[index + 1] == "(":
-            depth = 1
-            end = index + 2
-            sub_single = False
-            sub_double = False
-            sub_escaped = False
-            while end < length and depth > 0:
-                sub_char = cmd_text[end]
-                if sub_escaped:
-                    sub_escaped = False
-                elif sub_single:
-                    if sub_char == "'":
-                        sub_single = False
-                elif sub_char == "\\":
-                    sub_escaped = True
-                elif sub_char == '"':
-                    sub_double = not sub_double
-                elif sub_char == "'" and not sub_double:
-                    sub_single = True
-                elif not sub_double:
-                    if sub_char == "(":
-                        depth += 1
-                    elif sub_char == ")":
-                        depth -= 1
-                end += 1
-            if re.search(r"\bapk\b", cmd_text[index + 2 : end]):
-                return True
-            index = end
-            continue
-        index += 1
-    return False
+def _tokens_reference_apk(tokens: Sequence[str]) -> bool:
+    """Return whether any token invokes ``apk`` (ignoring trailing subshell delimiters)."""
+    return any(tok.rstrip(")}") in APK_BINARIES for tok in tokens)
 
 
 def _check_apk_shell_wrappers(cmd_tokens: Sequence[str], relative: str) -> list[str]:
@@ -1579,23 +1785,20 @@ def _check_apk_shell_wrappers(cmd_tokens: Sequence[str], relative: str) -> list[
     head = tokens[0]
     head_base = Path(head).name
     if head_base in SHELL_BINARIES or head == "eval":
-        if any(re.search(r"\bapk\b", arg) for arg in tokens[1:]):
+        if any(APK_WORD_RE.search(arg) for arg in tokens[1:]):
             message = f"Unsupported shell wrapper executing apk in {relative}"
             raise DependencyLicenseCheckError(message)
         return []
     if head_base in {"env", "xargs"}:
-        if any(tok.rstrip(")}") in {"apk", "/sbin/apk"} for tok in tokens[1:]):
+        if _tokens_reference_apk(tokens[1:]):
             message = f"Unsupported {head_base} wrapper executing apk in {relative}"
             raise DependencyLicenseCheckError(message)
         return []
-    if head in SHELL_CONTROL_PREFIXES or head.startswith(("(", "{")):
-        if head.lstrip("({") in {"apk", "/sbin/apk"} or any(
-            tok.rstrip(")}") in {"apk", "/sbin/apk"} for tok in tokens[1:]
-        ):
-            message = f"Unsupported shell control construct wrapping apk in {relative}"
-            raise DependencyLicenseCheckError(message)
-        return []
-    return tokens
+    is_control = head in SHELL_CONTROL_PREFIXES or head.startswith(("(", "{"))
+    if is_control and (head.lstrip("({") in APK_BINARIES or _tokens_reference_apk(tokens[1:])):
+        message = f"Unsupported shell control construct wrapping apk in {relative}"
+        raise DependencyLicenseCheckError(message)
+    return [] if is_control else tokens
 
 
 def _find_apk_add_index(cmd_tokens: Sequence[str]) -> int | None:
@@ -1624,7 +1827,7 @@ def _parse_apk_command_tokens(
 ) -> list[PackageRef]:
     """Validate and extract ``apk add`` packages from a single command token list."""
     tokens = _check_apk_shell_wrappers(cmd_tokens, relative)
-    if not tokens or tokens[0] not in {"apk", "/sbin/apk"}:
+    if not tokens or tokens[0] not in APK_BINARIES:
         return []
     if any("$" in tok or "`" in tok for tok in tokens[1:]):
         message = f"Unresolvable shell variable or substitution in apk command in {relative}"
@@ -1669,13 +1872,10 @@ def _parse_shell_apk_run(
     seen: set[tuple[str, str]],
 ) -> list[PackageRef]:
     """Parse a shell-form ``RUN`` instruction for ``apk add`` commands."""
-    if _has_apk_command_substitution(cmd_part):
-        message = f"Unsupported shell command substitution with apk in {relative}"
-        raise DependencyLicenseCheckError(message)
     try:
-        commands = _split_shell_commands(cmd_part)
+        commands = _split_shell_commands(cmd_part, relative)
     except ValueError as error:
-        if re.search(r"(?:^|[\s;|&`(])(?:/sbin/)?apk\b", cmd_part):
+        if APK_WORD_RE.search(cmd_part):
             message = f"Unparseable shell command containing apk in {relative}"
             raise DependencyLicenseCheckError(message) from error
         commands = [seg.split() for seg in re.split(r"&&|\|\||;", cmd_part)]
@@ -1683,6 +1883,17 @@ def _parse_shell_apk_run(
     for cmd_tokens in commands:
         refs.extend(_parse_apk_command_tokens(cmd_tokens, current_version, relative, seen))
     return refs
+
+
+def _extract_run_command(stripped: str) -> str | None:
+    """Return the command portion of a Dockerfile ``RUN`` instruction, stripping flags."""
+    if stripped[:3].upper() != "RUN" or len(stripped) < len("RUN ") or not stripped[3].isspace():
+        return None
+    rest = stripped[3:].lstrip()
+    while rest.startswith("--"):
+        parts = rest.split(None, 1)
+        rest = parts[1].lstrip() if len(parts) > 1 else ""
+    return rest
 
 
 def parse_dockerfile_apk(path: Path, root: Path) -> list[PackageRef]:
@@ -1736,10 +1947,9 @@ def parse_dockerfile_apk(path: Path, root: Path) -> list[PackageRef]:
             seen_from = True
             current_version = next_version
             continue
-        run_match = re.match(r"^RUN\s+(?:--\S+\s+)*(.*)$", stripped, re.IGNORECASE)
-        if not run_match:
+        cmd_part = _extract_run_command(stripped)
+        if cmd_part is None:
             continue
-        cmd_part = run_match.group(1).lstrip()
         exec_refs = _parse_exec_apk_run(cmd_part, current_version, relative, seen)
         if exec_refs is not None:
             refs.extend(exec_refs)
