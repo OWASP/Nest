@@ -15,6 +15,10 @@ terraform {
 }
 
 locals {
+  backend_runtime_secret_arns = toset(concat(
+    values(module.secrets.django_secret_arns),
+    [module.cache.redis_password_secret_arn, module.database.db_credentials_secret_arn],
+  ))
   backend_runtime_secrets_refs = merge(
     module.parameters.django_ssm_parameter_arns,
     module.secrets.django_secret_arns,
@@ -28,7 +32,8 @@ locals {
     ManagedBy   = "Terraform"
     Project     = var.project_name
   }
-  fixtures_bucket_name = coalesce(var.fixtures_bucket_name, "${var.project_name}-${var.environment}-fixtures")
+  fixtures_bucket_name         = coalesce(var.fixtures_bucket_name, "${var.project_name}-${var.environment}-fixtures")
+  frontend_runtime_secret_arns = toset(values(module.secrets.frontend_secret_arns))
   frontend_runtime_secrets_refs = merge(
     module.parameters.frontend_ssm_parameter_arns,
     module.secrets.frontend_secret_arns,
@@ -73,6 +78,7 @@ module "backend" {
   parameters_arns                 = local.backend_runtime_secrets_refs
   private_subnet_ids              = module.networking.private_subnet_ids
   project_name                    = var.project_name
+  secret_arns                     = local.backend_runtime_secret_arns
   security_group_id               = module.security.backend_sg_id
   service_name                    = "backend"
   target_group_arn                = module.alb.backend_target_group_arn
@@ -141,6 +147,7 @@ module "frontend" {
   parameters_arns                 = local.frontend_runtime_secrets_refs
   private_subnet_ids              = module.networking.private_subnet_ids
   project_name                    = var.project_name
+  secret_arns                     = local.frontend_runtime_secret_arns
   security_group_id               = module.security.frontend_sg_id
   service_name                    = "frontend"
   target_group_arn                = module.alb.frontend_target_group_arn
@@ -272,5 +279,6 @@ module "tasks" {
   kms_key_arn                   = module.kms.key_arn
   private_subnet_ids            = module.networking.private_subnet_ids
   project_name                  = var.project_name
+  secret_arns                   = local.backend_runtime_secret_arns
   use_fargate_spot              = var.tasks_use_fargate_spot
 }

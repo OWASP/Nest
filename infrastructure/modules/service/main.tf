@@ -12,13 +12,6 @@ terraform {
 locals {
   name_prefix = "${var.project_name}-${var.environment}-${var.service_name}"
 
-  # Only canonical secret ARNs are exposed in IAM plans, never credential values.
-  secretsmanager_secret_arns = nonsensitive(distinct([
-    for arn in values(var.parameters_arns) :
-    join(":", slice(split(":", arn), 0, 7))
-    if can(regex("^arn:[^:]+:secretsmanager:", arn))
-  ]))
-
   container_definition = merge(
     {
       essential = true
@@ -288,13 +281,13 @@ resource "aws_iam_policy" "ecs_task_execution_ssm_policy" {
         Effect   = "Allow"
         Resource = "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/${var.project_name}/${var.environment}/*"
       }
-      ], length(local.secretsmanager_secret_arns) > 0 ? [
+      ], length(var.secret_arns) > 0 ? [
       {
         Action   = ["secretsmanager:GetSecretValue"]
         Effect   = "Allow"
-        Resource = local.secretsmanager_secret_arns
+        Resource = var.secret_arns
       }
-      ] : [], length(local.secretsmanager_secret_arns) > 0 ? [
+      ] : [], length(var.secret_arns) > 0 ? [
       {
         Action = ["kms:Decrypt"]
         Condition = {

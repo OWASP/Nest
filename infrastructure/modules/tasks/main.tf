@@ -12,13 +12,6 @@ terraform {
 data "aws_caller_identity" "current" {}
 
 locals {
-  # Only canonical secret ARNs are exposed in IAM plans, never credential values.
-  secretsmanager_secret_arns = nonsensitive(distinct([
-    for arn in values(var.container_parameters_arns) :
-    join(":", slice(split(":", arn), 0, 7))
-    if can(regex("^arn:[^:]+:secretsmanager:", arn))
-  ]))
-
   create_snapshot_schedule_expression               = var.enable_cron_tasks ? "cron(0 06 ? * MON *)" : null
   mentorship_sync_modules_data_schedule_expression  = var.enable_cron_tasks ? "cron(30 06 * * ? *)" : null
   slack_sync_data_schedule_expression               = var.enable_cron_tasks ? "cron(0 */6 ? * MON-FRI *)" : null
@@ -75,13 +68,13 @@ resource "aws_iam_policy" "ecs_tasks_execution_role_ssm_policy" {
         Effect   = "Allow"
         Resource = "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/${var.project_name}/${var.environment}/*"
       }
-      ], length(local.secretsmanager_secret_arns) > 0 ? [
+      ], length(var.secret_arns) > 0 ? [
       {
         Action   = ["secretsmanager:GetSecretValue"]
         Effect   = "Allow"
-        Resource = local.secretsmanager_secret_arns
+        Resource = var.secret_arns
       }
-      ] : [], length(local.secretsmanager_secret_arns) > 0 ? [
+      ] : [], length(var.secret_arns) > 0 ? [
       {
         Action = ["kms:Decrypt"]
         Condition = {

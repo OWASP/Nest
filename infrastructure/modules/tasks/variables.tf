@@ -135,6 +135,12 @@ variable "project_name" {
   type        = string
 }
 
+variable "secret_arns" {
+  description = "Secrets Manager ARNs the tasks execution role may read."
+  type        = set(string)
+  default     = []
+}
+
 variable "sync_data_task_cpu" {
   description = "The CPU for the sync-data task."
   type        = string

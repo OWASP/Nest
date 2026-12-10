@@ -158,6 +158,12 @@ variable "project_name" {
   type        = string
 }
 
+variable "secret_arns" {
+  description = "Secrets Manager ARNs the ECS execution role may read."
+  type        = set(string)
+  default     = []
+}
+
 variable "security_group_id" {
   description = "The ID of the security group for the service."
   type        = string
