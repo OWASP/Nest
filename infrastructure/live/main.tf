@@ -221,6 +221,7 @@ module "secrets" {
   django_secret_key              = module.parameters.django_secret_key
   enable_additional_secrets      = var.enable_additional_parameters
   environment                    = var.environment
+  external_secret_values         = module.parameters.external_secret_values
   kms_key_arn                    = module.kms.key_arn
   nextauth_secret                = module.parameters.nextauth_secret
   project_name                   = var.project_name

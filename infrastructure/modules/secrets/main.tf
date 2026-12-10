@@ -37,14 +37,13 @@ resource "aws_secretsmanager_secret" "external_runtime" {
   tags                    = var.common_tags
 }
 
-# PR1 populated these versions from SSM. Keep them in AWS at runtime cutover,
-# when operators take ownership of their values in Secrets Manager.
-removed {
-  from = aws_secretsmanager_secret_version.external_runtime
+# Copies current SSM values into Secrets Manager
+# SSM remains the place to edit them until the cleanup PR
+resource "aws_secretsmanager_secret_version" "external_runtime" {
+  for_each = local.external_runtime_secrets
 
-  lifecycle {
-    destroy = false
-  }
+  secret_id     = aws_secretsmanager_secret.external_runtime[each.key].id
+  secret_string = var.external_secret_values[each.key]
 }
 
 resource "aws_secretsmanager_secret" "django_secret_key" {
