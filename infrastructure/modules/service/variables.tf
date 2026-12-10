@@ -137,7 +137,7 @@ variable "min_count" {
   }
 }
 
-variable "parameters_arns" {
+variable "secrets_refs" {
   description = "Map of environment variable names to SSM and Secrets Manager references."
   type        = map(string)
   default     = {}

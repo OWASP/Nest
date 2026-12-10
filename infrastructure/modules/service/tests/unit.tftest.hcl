@@ -12,9 +12,9 @@ variables {
   image_tag             = "test-tag"
   kms_key_arn           = "arn:aws:kms:us-east-2:123456789012:key/12345678-1234-1234-1234-123456789012"
   log_retention_in_days = 7
-  parameters_arns       = { "NEXT_PUBLIC_API_URL" = "arn:aws:ssm:us-east-2:123456789012:parameter/nest/test/NEXT_PUBLIC_API_URL" }
   private_subnet_ids    = ["subnet-1", "subnet-2"]
   project_name          = "nest"
+  secrets_refs          = { "NEXT_PUBLIC_API_URL" = "arn:aws:ssm:us-east-2:123456789012:parameter/nest/test/NEXT_PUBLIC_API_URL" }
   security_group_id     = "sg-service-12345"
   service_name          = "service"
   target_group_arn      = "arn:aws:elasticloadbalancing:us-east-2:123456789012:targetgroup/nest-test-service-tg/1234567890123456"
@@ -300,7 +300,7 @@ run "test_service_works_with_backend_config" {
     container_memory = 2048
     container_port   = 8000
     service_name     = "backend"
-    parameters_arns = {
+    secrets_refs = {
       "DJANGO_SECRET_KEY" = "arn:aws:ssm:us-east-2:123456789012:parameter/nest/test/DJANGO_SECRET_KEY"
     }
   }
@@ -382,15 +382,15 @@ run "test_execution_policy_scopes_secrets" {
   }
 
   variables {
-    parameters_arns = sensitive({
-      CONFIG             = "arn:aws:ssm:us-east-2:123456789012:parameter/nest/test/CONFIG"
-      DJANGO_DB_PASSWORD = "arn:aws:secretsmanager:us-east-2:123456789012:secret:nest-test-db-credentials-AbCdEf:password::"
-      NEXTAUTH_SECRET    = "arn:aws:secretsmanager:us-east-2:123456789012:secret:/nest/test/NEXTAUTH_SECRET-AbCdEf"
-    })
     secret_arns = [
       "arn:aws:secretsmanager:us-east-2:123456789012:secret:/nest/test/NEXTAUTH_SECRET-AbCdEf",
       "arn:aws:secretsmanager:us-east-2:123456789012:secret:nest-test-db-credentials-AbCdEf",
     ]
+    secrets_refs = sensitive({
+      CONFIG             = "arn:aws:ssm:us-east-2:123456789012:parameter/nest/test/CONFIG"
+      DJANGO_DB_PASSWORD = "arn:aws:secretsmanager:us-east-2:123456789012:secret:nest-test-db-credentials-AbCdEf:password::"
+      NEXTAUTH_SECRET    = "arn:aws:secretsmanager:us-east-2:123456789012:secret:/nest/test/NEXTAUTH_SECRET-AbCdEf"
+    })
   }
 
   assert {
@@ -408,7 +408,7 @@ run "test_execution_policy_scopes_secrets" {
     condition = tomap({
       for secret in jsondecode(aws_ecs_task_definition.main.container_definitions)[0].secrets :
       secret.name => secret.valueFrom
-    }) == var.parameters_arns
+    }) == var.secrets_refs
     error_message = "ECS must preserve every environment name and valueFrom reference, including the database password selector."
   }
 }

@@ -75,7 +75,7 @@ module "backend" {
   kms_key_arn                     = module.kms.key_arn
   max_count                       = var.backend_max_count
   min_count                       = var.backend_min_count
-  parameters_arns                 = local.backend_runtime_secrets_refs
+  secrets_refs                    = local.backend_runtime_secrets_refs
   private_subnet_ids              = module.networking.private_subnet_ids
   project_name                    = var.project_name
   secret_arns                     = local.backend_runtime_secret_arns
@@ -144,7 +144,7 @@ module "frontend" {
   kms_key_arn                     = module.kms.key_arn
   max_count                       = var.frontend_max_count
   min_count                       = var.frontend_min_count
-  parameters_arns                 = local.frontend_runtime_secrets_refs
+  secrets_refs                    = local.frontend_runtime_secrets_refs
   private_subnet_ids              = module.networking.private_subnet_ids
   project_name                    = var.project_name
   secret_arns                     = local.frontend_runtime_secret_arns

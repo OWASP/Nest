@@ -39,7 +39,7 @@ locals {
           protocol      = "tcp"
         }
       ]
-      secrets = [for name, valueFrom in var.parameters_arns : {
+      secrets = [for name, valueFrom in var.secrets_refs : {
         name      = name
         valueFrom = valueFrom
       }]
