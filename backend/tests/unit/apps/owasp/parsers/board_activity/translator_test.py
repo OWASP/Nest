@@ -415,7 +415,7 @@ class TestUpsert:
         assert mock_action.call_args_list[1].args[1] == 2
 
     def test_upsert_bounds_and_sanitizes_meeting_fields(self, mocker, caplog):
-        """Oversized titles/locations are truncated and URLs are validated/bounded."""
+        """Verify upsert truncates oversized text and sanitizes meeting URLs."""
         board = Mock(id=1)
         mocker.patch(
             "apps.owasp.models.board_of_directors.BoardOfDirectors.objects.get_or_create",
@@ -471,7 +471,7 @@ class TestSanitizeText:
     """Tests for _sanitize_text."""
 
     def test_strips_and_preserves_text_within_limit(self, caplog):
-        """Text within max_length is stripped and returned without warning."""
+        """Verify text within max_length is stripped and returned without warning."""
         exact = "A" * 255
         with caplog.at_level(logging.WARNING):
             stripped = translator._sanitize_text(
@@ -483,7 +483,7 @@ class TestSanitizeText:
         assert not caplog.records
 
     def test_truncates_overlong_text_with_warning(self, caplog):
-        """Text exceeding max_length is truncated to limit and logged."""
+        """Verify text exceeding max_length is truncated and logged."""
         with caplog.at_level(logging.WARNING):
             result = translator._sanitize_text("X" * 300, max_length=255, field_name="location")
 
@@ -493,7 +493,7 @@ class TestSanitizeText:
         assert translator._sanitize_text("abcdef", max_length=3, field_name="title") == "abc"
 
     def test_strips_nul_bytes_and_counts_combining_marks(self, caplog):
-        """NUL bytes are removed and combining marks count toward the code-point limit."""
+        """Verify NUL removal and code-point limits."""
         assert (
             translator._sanitize_text("Board\x00 Meeting\x00", max_length=255, field_name="title")
             == "Board Meeting"
@@ -513,7 +513,7 @@ class TestSanitizeUrl:
 
     @pytest.mark.parametrize("raw_url", ["", "   "])
     def test_returns_empty_for_blank_url(self, raw_url, caplog):
-        """Blank URLs return empty string without warning."""
+        """Verify blank URLs return empty string without warning."""
         with caplog.at_level(logging.WARNING):
             result = translator._sanitize_url(raw_url, max_length=2048, field_name="call_in_url")
             assert result == ""
@@ -521,9 +521,10 @@ class TestSanitizeUrl:
         assert not caplog.records
 
     def test_preserves_valid_long_url_and_query_punctuation(self, caplog):
-        """Valid URLs >200 chars and trailing query punctuation are preserved."""
+        """Verify preservation of long URLs, IPv6 hosts, and query punctuation."""
         long_url = f"https://zoom.us/j/123456789?pwd={'x' * 220}"
         url_with_bang = "https://example.com/meeting?pwd=secret!"
+        ipv6_url = "https://[::1]/meeting"
         with caplog.at_level(logging.WARNING):
             assert (
                 translator._sanitize_url(
@@ -535,6 +536,10 @@ class TestSanitizeUrl:
                 translator._sanitize_url(url_with_bang, max_length=2048, field_name="call_in_url")
                 == url_with_bang
             )
+            assert (
+                translator._sanitize_url(ipv6_url, max_length=2048, field_name="call_in_url")
+                == ipv6_url
+            )
 
         assert not caplog.records
 
@@ -545,11 +550,14 @@ class TestSanitizeUrl:
             "javascript:alert(1)",
             "ftp://example.com/meeting",
             "https://",
+            "https://exa mple.com/meeting",
+            "https://ex$mple.com/meeting",
+            "https://example.com/with space",
             "https://example.com/a\nb",
         ],
     )
     def test_drops_invalid_url_with_warning(self, invalid_url, caplog):
-        """Invalid or unsafe URLs are dropped to empty string with a warning."""
+        """Verify invalid or unsafe URLs are dropped with a warning."""
         with caplog.at_level(logging.WARNING):
             result = translator._sanitize_url(
                 invalid_url, max_length=2048, field_name="recording_url"
@@ -559,7 +567,7 @@ class TestSanitizeUrl:
         assert "Dropping invalid URL for BoardMeeting.recording_url" in caplog.text
 
     def test_drops_overlong_url_with_warning(self, caplog):
-        """Valid URLs exceeding max_length are dropped to empty string with a warning."""
+        """Verify overlong URLs are dropped with a warning."""
         overlong_url = f"https://example.com/{'a' * 500}"
         with caplog.at_level(logging.WARNING):
             result = translator._sanitize_url(

@@ -112,7 +112,7 @@ class TestBoardMeetingModel:
         )
 
     def test_clean_fields_accepts_long_valid_urls_and_bounded_text(self):
-        """Model field validation accepts long (>200 char) URLs and max-length text."""
+        """Verify model validation accepts long URLs and max-length text."""
         long_url = f"https://teams.microsoft.com/l/meetup-join/{'a' * 250}"
         meeting = BoardMeeting(
             title="T" * BoardMeeting.MAX_TITLE_LENGTH,

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import logging
+import re
 from datetime import date
 from typing import TYPE_CHECKING
+from urllib.parse import urlparse
 
 from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
@@ -35,6 +37,7 @@ if TYPE_CHECKING:
     PersonResolver = Callable[..., list[EntityMember]]
 
 logger = logging.getLogger(__name__)
+HOSTNAME_RE = re.compile(r"^(?:[a-zA-Z0-9.-]+|[0-9a-fA-F:]+)$")
 
 
 def _sanitize_text(value: str, *, max_length: int, field_name: str) -> str:
@@ -81,7 +84,8 @@ def _sanitize_url(value: str, *, max_length: int, field_name: str) -> str:
     if not cleaned:
         return ""
 
-    if not validate_url(cleaned):
+    hostname = urlparse(cleaned).hostname if validate_url(cleaned) else None
+    if not hostname or any(ch.isspace() for ch in cleaned) or not HOSTNAME_RE.match(hostname):
         logger.warning("Dropping invalid URL for BoardMeeting.%s: %r", field_name, value)
         return ""
 
