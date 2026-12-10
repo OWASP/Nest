@@ -158,6 +158,11 @@ resource "aws_ecs_service" "main" {
     weight            = 1
   }
 
+  deployment_circuit_breaker {
+    enable   = true
+    rollback = true
+  }
+
   load_balancer {
     container_name   = var.service_name
     container_port   = var.container_port

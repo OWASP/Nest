@@ -45,9 +45,7 @@ Use the following inline permissions for the `nest-staging` IAM User.
 
 ## Providers
 
-| Name | Version |
-| ---- | ------- |
-| <a name="provider_aws"></a> [aws](#provider\_aws) | 6.73.0 |
+No providers.
 
 ## Modules
 
@@ -70,9 +68,7 @@ Use the following inline permissions for the `nest-staging` IAM User.
 
 ## Resources
 
-| Name | Type |
-| ---- | ---- |
-| [aws_secretsmanager_secret_version.external_runtime](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/secretsmanager_secret_version) | data source |
+No resources.
 
 ## Inputs
 

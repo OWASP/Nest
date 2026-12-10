@@ -15,13 +15,7 @@ terraform {
 }
 
 locals {
-  common_tags = {
-    Environment = var.environment
-    ManagedBy   = "Terraform"
-    Project     = var.project_name
-  }
-  fixtures_bucket_name = coalesce(var.fixtures_bucket_name, "${var.project_name}-${var.environment}-fixtures")
-  django_runtime_parameter_arns = merge(
+  backend_runtime_secrets_refs = merge(
     module.parameters.django_ssm_parameter_arns,
     module.secrets.django_secret_arns,
     {
@@ -29,23 +23,16 @@ locals {
       DJANGO_REDIS_PASSWORD = module.cache.redis_password_secret_arn
     }
   )
-  frontend_runtime_parameter_arns = merge(module.parameters.frontend_ssm_parameter_arns, module.secrets.frontend_secret_arns)
-}
-
-# Read existing names during planning, even if a secret container is changing.
-# PR1 must be deployed with working SSM credentials before this cutover.
-data "aws_secretsmanager_secret_version" "external_runtime" {
-  for_each = module.secrets.external_secret_names
-
-  secret_id     = each.value
-  version_stage = "AWSCURRENT"
-
-  lifecycle {
-    postcondition {
-      condition     = try(trimspace(self.secret_string) != "" && trimspace(self.secret_string) != "to-be-set-in-aws-console", false)
-      error_message = "Populate ${each.value} with a nonempty, non-placeholder AWSCURRENT credential before switching ECS or deleting SSM credentials."
-    }
+  common_tags = {
+    Environment = var.environment
+    ManagedBy   = "Terraform"
+    Project     = var.project_name
   }
+  fixtures_bucket_name = coalesce(var.fixtures_bucket_name, "${var.project_name}-${var.environment}-fixtures")
+  frontend_runtime_secrets_refs = merge(
+    module.parameters.frontend_ssm_parameter_arns,
+    module.secrets.frontend_secret_arns,
+  )
 }
 
 module "alb" {
@@ -63,7 +50,6 @@ module "alb" {
 }
 
 module "backend" {
-  depends_on = [data.aws_secretsmanager_secret_version.external_runtime]
 
   source = "../modules/service"
 
@@ -84,7 +70,7 @@ module "backend" {
   kms_key_arn                     = module.kms.key_arn
   max_count                       = var.backend_max_count
   min_count                       = var.backend_min_count
-  parameters_arns                 = local.django_runtime_parameter_arns
+  parameters_arns                 = local.backend_runtime_secrets_refs
   private_subnet_ids              = module.networking.private_subnet_ids
   project_name                    = var.project_name
   security_group_id               = module.security.backend_sg_id
@@ -135,7 +121,6 @@ module "database" {
 }
 
 module "frontend" {
-  depends_on = [data.aws_secretsmanager_secret_version.external_runtime]
 
   source = "../modules/service"
 
@@ -153,7 +138,7 @@ module "frontend" {
   kms_key_arn                     = module.kms.key_arn
   max_count                       = var.frontend_max_count
   min_count                       = var.frontend_min_count
-  parameters_arns                 = local.frontend_runtime_parameter_arns
+  parameters_arns                 = local.frontend_runtime_secrets_refs
   private_subnet_ids              = module.networking.private_subnet_ids
   project_name                    = var.project_name
   security_group_id               = module.security.frontend_sg_id
@@ -269,13 +254,12 @@ module "storage" {
 }
 
 module "tasks" {
-  depends_on = [data.aws_secretsmanager_secret_version.external_runtime]
 
   source = "../modules/tasks"
 
   aws_region                    = var.aws_region
   common_tags                   = local.common_tags
-  container_parameters_arns     = local.django_runtime_parameter_arns
+  container_parameters_arns     = local.backend_runtime_secrets_refs
   ecr_repository_arn            = module.backend.ecr_repository_arn
   ecr_repository_url            = module.backend.ecr_repository_url
   ecs_sg_id                     = module.security.tasks_sg_id
