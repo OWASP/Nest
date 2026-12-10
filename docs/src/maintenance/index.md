@@ -24,7 +24,8 @@ Dependabot opens weekly, grouped version-update PRs on `main` each Thursday for:
 - terraform
 
 Each ecosystem uses a 21-day cooldown so routine bumps wait for mature releases.
-Review the PR, ensure CI is green, then merge.
+`aquasec/trivy` is excluded from that cooldown so the scanner image can update
+without waiting. Review the PR, ensure CI is green, then merge.
 
 Docker updates ignore major bumps for `node`, and major/minor bumps for
 `python`, as configured in Dependabot.
@@ -39,7 +40,7 @@ make security-dependency-scan
 
 That target runs package-manager audits (Poetry / pnpm), OSV, and an **early**
 Trivy FS vulnerability scan (`vuln` only). For misconfigurations, secrets, and
-vulns (hard gate in CI):
+vulnerabilities (hard gate in CI):
 
 ```bash
 make security-repository-scan
