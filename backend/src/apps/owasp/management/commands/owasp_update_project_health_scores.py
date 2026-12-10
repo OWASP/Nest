@@ -31,6 +31,12 @@ class Command(BaseCommand):
             "unanswered_issues_count": 6.0,
             "unassigned_issues_count": 6.0,
         }
+        backward_timestamp_fields = {
+            "last_commit_days": "last_committed_at",
+            "last_pull_request_days": "pull_request_last_created_at",
+            "last_release_days": "last_released_at",
+            "owasp_page_last_update_days": "owasp_page_last_updated_at",
+        }
 
         project_health_metrics = []
         project_health_requirements = {
@@ -54,16 +60,19 @@ class Command(BaseCommand):
                     score += weight
 
             for field, weight in backward_fields.items():
+                timestamp_field = backward_timestamp_fields.get(field)
+                if timestamp_field and getattr(metric, timestamp_field) is None:
+                    continue
                 if int(getattr(metric, field)) <= int(getattr(requirements, field)):
                     score += weight
 
             metric.score = score
-            project_health_metrics.append(metric)
+            project_health_metrics.append((metric, metric.nest_updated_at))
 
-        ProjectHealthMetrics.bulk_save(
-            project_health_metrics,
-            fields=[
-                "score",
-            ],
-        )
+        for metric, expected_updated_at in project_health_metrics:
+            ProjectHealthMetrics.objects.filter(
+                id=metric.id,
+                score__isnull=True,
+                nest_updated_at=expected_updated_at,
+            ).update(score=metric.score)
         self.stdout.write(self.style.SUCCESS("Updated project health scores successfully."))

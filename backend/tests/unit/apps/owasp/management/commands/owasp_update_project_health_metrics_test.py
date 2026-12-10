@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from io import StringIO
 from unittest.mock import MagicMock, patch
 
@@ -19,21 +20,27 @@ class TestUpdateProjectHealthMetricsCommand:
         with (
             patch("apps.owasp.models.project.Project.objects.filter") as projects_patch,
             patch(
+                "apps.owasp.models.project_health_metrics.ProjectHealthMetrics.objects.filter"
+            ) as existing_metrics_patch,
+            patch(
                 "apps.owasp.models.project_health_metrics.ProjectHealthMetrics.bulk_save"
             ) as bulk_save_patch,
         ):
             self.mock_projects = projects_patch
+            self.mock_existing_metrics = existing_metrics_patch
             self.mock_bulk_save = bulk_save_patch
             yield
 
-    def test_handle_successful_update(self):
-        """Test successful metrics update."""
+    @pytest.fixture
+    def mock_project(self):
+        """Return a mock active Project instance."""
         test_data = {
             "name": "Test Project",
             "contributors_count": 10,
             "created_at": "2023-01-01",
             "forks_count": 2,
             "is_funding_requirements_compliant": True,
+            "is_leader_requirements_compliant": True,
             "released_at": "2023-02-01",
             "pushed_at": "2023-03-01",
             "open_issues_count": 1,
@@ -49,21 +56,24 @@ class TestUpdateProjectHealthMetricsCommand:
             "unassigned_issues_count": 0,
         }
 
-        # Create mock project with test data
-        mock_project = MagicMock(spec=Project)
-        mock_project._state = ModelState()
+        project = MagicMock(spec=Project)
+        project._state = ModelState()
+        project.id = 1
+        project.pk = 1
+        project.leaders_count = 2
         for project_field, value in test_data.items():
-            setattr(mock_project, project_field, value)
+            setattr(project, project_field, value)
+        return project
 
-        self.mock_projects.return_value = [mock_project]
+    def test_handle_successful_update(self, mock_project):
+        """Test successful metrics update."""
+        self.mock_projects.return_value.select_related.return_value = [mock_project]
+        self.mock_existing_metrics.return_value = []
 
-        # Set the leaders count to meet compliance
-        mock_project.leaders_count = 2
-
-        # Execute command
         with patch("sys.stdout", new=self.stdout):
             call_command("owasp_update_project_health_metrics")
 
+        self.mock_projects.return_value.select_related.assert_called_once_with("owasp_repository")
         self.mock_bulk_save.assert_called_once()
         saved_metrics = self.mock_bulk_save.call_args[0][0]
         assert len(saved_metrics) == 1
@@ -71,5 +81,35 @@ class TestUpdateProjectHealthMetricsCommand:
         assert isinstance(metrics, ProjectHealthMetrics)
         assert metrics.project == mock_project
 
-        # Verify command output
         assert "Evaluating metrics for project: Test Project" in self.stdout.getvalue()
+
+    def test_handle_reuses_existing_metrics_same_day(self, mock_project):
+        """Reuse existing metrics on same-day re-run instead of creating duplicates."""
+        fixed_now = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
+        existing_metric = ProjectHealthMetrics(
+            id=42,
+            project=mock_project,
+            stars_count=50,
+            score=75.0,
+            nest_created_at=fixed_now,
+        )
+        self.mock_projects.return_value.select_related.return_value = [mock_project]
+        self.mock_existing_metrics.return_value = [existing_metric]
+
+        with (
+            patch(
+                "apps.owasp.management.commands.owasp_update_project_health_metrics.timezone.now",
+                return_value=fixed_now,
+            ),
+            patch("sys.stdout", new=self.stdout),
+        ):
+            call_command("owasp_update_project_health_metrics")
+
+        self.mock_existing_metrics.assert_called_once_with(nest_created_at__date=fixed_now.date())
+        self.mock_bulk_save.assert_called_once()
+        saved_metrics = self.mock_bulk_save.call_args[0][0]
+        assert saved_metrics == [existing_metric]
+        assert saved_metrics[0].id == 42
+        assert saved_metrics[0].stars_count == 100
+        assert saved_metrics[0].score is None
+        assert saved_metrics[0].nest_updated_at == fixed_now
