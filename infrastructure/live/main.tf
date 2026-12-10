@@ -45,11 +45,6 @@ data "aws_secretsmanager_secret_version" "external_runtime" {
       condition     = try(trimspace(self.secret_string) != "" && trimspace(self.secret_string) != "to-be-set-in-aws-console", false)
       error_message = "Populate ${each.value} with a nonempty, non-placeholder AWSCURRENT credential before switching ECS or deleting SSM credentials."
     }
-
-    postcondition {
-      condition     = var.retain_legacy_credential_parameters ? self.secret_string == module.parameters.external_secret_values[each.key] : true
-      error_message = "The AWSCURRENT credential in ${each.value} must match its retained SSM value before cutover. Apply PR1 with the working SSM credentials, then retry."
-    }
   }
 }
 
@@ -102,43 +97,41 @@ module "backend" {
 module "cache" {
   source = "../modules/cache"
 
-  common_tags                         = local.common_tags
-  environment                         = var.environment
-  kms_key_arn                         = module.kms.key_arn
-  project_name                        = var.project_name
-  redis_engine_version                = var.redis_engine_version
-  redis_node_type                     = var.redis_node_type
-  redis_num_cache_nodes               = var.redis_num_cache_nodes
-  redis_port                          = var.redis_port
-  retain_legacy_credential_parameters = var.retain_legacy_credential_parameters
-  secret_recovery_window_in_days      = var.secret_recovery_window_in_days
-  security_group_ids                  = [module.security.redis_sg_id]
-  subnet_ids                          = module.networking.private_subnet_ids
+  common_tags                    = local.common_tags
+  environment                    = var.environment
+  kms_key_arn                    = module.kms.key_arn
+  project_name                   = var.project_name
+  redis_engine_version           = var.redis_engine_version
+  redis_node_type                = var.redis_node_type
+  redis_num_cache_nodes          = var.redis_num_cache_nodes
+  redis_port                     = var.redis_port
+  secret_recovery_window_in_days = var.secret_recovery_window_in_days
+  security_group_ids             = [module.security.redis_sg_id]
+  subnet_ids                     = module.networking.private_subnet_ids
 }
 
 module "database" {
   source = "../modules/database"
 
-  common_tags                         = local.common_tags
-  db_allocated_storage                = var.db_allocated_storage
-  db_backup_retention_period          = var.db_backup_retention_period
-  db_deletion_protection              = var.db_deletion_protection
-  db_engine_version                   = var.db_engine_version
-  db_instance_class                   = var.db_instance_class
-  db_name                             = var.db_name
-  db_password                         = var.db_password
-  db_skip_final_snapshot              = var.db_skip_final_snapshot
-  db_storage_type                     = var.db_storage_type
-  db_subnet_ids                       = module.networking.private_subnet_ids
-  db_user                             = var.db_user
-  enable_rds_proxy                    = var.enable_rds_proxy
-  environment                         = var.environment
-  kms_key_arn                         = module.kms.key_arn
-  project_name                        = var.project_name
-  proxy_security_group_ids            = [module.security.rds_proxy_sg_id]
-  retain_legacy_credential_parameters = var.retain_legacy_credential_parameters
-  secret_recovery_window_in_days      = var.secret_recovery_window_in_days
-  security_group_ids                  = [module.security.rds_sg_id]
+  common_tags                    = local.common_tags
+  db_allocated_storage           = var.db_allocated_storage
+  db_backup_retention_period     = var.db_backup_retention_period
+  db_deletion_protection         = var.db_deletion_protection
+  db_engine_version              = var.db_engine_version
+  db_instance_class              = var.db_instance_class
+  db_name                        = var.db_name
+  db_password                    = var.db_password
+  db_skip_final_snapshot         = var.db_skip_final_snapshot
+  db_storage_type                = var.db_storage_type
+  db_subnet_ids                  = module.networking.private_subnet_ids
+  db_user                        = var.db_user
+  enable_rds_proxy               = var.enable_rds_proxy
+  environment                    = var.environment
+  kms_key_arn                    = module.kms.key_arn
+  project_name                   = var.project_name
+  proxy_security_group_ids       = [module.security.rds_proxy_sg_id]
+  secret_recovery_window_in_days = var.secret_recovery_window_in_days
+  security_group_ids             = [module.security.rds_sg_id]
 }
 
 module "frontend" {
@@ -215,26 +208,25 @@ module "networking" {
 module "parameters" {
   source = "../modules/parameters"
 
-  common_tags                         = local.common_tags
-  django_configuration                = var.django_configuration
-  django_allowed_hosts                = var.domain_name
-  django_allowed_origins              = "https://${var.domain_name}"
-  django_aws_static_bucket_name       = module.storage.static_s3_bucket_name
-  django_db_host                      = module.database.db_proxy_endpoint
-  django_db_name                      = var.db_name
-  django_db_port                      = var.db_port
-  django_db_user                      = var.db_user
-  django_redis_host                   = module.cache.redis_primary_endpoint
-  django_release_version              = var.django_release_version
-  django_settings_module              = var.django_settings_module
-  enable_additional_parameters        = var.enable_additional_parameters
-  environment                         = var.environment
-  next_server_csrf_url                = "https://${var.domain_name}/csrf/"
-  next_server_graphql_url             = "https://${var.domain_name}/graphql/"
-  nextauth_url                        = "https://${var.domain_name}"
-  project_name                        = var.project_name
-  retain_legacy_credential_parameters = var.retain_legacy_credential_parameters
-  slack_bot_token_suffix              = var.slack_bot_token_suffix
+  common_tags                   = local.common_tags
+  django_configuration          = var.django_configuration
+  django_allowed_hosts          = var.domain_name
+  django_allowed_origins        = "https://${var.domain_name}"
+  django_aws_static_bucket_name = module.storage.static_s3_bucket_name
+  django_db_host                = module.database.db_proxy_endpoint
+  django_db_name                = var.db_name
+  django_db_port                = var.db_port
+  django_db_user                = var.db_user
+  django_redis_host             = module.cache.redis_primary_endpoint
+  django_release_version        = var.django_release_version
+  django_settings_module        = var.django_settings_module
+  enable_additional_parameters  = var.enable_additional_parameters
+  environment                   = var.environment
+  next_server_csrf_url          = "https://${var.domain_name}/csrf/"
+  next_server_graphql_url       = "https://${var.domain_name}/graphql/"
+  nextauth_url                  = "https://${var.domain_name}"
+  project_name                  = var.project_name
+  slack_bot_token_suffix        = var.slack_bot_token_suffix
 }
 
 module "secrets" {

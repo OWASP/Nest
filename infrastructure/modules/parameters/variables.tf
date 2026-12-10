@@ -96,12 +96,6 @@ variable "project_name" {
   type        = string
 }
 
-variable "retain_legacy_credential_parameters" {
-  description = "Keep migrated SSM credential parameters until the Secrets Manager cutover is verified."
-  type        = bool
-  default     = true
-}
-
 variable "slack_bot_token_suffix" {
   description = "The Suffix for the Slack bot token."
   type        = string
