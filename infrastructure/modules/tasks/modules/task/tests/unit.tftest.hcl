@@ -4,7 +4,7 @@ variables {
   aws_region                   = "us-east-2"
   command                      = ["/bin/sh", "-c", "echo test"]
   common_tags                  = { Environment = "test", Project = "nest" }
-  container_parameters_arns    = {}
+  container_secrets_refs       = {}
   cpu                          = "256"
   ecs_cluster_arn              = "arn:aws:ecs:us-east-2:123456789012:cluster/test-cluster"
   ecs_tasks_execution_role_arn = "arn:aws:iam::123456789012:role/test-execution-role"
@@ -212,7 +212,7 @@ run "test_task_preserves_mixed_runtime_references" {
   command = plan
 
   variables {
-    container_parameters_arns = {
+    container_secrets_refs = {
       DJANGO_CONFIGURATION = "arn:aws:ssm:us-east-2:123456789012:parameter/nest/test/DJANGO_CONFIGURATION"
       DJANGO_DB_PASSWORD   = "arn:aws:secretsmanager:us-east-2:123456789012:secret:nest-test-db-credentials-AbCdEf:password::"
       SLACK_BOT_TOKEN_TEST = "arn:aws:secretsmanager:us-east-2:123456789012:secret:/nest/test/SLACK_BOT_TOKEN_TEST-AbCdEf"
@@ -223,7 +223,7 @@ run "test_task_preserves_mixed_runtime_references" {
     condition = tomap({
       for secret in jsondecode(aws_ecs_task_definition.task.container_definitions)[0].secrets :
       secret.name => secret.valueFrom
-    }) == var.container_parameters_arns
+    }) == var.container_secrets_refs
     error_message = "Scheduled tasks must preserve SSM configuration, the database password selector, and suffixed Slack variable names."
   }
 }

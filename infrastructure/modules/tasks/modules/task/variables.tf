@@ -14,7 +14,7 @@ variable "common_tags" {
   default     = {}
 }
 
-variable "container_parameters_arns" {
+variable "container_secrets_refs" {
   description = "A Map of environment variable names to SSM and Secrets Manager references."
   type        = map(string)
   default     = {}

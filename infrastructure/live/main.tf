@@ -267,7 +267,7 @@ module "tasks" {
 
   aws_region                    = var.aws_region
   common_tags                   = local.common_tags
-  container_parameters_arns     = local.backend_runtime_secrets_refs
+  container_secrets_refs        = local.backend_runtime_secrets_refs
   ecr_repository_arn            = module.backend.ecr_repository_arn
   ecr_repository_url            = module.backend.ecr_repository_url
   ecs_sg_id                     = module.security.tasks_sg_id
