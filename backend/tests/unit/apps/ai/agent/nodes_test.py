@@ -294,3 +294,77 @@ class TestAgentNodes:
 
         assert eval_result["complete"]
         assert eval_result["feedback"] is None
+
+    @pytest.mark.parametrize(
+        "content",
+        [None, "", "not json at all", "[]", '"plain string"'],
+    )
+    def test_extract_query_metadata_malformed_response(self, nodes, mocker, content):
+        """Malformed LLM output falls back instead of raising."""
+        mocker.patch(
+            "apps.ai.agent.nodes.Prompt.get_metadata_extractor_prompt", return_value="sys prompt"
+        )
+        mock_response = mocker.Mock()
+        mock_response.choices = [mocker.Mock()]
+        mock_response.choices[0].message.content = content
+        nodes.openai_client.chat.completions.create.return_value = mock_response
+
+        metadata = nodes.extract_query_metadata("query")
+
+        assert metadata == {
+            "requested_fields": [],
+            "entity_types": [],
+            "filters": {},
+            "intent": "general query",
+        }
+
+    def test_extract_query_metadata_empty_choices(self, nodes, mocker):
+        """An empty choices list falls back instead of raising IndexError."""
+        mocker.patch(
+            "apps.ai.agent.nodes.Prompt.get_metadata_extractor_prompt", return_value="sys prompt"
+        )
+        mock_response = mocker.Mock()
+        mock_response.choices = []
+        nodes.openai_client.chat.completions.create.return_value = mock_response
+
+        metadata = nodes.extract_query_metadata("query")
+
+        assert metadata["intent"] == "general query"
+
+    @pytest.mark.parametrize(
+        "content",
+        [None, "", "not json at all", "[]", '"plain string"'],
+    )
+    def test_call_evaluator_malformed_response(self, nodes, mocker, content):
+        """Malformed LLM output falls back instead of raising."""
+        nodes.generator.prepare_context.return_value = "ctx"
+        mocker.patch(
+            "apps.ai.agent.nodes.Prompt.get_evaluator_system_prompt", return_value="sys prompt"
+        )
+        mock_response = mocker.Mock()
+        mock_response.choices = [mocker.Mock()]
+        mock_response.choices[0].message.content = content
+        nodes.openai_client.chat.completions.create.return_value = mock_response
+
+        eval_result = nodes.call_evaluator(query="q", answer="a", context_chunks=[])
+
+        assert eval_result == {
+            "complete": False,
+            "feedback": "Evaluator error or invalid response.",
+            "justification": "Evaluator error or invalid response.",
+            "requires_more_context": False,
+        }
+
+    def test_call_evaluator_empty_choices(self, nodes, mocker):
+        """An empty choices list falls back instead of raising IndexError."""
+        nodes.generator.prepare_context.return_value = "ctx"
+        mocker.patch(
+            "apps.ai.agent.nodes.Prompt.get_evaluator_system_prompt", return_value="sys prompt"
+        )
+        mock_response = mocker.Mock()
+        mock_response.choices = []
+        nodes.openai_client.chat.completions.create.return_value = mock_response
+
+        eval_result = nodes.call_evaluator(query="q", answer="a", context_chunks=[])
+
+        assert eval_result["feedback"] == "Evaluator error or invalid response."

@@ -197,6 +197,13 @@ class AgentNodes:
             error_msg = "Prompt with key 'metadata-extractor-prompt' not found."
             raise ObjectDoesNotExist(error_msg)
 
+        fallback = {
+            "requested_fields": [],
+            "entity_types": [],
+            "filters": {},
+            "intent": "general query",
+        }
+
         try:
             response = self.openai_client.chat.completions.create(
                 model=DEFAULT_REASONING_MODEL,
@@ -207,17 +214,12 @@ class AgentNodes:
                 max_tokens=500,
                 temperature=0.7,
             )
-            content = response.choices[0].message.content.strip()
-            content = extract_json_from_markdown(content)
-            return json.loads(content)
+            content = response.choices[0].message.content or ""
+            parsed = json.loads(extract_json_from_markdown(content.strip()))
+        except (AttributeError, IndexError, TypeError, ValueError, openai.OpenAIError):
+            return fallback
 
-        except openai.OpenAIError:
-            return {
-                "requested_fields": [],
-                "entity_types": [],
-                "filters": {},
-                "intent": "general query",
-            }
+        return parsed if isinstance(parsed, dict) else fallback
 
     def call_evaluator(
         self, *, query: str, answer: str, context_chunks: list[dict[str, Any]]
@@ -237,6 +239,13 @@ class AgentNodes:
             error_msg = "Prompt with key 'evaluator-system-prompt' not found."
             raise ObjectDoesNotExist(error_msg)
 
+        fallback = {
+            "complete": False,
+            "feedback": "Evaluator error or invalid response.",
+            "justification": "Evaluator error or invalid response.",
+            "requires_more_context": False,
+        }
+
         try:
             response = self.openai_client.chat.completions.create(
                 model=DEFAULT_REASONING_MODEL,
@@ -247,14 +256,9 @@ class AgentNodes:
                 max_tokens=2000,
                 temperature=0.7,
             )
-            content = response.choices[0].message.content.strip()
-            content = extract_json_from_markdown(content)
-            return json.loads(content)
+            content = response.choices[0].message.content or ""
+            parsed = json.loads(extract_json_from_markdown(content.strip()))
+        except (AttributeError, IndexError, TypeError, ValueError, openai.OpenAIError):
+            return fallback
 
-        except openai.OpenAIError:
-            return {
-                "complete": False,
-                "feedback": "Evaluator error or invalid response.",
-                "justification": "Evaluator error or invalid response.",
-                "requires_more_context": False,
-            }
+        return parsed if isinstance(parsed, dict) else fallback
