@@ -13,6 +13,7 @@ data "aws_caller_identity" "current" {}
 
 locals {
   create_snapshot_schedule_expression               = var.enable_cron_tasks ? "cron(0 06 ? * MON *)" : null
+  crp_recalculate_scores_schedule_expression        = var.enable_cron_tasks ? "cron(30 06 ? * MON *)" : null
   mentorship_sync_modules_data_schedule_expression  = var.enable_cron_tasks ? "cron(30 06 * * ? *)" : null
   slack_sync_data_schedule_expression               = var.enable_cron_tasks ? "cron(0 */6 ? * MON-FRI *)" : null
   sync_data_schedule_expression                     = var.enable_cron_tasks ? "cron(17 05 * * ? *)" : null
@@ -248,6 +249,29 @@ module "owasp_create_snapshot_task" {
   schedule_expression          = local.create_snapshot_schedule_expression
   security_group_ids           = [var.ecs_sg_id]
   task_name                    = "owasp-create-snapshot"
+  use_fargate_spot             = var.use_fargate_spot
+}
+
+module "owasp_crp_recalculate_scores_task" {
+  source = "./modules/task"
+
+  aws_region                   = var.aws_region
+  command                      = ["/bin/sh", "-c", "EXEC_MODE=direct make owasp-crp-recalculate-scores"]
+  common_tags                  = var.common_tags
+  container_parameters_arns    = var.container_parameters_arns
+  cpu                          = var.crp_recalculate_scores_task_cpu
+  ecs_cluster_arn              = aws_ecs_cluster.main.arn
+  ecs_tasks_execution_role_arn = aws_iam_role.ecs_tasks_execution_role.arn
+  environment                  = var.environment
+  event_bridge_role_arn        = aws_iam_role.event_bridge_role.arn
+  image_url                    = "${var.ecr_repository_url}:${var.image_tag}"
+  kms_key_arn                  = var.kms_key_arn
+  memory                       = var.crp_recalculate_scores_task_memory
+  private_subnet_ids           = var.private_subnet_ids
+  project_name                 = var.project_name
+  schedule_expression          = local.crp_recalculate_scores_schedule_expression
+  security_group_ids           = [var.ecs_sg_id]
+  task_name                    = "owasp-crp-recalculate-scores"
   use_fargate_spot             = var.use_fargate_spot
 }
 
