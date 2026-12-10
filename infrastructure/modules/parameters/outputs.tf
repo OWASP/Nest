@@ -1,12 +1,5 @@
-output "django_secret_key" {
-  description = "The Terraform-generated Django secret key."
-  sensitive   = true
-  value       = random_password.django_secret_key.result
-}
-
-output "django_ssm_parameter_arns" {
+output "backend_ssm_parameter_arns" {
   description = "Map of backend configuration names to SSM parameter ARNs."
-  sensitive   = true
   value = merge({
     "DJANGO_ALGOLIA_APPLICATION_ID"  = aws_ssm_parameter.django_algolia_application_id.arn
     "DJANGO_ALLOWED_HOSTS"           = aws_ssm_parameter.django_allowed_hosts.arn
@@ -27,6 +20,12 @@ output "django_ssm_parameter_arns" {
       "DJANGO_GITHUB_APP_INSTALLATION_ID" = aws_ssm_parameter.django_github_app_installation_id[0].arn
     } : {}
   )
+}
+
+output "django_secret_key" {
+  description = "The Terraform-generated Django secret key."
+  sensitive   = true
+  value       = random_password.django_secret_key.result
 }
 
 output "external_secret_values" {
@@ -50,7 +49,6 @@ output "external_secret_values" {
 
 output "frontend_ssm_parameter_arns" {
   description = "Map of frontend configuration names to SSM parameter ARNs."
-  sensitive   = true
   value = {
     "NEXT_SERVER_CSRF_URL"         = aws_ssm_parameter.next_server_csrf_url.arn
     "NEXT_SERVER_DISABLE_SSR"      = aws_ssm_parameter.next_server_disable_ssr.arn

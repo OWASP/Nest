@@ -20,7 +20,7 @@ locals {
     [module.cache.redis_password_secret_arn, module.database.db_credentials_secret_arn],
   ))
   backend_runtime_secrets_refs = merge(
-    module.parameters.django_ssm_parameter_arns,
+    module.parameters.backend_ssm_parameter_arns,
     module.secrets.django_secret_arns,
     {
       DJANGO_DB_PASSWORD    = "${module.database.db_credentials_secret_arn}:password::"
