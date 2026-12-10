@@ -24,8 +24,7 @@ Dependabot opens weekly, grouped version-update PRs on `main` each Thursday for:
 - terraform
 
 Each ecosystem uses a 21-day cooldown so routine bumps wait for mature releases.
-`aquasec/trivy` is excluded from that cooldown so the scanner image can update
-without waiting. Review the PR, ensure CI is green, then merge.
+Review the PR, ensure CI is green, then merge.
 
 Docker updates ignore major bumps for `node`, and major/minor bumps for
 `python`, as configured in Dependabot.
