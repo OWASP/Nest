@@ -642,6 +642,12 @@ class TestSyncIssueComments:
         sync_issue_comments(mock_gh_client, mock_issue)
 
         mock_comment_deps["User"].update_data.assert_called_once_with(gh_comment.user)
+        mock_comment_deps["Comment"].update_data.assert_called_once_with(
+            gh_comment,
+            author=mock_comment_deps["User"].update_data.return_value,
+            content_object=mock_issue,
+            save=False,
+        )
         mock_comment_deps["Comment"].bulk_save.assert_called_once_with(
             [mock_comment_deps["Comment"].update_data.return_value]
         )
