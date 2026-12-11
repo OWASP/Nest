@@ -351,7 +351,7 @@ describe('EditProgramPage', () => {
     jest.advanceTimersByTime(1500)
 
     await waitFor(() => {
-      expect(mockReplace).toHaveBeenCalledWith('/my/mentorship/programs')
+      expect(mockReplace).toHaveBeenCalledWith('/my/mentorship')
     })
 
     jest.useRealTimers()

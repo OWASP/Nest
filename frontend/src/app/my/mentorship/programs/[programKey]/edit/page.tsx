@@ -100,7 +100,7 @@ const EditProgramPage = () => {
         variant: 'solid',
         timeout: 4000,
       })
-      setTimeout(() => router.replace('/my/mentorship/programs'), 1500)
+      setTimeout(() => router.replace('/my/mentorship'), 1500)
     }
   }, [sessionStatus, session, data, queryLoading, router, queryError])
   useEffect(() => {
