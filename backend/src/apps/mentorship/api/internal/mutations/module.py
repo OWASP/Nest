@@ -105,7 +105,7 @@ def _validate_module_name_uniqueness(
     if not key:
         msg = (
             "Module name produces an empty key. "
-            "Please include Latin letters or numbers (for example, A-Z or 0-9)."
+            "Try adding an A-Z letter or a 0-9 digit, for example."
         )
         raise GraphQLError(msg, extensions={"code": "VALIDATION_ERROR", "field": "name"})
     if len(key) > KEY_MAX_LENGTH:
