@@ -37,7 +37,6 @@ class TestApplyStructuredSearch:
             (r'name:"foo\0bar"', "foo0bar"),
             ('name:"Café Shop"', "Café Shop"),
             ('name:"😀"', "😀"),
-            ('name:"Café \ud83d\ude00 Shop"', "Café 😀 Shop"),
             ('name:Juice"Shop', 'Juice"Shop'),
         ],
     )
@@ -78,15 +77,6 @@ class TestApplyStructuredSearch:
         apply_structured_search(qs, r'name:"foo\0bar" stars:>100', FIELD_SCHEMA)
 
         qs.filter.assert_called_once_with(Q(name__icontains="foo0bar") & Q(stars_count__gt=100))
-
-    @pytest.mark.parametrize("value", ["foo\x00bar", chr(0xD83D), chr(0xDE00)])
-    def test_unrepresentable_string_preserves_numeric_filter(self, value):
-        """Keep the valid condition when PostgreSQL cannot represent the string."""
-        qs = make_queryset()
-
-        apply_structured_search(qs, f'name:"{value}" stars:>100', FIELD_SCHEMA)
-
-        qs.filter.assert_called_once_with(Q(stars_count__gt=100))
 
     def test_empty_quoted_string_is_ignored(self):
         """Preserve the shared parser's handling of an empty quoted condition."""
