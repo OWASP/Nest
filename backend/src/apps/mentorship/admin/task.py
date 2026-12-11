@@ -26,7 +26,7 @@ class TaskAdmin(admin.ModelAdmin):
 
     search_fields = (
         "issue__title",
-        "assignee__github_user__login",
+        "assignee__login",
         "module__name",
     )
 
