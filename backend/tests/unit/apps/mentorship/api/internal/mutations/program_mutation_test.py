@@ -746,6 +746,27 @@ class TestUpdateProgram:
         assert "already in use" in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
+    @patch("apps.mentorship.api.internal.mutations.program._validate_program_name_uniqueness")
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_update_program_unchanged_name_skips_name_validation(
+        self, mock_program, mock_validate, mutation
+    ):
+        """Legacy programs with an empty key can still be edited when the name is unchanged."""
+        info = _make_info(MagicMock())
+        input_data = self._make_update_input("日本")
+
+        mock_prog = MagicMock()
+        mock_prog.name = "日本"
+        mock_prog.key = ""
+        mock_prog.has_admin.return_value = True
+        mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
+
+        result = mutation.update_program(info, input_data)
+
+        assert result == mock_prog
+        mock_validate.assert_not_called()
+        mock_prog.save.assert_called_once()
+
     @patch("apps.mentorship.api.internal.mutations.program.Program")
     def test_update_program_with_none_dates(self, mock_program, mutation):
         """Test update succeeds when dates are None (no validation triggered)."""

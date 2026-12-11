@@ -441,6 +441,7 @@ class ModuleMutation:
         )
 
         old_experience_level = module.experience_level
+        original_name = module.name
 
         field_mapping = {
             "name": input_data.name,
@@ -468,9 +469,12 @@ class ModuleMutation:
             logger.warning(msg, exc_info=True)
             raise ObjectDoesNotExist(msg) from err
 
-        module_key = _validate_module_name_uniqueness(
-            module.program, input_data.name, exclude_pk=module.pk
-        )
+        if module.name != original_name:
+            module_key = _validate_module_name_uniqueness(
+                module.program, input_data.name, exclude_pk=module.pk
+            )
+        else:
+            module_key = module.key
 
         if input_data.mentor_logins is not None:
             mentors_to_set = resolve_mentors_from_logins(input_data.mentor_logins)

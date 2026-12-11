@@ -226,6 +226,8 @@ class ProgramMutation:
             logger.warning("Validation error updating program '%s': %s", program.key, msg)
             raise ValidationError(msg)
 
+        original_name = program.name
+
         field_mapping = {
             "name": input_data.name,
             "description": input_data.description,
@@ -243,7 +245,10 @@ class ProgramMutation:
         if input_data.status is not None:
             program.status = input_data.status.value
 
-        program_key = _validate_program_name_uniqueness(program.name, exclude_pk=program.pk)
+        if program.name != original_name:
+            program_key = _validate_program_name_uniqueness(program.name, exclude_pk=program.pk)
+        else:
+            program_key = program.key
 
         resolved_admins = None
         if input_data.admin_logins is not None:

@@ -1750,6 +1750,27 @@ class TestModuleMutationUpdateModule:
     @patch("apps.mentorship.api.internal.mutations.module.Project")
     @patch("apps.mentorship.api.internal.mutations.module.Module")
     @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
+    @patch("apps.mentorship.api.internal.mutations.module._validate_module_name_uniqueness")
+    def test_update_module_unchanged_name_skips_name_validation(
+        self, mock_name_validate, mock_validate, mock_module, mock_project
+    ):
+        """Legacy modules with an empty key can still be edited when the name is unchanged."""
+        info = self._make_info(MagicMock())
+        input_data = self._make_input_data(name="日本")
+        mock_mod = self._setup_update(mock_validate, mock_module, mock_project, input_data)
+        mock_mod.name = "日本"
+        mock_mod.key = ""
+        mock_mod.program.experience_levels = ["advanced"]
+
+        mutation = ModuleMutation()
+        mutation.update_module(info, input_data)
+
+        mock_name_validate.assert_not_called()
+        mock_mod.save.assert_called_once()
+
+    @patch("apps.mentorship.api.internal.mutations.module.Project")
+    @patch("apps.mentorship.api.internal.mutations.module.Module")
+    @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
     def test_update_module_excludes_current_module(self, mock_validate, mock_module, mock_project):
         """Test the uniqueness check excludes the module being updated."""
         info = self._make_info(MagicMock())
