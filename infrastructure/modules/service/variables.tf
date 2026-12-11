@@ -137,12 +137,6 @@ variable "min_count" {
   }
 }
 
-variable "secrets_refs" {
-  description = "Map of environment variable names to SSM and Secrets Manager references."
-  type        = map(string)
-  default     = {}
-}
-
 variable "private_subnet_ids" {
   description = "Private subnet IDs for ECS tasks."
   type        = list(string)
@@ -162,6 +156,12 @@ variable "secret_arns" {
   description = "Secrets Manager ARNs the ECS execution role may read."
   type        = set(string)
   default     = []
+}
+
+variable "secrets_refs" {
+  description = "Map of environment variable names to SSM and Secrets Manager references."
+  type        = map(string)
+  default     = {}
 }
 
 variable "security_group_id" {

@@ -72,5 +72,4 @@ run "parameters_integration_apply" {
     condition     = aws_ssm_parameter.django_secret_key.type == "SecureString"
     error_message = "SSM django_secret_key parameter type must be SecureString."
   }
-
 }

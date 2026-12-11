@@ -131,7 +131,7 @@ run "test_subnet_group_uses_provided_subnets" {
   }
 }
 
-run "test_redis_secret_preserves_auth_token_and_ssm_reference" {
+run "test_redis_secret_preserves_auth_token" {
   command = apply
 
   variables {

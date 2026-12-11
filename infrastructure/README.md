@@ -347,14 +347,6 @@ aws ecs run-task \
 - Update the frontend server (`NEXT_SERVER_*`) parameters using the backend ALB URL from Terraform outputs.
 - Populate all `DJANGO_*` parameters that have `to-be-set-in-aws-console` value.
 
-1. **Sync Secrets Manager**:
-
-- Apply the changes to copy the updated credentials into Secrets Manager:
-
-    ```bash
-    terraform apply
-    ```
-
 1. **Restart Backend ECS Tasks**:
 
 - Force a new deployment to pick up the updated configuration:
