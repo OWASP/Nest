@@ -178,7 +178,9 @@ class TestOwaspAggregateProjects:
             command.stdout = mock.MagicMock()
             command.handle(offset=0)
         mock_bulk_save.assert_called()
-        assert mock_project.released_at is None
+        assert mock_project.pushed_at == "2024-12-28T00:00:00Z"
+        assert mock_project.released_at == "2024-01-01T00:00:00Z"
+        assert mock_project.updated_at == mock_project.pushed_at
 
     @mock.patch.dict("os.environ", {"GITHUB_TOKEN": "test-token"})
     @mock.patch.object(Project, "bulk_save", autospec=True)
@@ -265,7 +267,7 @@ class TestOwaspAggregateProjects:
 
         mock_bulk_save.assert_called_once_with([mock_project])
         assert mock_project.pushed_at is None
-        assert mock_project.released_at is None
+        assert mock_project.released_at == "2024-01-01T00:00:00Z"
         assert mock_project.updated_at is None
         assert mock_project.commits_count == 0
         assert mock_project.stars_count == 0
