@@ -31,12 +31,6 @@ class Command(BaseCommand):
             "unanswered_issues_count": 6.0,
             "unassigned_issues_count": 6.0,
         }
-        backward_timestamp_fields = {
-            "last_commit_days": "last_committed_at",
-            "last_pull_request_days": "pull_request_last_created_at",
-            "last_release_days": "last_released_at",
-            "owasp_page_last_update_days": "owasp_page_last_updated_at",
-        }
 
         project_health_metrics = []
         project_health_requirements = {
@@ -60,10 +54,10 @@ class Command(BaseCommand):
                     score += weight
 
             for field, weight in backward_fields.items():
-                timestamp_field = backward_timestamp_fields.get(field)
-                if timestamp_field and getattr(metric, timestamp_field) is None:
+                metric_value = getattr(metric, field)
+                if metric_value is None:
                     continue
-                if int(getattr(metric, field)) <= int(getattr(requirements, field)):
+                if int(metric_value) <= int(getattr(requirements, field)):
                     score += weight
 
             metric.score = score

@@ -132,7 +132,7 @@ describe('HealthMetrics', () => {
       render(<HealthMetrics data={getMockIncompleteHealthMetric()} />)
       const barChart = screen.getByTestId('BarChart')
       const props = JSON.parse(barChart.dataset.props || '{}')
-      expect(props.days).toEqual([0, 0])
+      expect(props.days).toEqual([null, null])
       expect(props.requirements).toEqual([0, 0])
     })
 

@@ -3,7 +3,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from django.core.management import call_command
-from django.utils import timezone
 
 from apps.owasp.management.commands.owasp_update_project_health_scores import Command
 from apps.owasp.models.project_health_metrics import ProjectHealthMetrics
@@ -85,38 +84,23 @@ class TestUpdateProjectHealthMetricsScoreCommand:
         assert "Updating score for project: Test Project" in self.stdout.getvalue()
 
     @pytest.mark.parametrize(
-        ("timestamp_overrides", "issue_count", "expected_score"),
+        ("day_overrides", "issue_count", "expected_score"),
         [
             ({}, 0, 18.0),
-            ({"last_committed_at": timezone.now()}, 100, 6.0),
-            ({"pull_request_last_created_at": timezone.now()}, 100, 6.0),
-            ({"last_released_at": timezone.now()}, 100, 6.0),
-            ({"owasp_page_last_updated_at": timezone.now()}, 100, 6.0),
+            ({"last_commit_days": 0}, 100, 6.0),
+            ({"last_pull_request_days": 0}, 100, 6.0),
+            ({"last_release_days": 0}, 100, 6.0),
+            ({"owasp_page_last_update_days": 0}, 100, 6.0),
         ],
     )
-    def test_handle_null_timestamps_scoring(
-        self, timestamp_overrides, issue_count, expected_score
-    ):
-        """Skip backward fields with null timestamps while scoring present ones."""
+    def test_handle_null_timestamps_scoring(self, day_overrides, issue_count, expected_score):
+        """Skip backward fields with null day values while scoring present ones."""
         mock_metric = MagicMock(spec=ProjectHealthMetrics)
         mock_metric.project.level = "test_level"
         mock_metric.project.name = "Test Project"
 
         for field in (
-            "created_at",
-            "last_committed_at",
-            "pull_request_last_created_at",
-            "last_released_at",
-            "owasp_page_last_updated_at",
-        ):
-            setattr(mock_metric, field, timestamp_overrides.get(field))
-
-        for field in (
             "age_days",
-            "last_commit_days",
-            "last_pull_request_days",
-            "last_release_days",
-            "owasp_page_last_update_days",
             "contributors_count",
             "forks_count",
             "open_pull_requests_count",
@@ -126,6 +110,14 @@ class TestUpdateProjectHealthMetricsScoreCommand:
             "total_releases_count",
         ):
             setattr(mock_metric, field, 0)
+
+        for field in (
+            "last_commit_days",
+            "last_pull_request_days",
+            "last_release_days",
+            "owasp_page_last_update_days",
+        ):
+            setattr(mock_metric, field, day_overrides.get(field))
 
         mock_metric.is_funding_requirements_compliant = False
         mock_metric.is_leader_requirements_compliant = False

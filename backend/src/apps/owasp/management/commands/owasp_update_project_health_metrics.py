@@ -1,5 +1,6 @@
 """A command to update OWASP project health metrics."""
 
+from django.core.management import call_command
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
@@ -31,7 +32,14 @@ METRIC_PROJECT_FIELD_MAPPING = {
 class Command(BaseCommand):
     help = "Update OWASP project health metrics."
 
-    def _build_metrics(self, active_projects, now) -> list[ProjectHealthMetrics]:
+    def handle(self, *args, **options):
+        now = timezone.now()
+        active_projects = Project.objects.filter(is_active=True).select_related("owasp_repository")
+        ProjectHealthMetrics.bulk_save(self.build_metrics(active_projects, now))
+        self.stdout.write(self.style.SUCCESS("Evaluated projects health metrics successfully. "))
+        call_command("owasp_update_project_health_scores", stdout=self.stdout, stderr=self.stderr)
+
+    def build_metrics(self, active_projects, now) -> list[ProjectHealthMetrics]:
         """Build health metrics instances for active projects."""
         existing_metrics = {
             metric.project_id: metric
@@ -53,9 +61,3 @@ class Command(BaseCommand):
             project_health_metrics.append(metrics)
 
         return project_health_metrics
-
-    def handle(self, *args, **options):
-        now = timezone.now()
-        active_projects = Project.objects.filter(is_active=True).select_related("owasp_repository")
-        ProjectHealthMetrics.bulk_save(self._build_metrics(active_projects, now))
-        self.stdout.write(self.style.SUCCESS("Evaluated projects health metrics successfully. "))
