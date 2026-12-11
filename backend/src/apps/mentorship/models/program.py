@@ -103,6 +103,14 @@ class Program(MatchingAttributes, ProgramIndexMixin, StartEndRange, TimestampedM
 
         return self.admins.filter(query).exists()
 
+    def is_accessible_by(self, user) -> bool:
+        """Check if the program is published or accessible to the given user.
+
+        Returns True if the program is published or the user has any role in it,
+        False otherwise.
+        """
+        return self.status == Program.ProgramStatus.PUBLISHED or self.user_has_access(user)
+
     def user_has_access(self, user) -> bool:
         """Check if the given user has any role (admin, mentor, or mentee) here.
 
