@@ -1661,6 +1661,8 @@ class TestModuleMutationReorderModules:
 class TestModuleMutationMenteeDeadline:
     """Tests for mentee-specific deadline permission in set_task_deadline."""
 
+    DEADLINE = datetime(2025, 12, 1, tzinfo=UTC)
+
     def _make_info(self, user):
         info = MagicMock()
         info.context.request.user = user
@@ -1777,7 +1779,7 @@ class TestModuleMutationMenteeDeadline:
             module_key="mod-1",
             program_key="prog-1",
             issue_id=GlobalID("IssueNode", "1"),
-            deadline_at=datetime(2025, 12, 1, tzinfo=UTC),
+            deadline_at=self.DEADLINE,
         )
 
     def test_mentee_can_set_deadline_when_assignee(self, deadline_mocks):
@@ -1824,4 +1826,6 @@ class TestModuleMutationMenteeDeadline:
         self._set_deadline(MagicMock())
         called = [c.kwargs["assignee"] for c in mock_task.objects.get_or_create.call_args_list]
         assert called == assignees
-        assert len(mock_task.objects.bulk_update.call_args[0][0]) == 2
+        updated_tasks, updated_fields = mock_task.objects.bulk_update.call_args.args
+        assert [task.deadline_at for task in updated_tasks] == [self.DEADLINE, self.DEADLINE]
+        assert "deadline_at" in updated_fields
