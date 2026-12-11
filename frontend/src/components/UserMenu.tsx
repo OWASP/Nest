@@ -122,7 +122,13 @@ export default function UserMenu({
         aria-haspopup="true"
         aria-controls={dropdownId}
         aria-label="User menu"
-        className="flex w-auto cursor-pointer items-center gap-1 focus:outline-hidden sm:gap-2"
+        className={cn(
+          'flex cursor-pointer items-center focus:outline-hidden focus-visible:ring-2 focus-visible:ring-white',
+          isDrawer
+            ? 'h-14 w-full gap-3 rounded-md bg-[#87a1bc] px-3 text-left hover:ring-1 hover:ring-[#b0c7de] dark:bg-slate-900 dark:hover:ring-[#46576b]'
+            : 'w-auto gap-1 sm:gap-2'
+        )}
+
         disabled={isLoggingOut}
       >
         <div className="h-10 w-10 shrink-0 overflow-hidden rounded-full">
@@ -134,8 +140,18 @@ export default function UserMenu({
             className="h-full w-full object-cover"
           />
         </div>
-        <div className="hidden flex-col items-start leading-tight sm:flex">
-          <span className="max-w-32 truncate text-sm font-semibold text-slate-800 dark:text-slate-200">
+        <div
+          className={cn(
+            'flex-col items-start leading-tight',
+            isDrawer ? 'flex min-w-0 flex-1' : 'hidden sm:flex'
+          )}
+        >
+          <span
+            className={cn(
+              'truncate text-sm font-semibold text-slate-800 dark:text-slate-200',
+              isDrawer ? 'w-full' : 'max-w-32'
+            )}
+          >
             {session?.user?.name}
           </span>
           <span className="w-full truncate text-xs text-slate-700 dark:text-slate-400">
@@ -143,7 +159,13 @@ export default function UserMenu({
           </span>
         </div>
         <svg
-          className={`hidden h-4 w-4 text-slate-500 transition-transform md:block dark:text-slate-400 ${isOpen ? 'rotate-180' : ''}`}
+          aria-hidden="true"
+          focusable="false"
+          className={cn(
+            'h-4 w-4 shrink-0 text-slate-500 transition-transform dark:text-slate-400',
+            isDrawer ? 'block' : 'hidden md:block',
+            isOpen && 'rotate-180'
+          )}
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
