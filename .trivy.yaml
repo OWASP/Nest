@@ -29,9 +29,7 @@ scan:
     - '**/.semgrep-cache'
     - '**/.terraform'
     - '**/.trivy-cache'
-    - '**/.venv'
     - '**/coverage'
-    - '**/node_modules'
     - '**/staticfiles'
   skip-files:
     - '**/.env'
