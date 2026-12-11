@@ -17,7 +17,7 @@ def api_mentorship_queries() -> MentorshipQuery:
 
 @pytest.fixture
 def mock_info() -> MagicMock:
-    """Fixture for a mock strawberry.Info object with an authenticated user."""
+    """Return a mock strawberry.Info object with an authenticated user."""
     mock_github_user = MagicMock(spec=GithubUser, id=1, login="testuser")
     mock_user = MagicMock(id=1)
     mock_user.github_user = mock_github_user
@@ -31,7 +31,7 @@ def mock_info() -> MagicMock:
 
 @pytest.fixture
 def mock_anonymous_info() -> MagicMock:
-    """Fixture for a mock strawberry.Info object with an anonymous user."""
+    """Return a mock strawberry.Info object with an anonymous user."""
     mock_user = MagicMock(id=None)
     mock_user.is_authenticated = False
     mock_user.github_user = None
