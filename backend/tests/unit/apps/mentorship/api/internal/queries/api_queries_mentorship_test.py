@@ -42,14 +42,10 @@ def mock_anonymous_info() -> MagicMock:
     return info
 
 
-def _build_mock_module(
-    status: object = Program.ProgramStatus.PUBLISHED,
-    *,
-    has_access: bool = False,
-) -> MagicMock:
-    """Create a mock Module with an attached Program of the given status."""
-    mock_program = MagicMock(spec=Program, status=status)
-    mock_program.user_has_access.return_value = has_access
+def build_mock_module(*, is_accessible: bool = True) -> MagicMock:
+    """Create a mock Module with an attached Program of the given accessibility."""
+    mock_program = MagicMock(spec=Program)
+    mock_program.is_accessible_by.return_value = is_accessible
     return MagicMock(spec=Module, id=1, program=mock_program)
 
 
@@ -215,7 +211,7 @@ class TestGetMenteeDetails:
         api_mentorship_queries,
     ) -> None:
         """Test successful retrieval of mentee details."""
-        mock_module = _build_mock_module(Program.ProgramStatus.PUBLISHED)
+        mock_module = build_mock_module()
         mock_module_only = mock_module_select_related.return_value.only
         mock_module_only.return_value.get.return_value = mock_module
 
@@ -272,7 +268,7 @@ class TestGetMenteeDetails:
         api_mentorship_queries,
     ) -> None:
         """Test that draft program mentee details are hidden from unauthorized users."""
-        mock_module = _build_mock_module(Program.ProgramStatus.DRAFT, has_access=False)
+        mock_module = build_mock_module(is_accessible=False)
         mock_module_select_related.return_value.only.return_value.get.return_value = mock_module
 
         result = api_mentorship_queries.get_mentee_details(
@@ -283,7 +279,7 @@ class TestGetMenteeDetails:
         )
 
         assert result is None
-        mock_module.program.user_has_access.assert_called_once_with(
+        mock_module.program.is_accessible_by.assert_called_once_with(
             mock_anonymous_info.context.request.user
         )
         mock_github_user_only.assert_not_called()
@@ -302,7 +298,7 @@ class TestGetMenteeDetails:
         api_mentorship_queries,
     ) -> None:
         """Test that authorized program members can view draft program mentee details."""
-        mock_module = _build_mock_module(Program.ProgramStatus.DRAFT, has_access=True)
+        mock_module = build_mock_module(is_accessible=True)
         mock_module_select_related.return_value.only.return_value.get.return_value = mock_module
 
         mock_github_user = MagicMock(
@@ -325,7 +321,9 @@ class TestGetMenteeDetails:
 
         assert isinstance(result, MenteeNode)
         assert result.login == "test_mentee"
-        mock_module.program.user_has_access.assert_called_once_with(mock_info.context.request.user)
+        mock_module.program.is_accessible_by.assert_called_once_with(
+            mock_info.context.request.user
+        )
 
     @patch("apps.mentorship.api.internal.queries.mentorship.Module.objects.select_related")
     def test_get_mentee_details_module_does_not_exist(
@@ -356,7 +354,7 @@ class TestGetMenteeDetails:
     ) -> None:
         """Test when the GitHub user does not exist."""
         mock_module_select_related.return_value.only.return_value.get.return_value = (
-            _build_mock_module()
+            build_mock_module()
         )
         mock_github_user_only.return_value.get.side_effect = GithubUser.DoesNotExist
 
@@ -382,7 +380,7 @@ class TestGetMenteeDetails:
     ) -> None:
         """Test when the mentee does not exist."""
         mock_module_select_related.return_value.only.return_value.get.return_value = (
-            _build_mock_module()
+            build_mock_module()
         )
         mock_github_user_only.return_value.get.return_value = MagicMock(
             spec=GithubUser, login="test_mentee"
@@ -413,7 +411,7 @@ class TestGetMenteeDetails:
     ) -> None:
         """Test when the mentee is not enrolled in the module."""
         mock_module_select_related.return_value.only.return_value.get.return_value = (
-            _build_mock_module()
+            build_mock_module()
         )
         mock_github_user_only.return_value.get.return_value = MagicMock(
             spec=GithubUser, login="test_mentee"
@@ -451,7 +449,7 @@ class TestGetMenteeModuleIssues:
     ) -> None:
         """Test successful retrieval of mentee module issues."""
         mock_prefetch.return_value = MagicMock()
-        mock_module = _build_mock_module(Program.ProgramStatus.PUBLISHED)
+        mock_module = build_mock_module()
         mock_module_only = mock_module_select_related.return_value.only
         mock_module_only.return_value.get.return_value = mock_module
 
@@ -512,7 +510,7 @@ class TestGetMenteeModuleIssues:
         api_mentorship_queries,
     ) -> None:
         """Test that draft program mentee issues are hidden from unauthorized users."""
-        mock_module = _build_mock_module(Program.ProgramStatus.DRAFT, has_access=False)
+        mock_module = build_mock_module(is_accessible=False)
         mock_module_select_related.return_value.only.return_value.get.return_value = mock_module
 
         result = api_mentorship_queries.get_mentee_module_issues(
@@ -523,7 +521,7 @@ class TestGetMenteeModuleIssues:
         )
 
         assert result == []
-        mock_module.program.user_has_access.assert_called_once_with(
+        mock_module.program.is_accessible_by.assert_called_once_with(
             mock_anonymous_info.context.request.user
         )
         mock_github_user_only.assert_not_called()
@@ -545,7 +543,7 @@ class TestGetMenteeModuleIssues:
     ) -> None:
         """Test that authorized program members can view draft program mentee issues."""
         mock_prefetch.return_value = MagicMock()
-        mock_module = _build_mock_module(Program.ProgramStatus.DRAFT, has_access=True)
+        mock_module = build_mock_module(is_accessible=True)
         mock_module_select_related.return_value.only.return_value.get.return_value = mock_module
 
         mock_github_user = MagicMock(spec=GithubUser, id=1, login="test_mentee")
@@ -571,7 +569,9 @@ class TestGetMenteeModuleIssues:
         )
 
         assert result == [mock_issue1]
-        mock_module.program.user_has_access.assert_called_once_with(mock_info.context.request.user)
+        mock_module.program.is_accessible_by.assert_called_once_with(
+            mock_info.context.request.user
+        )
 
     @patch("apps.mentorship.api.internal.queries.mentorship.Module.objects.select_related")
     def test_get_mentee_module_issues_module_does_not_exist(
@@ -602,7 +602,7 @@ class TestGetMenteeModuleIssues:
     ) -> None:
         """Test when the GitHub user does not exist."""
         mock_module_select_related.return_value.only.return_value.get.return_value = (
-            _build_mock_module()
+            build_mock_module()
         )
         mock_github_user_only.return_value.get.side_effect = GithubUser.DoesNotExist
 
@@ -628,7 +628,7 @@ class TestGetMenteeModuleIssues:
     ) -> None:
         """Test when the mentee does not exist."""
         mock_module_select_related.return_value.only.return_value.get.return_value = (
-            _build_mock_module()
+            build_mock_module()
         )
         mock_github_user_only.return_value.get.return_value = MagicMock(
             spec=GithubUser, login="test_mentee"
@@ -659,7 +659,7 @@ class TestGetMenteeModuleIssues:
     ) -> None:
         """Test when the mentee is not enrolled in the module."""
         mock_module_select_related.return_value.only.return_value.get.return_value = (
-            _build_mock_module()
+            build_mock_module()
         )
         mock_github_user_only.return_value.get.return_value = MagicMock(
             spec=GithubUser, login="test_mentee"
@@ -693,7 +693,7 @@ class TestGetMenteeModuleIssues:
     ) -> None:
         """Test pagination for mentee module issues."""
         mock_prefetch.return_value = MagicMock()
-        mock_module = _build_mock_module()
+        mock_module = build_mock_module()
         mock_module_select_related.return_value.only.return_value.get.return_value = mock_module
 
         mock_github_user = MagicMock(spec=GithubUser, id=1, login="test_mentee")
@@ -750,7 +750,7 @@ class TestGetMenteeModuleIssues:
     ) -> None:
         """If offset is beyond available issues, expect an empty list (current behavior)."""
         mock_prefetch.return_value = MagicMock()
-        mock_module = _build_mock_module()
+        mock_module = build_mock_module()
         mock_module_select_related.return_value.only.return_value.get.return_value = mock_module
 
         mock_github_user = MagicMock(spec=GithubUser, id=1, login="test_mentee")
