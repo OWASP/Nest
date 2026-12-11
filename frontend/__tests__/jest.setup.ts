@@ -120,14 +120,6 @@ jest.mock('next/image', () => ({
 
 beforeAll(() => {
   if (globalThis !== undefined) {
-    jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
-      return setTimeout(cb, 0)
-    })
-    // Pair with the requestAnimationFrame mock above so pending callbacks can be cancelled.
-    jest.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation((id) => {
-      clearTimeout(id)
-    })
-
     Object.defineProperty(globalThis, 'runAnimationFrameCallbacks', {
       value: () => {},
       configurable: true,
@@ -143,6 +135,14 @@ beforeAll(() => {
 })
 
 beforeEach(() => {
+  // Installed before every test so a jest.restoreAllMocks() call can't leave them unpaired.
+  jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
+    return setTimeout(cb, 0)
+  })
+  jest.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation((id) => {
+    clearTimeout(id)
+  })
+
   jest.spyOn(console, 'error').mockImplementation((...args) => {
     throw new Error(`Console error: ${args.join(' ')}`)
   })
