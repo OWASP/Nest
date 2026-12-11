@@ -456,7 +456,7 @@ make security-scan
 This command runs:
 
 - SAST (Semgrep)
-- Repository scanning for secrets and misconfigurations (Trivy)
+- Repository scanning for secrets, misconfigurations, and vulnerabilities (Trivy)
 - Dependency scanning for known vulnerabilities (package audits, CVE Lite CLI, Trivy, and OSV-Scanner)
 - Container image scans for backend and frontend
 - DAST (ZAP baseline scan against the running frontend)
