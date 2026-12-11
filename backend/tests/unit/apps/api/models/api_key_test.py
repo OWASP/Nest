@@ -56,23 +56,24 @@ class TestApiKeyModel:
         result = ApiKey.authenticate(raw_key)
 
         assert result is mock_api_key
+        mock_select_related.assert_called_once_with("user")
         mock_select_related.return_value.get.assert_called_once_with(
             hash=ApiKey.generate_hash_key(raw_key)
         )
         mock_filter.assert_called_once_with(pk=mock_api_key.pk)
         mock_filter.return_value.update.assert_called_once()
 
+    @patch("apps.api.models.api_key.ApiKey.objects.filter")
     @patch("apps.api.models.api_key.ApiKey.objects.select_related")
-    def test_authenticate_failure_invalid_key(self, mock_select_related):
-        """Test authentication failure when the key is not valid."""
-        raw_key = "invalid_key"
-        mock_api_key = MagicMock(spec=ApiKey)
-        mock_api_key.is_valid = False
-        mock_select_related.return_value.get.return_value = mock_api_key
+    def test_authenticate_inactive_owner(self, mock_select_related, mock_filter):
+        """Reject an inactive owner's key without recording usage."""
+        mock_select_related.return_value.get.return_value = ApiKey(
+            expires_at=timezone.now() + timedelta(days=1),
+            user=User(is_active=False),
+        )
 
-        result = ApiKey.authenticate(raw_key)
-
-        assert result is None
+        assert ApiKey.authenticate("inactive_owner_key") is None
+        mock_filter.return_value.update.assert_not_called()
 
     @patch("apps.api.models.api_key.ApiKey.objects.select_related")
     def test_authenticate_failure_does_not_exist(self, mock_select_related):
@@ -87,7 +88,7 @@ class TestApiKeyModel:
 
     @pytest.mark.parametrize("is_active", [True, False], ids=["active-owner", "inactive-owner"])
     def test_is_valid_depends_on_owner_status(self, is_active):
-        """An otherwise valid key follows its owner's account status."""
+        """Test that API key validity depends on the owner's account status."""
         key = ApiKey(expires_at=timezone.now() + timedelta(days=1), user=User(is_active=is_active))
         assert key.is_valid is is_active
 
