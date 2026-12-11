@@ -85,7 +85,10 @@ class TestContributeHandler:
 
         blocks = get_blocks(presentation=presentation)
 
-        assert "Extended search over 100 open issues" in blocks[-1]["text"]["text"]
+        assert any(
+            "Extended search over 100 open issues" in block.get("text", {}).get("text", "")
+            for block in blocks
+        )
 
     def test_get_blocks_without_feedback(self, setup_mocks, mock_contribute_data):
         setup_mocks["get_issues"].return_value = mock_contribute_data
@@ -95,14 +98,21 @@ class TestContributeHandler:
 
         assert not any("Extended search" in str(block) for block in blocks)
 
-    def test_get_blocks_with_pagination_on_page_2(self, setup_mocks, mock_contribute_data):
-        """Test that pagination buttons are added on page 2."""
+    def test_get_blocks_pagination(
+        self, mocker, setup_mocks, mock_contribute_data, pagination_case, action_buttons
+    ):
+        """Keep every result page reachable without offering a page past the end."""
+        total_pages, page, expected_buttons = pagination_case
+        mock_contribute_data["nbPages"] = total_pages
         setup_mocks["get_issues"].return_value = mock_contribute_data
-        presentation = EntityPresentation(include_pagination=True)
+        presentation = EntityPresentation(include_pagination=True, include_feedback=False)
 
-        blocks = get_blocks(page=2, presentation=presentation)
+        blocks = get_blocks(page=page, presentation=presentation)
 
-        assert any(block.get("type") == "actions" for block in blocks)
+        setup_mocks["get_issues"].assert_called_once_with(
+            "", attributes=mocker.ANY, limit=10, page=page
+        )
+        assert action_buttons(blocks) == expected_buttons
 
     def test_get_blocks_without_pagination_buttons(self, setup_mocks, mock_contribute_data):
         """Test that no pagination buttons are added when include_pagination is disabled."""
