@@ -4,7 +4,13 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { render } from 'wrappers/testUtil'
 import ChaptersPage from 'app/chapters/page'
+import { AppError, handleAppError } from 'app/global-error'
 import { fetchAlgoliaData } from 'server/fetchAlgoliaData'
+
+jest.mock('app/global-error', () => ({
+  ...jest.requireActual('app/global-error'),
+  handleAppError: jest.fn(),
+}))
 
 jest.mock('server/fetchAlgoliaData', () => ({
   fetchAlgoliaData: jest.fn(),
@@ -82,6 +88,22 @@ describe('ChaptersPage Component', () => {
     expect(screen.getByText('This is a summary of Chapter 1.')).toBeInTheDocument()
     const viewButton = screen.getByText('View Details')
     expect(viewButton).toBeInTheDocument()
+  })
+
+  test('reports a map request failure while still rendering the chapter list', async () => {
+    const error = new AppError(503, 'Search service error')
+    jest.mocked(fetchAlgoliaData).mockImplementation(async (_index, _query, _page, hitsPerPage) => {
+      if (hitsPerPage === 1000) {
+        throw error
+      }
+
+      return { hits: mockChapterData.chapters, totalPages: 1 }
+    })
+
+    render(<ChaptersPage />)
+
+    expect(await screen.findByText('Chapter 1')).toBeInTheDocument()
+    expect(handleAppError).toHaveBeenCalledWith(error)
   })
 
   test('displays "No chapters found" when there are no chapters', async () => {
