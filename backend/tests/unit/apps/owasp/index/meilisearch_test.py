@@ -1,5 +1,9 @@
 from unittest.mock import MagicMock, Mock, patch
 
+import pytest
+from django.core.cache import cache
+
+from apps.common.search.backends.base import SearchBackendError
 from apps.common.search.translation import SORTABLE_FIELDS
 from apps.owasp.index import meilisearch as chapter_index
 
@@ -166,6 +170,18 @@ class TestIndexChapters:
             "/indexes/test_chapters/documents/delete-batch",
             ["2"],
         )
+
+    def test_refuses_to_run_while_another_reindex_holds_the_lock(self):
+        cache.add("meilisearch-reindex-lock:chapters", "1", 60)
+        backend = Mock()
+
+        try:
+            with pytest.raises(SearchBackendError, match="already running"):
+                chapter_index.index_chapters(backend=backend)
+        finally:
+            cache.delete("meilisearch-reindex-lock:chapters")
+
+        backend.request.assert_not_called()
 
 
 def build_project(**kwargs):
