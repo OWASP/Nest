@@ -77,11 +77,21 @@ class MentorshipQuery:
 
     @strawberry.field
     def get_mentee_details(
-        self, program_key: str, module_key: str, mentee_key: str
+        self,
+        info: strawberry.Info,
+        program_key: str,
+        module_key: str,
+        mentee_key: str,
     ) -> MenteeNode | None:
         """Get detailed information about a mentee in a specific module."""
         try:
-            module = Module.objects.only("id").get(key=module_key, program__key=program_key)
+            module = (
+                Module.objects.select_related("program")
+                .only("id", "program__id", "program__status")
+                .get(key=module_key, program__key=program_key)
+            )
+            if not module.program.is_accessible_by(info.context.request.user):
+                return None
 
             github_user = GithubUser.objects.only("login", "name", "avatar_url", "bio").get(
                 login=mentee_key
@@ -116,9 +126,11 @@ class MentorshipQuery:
     @strawberry.field
     def get_mentee_module_issues(
         self,
+        info: strawberry.Info,
         program_key: str,
         module_key: str,
         mentee_key: str,
+        *,
         limit: int = 20,
         offset: int = 0,
     ) -> list[IssueNode]:
@@ -129,7 +141,13 @@ class MentorshipQuery:
         offset = max(0, offset)
 
         try:
-            module = Module.objects.only("id").get(key=module_key, program__key=program_key)
+            module = (
+                Module.objects.select_related("program")
+                .only("id", "program__id", "program__status")
+                .get(key=module_key, program__key=program_key)
+            )
+            if not module.program.is_accessible_by(info.context.request.user):
+                return []
 
             github_user = GithubUser.objects.only("id").get(login=mentee_key)
 
