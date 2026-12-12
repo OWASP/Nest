@@ -6,6 +6,9 @@ import re
 
 SORT_ORDERS = ("asc", "desc")
 NUMERIC_RE = re.compile(r"^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$")
+# Facet attributes are document field names. Anything else would end up inside the
+# filter expression, so the shape is checked before the expression is built.
+ATTRIBUTE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]*$")
 
 # Sort keys the frontend sends, per index, taken from
 # frontend/src/utils/sortingOptions.ts. Each one maps to an ``idx_`` document field.
@@ -91,8 +94,16 @@ def _condition(expression: str) -> str | None:
     attribute = attribute.strip()
     value = value.strip()
 
-    if not separator or not attribute:
+    if not separator or not ATTRIBUTE_RE.match(attribute):
         return None
+
+    # Algolia reads a leading minus as "not this value". An escaped minus is a literal
+    # one, and keeps the equality comparison.
+    if value.startswith("\\-"):
+        return f"{attribute} = {_literal(value[1:])}"
+
+    if value.startswith("-"):
+        return f"{attribute} != {_literal(value[1:])}"
 
     return f"{attribute} = {_literal(value)}"
 
