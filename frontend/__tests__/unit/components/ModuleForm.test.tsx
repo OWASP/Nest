@@ -3,6 +3,7 @@
  * Targeting 90-95% code coverage.
  */
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import '@testing-library/jest-dom'
 import React from 'react'
 import ModuleForm, { ProjectSelector } from 'components/ModuleForm'
@@ -258,6 +259,7 @@ jest.mock('components/forms/shared/FormTextInput', () => ({
     onValueChange,
     error,
     touched,
+    disabled,
   }: {
     id: string
     label: string
@@ -265,6 +267,7 @@ jest.mock('components/forms/shared/FormTextInput', () => ({
     onValueChange: (value: string) => void
     error?: string
     touched?: boolean
+    disabled?: boolean
   }) => (
     <div data-testid={`text-input-${id}`}>
       <label htmlFor={id}>{label}</label>
@@ -272,6 +275,7 @@ jest.mock('components/forms/shared/FormTextInput', () => ({
         id={id}
         type="text"
         value={value}
+        disabled={disabled}
         onChange={(e) => onValueChange(e.target.value)}
         data-testid={`input-${id}`}
       />
@@ -618,6 +622,11 @@ describe('ModuleForm', () => {
       renderModuleForm({ loading: false })
       expect(screen.getByTestId('submit-button')).not.toBeDisabled()
     })
+
+    it('disables the name field while loading', () => {
+      renderModuleForm({ loading: true })
+      expect(screen.getByLabelText('Name')).toBeDisabled()
+    })
   })
 
   describe('Mutation Error Display (validationErrors prop)', () => {
@@ -664,6 +673,56 @@ describe('ModuleForm', () => {
       expect(screen.getByTestId('module-name-error')).toHaveTextContent(
         'This module name already exists in this program.'
       )
+    })
+
+    it('clears mutation error for name field when name input changes', async () => {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+      const { rerender } = render(
+        <ModuleForm
+          formData={validFormData}
+          setFormData={mockSetFormData}
+          onSubmit={mockOnSubmit}
+          loading={false}
+          title="Create Module"
+        />
+      )
+
+      const form = document.querySelector('form')
+      fireEvent.submit(form!)
+
+      rerender(
+        <ModuleForm
+          formData={validFormData}
+          setFormData={mockSetFormData}
+          onSubmit={mockOnSubmit}
+          loading={false}
+          title="Create Module"
+          validationErrors={{
+            name: "This name produces the key 'test-module', which is already in use by another module in this program.",
+          }}
+        />
+      )
+
+      expect(screen.getByTestId('module-name-error')).toBeInTheDocument()
+
+      const nameInput = screen.getByLabelText('Name')
+      await user.type(nameInput, ' 2')
+
+      await waitFor(() => {
+        expect(screen.queryByTestId('module-name-error')).not.toBeInTheDocument()
+      })
+    })
+
+    it('disables the name input while the form is submitting', () => {
+      renderModuleForm({ formData: validFormData, loading: true })
+
+      expect(screen.getByLabelText('Name')).toBeDisabled()
+    })
+
+    it('enables the name input when the form is not submitting', () => {
+      renderModuleForm({ formData: validFormData, loading: false })
+
+      expect(screen.getByLabelText('Name')).toBeEnabled()
     })
 
     it('does not display mutation error when validationErrors is empty', () => {
