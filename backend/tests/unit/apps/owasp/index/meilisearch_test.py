@@ -6,6 +6,7 @@ from apps.owasp.index import meilisearch as chapter_index
 
 def build_chapter(**kwargs):
     chapter = MagicMock()
+    chapter.id = kwargs.get("id", 1)
     chapter.idx_geo_location = kwargs.get("idx_geo_location", (51.5074, -0.1278))
     chapter.is_indexable = kwargs.get("is_indexable", True)
     chapter.idx_key = kwargs.get("idx_key", "london")
@@ -22,6 +23,11 @@ class TestBuildChapterDocument:
 
         for field in chapter_index.ChapterIndex.fields:
             assert field in document
+
+    def test_carries_the_model_primary_key(self):
+        document = chapter_index.build_chapter_document(build_chapter(id=7))
+
+        assert document[chapter_index.PRIMARY_KEY] == "7"
 
     def test_adds_both_geo_shapes(self):
         document = chapter_index.build_chapter_document(build_chapter())
@@ -42,7 +48,7 @@ class TestGetChapterDocuments:
     def test_skips_chapters_without_coordinates(self):
         chapters = [
             build_chapter(idx_key="london"),
-            build_chapter(idx_key="nowhere", is_indexable=False),
+            build_chapter(idx_key="nowhere", idx_geo_location=(None, None), is_indexable=False),
         ]
 
         with patch.object(chapter_index.Chapter, "active_chapters") as mock_manager:
@@ -54,14 +60,15 @@ class TestGetChapterDocuments:
 
 
 class TestGetSynonyms:
-    def test_returns_empty_when_the_file_does_not_exist(self):
-        assert chapter_index.get_synonyms("chapters") == {}
+    def test_returns_empty_when_the_file_does_not_exist(self, tmp_path):
+        with patch.object(chapter_index.settings, "BASE_DIR", tmp_path):
+            assert chapter_index.get_synonyms("chapters") == {}
 
     def test_reads_the_shared_synonyms_format(self, tmp_path):
         synonyms_dir = tmp_path / "src" / "apps" / "owasp" / "index" / "synonyms"
         synonyms_dir.mkdir(parents=True)
         (synonyms_dir / "projects.txt").write_text(
-            "integration standards, cre, opencre\nmern: express, react\n",
+            "# a comment line\n\nintegration standards, cre, opencre\nmern: express, react\n",
             encoding="utf-8",
         )
 
@@ -70,33 +77,34 @@ class TestGetSynonyms:
 
         assert synonyms["cre"] == ["integration standards", "opencre"]
         assert synonyms["mern"] == ["express", "react"]
+        assert len(synonyms) == 4
 
 
 class TestIndexChapters:
-    def test_sends_settings_and_documents(self):
+    def test_sends_settings_synonyms_and_documents(self):
         backend = Mock()
         backend.index_uid.return_value = "test_chapters"
         backend.request.return_value = {"taskUid": 1}
 
         with (
-            patch.object(chapter_index, "get_chapter_documents", return_value=[{"idx_key": "a"}]),
+            patch.object(
+                chapter_index,
+                "get_chapter_documents",
+                return_value=[{chapter_index.PRIMARY_KEY: "1", "idx_key": "a"}],
+            ),
             patch.object(chapter_index, "get_synonyms", return_value={}),
         ):
             count = chapter_index.index_chapters(backend=backend)
 
         assert count == 1
-        assert backend.request.call_args_list[0].args == (
-            "PATCH",
-            "/indexes/test_chapters/settings",
-            chapter_index.CHAPTER_INDEX_SETTINGS,
-        )
-        assert backend.request.call_args_list[1].args[0] == "POST"
-        assert backend.wait_for_task.call_count == 2
-        assert (
-            backend.request.call_args_list[1]
-            .args[1]
-            .startswith("/indexes/test_chapters/documents?primaryKey=idx_key")
-        )
+        assert [call.args[:2] for call in backend.request.call_args_list] == [
+            ("PATCH", "/indexes/test_chapters/settings"),
+            ("PUT", "/indexes/test_chapters/settings/synonyms"),
+            ("POST", "/indexes/test_chapters/documents/fetch"),
+            ("POST", f"/indexes/test_chapters/documents?primaryKey={chapter_index.PRIMARY_KEY}"),
+        ]
+        assert backend.request.call_args_list[0].args[2] == chapter_index.CHAPTER_INDEX_SETTINGS
+        assert backend.wait_for_task.call_count == 3
 
     def test_pushes_synonyms_when_the_index_has_them(self):
         backend = Mock()
@@ -115,9 +123,54 @@ class TestIndexChapters:
             {"a": ["b"]},
         )
 
+    def test_clears_synonyms_when_the_index_has_none(self):
+        backend = Mock()
+        backend.index_uid.return_value = "test_chapters"
+        backend.request.return_value = {"taskUid": 1}
+
+        with (
+            patch.object(chapter_index, "get_chapter_documents", return_value=[]),
+            patch.object(chapter_index, "get_synonyms", return_value={}),
+        ):
+            chapter_index.index_chapters(backend=backend)
+
+        assert backend.request.call_args_list[1].args == (
+            "PUT",
+            "/indexes/test_chapters/settings/synonyms",
+            {},
+        )
+
+    def test_deletes_the_documents_that_left_the_index(self):
+        backend = Mock()
+        backend.index_uid.return_value = "test_chapters"
+        backend.request.return_value = {
+            "taskUid": 1,
+            "results": [
+                {chapter_index.PRIMARY_KEY: "1"},
+                {chapter_index.PRIMARY_KEY: "2"},
+            ],
+        }
+
+        with (
+            patch.object(
+                chapter_index,
+                "get_chapter_documents",
+                return_value=[{chapter_index.PRIMARY_KEY: "1", "idx_key": "a"}],
+            ),
+            patch.object(chapter_index, "get_synonyms", return_value={}),
+        ):
+            chapter_index.index_chapters(backend=backend)
+
+        assert backend.request.call_args_list[-1].args == (
+            "POST",
+            "/indexes/test_chapters/documents/delete-batch",
+            ["2"],
+        )
+
 
 def build_project(**kwargs):
     project = MagicMock()
+    project.id = kwargs.get("id", 1)
     project.is_indexable = kwargs.get("is_indexable", True)
     project.idx_key = kwargs.get("idx_key", "www-project-example")
     for field in chapter_index.ProjectIndex.fields:
@@ -132,6 +185,11 @@ class TestBuildProjectDocument:
 
         for field in chapter_index.ProjectIndex.fields:
             assert field in document
+
+    def test_carries_the_model_primary_key(self):
+        document = chapter_index.build_project_document(build_project(id=7))
+
+        assert document[chapter_index.PRIMARY_KEY] == "7"
 
     def test_adds_no_geo_fields(self):
         document = chapter_index.build_project_document(build_project())
@@ -157,46 +215,29 @@ class TestGetProjectDocuments:
 
 
 class TestIndexProjects:
-    def test_sends_settings_and_documents(self):
+    def test_sends_settings_synonyms_and_documents(self):
         backend = Mock()
         backend.index_uid.return_value = "test_projects"
         backend.request.return_value = {"taskUid": 1}
 
         with (
-            patch.object(chapter_index, "get_project_documents", return_value=[{"idx_key": "a"}]),
+            patch.object(
+                chapter_index,
+                "get_project_documents",
+                return_value=[{chapter_index.PRIMARY_KEY: "1", "idx_key": "a"}],
+            ),
             patch.object(chapter_index, "get_synonyms", return_value={}),
         ):
             count = chapter_index.index_projects(backend=backend)
 
         assert count == 1
-        assert backend.request.call_args_list[0].args == (
-            "PATCH",
-            "/indexes/test_projects/settings",
-            chapter_index.PROJECT_INDEX_SETTINGS,
-        )
-        assert backend.request.call_args_list[1].args[0] == "POST"
-        assert (
-            backend.request.call_args_list[1]
-            .args[1]
-            .startswith("/indexes/test_projects/documents?primaryKey=idx_key")
-        )
-
-    def test_pushes_synonyms_when_the_index_has_them(self):
-        backend = Mock()
-        backend.index_uid.return_value = "test_projects"
-        backend.request.return_value = {"taskUid": 1}
-
-        with (
-            patch.object(chapter_index, "get_project_documents", return_value=[]),
-            patch.object(chapter_index, "get_synonyms", return_value={"a": ["b"]}),
-        ):
-            chapter_index.index_projects(backend=backend)
-
-        assert backend.request.call_args_list[1].args == (
-            "PUT",
-            "/indexes/test_projects/settings/synonyms",
-            {"a": ["b"]},
-        )
+        assert [call.args[:2] for call in backend.request.call_args_list] == [
+            ("PATCH", "/indexes/test_projects/settings"),
+            ("PUT", "/indexes/test_projects/settings/synonyms"),
+            ("POST", "/indexes/test_projects/documents/fetch"),
+            ("POST", f"/indexes/test_projects/documents?primaryKey={chapter_index.PRIMARY_KEY}"),
+        ]
+        assert backend.request.call_args_list[0].args[2] == chapter_index.PROJECT_INDEX_SETTINGS
 
 
 class TestSortableAttributes:
@@ -216,3 +257,12 @@ class TestSortableAttributes:
         }
 
         assert set(SORTABLE_FIELDS["projects"]) <= sortable
+
+
+class TestRankingRules:
+    def test_an_explicit_sort_outranks_the_relevance_rules(self):
+        assert chapter_index.CHAPTER_INDEX_SETTINGS["rankingRules"][0] == "sort"
+        assert chapter_index.PROJECT_INDEX_SETTINGS["rankingRules"][0] == "sort"
+
+    def test_chapter_searchable_attributes_match_the_source_index(self):
+        assert "idx_summary" not in chapter_index.CHAPTER_INDEX_SETTINGS["searchableAttributes"]
