@@ -13,8 +13,10 @@ from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponseNotAllowed, JsonResponse
 
 from apps.common.index import IndexBase
-from apps.common.search.backends import get_search_backend
+from apps.common.search.backends import SEARCH_BACKEND_INDEXES, get_search_backend
+from apps.common.search.backends.algolia import AlgoliaSearchBackend
 from apps.common.search.backends.base import SearchBackendError
+from apps.common.search.translation import split_index_name
 from apps.common.utils import get_user_ip_address
 from apps.core.constants import CACHE_PREFIX
 from apps.core.utils.index import deep_camelize, get_params_for_index
@@ -54,7 +56,7 @@ def algolia_search(request: HttpRequest) -> JsonResponse | HttpResponseNotAllowe
         page = data.get("page", 1)
         query = data.get("query", "")
 
-        cache_key = f"{CACHE_PREFIX}:{settings.SEARCH_BACKEND}:{index_name}:{query}:{page}:{limit}"
+        cache_key = f"{CACHE_PREFIX}:{index_name}:{settings.SEARCH_BACKEND}:{query}:{page}:{limit}"
         if facet_filters:
             cache_key = f"{cache_key}:{json.dumps(facet_filters, sort_keys=True)}"
 
@@ -138,6 +140,10 @@ def get_search_results(
 ) -> dict[str, Any]:
     """Return search results from the configured search backend.
 
+    A backend only serves the indexes it declares in ``SEARCH_BACKEND_INDEXES``, so the
+    indexes this proof of concept does not index keep going to Algolia when Meilisearch
+    is selected. Sort suffixes are resolved to their base index first.
+
     Args:
         index_name (str): The name of the index.
         query (str): The search query.
@@ -150,7 +156,12 @@ def get_search_results(
         dict: The search results containing hits and number of pages.
 
     """
-    return get_search_backend().search(
+    backend = get_search_backend()
+    served_indexes = SEARCH_BACKEND_INDEXES.get(backend.name)
+    if served_indexes is not None and split_index_name(index_name)[0] not in served_indexes:
+        backend = AlgoliaSearchBackend()
+
+    return backend.search(
         index_name=index_name,
         query=query,
         page=page,
