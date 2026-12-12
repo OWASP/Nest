@@ -11,6 +11,22 @@ from apps.owasp.api.internal.nodes.project_health_stats import ProjectHealthStat
 from apps.owasp.models.project_health_metrics import ProjectHealthMetrics
 
 
+def format_days_metric(days: int | None, requirement: int) -> str:
+    """Format a days-vs-requirement metric for PDF display.
+
+    Args:
+        days (int | None): Observed days since the event, or None when unknown.
+        requirement (int): Maximum allowed days for the metric.
+
+    Returns:
+        str: Display value such as ``5/30 days`` or ``N/A``.
+
+    """
+    if days is None:
+        return "N/A"
+    return f"{days}/{requirement} days"
+
+
 def create_table(data, col_widths="*"):
     """Create a styled table for PDF generation."""
     return Table(
@@ -112,30 +128,24 @@ def generate_latest_metrics_pdf(metrics: ProjectHealthMetrics) -> BytesIO | None
         ("Project Age", f"{metrics.age_days}/{metrics.age_days_requirement} days"),
         (
             "Last Commit",
-            f"{metrics.last_commit_days}/{metrics.last_commit_days_requirement} days",
+            format_days_metric(metrics.last_commit_days, metrics.last_commit_days_requirement),
         ),
         (
             "Last Pull Request",
-            # To bypass ruff long line error
-            "/".join(
-                [
-                    str(metrics.last_pull_request_days),
-                    f"{metrics.last_pull_request_days_requirement} days",
-                ]
+            format_days_metric(
+                metrics.last_pull_request_days,
+                metrics.last_pull_request_days_requirement,
             ),
         ),
         (
             "Last Release",
-            f"{metrics.last_release_days}/{metrics.last_release_days_requirement} days",
+            format_days_metric(metrics.last_release_days, metrics.last_release_days_requirement),
         ),
         (
             "OWASP Page Last Update",
-            # To bypass ruff long line error
-            "/".join(
-                [
-                    str(metrics.owasp_page_last_update_days),
-                    f"{metrics.owasp_page_last_update_days_requirement} days",
-                ]
+            format_days_metric(
+                metrics.owasp_page_last_update_days,
+                metrics.owasp_page_last_update_days_requirement,
             ),
         ),
         ("Open/Total Issues", f"{metrics.open_issues_count}/{metrics.total_issues_count}"),

@@ -5,7 +5,21 @@ from unittest.mock import MagicMock, patch
 from reportlab.lib.pagesizes import letter
 
 from apps.owasp.api.internal.nodes.project_health_stats import ProjectHealthStatsNode
-from apps.owasp.utils.pdf import generate_latest_metrics_pdf, generate_metrics_overview_pdf
+from apps.owasp.utils.pdf import (
+    format_days_metric,
+    generate_latest_metrics_pdf,
+    generate_metrics_overview_pdf,
+)
+
+
+class TestFormatDaysMetric:
+    def test_format_days_metric_with_value(self):
+        """Format known day counts as value/requirement days."""
+        assert format_days_metric(5, 30) == "5/30 days"
+
+    def test_format_days_metric_with_none(self):
+        """Format missing day counts as N/A."""
+        assert format_days_metric(None, 30) == "N/A"
 
 
 class TestGenerateMetricsPDF:
@@ -139,12 +153,9 @@ class TestGenerateMetricsPDF:
             ),
             (
                 "Last Pull Request",
-                # To bypass ruff long line error
-                "/".join(
-                    [
-                        str(metrics.last_pull_request_days),
-                        f"{metrics.last_pull_request_days_requirement} days",
-                    ]
+                (
+                    f"{metrics.last_pull_request_days}/"
+                    f"{metrics.last_pull_request_days_requirement} days"
                 ),
             ),
             (
@@ -153,12 +164,9 @@ class TestGenerateMetricsPDF:
             ),
             (
                 "OWASP Page Last Update",
-                # To bypass ruff long line error
-                "/".join(
-                    [
-                        str(metrics.owasp_page_last_update_days),
-                        f"{metrics.owasp_page_last_update_days_requirement} days",
-                    ]
+                (
+                    f"{metrics.owasp_page_last_update_days}/"
+                    f"{metrics.owasp_page_last_update_days_requirement} days"
                 ),
             ),
             ("Open/Total Issues", f"{metrics.open_issues_count}/{metrics.total_issues_count}"),

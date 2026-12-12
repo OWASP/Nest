@@ -54,16 +54,19 @@ class Command(BaseCommand):
                     score += weight
 
             for field, weight in backward_fields.items():
-                if int(getattr(metric, field)) <= int(getattr(requirements, field)):
+                metric_value = getattr(metric, field)
+                if metric_value is None:
+                    continue
+                if int(metric_value) <= int(getattr(requirements, field)):
                     score += weight
 
             metric.score = score
-            project_health_metrics.append(metric)
+            project_health_metrics.append((metric, metric.nest_updated_at))
 
-        ProjectHealthMetrics.bulk_save(
-            project_health_metrics,
-            fields=[
-                "score",
-            ],
-        )
+        for metric, expected_updated_at in project_health_metrics:
+            ProjectHealthMetrics.objects.filter(
+                id=metric.id,
+                score__isnull=True,
+                nest_updated_at=expected_updated_at,
+            ).update(score=metric.score)
         self.stdout.write(self.style.SUCCESS("Updated project health scores successfully."))

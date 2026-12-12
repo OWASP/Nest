@@ -12,6 +12,15 @@ jest.mock('react-apexcharts', () => {
     type: string
   }) {
     const mockOptions = props.options as Record<string, unknown>
+    const series = props.series as { data?: { y: number | null }[] }[]
+    const seriesData = series?.[0]?.data ?? []
+    const nullIndex = seriesData.findIndex((point) => point.y === null)
+
+    let missingDayColor = ''
+    let missingDayDataLabel = ''
+    let missingDayTooltip = ''
+    let presentDayDataLabel = ''
+    let presentDayTooltip = ''
 
     if (
       mockOptions.colors &&
@@ -25,6 +34,9 @@ jest.mock('react-apexcharts', () => {
       colorFunction({ value: 50, dataPointIndex: 0 })
       colorFunction({ value: 80, dataPointIndex: 0 })
       colorFunction({ value: 120, dataPointIndex: 0 })
+      if (nullIndex >= 0) {
+        missingDayColor = colorFunction({ value: 0, dataPointIndex: nullIndex })
+      }
     }
 
     if (
@@ -71,9 +83,32 @@ jest.mock('react-apexcharts', () => {
             dataPointIndex: 0,
           }
           formatter(50, mockOptsNoGoals)
+
+          if (nullIndex >= 0) {
+            missingDayDataLabel = formatter(0, { dataPointIndex: nullIndex })
+            const presentIndex = seriesData.findIndex((point) => point.y !== null)
+            if (presentIndex >= 0) {
+              presentDayDataLabel = formatter(seriesData[presentIndex].y as number, {
+                dataPointIndex: presentIndex,
+              })
+            }
+          }
         } catch {
           // Ignore errors in mock execution
         }
+      }
+    }
+
+    const tooltip = mockOptions.tooltip as
+      | { y?: { formatter?: (value: number, opts?: { dataPointIndex?: number }) => string } }
+      | undefined
+    if (nullIndex >= 0 && tooltip?.y?.formatter) {
+      missingDayTooltip = tooltip.y.formatter(0, { dataPointIndex: nullIndex })
+      const presentIndex = seriesData.findIndex((point) => point.y !== null)
+      if (presentIndex >= 0) {
+        presentDayTooltip = tooltip.y.formatter(seriesData[presentIndex].y as number, {
+          dataPointIndex: presentIndex,
+        })
       }
     }
 
@@ -84,6 +119,11 @@ jest.mock('react-apexcharts', () => {
         data-series={JSON.stringify(props.series)}
         data-height={props.height}
         data-type={props.type}
+        data-missing-day-color={missingDayColor}
+        data-missing-day-label={missingDayDataLabel}
+        data-missing-day-tooltip={missingDayTooltip}
+        data-present-day-label={presentDayDataLabel}
+        data-present-day-tooltip={presentDayTooltip}
       />
     )
   }
@@ -340,6 +380,27 @@ describe('<BarChart />', () => {
     const series = JSON.parse(chartElement.dataset.series || '[]')
 
     expect(series[0].data[0].y).toBe(0)
+  })
+
+  it('passes null days through as gaps and formats missing metrics as N/A', () => {
+    const nullProps = {
+      title: 'Missing Days',
+      labels: ['Commit', 'Release'],
+      days: [null, 12] as (number | null)[],
+      requirements: [30, 90],
+    }
+
+    renderWithTheme(<BarChart {...nullProps} />)
+    const chartElement = screen.getByTestId('mock-chart')
+    const series = JSON.parse(chartElement.dataset.series || '[]')
+
+    expect(series[0].data[0].y).toBeNull()
+    expect(series[0].data[1].y).toBe(12)
+    expect(chartElement.dataset.missingDayColor).toBe('#FF7875')
+    expect(chartElement.dataset.missingDayLabel).toBe('N/A')
+    expect(chartElement.dataset.missingDayTooltip).toBe('N/A')
+    expect(chartElement.dataset.presentDayLabel).toBe('12 / 90')
+    expect(chartElement.dataset.presentDayTooltip).toBe('12')
   })
 
   it('handles negative values in days array', () => {
