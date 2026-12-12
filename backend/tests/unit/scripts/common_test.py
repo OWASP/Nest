@@ -1,3 +1,7 @@
+from pathlib import Path
+from subprocess import CalledProcessError, TimeoutExpired
+from unittest.mock import patch
+
 import pytest
 
 from scripts import common
@@ -30,3 +34,49 @@ class TestBackendRoot:
     def test_points_at_tree_containing_scripts(self) -> None:
         root = common.backend_root()
         assert (root / "scripts" / "common.py").is_file()
+
+
+class TestVerifyNestDump:
+    @pytest.fixture(autouse=True)
+    def cosign_on_path(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(common, "which", lambda _: "/usr/local/bin/cosign")
+
+    def test_checks_exact_signer_and_issuer(self) -> None:
+        with patch("scripts.common.run") as run:
+            assert common.verify_nest_dump(Path("archive"), Path("bundle"), "expected-signer")
+        run.assert_called_once_with(
+            [
+                "/usr/local/bin/cosign",
+                "verify-blob",
+                "--certificate-identity",
+                "expected-signer",
+                "--certificate-oidc-issuer",
+                "https://token.actions.githubusercontent.com",
+                "--bundle",
+                "bundle",
+                "archive",
+            ],
+            check=True,
+            timeout=120,
+        )
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            CalledProcessError(1, "cosign"),
+            FileNotFoundError("cosign"),
+            TimeoutExpired("cosign", 120),
+        ],
+    )
+    def test_verification_failure(
+        self, error: Exception, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with patch("scripts.common.run", side_effect=error):
+            assert not common.verify_nest_dump(Path("archive"), Path("bundle"), "expected-signer")
+        assert "nest.dump signature verification failed" in caplog.text
+
+    def test_requires_cosign(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(common, "which", lambda _: None)
+        with patch("scripts.common.run") as run:
+            assert not common.verify_nest_dump(Path("archive"), Path("bundle"), "expected-signer")
+        run.assert_not_called()

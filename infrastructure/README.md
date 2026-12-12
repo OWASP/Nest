@@ -232,6 +232,31 @@ ECR Repositories are used to store images used by ECS (Frontend + Backend + Sche
 
 ## Setup Database
 
+### Roll out signed developer fixtures
+
+The shared public bucket serves the fixture used by local development and CI. In the Terraform
+deployment that manages this bucket, set `create_shared_data_bucket = true` in
+`infrastructure/live/terraform.tfvars` and apply Terraform before publishing a signed fixture
+or enabling verification. The staging example disables this flag by default. If another
+deployment already manages the shared bucket, apply the policy and lifecycle changes there.
+
+1. Choose the exact GitHub Actions workflow identity approved to publish the shared fixture.
+2. From that workflow, sign the fixture with `cosign sign-blob --yes --bundle nest.dump.sigstore.json nest.dump`.
+3. Place the bundle next to the dump in `backend/data`. With Cosign on `PATH` and
+   `NEST_DUMP_SIGNING_IDENTITY` set to the approved identity, run `make upload-nest-dump`.
+   The publisher verifies the pair, uploads the bundle, and records its S3 version on the dump.
+4. Set the GitHub repository variable `NEST_DUMP_SIGNING_IDENTITY` to the same identity for CI.
+   For local use, export the variable before running `make load-data`. Verification runs on
+   each load, including when the existing ETag matches.
+
+Use the signed upload command for subsequent releases. A failed archive upload leaves the
+previous archive pointing at its original bundle version under `signatures/`. The bucket's
+expiration rule applies to archive versions and retains signature versions. If restore verification
+fails, check that the archive was published with the approved signer and that its bundle version
+is readable.
+
+### Load data into an environment
+
 Migrate and load data into the new database.
 
 1. **Upload `nest.dump`**
