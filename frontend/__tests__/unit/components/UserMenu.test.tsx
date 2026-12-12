@@ -116,7 +116,7 @@ describe('UserMenu Component', () => {
 
       const loadingElement = document.querySelector('.animate-pulse')
       expect(loadingElement).toBeInTheDocument()
-      expect(loadingElement).toHaveClass('h-10', 'w-10', 'rounded-full')
+      expect(loadingElement).toHaveClass('h-8', 'w-8', 'rounded-full')
     })
 
     it('renders sign in button when user is not authenticated', () => {
@@ -718,10 +718,10 @@ describe('UserMenu Component', () => {
 
       render(<UserMenu isGitHubAuthEnabled={true} />)
 
-      const loadingContainer = document.querySelector('.flex.h-10.w-10.items-center.justify-center')
+      const loadingContainer = document.querySelector('.flex.h-8.w-8.items-center.justify-center')
       expect(loadingContainer).toBeInTheDocument()
 
-      const loadingSpinner = document.querySelector('.animate-pulse.h-10.w-10.rounded-full')
+      const loadingSpinner = document.querySelector('.animate-pulse.h-8.w-8.rounded-full')
       expect(loadingSpinner).toBeInTheDocument()
     })
 
@@ -738,7 +738,14 @@ describe('UserMenu Component', () => {
       expect(container).toHaveClass('relative', 'flex', 'items-center', 'justify-center')
 
       const avatarButton = screen.getByRole('button')
-      expect(avatarButton).toHaveClass('w-auto', 'focus:outline-hidden')
+      expect(avatarButton).toHaveClass(
+        'h-10',
+        'w-auto',
+        'focus:outline-hidden',
+        'rounded-md',
+        'bg-[#87a1bc]',
+        'dark:bg-slate-900'
+      )
     })
 
     it('applies correct CSS classes to dropdown menu', async () => {

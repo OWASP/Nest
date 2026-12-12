@@ -57,9 +57,9 @@ export default function UserMenu({
       return (
         <div
           aria-hidden="true"
-          className="flex h-14 w-full items-center gap-3 rounded-md bg-[#87a1bc] px-3 dark:bg-slate-900"
+          className="flex h-10 w-full items-center gap-3 rounded-md bg-[#87a1bc] px-3 dark:bg-slate-900"
         >
-          <div className="h-10 w-10 shrink-0 animate-pulse rounded-full bg-gray-300 dark:bg-slate-700" />
+          <div className="h-8 w-8 shrink-0 animate-pulse rounded-full bg-gray-300 dark:bg-slate-700" />
           <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
             <div className="h-3.5 w-24 animate-pulse rounded-md bg-gray-300 dark:bg-slate-700" />
             <div className="h-3 w-16 animate-pulse rounded-md bg-gray-300 dark:bg-slate-700" />
@@ -69,9 +69,9 @@ export default function UserMenu({
       )
     }
     return (
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center">
-          <div className="h-10 w-10 animate-pulse rounded-full bg-gray-300 dark:bg-slate-700" />
+      <div className="flex h-10 items-center gap-3 rounded-md bg-[#87a1bc] px-2 dark:bg-slate-900">
+        <div className="flex h-8 w-8 items-center justify-center">
+          <div className="h-8 w-8 animate-pulse rounded-full bg-gray-300 dark:bg-slate-700" />
         </div>
         <div className="hidden flex-col items-start gap-1.5 sm:flex">
           <div className="h-3.5 w-24 animate-pulse rounded-md bg-gray-300 dark:bg-slate-700" />
@@ -125,13 +125,13 @@ export default function UserMenu({
         className={cn(
           'flex cursor-pointer items-center focus:outline-hidden focus-visible:ring-2 focus-visible:ring-white',
           isDrawer
-            ? 'h-14 w-full gap-3 rounded-md bg-[#87a1bc] px-3 text-left hover:ring-1 hover:ring-[#b0c7de] dark:bg-slate-900 dark:hover:ring-[#46576b]'
-            : 'w-auto gap-1 sm:gap-2'
+            ? 'h-10 w-full gap-3 rounded-md bg-[#87a1bc] px-3 text-left hover:ring-1 hover:ring-[#b0c7de] dark:bg-slate-900 dark:hover:ring-[#46576b]'
+            : 'h-10 w-auto gap-1 rounded-md bg-[#87a1bc] px-2 sm:gap-2 dark:bg-slate-900'
         )}
 
         disabled={isLoggingOut}
       >
-        <div className="h-10 w-10 shrink-0 overflow-hidden rounded-full">
+        <div className="h-8 w-8 shrink-0 overflow-hidden rounded-full">
           <Image
             src={session?.user?.image ?? '/default-avatar.png'}
             alt="User avatar"
@@ -154,7 +154,7 @@ export default function UserMenu({
           >
             {session?.user?.name}
           </span>
-          <span className="w-full truncate text-xs text-slate-700 dark:text-slate-400">
+          <span className="w-full truncate text-xs text-slate-800 dark:text-slate-400">
             @{session?.user?.login ?? session?.user?.email?.split('@')[0]}
           </span>
         </div>
