@@ -1,7 +1,7 @@
 """Tests for base badge command."""
 
 from io import StringIO
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 
 import pytest
 from django.test import SimpleTestCase
@@ -98,3 +98,65 @@ class TestBaseBadgeCommand(SimpleTestCase):
         output = out.getvalue()
         assert "Removed 'Test Badge' badge from 3 users" in output
         users_to_remove.update.assert_called_once_with(is_active=False)
+
+    @patch("apps.nest.management.commands.base_badge_command.UserBadge")
+    @patch("apps.nest.management.commands.base_badge_command.Badge")
+    def test_reactivates_revoked_badges(self, mock_badge, mock_user_badge):
+        """Test that eligible users get their inactive badge rows switched back on."""
+        badge = MagicMock()
+        mock_badge.objects.get_or_create.return_value = (badge, False)
+
+        eligible_users = MagicMock()
+        eligible_users.exclude.return_value = []
+        MockCommand.get_eligible_users = MagicMock(return_value=eligible_users)
+
+        rows = mock_user_badge.objects.filter.return_value
+        rows.update.return_value = 2
+        rows.exclude.return_value.count.return_value = 0
+
+        out = StringIO()
+        cmd = MockCommand()
+        cmd.stdout = out
+        cmd.handle()
+
+        mock_user_badge.objects.filter.assert_any_call(
+            badge=badge, is_active=False, user__in=eligible_users
+        )
+        rows.update.assert_called_once_with(is_active=True, nest_updated_at=ANY)
+        assert "Added 'Test Badge' badge to 2 users" in out.getvalue()
+
+    @patch("apps.nest.management.commands.base_badge_command.UserBadge")
+    @patch("apps.nest.management.commands.base_badge_command.Badge")
+    def test_creates_rows_only_for_users_without_one(self, mock_badge, mock_user_badge):
+        """Test that new rows are created only for users with no row for this badge."""
+        badge = MagicMock()
+        mock_badge.objects.get_or_create.return_value = (badge, False)
+
+        new_user = MagicMock()
+        eligible_users = MagicMock()
+        eligible_users.exclude.return_value = [new_user]
+        MockCommand.get_eligible_users = MagicMock(return_value=eligible_users)
+
+        rows = mock_user_badge.objects.filter.return_value
+        rows.update.return_value = 1
+        rows.exclude.return_value.count.return_value = 0
+
+        saved_rows = []
+
+        def save_and_clear(objects, **_):
+            # The real bulk_save() empties the list it is given.
+            saved_rows.extend(objects)
+            objects.clear()
+
+        mock_user_badge.bulk_save.side_effect = save_and_clear
+
+        out = StringIO()
+        cmd = MockCommand()
+        cmd.stdout = out
+        cmd.handle()
+
+        eligible_users.exclude.assert_called_once_with(user_badges__badge=badge)
+        mock_user_badge.assert_called_once_with(user=new_user, badge=badge, is_active=True)
+        mock_user_badge.bulk_save.assert_called_once()
+        assert saved_rows == [mock_user_badge.return_value]
+        assert "Added 'Test Badge' badge to 2 users" in out.getvalue()
