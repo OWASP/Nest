@@ -9,14 +9,20 @@ minimumReleaseAgeExclude:
   - brace-expansion@1.1.21
   - brace-expansion@5.0.12
   - browserslist@4.28.7
-  - minimatch@11.0.9
+  - cross-spawn@7.1.2
+  - minimatch@11.0.11
   - zod@4.6.7
 
 overrides:
   brace-expansion@1: 1.1.21
   brace-expansion@5: 5.0.12
   browserslist: 4.28.7
-  minimatch@10: 11.0.9
+  # GHSA-ghv9-86vm-4v8m is fixed in 7.1.0. GHSA-w3gc-668g-rf8f is fixed in 7.1.1.
+  # 7.1.2 restores the batch-file directory for commands resolved from PATH.
+  cross-spawn@7: 7.1.2
+  # CVE-2026-141514 / GHSA-3924-r96c-gp9w: fixed in 11.0.10; pin latest patch 11.0.11.
+  minimatch@10: 11.0.11
+  minimatch@11: 11.0.11
   zod@4: 4.6.7
 
 saveExact: true

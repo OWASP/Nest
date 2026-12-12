@@ -220,6 +220,32 @@ class TestQueryParser:
         assert results[0]["value"] == '"owasp nest"'
         assert results[1]["value"] == '"john doe"'
 
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ('"Juice Shop"', "Juice Shop"),
+            (r'"Juice \"Shop\""', 'Juice "Shop"'),
+            (r'"Juice \\ Shop"', "Juice \\ Shop"),
+            (r'"\0"', "0"),
+            (r'"Juice\tShop"', "JuicetShop"),
+            (r'"a\nb"', "anb"),
+            ("Juice", "Juice"),
+            ('Juice"Shop', 'Juice"Shop'),
+            ('"Café Shop"', "Café Shop"),
+            ('"😀"', "😀"),
+        ],
+    )
+    def test_decode_string_value(self, value, expected):
+        """Remove quote delimiters and decode quote and backslash escapes."""
+        assert QueryParser.decode_string_value(value) == expected
+
+    def test_decode_string_value_rejects_invalid_token(self):
+        """Reject a value that is neither a quoted string nor an unquoted token."""
+        with pytest.raises(QueryParserError) as error:
+            QueryParser.decode_string_value("hello world")
+
+        assert error.value.error_type == "STRING_VALUE_ERROR"
+
     def test_case_sensitivity_toggle(self):
         query = "Author:OWASP"
         cs_result = self.case_sensitive_parser.parse(query)
