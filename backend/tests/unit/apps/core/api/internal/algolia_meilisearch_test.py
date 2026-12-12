@@ -4,6 +4,8 @@ from unittest.mock import Mock, patch
 
 import pytest
 from django.core.cache import cache
+from django.test import override_settings
+from requests import RequestException
 
 from apps.core.api.internal.algolia import algolia_search, get_search_results
 
@@ -78,6 +80,29 @@ class TestAlgoliaSearchViewWithMeilisearch:
         body = mock_meilisearch.call_args.kwargs["json"]
 
         assert body["sort"] == ["idx_updated_at:asc"]
+
+    def test_a_backend_failure_returns_a_clean_error_response(self):
+        with patch(
+            "apps.common.search.backends.meilisearch.requests.request",
+            side_effect=RequestException("boom"),
+        ):
+            response = algolia_search(build_request("chapters", query="london"))
+
+        assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+        assert json.loads(response.content) == {
+            "error": "An internal error occurred. Please try again later."
+        }
+
+    @override_settings(SEARCH_BACKEND="algolia")
+    def test_algolia_stays_the_default_backend(self):
+        with patch(
+            "apps.core.api.internal.algolia._algolia_search_results",
+            return_value={"hits": [], "nbPages": 0},
+        ) as algolia_results:
+            result = get_search_results("chapters", "london", 1, 25, [])
+
+        assert result == {"hits": [], "nbPages": 0}
+        algolia_results.assert_called_once()
 
     def test_get_search_results_uses_the_configured_backend(self, mock_meilisearch):
         result = get_search_results("chapters", "london", 1, 25, [])
