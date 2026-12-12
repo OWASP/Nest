@@ -143,6 +143,7 @@ gamesec
 geocoders
 geoloc
 geopy
+getmeili
 gha
 glueup
 graphiql
@@ -187,6 +188,8 @@ mastg
 mcp
 mcr
 mdfile
+meili
+meilisearch
 mentee
 menteemodule_set
 mentees
@@ -194,6 +197,7 @@ mern
 millify
 misconfig
 mkv
+mmdb
 mpim
 mso
 navlink

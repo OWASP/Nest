@@ -13,6 +13,7 @@ from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponseNotAllowed, JsonResponse
 
 from apps.common.index import IndexBase
+from apps.common.search.backends import get_search_backend
 from apps.common.utils import get_user_ip_address
 from apps.core.constants import CACHE_PREFIX
 from apps.core.utils.index import deep_camelize, get_params_for_index
@@ -81,7 +82,7 @@ def algolia_search(request: HttpRequest) -> JsonResponse | HttpResponseNotAllowe
         )
 
 
-def get_search_results(
+def _algolia_search_results(
     index_name: str,
     query: str,
     page: int,
@@ -90,7 +91,7 @@ def get_search_results(
     *,
     ip_address=None,
 ) -> dict[str, Any]:
-    """Return search results for the given parameters.
+    """Return Algolia search results for the given parameters.
 
     Args:
         index_name (str): The name of the index.
@@ -123,3 +124,36 @@ def get_search_results(
         "hits": deep_camelize(search_result["hits"]),
         "nbPages": search_result.get("nbPages", 0),
     }
+
+
+def get_search_results(
+    index_name: str,
+    query: str,
+    page: int,
+    hits_per_page: int,
+    facet_filters: list,
+    *,
+    ip_address=None,
+) -> dict[str, Any]:
+    """Return search results from the configured search backend.
+
+    Args:
+        index_name (str): The name of the index.
+        query (str): The search query.
+        page (int): The page number.
+        hits_per_page (int): The number of hits per page.
+        facet_filters (list): The list of facet filters.
+        ip_address (str, optional): The IP address of the user.
+
+    Returns:
+        dict: The search results containing hits and number of pages.
+
+    """
+    return get_search_backend().search(
+        index_name=index_name,
+        query=query,
+        page=page,
+        hits_per_page=hits_per_page,
+        facet_filters=facet_filters,
+        ip_address=ip_address,
+    )
