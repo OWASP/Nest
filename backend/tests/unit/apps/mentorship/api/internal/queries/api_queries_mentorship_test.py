@@ -781,6 +781,57 @@ class TestGetMenteeModuleIssues:
 
         assert result == []
 
+    @pytest.mark.parametrize(
+        ("offset", "expected_start"),
+        [(-5, 0), (-1, 0), (0, 0), (3, 3)],
+    )
+    @patch("apps.mentorship.api.internal.queries.mentorship.Prefetch")
+    @patch("apps.mentorship.api.internal.queries.mentorship.Module.objects.select_related")
+    @patch("apps.mentorship.api.internal.queries.mentorship.GithubUser.objects.only")
+    @patch("apps.mentorship.api.internal.queries.mentorship.Mentee.objects.only")
+    @patch("apps.mentorship.api.internal.queries.mentorship.MenteeModule.objects.filter")
+    def test_get_mentee_module_issues_offset(
+        self,
+        mock_mentee_module_filter: MagicMock,
+        mock_mentee_only: MagicMock,
+        mock_github_user_only: MagicMock,
+        mock_module_select_related: MagicMock,
+        mock_prefetch: MagicMock,
+        offset: int,
+        expected_start: int,
+        mock_info: MagicMock,
+        api_mentorship_queries,
+    ) -> None:
+        """Test that a negative offset is clamped to zero before slicing."""
+        mock_prefetch.return_value = MagicMock()
+        mock_module = build_mock_module()
+        mock_module_select_related.return_value.only.return_value.get.return_value = mock_module
+        mock_github_user_only.return_value.get.return_value = MagicMock(spec=GithubUser, id=1)
+        mock_mentee_only.return_value.get.return_value = MagicMock(spec=Mentee, id=2)
+        mock_mentee_module_filter.return_value.exists.return_value = True
+
+        mock_issues_qs = MagicMock()
+        mock_issues_qs.__getitem__.return_value = []
+        mock_module_filter = (
+            mock_module.issues.filter.return_value.only.return_value.prefetch_related
+        )
+        mock_module_filter.return_value.order_by.return_value = mock_issues_qs
+
+        get_mentee_module_issues = api_mentorship_queries.get_mentee_module_issues
+        result = get_mentee_module_issues(
+            info=mock_info,
+            program_key="program",
+            module_key="module",
+            mentee_key="test_mentee",
+            limit=10,
+            offset=offset,
+        )
+
+        assert result == []
+        mock_issues_qs.__getitem__.assert_called_once_with(
+            slice(expected_start, expected_start + 10)
+        )
+
     def test_get_mentee_module_issues_invalid_limit(
         self, mock_info: MagicMock, api_mentorship_queries
     ) -> None:
