@@ -10,6 +10,9 @@ from django.conf import settings
 
 logger: logging.Logger = logging.getLogger(__name__)
 
+# Paths whose database could not be opened. Logged once, then skipped quietly.
+_broken_paths: set[str] = set()
+
 
 @lru_cache(maxsize=4)
 def _open_database(database_path: str) -> Any:
@@ -32,11 +35,16 @@ def _open_database(database_path: str) -> Any:
 
 def _reader(database_path: str) -> Any | None:
     """Return an open reader for the database, or None when it is unusable."""
+    if database_path in _broken_paths:
+        return None
+
     try:
         return _open_database(database_path)
     except ImportError:
+        _broken_paths.add(database_path)
         logger.warning("SEARCH_GEOIP_ENABLED is on but maxminddb is not installed.")
     except (OSError, ValueError):
+        _broken_paths.add(database_path)
         logger.exception("Could not read the GeoIP database at %s", database_path)
 
     return None
