@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from django.conf import settings
 from django.core.cache import cache
@@ -349,15 +350,19 @@ def _reindex_lock(index_name: str):
 
     """
     lock_key = f"meilisearch-reindex-lock:{index_name}"
+    lock_value = uuid4().hex
 
-    if not cache.add(lock_key, "1", REINDEX_LOCK_TIMEOUT_IN_SECONDS):
+    if not cache.add(lock_key, lock_value, REINDEX_LOCK_TIMEOUT_IN_SECONDS):
         message = f"A reindex of {index_name} is already running."
         raise SearchBackendError(message)
 
     try:
         yield
     finally:
-        cache.delete(lock_key)
+        # Only the run that still holds the lock releases it: a run that outlives the
+        # timeout must not delete the lock a newer run has taken in the meantime.
+        if cache.get(lock_key) == lock_value:
+            cache.delete(lock_key)
 
 
 def index_chapters(backend: MeilisearchSearchBackend | None = None) -> int:
