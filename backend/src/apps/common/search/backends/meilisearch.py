@@ -122,7 +122,8 @@ class MeilisearchSearchBackend(SearchBackend):
 
         Args:
             task_uid (int): The task uid returned by the write request.
-            timeout (int, optional): Seconds to wait before giving up.
+            timeout (int, optional): Seconds to wait before giving up. Defaults to 60
+                seconds.
 
         Returns:
             dict: The finished task.
@@ -134,6 +135,11 @@ class MeilisearchSearchBackend(SearchBackend):
         deadline = time.monotonic() + timeout
 
         while True:
+            # Checked before every poll so the wait cannot run past the deadline.
+            if time.monotonic() >= deadline:
+                message = f"Meilisearch task {task_uid} did not finish within {timeout}s."
+                raise SearchBackendError(message)
+
             task = self.request("GET", f"/tasks/{task_uid}")
             status = task.get("status")
 
@@ -141,9 +147,6 @@ class MeilisearchSearchBackend(SearchBackend):
                 return task
             if status in {"failed", "canceled"}:
                 message = f"Meilisearch task {task_uid} ended {status}: {task.get('error')}"
-                raise SearchBackendError(message)
-            if time.monotonic() >= deadline:
-                message = f"Meilisearch task {task_uid} did not finish within {timeout}s."
                 raise SearchBackendError(message)
 
             time.sleep(TASK_POLL_INTERVAL_IN_SECONDS)
@@ -217,11 +220,24 @@ class MeilisearchSearchBackend(SearchBackend):
         return []
 
     def get_total_count(self, index_name: str, search_filters: str | None = None) -> int | None:
-        """Return the number of records in a Meilisearch index."""
-        body: dict[str, Any] = {"q": "", "limit": 0}
-        if search_filters:
-            body["filter"] = search_filters
+        """Return the number of records in a Meilisearch index.
+
+        ``hitsPerPage`` 0 with a page asks Meilisearch for the exhaustive ``totalHits``.
+        The ``limit``/``offset`` form only returns ``estimatedTotalHits``, which stops at
+        the index ``maxTotalHits`` setting.
+
+        Args:
+            index_name (str): The name of the index.
+            search_filters (str, optional): Filters in the Algolia ``field:value`` form.
+
+        Returns:
+            int: The total count of records in the index.
+
+        """
+        body: dict[str, Any] = {"q": "", "page": 1, "hitsPerPage": 0}
+        if search_filters and (filter_expression := facet_filters_to_filter([search_filters])):
+            body["filter"] = filter_expression
 
         result = self.request("POST", f"/indexes/{self.index_uid(index_name)}/search", body)
 
-        return result.get("estimatedTotalHits") or result.get("totalHits") or 0
+        return result.get("totalHits") or 0
