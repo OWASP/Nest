@@ -109,3 +109,24 @@ class TestAlgoliaSearchViewWithMeilisearch:
 
         assert result["nbPages"] == 2
         mock_meilisearch.assert_called_once()
+
+    def test_an_unmigrated_index_stays_on_algolia(self, mock_meilisearch):
+        with patch(
+            "apps.core.api.internal.algolia._algolia_search_results",
+            return_value={"hits": [], "nbPages": 0},
+        ) as algolia_results:
+            result = get_search_results("issues", "london", 1, 25, [])
+
+        assert result == {"hits": [], "nbPages": 0}
+        algolia_results.assert_called_once()
+        mock_meilisearch.assert_not_called()
+
+    def test_an_unmigrated_sort_replica_stays_on_algolia(self, mock_meilisearch):
+        with patch(
+            "apps.core.api.internal.algolia._algolia_search_results",
+            return_value={"hits": [], "nbPages": 0},
+        ) as algolia_results:
+            get_search_results("chapters_unknown_asc", "london", 1, 25, [])
+
+        algolia_results.assert_called_once()
+        mock_meilisearch.assert_not_called()
