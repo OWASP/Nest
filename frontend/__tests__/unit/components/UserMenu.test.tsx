@@ -1,5 +1,6 @@
 import { useLazyQuery } from '@apollo/client/react'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { handleAppError } from 'app/global-error'
 import { useDjangoSession } from 'hooks/useDjangoSession'
 import { useLogout } from 'hooks/useLogout'
 import { signIn } from 'next-auth/react'
@@ -10,6 +11,10 @@ import UserMenu from 'components/UserMenu'
 // Mock next-auth
 jest.mock('next-auth/react', () => ({
   signIn: jest.fn(),
+}))
+
+jest.mock('app/global-error', () => ({
+  handleAppError: jest.fn(),
 }))
 
 jest.mock('hooks/useDjangoSession', () => ({
@@ -52,6 +57,7 @@ describe('UserMenu Component', () => {
   const mockUseSession = useDjangoSession as jest.MockedFunction<typeof useDjangoSession>
   const mockSignIn = signIn as jest.MockedFunction<typeof signIn>
   const mockUseLogout = useLogout as jest.MockedFunction<typeof useLogout>
+  const mockHandleAppError = handleAppError as jest.MockedFunction<typeof handleAppError>
   const mockUseLazyQuery = useLazyQuery as unknown as jest.Mock
 
   const mockLogout = jest.fn()
@@ -280,6 +286,32 @@ describe('UserMenu Component', () => {
       await waitFor(() => {
         expect(avatarButton).toHaveAttribute('aria-expanded', 'false')
       })
+    })
+
+    it('handles logout failure gracefully and calls handleAppError', async () => {
+      const logoutError = new Error('Logout failed: Network error')
+      mockLogout.mockRejectedValueOnce(logoutError)
+      mockUseSession.mockReturnValue({
+        session: mockSession,
+        isSyncing: false,
+        status: 'authenticated',
+      })
+
+      render(<UserMenu isGitHubAuthEnabled={true} />)
+
+      const avatarButton = screen.getByRole('button')
+      fireEvent.click(avatarButton)
+
+      await waitFor(() => {
+        expect(screen.getByText('Sign out')).toBeInTheDocument()
+      })
+
+      fireEvent.click(screen.getByText('Sign out'))
+
+      await waitFor(() => {
+        expect(mockHandleAppError).toHaveBeenCalledWith(logoutError)
+      })
+      expect(avatarButton).toHaveAttribute('aria-expanded', 'false')
     })
 
     it('closes dropdown when clicking outside', async () => {
