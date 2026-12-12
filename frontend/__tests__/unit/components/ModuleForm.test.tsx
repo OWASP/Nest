@@ -740,6 +740,63 @@ describe('ModuleForm', () => {
         expect(mockOnSubmit).toHaveBeenCalled()
       })
     })
+
+    it('displays mutation errors for description, startedAt, endedAt, and mentorLogins', () => {
+      renderModuleForm({
+        formData: validFormData,
+        validationErrors: {
+          description: 'Description is too short.',
+          startedAt: 'Module start date cannot be before program start date.',
+          endedAt: 'Module end date cannot be after program end date.',
+          mentorLogins: "GitHub user 'unknown' not found.",
+        },
+      })
+
+      expect(screen.getByTestId('module-description-error')).toHaveTextContent(
+        'Description is too short.'
+      )
+      expect(screen.getByTestId('module-start-date-error')).toHaveTextContent(
+        'Module start date cannot be before program start date.'
+      )
+      expect(screen.getByTestId('module-end-date-error')).toHaveTextContent(
+        'Module end date cannot be after program end date.'
+      )
+      expect(screen.getByTestId('module-mentor-logins-error')).toHaveTextContent(
+        "GitHub user 'unknown' not found."
+      )
+    })
+
+    it('clears server errors on description, startedAt, endedAt, and mentorLogins when edited', () => {
+      renderModuleForm({
+        formData: validFormData,
+        validationErrors: {
+          description: 'Description is too short.',
+          startedAt: 'Module start date cannot be before program start date.',
+          endedAt: 'Module end date cannot be after program end date.',
+          mentorLogins: "GitHub user 'unknown' not found.",
+        },
+      })
+
+      fireEvent.change(document.getElementById('module-description')!, {
+        target: { value: 'Updated valid description' },
+      })
+      expect(screen.queryByTestId('module-description-error')).not.toBeInTheDocument()
+
+      fireEvent.change(document.getElementById('module-start-date')!, {
+        target: { value: '2024-02-01' },
+      })
+      expect(screen.queryByTestId('module-start-date-error')).not.toBeInTheDocument()
+
+      fireEvent.change(document.getElementById('module-end-date')!, {
+        target: { value: '2024-11-30' },
+      })
+      expect(screen.queryByTestId('module-end-date-error')).not.toBeInTheDocument()
+
+      fireEvent.change(document.getElementById('module-mentor-logins')!, {
+        target: { value: 'valid-mentor' },
+      })
+      expect(screen.queryByTestId('module-mentor-logins-error')).not.toBeInTheDocument()
+    })
   })
 })
 

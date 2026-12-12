@@ -66,9 +66,21 @@ const ModuleForm = ({
   validationErrors,
 }: ModuleFormProps) => {
   const [touched, setTouched] = useState<Record<string, boolean>>({})
+  const [serverErrors, setServerErrors] = useState<ValidationErrors>(validationErrors ?? {})
+
+  useEffect(() => {
+    setServerErrors(validationErrors ?? {})
+  }, [validationErrors])
 
   const handleInputChange = (name: string, value: string) => {
     setFormData((prev) => ({ ...prev, [name]: value }))
+    if (serverErrors[name]) {
+      setServerErrors((prev) => {
+        const next = { ...prev }
+        delete next[name]
+        return next
+      })
+    }
   }
 
   const handleSelectChange = (keys: React.Key | Set<React.Key> | 'all') => {
@@ -88,8 +100,8 @@ const ModuleForm = ({
   }
 
   const validateNameLocal = (value: string): string | undefined => {
-    if (validationErrors?.name) {
-      return validationErrors.name
+    if (serverErrors.name) {
+      return serverErrors.name
     }
     return validateName(value)
   }
@@ -123,7 +135,7 @@ const ModuleForm = ({
         validator: () => validateExperienceLevel(formData.experienceLevel),
       },
     ],
-    [formData, touched, validationErrors]
+    [formData, touched, serverErrors]
   )
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -185,8 +197,8 @@ const ModuleForm = ({
                     handleInputChange('name', value)
                     setTouched((prev) => ({ ...prev, name: true }))
                   }}
-                  error={errors.name || validationErrors?.name}
-                  touched={touched.name}
+                  error={errors.name || serverErrors.name}
+                  touched={touched.name || Boolean(serverErrors.name)}
                   required
                   className="w-full min-w-0 lg:col-span-2"
                 />
@@ -200,8 +212,8 @@ const ModuleForm = ({
                     handleInputChange('description', e.target.value)
                     setTouched((prev) => ({ ...prev, description: true }))
                   }}
-                  error={errors.description}
-                  touched={touched.description}
+                  error={errors.description || serverErrors.description}
+                  touched={touched.description || Boolean(serverErrors.description)}
                   required
                 />
               </div>
@@ -218,8 +230,8 @@ const ModuleForm = ({
                     handleInputChange('startedAt', value)
                     setTouched((prev) => ({ ...prev, startedAt: true }))
                   }}
-                  error={errors.startedAt}
-                  touched={touched.startedAt}
+                  error={errors.startedAt || serverErrors.startedAt}
+                  touched={touched.startedAt || Boolean(serverErrors.startedAt)}
                   required
                   min={minDate}
                   max={maxDate}
@@ -232,8 +244,8 @@ const ModuleForm = ({
                     handleInputChange('endedAt', value)
                     setTouched((prev) => ({ ...prev, endedAt: true }))
                   }}
-                  error={errors.endedAt}
-                  touched={touched.endedAt}
+                  error={errors.endedAt || serverErrors.endedAt}
+                  touched={touched.endedAt || Boolean(serverErrors.endedAt)}
                   required
                   min={formData.startedAt || minDate || undefined}
                   max={maxDate}
@@ -312,7 +324,12 @@ const ModuleForm = ({
                   label="Mentor GitHub Usernames"
                   placeholder="johndoe, jane-doe"
                   value={formData.mentorLogins}
-                  onValueChange={(value) => handleInputChange('mentorLogins', value)}
+                  onValueChange={(value) => {
+                    handleInputChange('mentorLogins', value)
+                    setTouched((prev) => ({ ...prev, mentorLogins: true }))
+                  }}
+                  error={serverErrors.mentorLogins}
+                  touched={touched.mentorLogins || Boolean(serverErrors.mentorLogins)}
                   className="w-full min-w-0 lg:col-span-2"
                 />
                 <div className="flex w-full min-w-0 items-center gap-3 lg:col-span-2">
