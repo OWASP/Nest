@@ -1,6 +1,7 @@
 'use client'
 
 import { useLazyQuery } from '@apollo/client/react'
+import { handleAppError } from 'app/global-error'
 import { useDjangoSession } from 'hooks/useDjangoSession'
 import { useLogout } from 'hooks/useLogout'
 import Image from 'next/image'
@@ -69,9 +70,13 @@ export default function UserMenu({
     )
   }
 
-  const handleLogout = () => {
-    logout()
+  const handleLogout = async () => {
     setIsOpen(false)
+    try {
+      await logout()
+    } catch (error) {
+      handleAppError(error)
+    }
   }
 
   const userMenuItemClasses =
