@@ -67,3 +67,33 @@ class TestFacetFiltersToFilter:
         assert facet_filters_to_filter(["idx_is_active", "idx_country:India"]) == (
             'idx_country = "India"'
         )
+
+
+class TestAttributeValidation:
+    def test_ignores_an_attribute_that_is_not_a_field_name(self):
+        assert facet_filters_to_filter(["idx_key EXISTS OR idx_key:x"]) is None
+
+    def test_keeps_dotted_attributes(self):
+        assert facet_filters_to_filter(["idx_repositories.name:nest"]) == (
+            'idx_repositories.name = "nest"'
+        )
+
+
+class TestNegatedFilters:
+    def test_negates_a_leading_minus(self):
+        assert facet_filters_to_filter(["idx_country:-India"]) == 'idx_country != "India"'
+
+    def test_keeps_an_escaped_minus_literal(self):
+        assert facet_filters_to_filter(["idx_country:\\-India"]) == 'idx_country = "-India"'
+
+
+class TestNumericLiterals:
+    def test_renders_numbers_bare(self):
+        assert facet_filters_to_filter(["idx_level_raw:-1"]) == "idx_level_raw != 1"
+        assert facet_filters_to_filter(["idx_level_raw:1.5"]) == "idx_level_raw = 1.5"
+
+    def test_quotes_values_that_are_not_numbers(self):
+        for value in ("1e5", "007", "1.", "nan", "+1"):
+            assert facet_filters_to_filter([f"idx_level_raw:{value}"]) == (
+                f'idx_level_raw = "{value}"'
+            )
