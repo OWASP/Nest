@@ -17,6 +17,7 @@ from apps.mentorship.models import Module
 from apps.mentorship.models.mentee import Mentee
 from apps.mentorship.models.mentee_module import MenteeModule
 from apps.mentorship.models.mentor import Mentor
+from apps.mentorship.models.program_admin import ProgramAdmin
 
 if TYPE_CHECKING:
     from apps.github.api.internal.nodes.issue import IssueNode
@@ -35,6 +36,14 @@ class UserRolesResult:
 @strawberry.type
 class MentorshipQuery:
     """GraphQL queries for mentorship-related data."""
+
+    @strawberry.field
+    def is_admin(self, login: str) -> bool:
+        """Check whether a GitHub login administers a mentorship program."""
+        if not (login := login.strip()):
+            return False
+
+        return ProgramAdmin.objects.filter(admin__github_user__login=login).exists()
 
     @strawberry.field
     def is_mentor(self, login: str) -> bool:
@@ -68,11 +77,21 @@ class MentorshipQuery:
 
     @strawberry.field
     def get_mentee_details(
-        self, program_key: str, module_key: str, mentee_key: str
+        self,
+        info: strawberry.Info,
+        program_key: str,
+        module_key: str,
+        mentee_key: str,
     ) -> MenteeNode | None:
         """Get detailed information about a mentee in a specific module."""
         try:
-            module = Module.objects.only("id").get(key=module_key, program__key=program_key)
+            module = (
+                Module.objects.select_related("program")
+                .only("id", "program__id", "program__status")
+                .get(key=module_key, program__key=program_key)
+            )
+            if not module.program.is_accessible_by(info.context.request.user):
+                return None
 
             github_user = GithubUser.objects.only("login", "name", "avatar_url", "bio").get(
                 login=mentee_key
@@ -107,9 +126,11 @@ class MentorshipQuery:
     @strawberry.field
     def get_mentee_module_issues(
         self,
+        info: strawberry.Info,
         program_key: str,
         module_key: str,
         mentee_key: str,
+        *,
         limit: int = 20,
         offset: int = 0,
     ) -> list[IssueNode]:
@@ -118,7 +139,13 @@ class MentorshipQuery:
             return []
 
         try:
-            module = Module.objects.only("id").get(key=module_key, program__key=program_key)
+            module = (
+                Module.objects.select_related("program")
+                .only("id", "program__id", "program__status")
+                .get(key=module_key, program__key=program_key)
+            )
+            if not module.program.is_accessible_by(info.context.request.user):
+                return []
 
             github_user = GithubUser.objects.only("id").get(login=mentee_key)
 

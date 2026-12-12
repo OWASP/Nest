@@ -15,6 +15,18 @@ variable "container_parameters_arns" {
   default     = {}
 }
 
+variable "create_snapshot_task_cpu" {
+  description = "The CPU for the create-snapshot task."
+  type        = string
+  default     = "256"
+}
+
+variable "create_snapshot_task_memory" {
+  description = "The memory for the create-snapshot task."
+  type        = string
+  default     = "1024"
+}
+
 variable "ecr_repository_arn" {
   description = "The ARN of the ECR repository for the backend image."
   type        = string
@@ -93,7 +105,7 @@ variable "mentorship_sync_modules_data_task_cpu" {
 variable "mentorship_sync_modules_data_task_memory" {
   description = "The memory for the mentorship-sync-modules-data task."
   type        = string
-  default     = "1024"
+  default     = "2048"
 }
 
 variable "migrate_task_cpu" {

@@ -1,5 +1,7 @@
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from apps.mentorship.models import Program
 
 
@@ -24,6 +26,43 @@ class TestProgram:
 
         assert mock_program.key == "my-test-program"
         mock_super_save.assert_called_once()
+
+
+class TestProgramIsAccessibleBy:
+    """Tests for Program.is_accessible_by."""
+
+    def test_published_program_is_accessible_without_role(self):
+        """Verify that a published program is accessible without checking user_has_access."""
+        program = MagicMock(spec=Program, status=Program.ProgramStatus.PUBLISHED)
+
+        assert Program.is_accessible_by(program, MagicMock()) is True
+        program.user_has_access.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "status",
+        [Program.ProgramStatus.DRAFT, Program.ProgramStatus.COMPLETED],
+    )
+    def test_unpublished_program_accessible_with_role(self, status):
+        """Verify that an unpublished program is accessible when the user has a role in it."""
+        mock_user = MagicMock()
+        program = MagicMock(spec=Program, status=status)
+        program.user_has_access.return_value = True
+
+        assert Program.is_accessible_by(program, mock_user) is True
+        program.user_has_access.assert_called_once_with(mock_user)
+
+    @pytest.mark.parametrize(
+        "status",
+        [Program.ProgramStatus.DRAFT, Program.ProgramStatus.COMPLETED],
+    )
+    def test_unpublished_program_not_accessible_without_role(self, status):
+        """Verify that an unpublished program is not accessible when the user lacks a role."""
+        mock_user = MagicMock()
+        program = MagicMock(spec=Program, status=status)
+        program.user_has_access.return_value = False
+
+        assert Program.is_accessible_by(program, mock_user) is False
+        program.user_has_access.assert_called_once_with(mock_user)
 
 
 class TestProgramUserHasAccess:

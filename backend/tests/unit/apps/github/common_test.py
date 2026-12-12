@@ -613,6 +613,45 @@ class TestSyncIssueComments:
 
         mock_gh_issue.get_comments.assert_called_once_with()
 
+    def test_sync_issue_comments_first_sync_ignores_issue_updated_at(
+        self, mock_comment_deps, mock_gh_client, mock_issue
+    ):
+        """Test sync_issue_comments fetches all comments when none are stored."""
+        mock_issue.latest_comment = None
+        mock_issue.updated_at = timezone.now()
+
+        mock_gh_repo = MagicMock()
+        mock_gh_issue = MagicMock()
+        mock_gh_repo.get_issue.return_value = mock_gh_issue
+        mock_gh_issue.get_comments.return_value = []
+        mock_gh_client.get_repo.return_value = mock_gh_repo
+
+        sync_issue_comments(mock_gh_client, mock_issue)
+
+        mock_gh_issue.get_comments.assert_called_once_with()
+
+    def test_sync_issue_comments_skips_comment_without_user(
+        self, mock_comment_deps, mock_gh_client, mock_issue
+    ):
+        """Test a comment with no author does not stop the other comments."""
+        mock_issue.latest_comment = None
+        gh_comment = MagicMock()
+        mock_gh_issue = mock_gh_client.get_repo.return_value.get_issue.return_value
+        mock_gh_issue.get_comments.return_value = [MagicMock(user=None), gh_comment]
+
+        sync_issue_comments(mock_gh_client, mock_issue)
+
+        mock_comment_deps["User"].update_data.assert_called_once_with(gh_comment.user)
+        mock_comment_deps["Comment"].update_data.assert_called_once_with(
+            gh_comment,
+            author=mock_comment_deps["User"].update_data.return_value,
+            content_object=mock_issue,
+            save=False,
+        )
+        mock_comment_deps["Comment"].bulk_save.assert_called_once_with(
+            [mock_comment_deps["Comment"].update_data.return_value]
+        )
+
     def test_sync_issue_comments_latest_comment_uses_created_at(
         self, mock_comment_deps, mock_gh_client, mock_issue
     ):

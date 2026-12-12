@@ -37,13 +37,25 @@ For dependency findings, run:
 make security-dependency-scan
 ```
 
-That target runs package-manager audits (Poetry / pnpm), OSV, and Trivy
-vulnerability scanning. When the finding is in a container image (including
-Node/npm-bundled packages), also run:
+That target runs package-manager audits (Poetry / pnpm), OSV, and an **early**
+Trivy FS vulnerability scan (`vuln` only). For misconfigurations, secrets, and
+vulnerabilities (hard gate in CI):
+
+```bash
+make security-repository-scan
+```
+
+When the finding is in a container image (OS packages, installed deps under
+`.venv` / `node_modules`, and Node/npm-bundled packages), also run:
 
 ```bash
 make security-image-scan
 ```
+
+All three use [`.trivy.yaml`](https://github.com/OWASP/Nest/blob/main/.trivy.yaml)
+(MEDIUM+; `misconfig`, `secret`, `vuln`). The early dependency check overrides
+to `vuln` only; repository and image use the full config scanner set. `.venv` /
+`node_modules` are not skipped so image scans inventory installed packages.
 
 Also watch Dependabot pull requests and GitHub dependency alerts.
 
@@ -98,8 +110,8 @@ and
 [`infrastructure/poetry.toml`](https://github.com/OWASP/Nest/blob/main/infrastructure/poetry.toml).
 Bump the package and refresh the lockfile. If the release is newer than 21 days,
 add the package **name** (not `name@version`) to `min-release-age-exclude` in
-the matching `poetry.toml`. Dependabot covers `backend` and `docs` only;
-infrastructure Poetry updates are manual.
+the matching `poetry.toml`. Dependabot covers `backend`, `docs`, and
+`infrastructure` Poetry updates.
 
 #### Other ecosystems
 
