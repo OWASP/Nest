@@ -33,6 +33,21 @@ def _open_database(database_path: str) -> Any:
     return maxminddb.open_database(database_path)
 
 
+def _database_errors() -> tuple[type[Exception], ...]:
+    """Return maxminddb's own database errors.
+
+    A file that is not a valid MaxMind database raises ``InvalidDatabaseError``, which
+    is a ``RuntimeError`` and so is caught by neither ``OSError`` nor ``ValueError``.
+
+    Returns:
+        tuple: The exception classes that mean the database file is unusable.
+
+    """
+    import maxminddb  # noqa: PLC0415
+
+    return (maxminddb.InvalidDatabaseError,)
+
+
 def _reader(database_path: str) -> Any | None:
     """Return an open reader for the database, or None when it is unusable."""
     if database_path in _broken_paths:
@@ -43,7 +58,7 @@ def _reader(database_path: str) -> Any | None:
     except ImportError:
         _broken_paths.add(database_path)
         logger.warning("SEARCH_GEOIP_ENABLED is on but maxminddb is not installed.")
-    except (OSError, ValueError):
+    except (OSError, ValueError, *_database_errors()):
         _broken_paths.add(database_path)
         logger.exception("Could not read the GeoIP database at %s", database_path)
 
@@ -79,7 +94,7 @@ def resolve_coordinates(ip_address: str | None) -> tuple[float, float] | None:
 
     try:
         record = reader.get(ip_address) or {}
-    except ValueError:
+    except (ValueError, *_database_errors()):
         logger.debug("GeoIP lookup skipped for an unusable address: %s", ip_address)
         return None
 
