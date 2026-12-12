@@ -51,8 +51,9 @@ CHAPTER_INDEX_SETTINGS = {
         "words",
         "typo",
         "proximity",
-        "attribute",
+        "attributeRank",
         "sort",
+        "wordPosition",
         "exactness",
         # ChapterIndex.settings customRanking, which Meilisearch expresses as custom
         # ranking rules after the built-in ones.
@@ -108,8 +109,9 @@ PROJECT_INDEX_SETTINGS = {
         "words",
         "typo",
         "proximity",
-        "attribute",
+        "attributeRank",
         "sort",
+        "wordPosition",
         "exactness",
         "idx_stars_count:desc",
         "idx_contributors_count:desc",
@@ -247,10 +249,12 @@ def _configure_index(
     """Apply the index settings and the synonyms of an index."""
     index_uid = backend.index_uid(index_name)
 
-    backend.request("PATCH", f"/indexes/{index_uid}/settings", index_settings)
+    task = backend.request("PATCH", f"/indexes/{index_uid}/settings", index_settings)
+    backend.wait_for_task(task["taskUid"])
 
     if synonyms := get_synonyms(index_name):
-        backend.request("PUT", f"/indexes/{index_uid}/settings/synonyms", synonyms)
+        task = backend.request("PUT", f"/indexes/{index_uid}/settings/synonyms", synonyms)
+        backend.wait_for_task(task["taskUid"])
 
 
 def _send_documents(
@@ -263,11 +267,12 @@ def _send_documents(
 
     for start in range(0, len(documents), DOCUMENTS_PER_BATCH):
         batch = documents[start : start + DOCUMENTS_PER_BATCH]
-        backend.request(
+        task = backend.request(
             "POST",
             f"/indexes/{index_uid}/documents?primaryKey={PRIMARY_KEY}",
             batch,
         )
+        backend.wait_for_task(task["taskUid"])
 
     return len(documents)
 
