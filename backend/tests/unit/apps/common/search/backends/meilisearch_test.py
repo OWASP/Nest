@@ -30,7 +30,7 @@ def mock_request():
 
 
 class TestGetSearchBackend:
-    @override_settings(SEARCH_BACKEND="algolia")
+    @override_settings(SEARCH_BACKEND=None)
     def test_returns_algolia_backend_by_default(self):
         assert isinstance(get_search_backend(), AlgoliaSearchBackend)
 
@@ -100,18 +100,32 @@ class TestMeilisearchSearchBackend:
         assert body["sort"] == ["idx_created_at:desc"]
 
     def test_search_drops_the_algolia_geo_attribute(self, backend, mock_request):
-        backend.search(
-            index_name="chapters",
-            query="",
-            page=1,
-            hits_per_page=25,
-            facet_filters=[],
-        )
+        params = {
+            "attributesToRetrieve": ["_geoloc", "_geo", "idx_name"],
+            "aroundLatLngViaIP": True,
+        }
+
+        with (
+            patch(
+                "apps.common.search.backends.meilisearch.get_params_for_index",
+                return_value=params,
+            ),
+            patch(
+                "apps.common.search.backends.meilisearch.resolve_coordinates",
+                return_value=None,
+            ),
+        ):
+            backend.search(
+                index_name="chapters",
+                query="",
+                page=1,
+                hits_per_page=25,
+                facet_filters=[],
+            )
 
         body = mock_request.call_args.kwargs["json"]
 
-        assert "_geoloc" in body["attributesToRetrieve"]
-        assert "_geo" not in body["attributesToRetrieve"]
+        assert body["attributesToRetrieve"] == ["_geoloc", "idx_name"]
 
     def test_search_sorts_by_distance_when_the_location_is_known(
         self, backend, mock_request, settings, tmp_path
@@ -164,7 +178,65 @@ class TestMeilisearchSearchBackend:
                 facet_filters=[],
             )
 
-    def test_get_total_count_reads_estimated_hits(self, backend, mock_request):
-        mock_request.return_value.json.return_value = {"estimatedTotalHits": 42}
+    def test_get_total_count_asks_for_the_exhaustive_count(self, backend, mock_request):
+        mock_request.return_value.json.return_value = {"totalHits": 42}
 
         assert backend.get_total_count("chapters") == 42
+
+        body = mock_request.call_args.kwargs["json"]
+
+        assert body["page"] == 1
+        assert body["hitsPerPage"] == 0
+        assert "limit" not in body
+        assert "filter" not in body
+
+    def test_get_total_count_translates_the_filters(self, backend, mock_request):
+        mock_request.return_value.json.return_value = {"totalHits": 3}
+
+        assert backend.get_total_count("chapters", "idx_is_active:true") == 3
+
+        body = mock_request.call_args.kwargs["json"]
+
+        assert body["filter"] == "idx_is_active = true"
+
+
+class TestWaitForTask:
+    def test_returns_the_task_once_it_succeeds(self, backend, mock_request):
+        mock_request.return_value.json.side_effect = [
+            {"status": "processing"},
+            {"status": "succeeded", "uid": 7},
+        ]
+
+        with patch("apps.common.search.backends.meilisearch.time.sleep"):
+            task = backend.wait_for_task(7)
+
+        assert task["status"] == "succeeded"
+        assert mock_request.call_count == 2
+
+    def test_raises_when_the_task_fails(self, backend, mock_request):
+        mock_request.return_value.json.return_value = {
+            "status": "failed",
+            "error": {"message": "boom"},
+        }
+
+        with pytest.raises(SearchBackendError, match="ended failed"):
+            backend.wait_for_task(7)
+
+    def test_raises_when_the_task_is_canceled(self, backend, mock_request):
+        mock_request.return_value.json.return_value = {"status": "canceled"}
+
+        with pytest.raises(SearchBackendError, match="ended canceled"):
+            backend.wait_for_task(7)
+
+    def test_raises_when_the_task_does_not_finish_in_time(self, backend, mock_request):
+        mock_request.return_value.json.return_value = {"status": "processing"}
+
+        with (
+            patch("apps.common.search.backends.meilisearch.time.sleep"),
+            patch(
+                "apps.common.search.backends.meilisearch.time.monotonic",
+                side_effect=[0, 0, 0, 100],
+            ),
+            pytest.raises(SearchBackendError, match="did not finish within 60s"),
+        ):
+            backend.wait_for_task(7, timeout=60)
