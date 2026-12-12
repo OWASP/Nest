@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 from django.conf import settings
+from django.core.cache import cache
 
+from apps.common.search.backends.base import SearchBackendError
 from apps.common.search.backends.meilisearch import MeilisearchSearchBackend
 from apps.owasp.index.registry.chapter import ChapterIndex
 from apps.owasp.index.registry.project import ProjectIndex
@@ -17,6 +20,7 @@ DOCUMENTS_PER_BATCH = 500
 # Meilisearch only accepts alphanumeric characters, hyphens and underscores in a
 # document id, and project keys may contain periods, so the model primary key is used.
 PRIMARY_KEY = "id"
+REINDEX_LOCK_TIMEOUT_IN_SECONDS = 900
 
 CHAPTER_INDEX_NAME = "chapters"
 
@@ -328,6 +332,34 @@ def _send_documents(
     return len(documents)
 
 
+@contextmanager
+def _reindex_lock(index_name: str):
+    """Stop two reindex runs of the same index from overlapping.
+
+    A run collects the keys already in the index, uploads its snapshot and then deletes
+    the keys the snapshot does not hold. Two overlapping runs could therefore delete a
+    document the newer run has just indexed, so the snapshot and the deletion happen
+    under one lock per index.
+
+    Args:
+        index_name (str): The base index name.
+
+    Raises:
+        SearchBackendError: If another reindex of the same index is running.
+
+    """
+    lock_key = f"meilisearch-reindex-lock:{index_name}"
+
+    if not cache.add(lock_key, "1", REINDEX_LOCK_TIMEOUT_IN_SECONDS):
+        message = f"A reindex of {index_name} is already running."
+        raise SearchBackendError(message)
+
+    try:
+        yield
+    finally:
+        cache.delete(lock_key)
+
+
 def index_chapters(backend: MeilisearchSearchBackend | None = None) -> int:
     """Index every chapter into Meilisearch.
 
@@ -340,9 +372,10 @@ def index_chapters(backend: MeilisearchSearchBackend | None = None) -> int:
     """
     backend = backend or MeilisearchSearchBackend()
 
-    _configure_index(backend, CHAPTER_INDEX_NAME, CHAPTER_INDEX_SETTINGS)
+    with _reindex_lock(CHAPTER_INDEX_NAME):
+        _configure_index(backend, CHAPTER_INDEX_NAME, CHAPTER_INDEX_SETTINGS)
 
-    return _send_documents(backend, CHAPTER_INDEX_NAME, get_chapter_documents())
+        return _send_documents(backend, CHAPTER_INDEX_NAME, get_chapter_documents())
 
 
 def index_projects(backend: MeilisearchSearchBackend | None = None) -> int:
@@ -357,6 +390,7 @@ def index_projects(backend: MeilisearchSearchBackend | None = None) -> int:
     """
     backend = backend or MeilisearchSearchBackend()
 
-    _configure_index(backend, PROJECT_INDEX_NAME, PROJECT_INDEX_SETTINGS)
+    with _reindex_lock(PROJECT_INDEX_NAME):
+        _configure_index(backend, PROJECT_INDEX_NAME, PROJECT_INDEX_SETTINGS)
 
-    return _send_documents(backend, PROJECT_INDEX_NAME, get_project_documents())
+        return _send_documents(backend, PROJECT_INDEX_NAME, get_project_documents())
