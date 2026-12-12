@@ -76,6 +76,7 @@ class TestIndexChapters:
     def test_sends_settings_and_documents(self):
         backend = Mock()
         backend.index_uid.return_value = "test_chapters"
+        backend.request.return_value = {"taskUid": 1}
 
         with (
             patch.object(chapter_index, "get_chapter_documents", return_value=[{"idx_key": "a"}]),
@@ -90,6 +91,7 @@ class TestIndexChapters:
             chapter_index.CHAPTER_INDEX_SETTINGS,
         )
         assert backend.request.call_args_list[1].args[0] == "POST"
+        assert backend.wait_for_task.call_count == 2
         assert (
             backend.request.call_args_list[1]
             .args[1]
@@ -99,6 +101,7 @@ class TestIndexChapters:
     def test_pushes_synonyms_when_the_index_has_them(self):
         backend = Mock()
         backend.index_uid.return_value = "test_chapters"
+        backend.request.return_value = {"taskUid": 1}
 
         with (
             patch.object(chapter_index, "get_chapter_documents", return_value=[]),
@@ -157,6 +160,7 @@ class TestIndexProjects:
     def test_sends_settings_and_documents(self):
         backend = Mock()
         backend.index_uid.return_value = "test_projects"
+        backend.request.return_value = {"taskUid": 1}
 
         with (
             patch.object(chapter_index, "get_project_documents", return_value=[{"idx_key": "a"}]),
@@ -180,6 +184,7 @@ class TestIndexProjects:
     def test_pushes_synonyms_when_the_index_has_them(self):
         backend = Mock()
         backend.index_uid.return_value = "test_projects"
+        backend.request.return_value = {"taskUid": 1}
 
         with (
             patch.object(chapter_index, "get_project_documents", return_value=[]),
