@@ -14,7 +14,9 @@ from apps.owasp.models.chapter import Chapter
 from apps.owasp.models.project import Project
 
 DOCUMENTS_PER_BATCH = 500
-PRIMARY_KEY = "idx_key"
+# Meilisearch only accepts alphanumeric characters, hyphens and underscores in a
+# document id, and project keys may contain periods, so the model primary key is used.
+PRIMARY_KEY = "id"
 
 CHAPTER_INDEX_NAME = "chapters"
 
@@ -32,7 +34,6 @@ CHAPTER_INDEX_SETTINGS = {
         "idx_region",
         "idx_postal_code",
         "idx_tags",
-        "idx_summary",
     ],
     "filterableAttributes": [
         "idx_is_active",
@@ -48,11 +49,14 @@ CHAPTER_INDEX_SETTINGS = {
         "idx_updated_at",
     ],
     "rankingRules": [
+        # An explicit sort comes first so a date sort orders every match by that date,
+        # as the Algolia replicas do. It also makes the distance sort outrank typo
+        # tolerance, which Algolia ranks before geolocation.
+        "sort",
         "words",
         "typo",
         "proximity",
         "attributeRank",
-        "sort",
         "wordPosition",
         "exactness",
         # ChapterIndex.settings customRanking, which Meilisearch expresses as custom
@@ -106,11 +110,12 @@ PROJECT_INDEX_SETTINGS = {
         "idx_updated_at",
     ],
     "rankingRules": [
+        # See the chapter ranking rules: an explicit sort comes first.
+        "sort",
         "words",
         "typo",
         "proximity",
         "attributeRank",
-        "sort",
         "wordPosition",
         "exactness",
         "idx_stars_count:desc",
@@ -136,6 +141,7 @@ def build_chapter_document(chapter: Chapter) -> dict:
 
     """
     document = {field: getattr(chapter, field) for field in ChapterIndex.fields}
+    document[PRIMARY_KEY] = str(chapter.id)
 
     # Algolia builds _geoloc from ChapterIndex.geo_field, the idx_geo_location
     # (lat, lng) pair, and the frontend reads _geoloc from the response. Meilisearch
@@ -161,7 +167,10 @@ def build_project_document(project: Project) -> dict:
         dict: The document.
 
     """
-    return {field: getattr(project, field) for field in ProjectIndex.fields}
+    return {
+        **{field: getattr(project, field) for field in ProjectIndex.fields},
+        PRIMARY_KEY: str(project.id),
+    }
 
 
 def get_chapter_documents() -> list[dict]:
@@ -252,9 +261,35 @@ def _configure_index(
     task = backend.request("PATCH", f"/indexes/{index_uid}/settings", index_settings)
     backend.wait_for_task(task["taskUid"])
 
-    if synonyms := get_synonyms(index_name):
-        task = backend.request("PUT", f"/indexes/{index_uid}/settings/synonyms", synonyms)
-        backend.wait_for_task(task["taskUid"])
+    # Sent even when empty: the settings patch leaves synonyms alone, so a deleted or
+    # emptied synonyms file has to clear the ones an earlier reindex pushed.
+    synonyms = get_synonyms(index_name)
+    task = backend.request("PUT", f"/indexes/{index_uid}/settings/synonyms", synonyms)
+    backend.wait_for_task(task["taskUid"])
+
+
+def _indexed_keys(
+    backend: MeilisearchSearchBackend,
+    index_name: str,
+) -> set[str]:
+    """Return the primary keys of the documents already in an index."""
+    index_uid = backend.index_uid(index_name)
+    keys: set[str] = set()
+    offset = 0
+
+    while True:
+        page = backend.request(
+            "POST",
+            f"/indexes/{index_uid}/documents/fetch",
+            {"fields": [PRIMARY_KEY], "limit": DOCUMENTS_PER_BATCH, "offset": offset},
+        )
+        results = page.get("results") or []
+        keys.update(str(result[PRIMARY_KEY]) for result in results if PRIMARY_KEY in result)
+
+        if len(results) < DOCUMENTS_PER_BATCH:
+            return keys
+
+        offset += DOCUMENTS_PER_BATCH
 
 
 def _send_documents(
@@ -262,8 +297,9 @@ def _send_documents(
     index_name: str,
     documents: list[dict],
 ) -> int:
-    """Send the documents of an index in batches."""
+    """Send the documents of an index in batches, then delete the ones that left it."""
     index_uid = backend.index_uid(index_name)
+    indexed_keys = _indexed_keys(backend, index_name)
 
     for start in range(0, len(documents), DOCUMENTS_PER_BATCH):
         batch = documents[start : start + DOCUMENTS_PER_BATCH]
@@ -271,6 +307,21 @@ def _send_documents(
             "POST",
             f"/indexes/{index_uid}/documents?primaryKey={PRIMARY_KEY}",
             batch,
+        )
+        backend.wait_for_task(task["taskUid"])
+
+    # A chapter that stopped being indexable, or a deleted project, is not part of the
+    # snapshot any more but its old document is still in the index and still matches
+    # the frontend filters, so the keys that are gone are deleted after the upload.
+    current_keys = {
+        str(document[PRIMARY_KEY]) for document in documents if PRIMARY_KEY in document
+    }
+    stale_keys = sorted(indexed_keys - current_keys)
+    if stale_keys:
+        task = backend.request(
+            "POST",
+            f"/indexes/{index_uid}/documents/delete-batch",
+            stale_keys,
         )
         backend.wait_for_task(task["taskUid"])
 
