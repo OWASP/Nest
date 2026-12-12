@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import re
+
 SORT_ORDERS = ("asc", "desc")
+NUMERIC_RE = re.compile(r"^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$")
 
 # Sort keys the frontend sends, per index, taken from
 # frontend/src/utils/sortingOptions.ts. Each one maps to an ``idx_`` document field.
@@ -60,7 +63,7 @@ def facet_filters_to_filter(facet_filters: list | None) -> str | None:
         str: The filter expression, or None when there is nothing to filter on.
 
     """
-    if not facet_filters:
+    if not facet_filters or not isinstance(facet_filters, list | tuple):
         return None
 
     groups = []
@@ -99,10 +102,8 @@ def _literal(value: str) -> str:
     if value.lower() in {"true", "false"}:
         return value.lower()
 
-    try:
-        float(value)
-    except ValueError:
-        escaped = value.replace("\\", "\\\\").replace('"', '\\"')
-        return f'"{escaped}"'
+    if NUMERIC_RE.match(value):
+        return value
 
-    return value
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
