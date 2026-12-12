@@ -14,6 +14,7 @@ from django.http import HttpRequest, HttpResponseNotAllowed, JsonResponse
 
 from apps.common.index import IndexBase
 from apps.common.search.backends import get_search_backend
+from apps.common.search.backends.base import SearchBackendError
 from apps.common.utils import get_user_ip_address
 from apps.core.constants import CACHE_PREFIX
 from apps.core.utils.index import deep_camelize, get_params_for_index
@@ -53,7 +54,7 @@ def algolia_search(request: HttpRequest) -> JsonResponse | HttpResponseNotAllowe
         page = data.get("page", 1)
         query = data.get("query", "")
 
-        cache_key = f"{CACHE_PREFIX}:{index_name}:{query}:{page}:{limit}"
+        cache_key = f"{CACHE_PREFIX}:{settings.SEARCH_BACKEND}:{index_name}:{query}:{page}:{limit}"
         if facet_filters:
             cache_key = f"{cache_key}:{json.dumps(facet_filters, sort_keys=True)}"
 
@@ -75,7 +76,7 @@ def algolia_search(request: HttpRequest) -> JsonResponse | HttpResponseNotAllowe
         cache.set(cache_key, result, CACHE_TTL_IN_SECONDS)
 
         return JsonResponse(result)
-    except (AlgoliaException, json.JSONDecodeError):
+    except (AlgoliaException, SearchBackendError, json.JSONDecodeError):
         return JsonResponse(
             {"error": "An internal error occurred. Please try again later."},
             status=500,
