@@ -499,17 +499,11 @@ follows the existing non-blocking dependency check policy. It is also included i
 make compliance-check
 ```
 
-This runs compliance checks for the repository. Today that is the
-[FOSSology](https://github.com/fossology/fossology) license scanners on files tracked by git
-(plus new files that are not ignored). The check is implemented in
-`tools/compliance/fossology_license_check.py`. It fails if the scanners detect a license that is
-not listed in `.fossology-allowlist.json`. Contents of archives (e.g. `.gz`, `.zip`) are not
-scanned. The scanner image is linux/amd64 only; the Python check passes `--platform linux/amd64`
-so local runs work on Apple Silicon via emulation. Add a license to the allowlist only if it is
-compatible with the project, and use `exclude` for exact paths that are false positives (findings
-in excluded paths are filtered out from the scanner results). `make/compliance.mk` is excluded
-because nomos misreads the interpreter token in that recipe as a license identifier. The same
-command runs in CI as the standalone License check workflow (not part of code checks).
+This runs license compliance checks for the repository using [Trivy](https://trivy.dev/)
+(`--scanners=license`) via `docker/trivy/Dockerfile` with configuration in `.trivy.yaml` and
+ignores in `.trivyignore.yaml`. It fails if Trivy detects a license violation at the configured
+severity levels. The same check runs in CI via `run-dependency-checks` (and `make compliance-check`
+runs it locally).
 
 #### Running SAST Scans Only
 
