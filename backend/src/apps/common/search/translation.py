@@ -5,7 +5,9 @@ from __future__ import annotations
 import re
 
 SORT_ORDERS = ("asc", "desc")
-NUMERIC_RE = re.compile(r"^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$")
+# The facet values that reach this pattern are plain ASCII numbers, so the digit class
+# stays ASCII rather than picking up the other Unicode digits \d matches by default.
+NUMERIC_RE = re.compile(r"^-?(?:0|[1-9]\d*)(?:\.\d+)?$", re.ASCII)
 # Facet attributes are document field names. Anything else would end up inside the
 # filter expression, so the shape is checked before the expression is built.
 ATTRIBUTE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]*$")
