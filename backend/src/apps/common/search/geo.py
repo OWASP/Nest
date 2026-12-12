@@ -1,0 +1,85 @@
+"""Resolve a visitor IP address to coordinates for geo sorting."""
+
+from __future__ import annotations
+
+import logging
+from functools import lru_cache
+from typing import Any
+
+from django.conf import settings
+
+logger: logging.Logger = logging.getLogger(__name__)
+
+
+@lru_cache(maxsize=4)
+def _open_database(database_path: str) -> Any:
+    """Open a MaxMind database once per path.
+
+    The reader memory-maps the file, so opening it per request would be wasted work.
+    Tests clear this cache with ``_open_database.cache_clear()``.
+
+    Args:
+        database_path (str): Path to the .mmdb file.
+
+    Returns:
+        Any: An open MaxMind reader.
+
+    """
+    import maxminddb  # noqa: PLC0415
+
+    return maxminddb.open_database(database_path)
+
+
+def _reader(database_path: str) -> Any | None:
+    """Return an open reader for the database, or None when it is unusable."""
+    try:
+        return _open_database(database_path)
+    except ImportError:
+        logger.warning("SEARCH_GEOIP_ENABLED is on but maxminddb is not installed.")
+    except (OSError, ValueError):
+        logger.exception("Could not read the GeoIP database at %s", database_path)
+
+    return None
+
+
+def resolve_coordinates(ip_address: str | None) -> tuple[float, float] | None:
+    """Return the latitude and longitude of an IP address, when a lookup is configured.
+
+    Algolia does this lookup itself for ``aroundLatLngViaIP``. No self-hosted engine
+    does, so Nest has to. The lookup stays behind ``SEARCH_GEOIP_ENABLED`` and needs a
+    MaxMind GeoLite2 City database at ``SEARCH_GEOIP_DB_PATH``. Every failure returns
+    None, so a missing database or an unusable address never breaks a search.
+
+    Args:
+        ip_address (str, optional): The visitor IP address.
+
+    Returns:
+        tuple: latitude and longitude, or None when the location is unknown.
+
+    """
+    if not ip_address or not settings.SEARCH_GEOIP_ENABLED:
+        return None
+
+    database_path = settings.SEARCH_GEOIP_DB_PATH
+    if not database_path:
+        logger.warning("SEARCH_GEOIP_ENABLED is on but SEARCH_GEOIP_DB_PATH is empty.")
+        return None
+
+    reader = _reader(database_path)
+    if reader is None:
+        return None
+
+    try:
+        record = reader.get(ip_address) or {}
+    except ValueError:
+        logger.debug("GeoIP lookup skipped for an unusable address: %s", ip_address)
+        return None
+
+    location = record.get("location") or {}
+    latitude = location.get("latitude")
+    longitude = location.get("longitude")
+
+    if latitude is None or longitude is None:
+        return None
+
+    return latitude, longitude

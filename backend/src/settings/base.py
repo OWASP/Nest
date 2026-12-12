@@ -5,7 +5,6 @@ import ssl
 from pathlib import Path
 
 from configurations import Configuration, values
-
 from settings.values import OptionalSecretValue
 
 
@@ -137,6 +136,14 @@ class Base(Configuration):
         "APPLICATION_ID": ALGOLIA_APPLICATION_ID,
         "INDEX_PREFIX": ENVIRONMENT.lower(),
     }
+
+    # Search backend switch. "algolia" keeps the current behaviour, "meilisearch" is
+    # the proof of concept for the Algolia migration.
+    SEARCH_BACKEND = values.Value(environ_name="SEARCH_BACKEND", default="algolia")
+    MEILISEARCH_API_KEY = OptionalSecretValue(environ_name="MEILISEARCH_API_KEY")
+    MEILISEARCH_URL = values.Value(environ_name="MEILISEARCH_URL", default="")
+    SEARCH_GEOIP_DB_PATH = values.Value(environ_name="SEARCH_GEOIP_DB_PATH", default="")
+    SEARCH_GEOIP_ENABLED = values.BooleanValue(environ_name="SEARCH_GEOIP_ENABLED", default=False)
 
     API_PAGE_SIZE = 100
     API_CACHE_PREFIX = "api-response"
