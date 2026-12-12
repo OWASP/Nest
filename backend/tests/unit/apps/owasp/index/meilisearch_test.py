@@ -177,16 +177,18 @@ class TestIndexChapters:
         backend.index_uid.return_value = "test_chapters"
         backend.request.return_value = {"taskUid": 1}
 
-        with (
-            patch.object(chapter_index, "get_chapter_documents", return_value=[]),
-            patch.object(chapter_index, "get_synonyms", return_value={}),
-            patch.object(chapter_index.cache, "get", return_value="another-run"),
-            patch.object(chapter_index.cache, "delete") as delete,
-        ):
-            chapter_index.index_chapters(backend=backend)
+        try:
+            with (
+                patch.object(chapter_index, "get_chapter_documents", return_value=[]),
+                patch.object(chapter_index, "get_synonyms", return_value={}),
+                patch.object(chapter_index.cache, "get", return_value="another-run"),
+                patch.object(chapter_index.cache, "delete") as delete,
+            ):
+                chapter_index.index_chapters(backend=backend)
 
-        delete.assert_not_called()
-        cache.delete("meilisearch-reindex-lock:chapters")
+            delete.assert_not_called()
+        finally:
+            cache.delete("meilisearch-reindex-lock:chapters")
 
     def test_refuses_to_run_while_another_reindex_holds_the_lock(self):
         cache.add("meilisearch-reindex-lock:chapters", "1", 60)
