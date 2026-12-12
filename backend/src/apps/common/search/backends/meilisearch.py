@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from http import HTTPStatus
 from typing import Any
 
@@ -18,6 +19,8 @@ from apps.common.search.translation import (
 from apps.core.utils.index import deep_camelize, get_params_for_index
 
 DEFAULT_TIMEOUT_IN_SECONDS = 10
+DEFAULT_TASK_TIMEOUT_IN_SECONDS = 60
+TASK_POLL_INTERVAL_IN_SECONDS = 0.5
 
 
 class MeilisearchSearchBackend(SearchBackend):
@@ -101,7 +104,49 @@ class MeilisearchSearchBackend(SearchBackend):
             message = f"Meilisearch returned {response.status_code} for {method} {path}."
             raise SearchBackendError(message)
 
-        return response.json()
+        try:
+            return response.json()
+        except ValueError as error:
+            message = f"Meilisearch returned a non-JSON body for {method} {path}."
+            raise SearchBackendError(message) from error
+
+    def wait_for_task(
+        self,
+        task_uid: int,
+        timeout: int = DEFAULT_TASK_TIMEOUT_IN_SECONDS,
+    ) -> dict[str, Any]:
+        """Wait until an asynchronous Meilisearch task finishes.
+
+        Settings and document updates are tasks, so without this a reindex reports
+        success before anything is searchable.
+
+        Args:
+            task_uid (int): The task uid returned by the write request.
+            timeout (int, optional): Seconds to wait before giving up.
+
+        Returns:
+            dict: The finished task.
+
+        Raises:
+            SearchBackendError: If the task fails, is canceled, or times out.
+
+        """
+        deadline = time.monotonic() + timeout
+
+        while True:
+            task = self.request("GET", f"/tasks/{task_uid}")
+            status = task.get("status")
+
+            if status == "succeeded":
+                return task
+            if status in {"failed", "canceled"}:
+                message = f"Meilisearch task {task_uid} ended {status}: {task.get('error')}"
+                raise SearchBackendError(message)
+            if time.monotonic() >= deadline:
+                message = f"Meilisearch task {task_uid} did not finish within {timeout}s."
+                raise SearchBackendError(message)
+
+            time.sleep(TASK_POLL_INTERVAL_IN_SECONDS)
 
     def search(
         self,
