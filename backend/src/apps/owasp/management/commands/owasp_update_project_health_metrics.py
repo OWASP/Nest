@@ -1,6 +1,5 @@
 """A command to update OWASP project health metrics."""
 
-from django.core.management import call_command
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
@@ -37,7 +36,6 @@ class Command(BaseCommand):
         active_projects = Project.objects.filter(is_active=True).select_related("owasp_repository")
         ProjectHealthMetrics.bulk_save(self.build_metrics(active_projects, now))
         self.stdout.write(self.style.SUCCESS("Evaluated projects health metrics successfully. "))
-        call_command("owasp_update_project_health_scores", stdout=self.stdout, stderr=self.stderr)
 
     def build_metrics(self, active_projects, now) -> list[ProjectHealthMetrics]:
         """Build health metrics instances for active projects."""

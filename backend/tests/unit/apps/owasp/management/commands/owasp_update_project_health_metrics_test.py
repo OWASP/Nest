@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 from io import StringIO
-from unittest.mock import ANY, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from django.core.management import call_command
@@ -25,14 +25,10 @@ class TestUpdateProjectHealthMetricsCommand:
             patch(
                 "apps.owasp.models.project_health_metrics.ProjectHealthMetrics.bulk_save"
             ) as bulk_save_patch,
-            patch(
-                "apps.owasp.management.commands.owasp_update_project_health_metrics.call_command"
-            ) as call_command_patch,
         ):
             self.mock_projects = projects_patch
             self.mock_existing_metrics = existing_metrics_patch
             self.mock_bulk_save = bulk_save_patch
-            self.mock_call_command = call_command_patch
             yield
 
     @pytest.fixture
@@ -84,11 +80,6 @@ class TestUpdateProjectHealthMetricsCommand:
         metrics = saved_metrics[0]
         assert isinstance(metrics, ProjectHealthMetrics)
         assert metrics.project == mock_project
-        self.mock_call_command.assert_called_once_with(
-            "owasp_update_project_health_scores",
-            stdout=ANY,
-            stderr=ANY,
-        )
 
         assert "Evaluating metrics for project: Test Project" in self.stdout.getvalue()
 
@@ -122,8 +113,3 @@ class TestUpdateProjectHealthMetricsCommand:
         assert saved_metrics[0].stars_count == 100
         assert saved_metrics[0].score is None
         assert saved_metrics[0].nest_updated_at == fixed_now
-        self.mock_call_command.assert_called_once_with(
-            "owasp_update_project_health_scores",
-            stdout=ANY,
-            stderr=ANY,
-        )

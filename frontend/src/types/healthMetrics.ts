@@ -5,7 +5,7 @@ export type ApexLineChartSeries = {
 
 export type ApexBarChartDataSeries = {
   x: string
-  y: number
+  y: number | null
   fill?: string
   fillColor?: string
   strokeColor?: string

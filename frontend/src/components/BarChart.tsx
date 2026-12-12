@@ -12,7 +12,7 @@ const Chart = dynamic(() => import('react-apexcharts'), {
   ssr: false,
 })
 
-const MISSING_DAYS_SENTINEL = -1
+const isMissingDay = (day: number | null | undefined): boolean => day === null || day === undefined
 
 const BarChart: React.FC<{
   title: string
@@ -36,7 +36,7 @@ const BarChart: React.FC<{
 
   const seriesData: ApexBarChartDataSeries[] = days.map((day, index) => ({
     x: labels[index],
-    y: day ?? MISSING_DAYS_SENTINEL,
+    y: day,
     goals: [
       {
         name: 'Requirement',
@@ -71,6 +71,15 @@ const BarChart: React.FC<{
           },
           tooltip: {
             theme: toApexTooltipTheme(resolvedTheme),
+            y: {
+              formatter: (value: number, opts?: { dataPointIndex?: number }): string => {
+                const idx = opts?.dataPointIndex ?? 0
+                if (isMissingDay(days[idx])) {
+                  return 'N/A'
+                }
+                return String(value)
+              },
+            },
           },
           dataLabels: {
             formatter: (
@@ -79,7 +88,7 @@ const BarChart: React.FC<{
             ): string => {
               const idx = opts?.dataPointIndex ?? 0
               const requirement = requirements[idx]
-              if (days[idx] === null || days[idx] === undefined) {
+              if (isMissingDay(days[idx])) {
                 return 'N/A'
               }
               const displayVal: string | number = Array.isArray(val) ? val[0] : val
@@ -91,7 +100,7 @@ const BarChart: React.FC<{
           },
           colors: [
             function ({ value, dataPointIndex }: { value: number; dataPointIndex: number }) {
-              if (days[dataPointIndex] === null || days[dataPointIndex] === undefined) {
+              if (isMissingDay(days[dataPointIndex])) {
                 return redColor
               }
               const requirement = requirements[dataPointIndex]
