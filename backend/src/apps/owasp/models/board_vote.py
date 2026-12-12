@@ -19,7 +19,7 @@ class BoardVote(TimestampedModel):
         TABLED = "tabled", "Tabled"
         WITHDRAWN = "withdrawn", "Withdrawn"
 
-    class Type(models.TextChoices):
+    class BoardVoteType(models.TextChoices):
         """Board vote type choices."""
 
         E_VOTE = "e_vote", "E-Vote"
@@ -34,7 +34,9 @@ class BoardVote(TimestampedModel):
     metadata = models.JSONField(default=dict, blank=True)
     result = models.CharField(max_length=9, choices=Result.choices)
     tally = models.CharField(max_length=255, blank=True, default="")
-    type = models.CharField(max_length=6, choices=Type.choices, default=Type.VOTE)
+    type = models.CharField(
+        max_length=6, choices=BoardVoteType.choices, default=BoardVoteType.VOTE
+    )
 
     abstain = models.ManyToManyField(EntityMember, blank=True, related_name="+")
     against = models.ManyToManyField(EntityMember, blank=True, related_name="+")

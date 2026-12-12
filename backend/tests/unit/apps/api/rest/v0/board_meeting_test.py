@@ -8,10 +8,14 @@ import pytest
 from pydantic import ValidationError
 
 from apps.api.rest.v0.board_meeting import (
+    BoardMeeting as BoardMeetingSchema,
+)
+from apps.api.rest.v0.board_meeting import (
     BoardMeetingFilter,
     get_board_meeting,
     list_board_meetings,
 )
+from apps.api.rest.v0.board_vote import BoardVote as BoardVoteSchema
 
 
 class TestBoardMeetingFilter:
@@ -27,6 +31,31 @@ class TestBoardMeetingFilter:
         """A boundary datetime that overflows UTC conversion fails validation."""
         with pytest.raises(ValidationError):
             BoardMeetingFilter(date_lte="9999-12-31T23:59:59-14:00")
+
+
+class TestBoardTypeEnumSchemaNames:
+    """Tests that board type enums keep distinct OpenAPI component names (issue #6090)."""
+
+    def test_board_meeting_type_schema_uses_meeting_enum(self):
+        """BoardMeeting.type resolves to the meeting-type enum, not a shared ``Type``."""
+        schema = BoardMeetingSchema.model_json_schema()
+
+        assert schema["properties"]["type"]["$ref"] == "#/$defs/BoardMeetingType"
+        assert schema["$defs"]["BoardMeetingType"]["enum"] == [
+            "private",
+            "public",
+            "special",
+            "summit",
+        ]
+        assert "Type" not in schema["$defs"]
+
+    def test_board_vote_type_schema_uses_vote_enum(self):
+        """BoardVote.type resolves to the vote-type enum, not a shared ``Type``."""
+        schema = BoardVoteSchema.model_json_schema()
+
+        assert schema["properties"]["type"]["$ref"] == "#/$defs/BoardVoteType"
+        assert schema["$defs"]["BoardVoteType"]["enum"] == ["e_vote", "vote"]
+        assert "Type" not in schema["$defs"]
 
 
 class TestListBoardMeetings:

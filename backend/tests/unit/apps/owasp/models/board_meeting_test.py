@@ -38,15 +38,15 @@ class TestBoardMeetingModel:
         assert BoardMeeting._meta.get_field("source_path").unique is True
 
     def test_type_choices(self):
-        """Test Type choices are correctly defined."""
-        assert BoardMeeting.Type.PRIVATE == "private"
-        assert BoardMeeting.Type.PUBLIC == "public"
-        assert BoardMeeting.Type.SPECIAL == "special"
-        assert BoardMeeting.Type.SUMMIT == "summit"
+        """Test BoardMeetingType choices are correctly defined."""
+        assert BoardMeeting.BoardMeetingType.PRIVATE == "private"
+        assert BoardMeeting.BoardMeetingType.PUBLIC == "public"
+        assert BoardMeeting.BoardMeetingType.SPECIAL == "special"
+        assert BoardMeeting.BoardMeetingType.SUMMIT == "summit"
 
     def test_type_default_is_public(self):
         """Test type default is PUBLIC."""
-        assert BoardMeeting._meta.get_field("type").default == BoardMeeting.Type.PUBLIC
+        assert BoardMeeting._meta.get_field("type").default == BoardMeeting.BoardMeetingType.PUBLIC
 
     def test_field_defaults(self):
         """Test default values on optional fields."""

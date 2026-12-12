@@ -13,7 +13,7 @@ from apps.owasp.models.entity_member import EntityMember
 class BoardMeeting(TimestampedModel):
     """Board meeting model."""
 
-    class Type(models.TextChoices):
+    class BoardMeetingType(models.TextChoices):
         """Board meeting type choices."""
 
         PRIVATE = "private", "Private"
@@ -38,7 +38,9 @@ class BoardMeeting(TimestampedModel):
     source_checksum = models.CharField(max_length=64, blank=True, default="")
     source_path = models.CharField(max_length=500, unique=True)
     title = models.CharField(max_length=255, blank=True, default="")
-    type = models.CharField(max_length=7, choices=Type.choices, default=Type.PUBLIC)
+    type = models.CharField(
+        max_length=7, choices=BoardMeetingType.choices, default=BoardMeetingType.PUBLIC
+    )
 
     absentees = models.ManyToManyField(EntityMember, blank=True, related_name="+")
     attendees = models.ManyToManyField(EntityMember, blank=True, related_name="+")

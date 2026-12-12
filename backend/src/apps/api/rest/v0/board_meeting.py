@@ -30,7 +30,7 @@ class BoardMeetingBase(Schema):
     quorum_present: bool | None = None
     source_path: str
     title: str
-    type: BoardMeetingModel.Type
+    type: BoardMeetingModel.BoardMeetingType
     updated_at: datetime
 
     @staticmethod
@@ -124,7 +124,7 @@ class BoardMeetingFilter(FilterSchema):
         None,
         description="Whether quorum was reached at the meeting",
     )
-    type: BoardMeetingModel.Type | None = Field(
+    type: BoardMeetingModel.BoardMeetingType | None = Field(
         None,
         description="Meeting type",
     )

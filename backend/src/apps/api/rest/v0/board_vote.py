@@ -33,7 +33,7 @@ class BoardVoteBase(Schema):
     motion_id: int
     result: BoardVoteModel.Result
     tally: str
-    type: BoardVoteModel.Type
+    type: BoardVoteModel.BoardVoteType
     updated_at: datetime
 
     @staticmethod
@@ -98,7 +98,7 @@ class BoardVoteFilter(MeetingDateFilter):
         None,
         description="Vote result",
     )
-    type: BoardVoteModel.Type | None = Field(
+    type: BoardVoteModel.BoardVoteType | None = Field(
         None,
         description="Vote type",
     )

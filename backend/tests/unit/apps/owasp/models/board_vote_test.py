@@ -32,13 +32,13 @@ class TestBoardVoteModel:
         assert BoardVote.Result.WITHDRAWN == "withdrawn"
 
     def test_type_choices(self):
-        """Test Type choices are correctly defined."""
-        assert BoardVote.Type.E_VOTE == "e_vote"
-        assert BoardVote.Type.VOTE == "vote"
+        """Test BoardVoteType choices are correctly defined."""
+        assert BoardVote.BoardVoteType.E_VOTE == "e_vote"
+        assert BoardVote.BoardVoteType.VOTE == "vote"
 
     def test_type_default_is_vote(self):
         """Test type default is VOTE."""
-        assert BoardVote._meta.get_field("type").default == BoardVote.Type.VOTE
+        assert BoardVote._meta.get_field("type").default == BoardVote.BoardVoteType.VOTE
 
     def test_field_defaults(self):
         """Test default values on optional fields."""
