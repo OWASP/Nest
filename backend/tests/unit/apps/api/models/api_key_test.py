@@ -75,6 +75,32 @@ class TestApiKeyModel:
         assert ApiKey.authenticate("inactive_owner_key") is None
         mock_filter.return_value.update.assert_not_called()
 
+    @pytest.mark.parametrize(
+        ("is_revoked", "expires_delta"),
+        [
+            pytest.param(False, timedelta(days=-1), id="expired"),
+            pytest.param(True, timedelta(days=1), id="revoked"),
+        ],
+    )
+    @patch("apps.api.models.api_key.ApiKey.objects.filter")
+    @patch("apps.api.models.api_key.ApiKey.objects.select_related")
+    def test_authenticate_failure_invalid_key(
+        self,
+        mock_select_related,
+        mock_filter,
+        is_revoked,
+        expires_delta,
+    ):
+        """Reject revoked or expired keys without recording usage."""
+        mock_select_related.return_value.get.return_value = ApiKey(
+            expires_at=timezone.now() + expires_delta,
+            is_revoked=is_revoked,
+            user=User(is_active=True),
+        )
+
+        assert ApiKey.authenticate("invalid_key") is None
+        mock_filter.return_value.update.assert_not_called()
+
     @patch("apps.api.models.api_key.ApiKey.objects.select_related")
     def test_authenticate_failure_does_not_exist(self, mock_select_related):
         """Test authentication failure when the key does not exist."""
