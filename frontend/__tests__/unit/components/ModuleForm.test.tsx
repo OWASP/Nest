@@ -620,6 +620,11 @@ describe('ModuleForm', () => {
       renderModuleForm({ loading: false })
       expect(screen.getByTestId('submit-button')).not.toBeDisabled()
     })
+
+    it('disables the name field while loading', () => {
+      renderModuleForm({ loading: true })
+      expect(screen.getByLabelText('Name')).toBeDisabled()
+    })
   })
 
   describe('Mutation Error Display (validationErrors prop)', () => {
