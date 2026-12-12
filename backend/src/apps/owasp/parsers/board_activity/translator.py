@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import logging
+import re
 from datetime import date
 from typing import TYPE_CHECKING
+from urllib.parse import urlparse
 
 from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
 
+from apps.common.utils import validate_url
 from apps.owasp.models.board_discussion import BoardDiscussion
 from apps.owasp.models.board_meeting import BoardMeeting
 from apps.owasp.models.board_meeting_action import BoardMeetingAction
@@ -32,6 +36,70 @@ if TYPE_CHECKING:
 
     PersonResolver = Callable[..., list[EntityMember]]
 
+logger = logging.getLogger(__name__)
+HOSTNAME_RE = re.compile(r"^(?:[a-zA-Z0-9.-]+|[0-9a-fA-F:]+)$")
+
+
+def _sanitize_text(value: str, *, max_length: int, field_name: str) -> str:
+    """Strip NUL bytes/whitespace and bound text by code points to fit a model limit.
+
+    Args:
+        value (str): Raw text extracted for the field.
+        max_length (int): Maximum allowed code-point length.
+        field_name (str): Target model field name for logging.
+
+    Returns:
+        str: Sanitized text truncated to at most ``max_length`` code points.
+
+    """
+    cleaned = value.replace("\x00", "").strip()
+    if len(cleaned) <= max_length:
+        return cleaned
+
+    logger.warning(
+        "Truncating BoardMeeting.%s from %d to %d characters.",
+        field_name,
+        len(cleaned),
+        max_length,
+    )
+    ellipsis = "..."
+    if max_length <= len(ellipsis):
+        return cleaned[:max_length]
+    return f"{cleaned[: max_length - len(ellipsis)]}{ellipsis}"
+
+
+def _sanitize_url(value: str, *, max_length: int, field_name: str) -> str:
+    """Strip whitespace, validate, and bound a URL value for a model URLField.
+
+    Args:
+        value (str): Raw URL string extracted for the field.
+        max_length (int): Maximum allowed URL character length.
+        field_name (str): Target model field name for logging.
+
+    Returns:
+        str: Validated URL string, or empty string if invalid or overlong.
+
+    """
+    cleaned = value.strip()
+    if not cleaned:
+        return ""
+
+    hostname = urlparse(cleaned).hostname if validate_url(cleaned) else None
+    if not hostname or any(ch.isspace() for ch in cleaned) or not HOSTNAME_RE.match(hostname):
+        logger.warning("Dropping invalid URL for BoardMeeting.%s: %r", field_name, value)
+        return ""
+
+    if len(cleaned) > max_length:
+        logger.warning(
+            "Dropping overlong URL for BoardMeeting.%s (%d > %d characters).",
+            field_name,
+            len(cleaned),
+            max_length,
+        )
+        return ""
+
+    return cleaned
+
 
 def upsert(parsed: ParsedMeeting, *, source_path: str, source_checksum: str) -> BoardMeeting:
     """Upsert a parsed meeting and its child rows.
@@ -53,14 +121,30 @@ def upsert(parsed: ParsedMeeting, *, source_path: str, source_checksum: str) -> 
             defaults={
                 "attachments": [a.model_dump() for a in parsed.attachments],
                 "board": board,
-                "call_in_url": parsed.call_in_url,
+                "call_in_url": _sanitize_url(
+                    parsed.call_in_url,
+                    max_length=BoardMeeting.MAX_URL_LENGTH,
+                    field_name="call_in_url",
+                ),
                 "date": parsed.date,
                 "guests": list(parsed.guests),
-                "location": parsed.location,
+                "location": _sanitize_text(
+                    parsed.location,
+                    max_length=BoardMeeting.MAX_LOCATION_LENGTH,
+                    field_name="location",
+                ),
                 "quorum_present": parsed.quorum_present,
-                "recording_url": parsed.recording_url,
+                "recording_url": _sanitize_url(
+                    parsed.recording_url,
+                    max_length=BoardMeeting.MAX_URL_LENGTH,
+                    field_name="recording_url",
+                ),
                 "source_checksum": source_checksum,
-                "title": parsed.title,
+                "title": _sanitize_text(
+                    parsed.title,
+                    max_length=BoardMeeting.MAX_TITLE_LENGTH,
+                    field_name="title",
+                ),
                 "type": parsed.type,
             },
         )

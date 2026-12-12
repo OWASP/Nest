@@ -1,5 +1,6 @@
 """Tests for board_activity.translator."""
 
+import logging
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from unittest.mock import Mock
@@ -7,6 +8,7 @@ from unittest.mock import Mock
 import pytest
 from pydantic import ValidationError
 
+from apps.owasp.models.board_meeting import BoardMeeting
 from apps.owasp.models.entity_member import EntityMember
 from apps.owasp.parsers.board_activity import translator
 from apps.owasp.parsers.board_activity.schemas import (
@@ -411,3 +413,166 @@ class TestUpsert:
         assert mock_action.call_count == 2
         assert mock_action.call_args_list[0].args[1] == 1
         assert mock_action.call_args_list[1].args[1] == 2
+
+    def test_upsert_bounds_and_sanitizes_meeting_fields(self, mocker, caplog):
+        """Verify upsert truncates oversized text and sanitizes meeting URLs."""
+        board = Mock(id=1)
+        mocker.patch(
+            "apps.owasp.models.board_of_directors.BoardOfDirectors.objects.get_or_create",
+            return_value=(board, True),
+        )
+        meeting = Mock()
+        mocker.patch("apps.owasp.parsers.board_activity.translator.delete_meeting_children")
+        mock_update_or_create = mocker.patch(
+            "apps.owasp.models.board_meeting.BoardMeeting.objects.update_or_create",
+            return_value=(meeting, True),
+        )
+        mocker.patch(
+            "django.contrib.contenttypes.models.ContentType.objects.get_for_model",
+            return_value=Mock(),
+        )
+        mocker.patch(
+            "apps.owasp.parsers.board_activity.translator.build_person_resolver",
+            return_value=Mock(return_value=[]),
+        )
+
+        long_title = "T" * 300
+        long_location = "L" * 300
+        long_zoom_url = f"https://teams.microsoft.com/l/meetup-join/{'a' * 220}"
+
+        parsed = ParsedMeeting(
+            title=long_title,
+            date="2025-08-26T13:00:00+00:00",
+            location=long_location,
+            call_in_url=long_zoom_url,
+            recording_url="Zoom recording TBD",
+        )
+
+        with caplog.at_level(logging.WARNING):
+            translator.upsert(
+                parsed,
+                source_path="meetings-historical/2025/202508.md",
+                source_checksum="abc123",
+            )
+
+        defaults = mock_update_or_create.call_args.kwargs["defaults"]
+        assert len(defaults["title"]) <= BoardMeeting.MAX_TITLE_LENGTH
+        assert defaults["title"].endswith("...")
+        assert len(defaults["location"]) <= BoardMeeting.MAX_LOCATION_LENGTH
+        assert defaults["location"].endswith("...")
+        assert defaults["call_in_url"] == long_zoom_url
+        assert defaults["recording_url"] == ""
+        assert "Truncating BoardMeeting.title" in caplog.text
+        assert "Truncating BoardMeeting.location" in caplog.text
+        assert "Dropping invalid URL for BoardMeeting.recording_url" in caplog.text
+
+
+class TestSanitizeText:
+    """Tests for _sanitize_text."""
+
+    def test_strips_and_preserves_text_within_limit(self, caplog):
+        """Verify text within max_length is stripped and returned without warning."""
+        exact = "A" * 255
+        with caplog.at_level(logging.WARNING):
+            stripped = translator._sanitize_text(
+                "  August 2025  ", max_length=255, field_name="title"
+            )
+            assert stripped == "August 2025"
+            assert translator._sanitize_text(exact, max_length=255, field_name="title") == exact
+
+        assert not caplog.records
+
+    def test_truncates_overlong_text_with_warning(self, caplog):
+        """Verify text exceeding max_length is truncated and logged."""
+        with caplog.at_level(logging.WARNING):
+            result = translator._sanitize_text("X" * 300, max_length=255, field_name="location")
+
+        assert len(result) <= 255
+        assert result.endswith("...")
+        assert "Truncating BoardMeeting.location" in caplog.text
+        assert translator._sanitize_text("abcdef", max_length=3, field_name="title") == "abc"
+
+    def test_strips_nul_bytes_and_counts_combining_marks(self, caplog):
+        """Verify NUL removal and code-point limits."""
+        assert (
+            translator._sanitize_text("Board\x00 Meeting\x00", max_length=255, field_name="title")
+            == "Board Meeting"
+        )
+
+        combining_text = "x\u0338" * 300
+        with caplog.at_level(logging.WARNING):
+            result = translator._sanitize_text(combining_text, max_length=255, field_name="title")
+
+        assert len(result) == 255
+        assert result.endswith("...")
+        assert "\x00" not in result
+
+
+class TestSanitizeUrl:
+    """Tests for _sanitize_url."""
+
+    @pytest.mark.parametrize("raw_url", ["", "   "])
+    def test_returns_empty_for_blank_url(self, raw_url, caplog):
+        """Verify blank URLs return empty string without warning."""
+        with caplog.at_level(logging.WARNING):
+            result = translator._sanitize_url(raw_url, max_length=2048, field_name="call_in_url")
+            assert result == ""
+
+        assert not caplog.records
+
+    def test_preserves_valid_long_url_and_query_punctuation(self, caplog):
+        """Verify preservation of long URLs, IPv6 hosts, and query punctuation."""
+        long_url = f"https://zoom.us/j/123456789?pwd={'x' * 220}"
+        url_with_bang = "https://example.com/meeting?pwd=secret!"
+        ipv6_url = "https://[::1]/meeting"
+        with caplog.at_level(logging.WARNING):
+            assert (
+                translator._sanitize_url(
+                    f"  {long_url}  ", max_length=2048, field_name="call_in_url"
+                )
+                == long_url
+            )
+            assert (
+                translator._sanitize_url(url_with_bang, max_length=2048, field_name="call_in_url")
+                == url_with_bang
+            )
+            assert (
+                translator._sanitize_url(ipv6_url, max_length=2048, field_name="call_in_url")
+                == ipv6_url
+            )
+
+        assert not caplog.records
+
+    @pytest.mark.parametrize(
+        "invalid_url",
+        [
+            "Zoom link TBD",
+            "javascript:alert(1)",
+            "ftp://example.com/meeting",
+            "https://",
+            "https://exa mple.com/meeting",
+            "https://ex$mple.com/meeting",
+            "https://example.com/with space",
+            "https://example.com/a\nb",
+        ],
+    )
+    def test_drops_invalid_url_with_warning(self, invalid_url, caplog):
+        """Verify invalid or unsafe URLs are dropped with a warning."""
+        with caplog.at_level(logging.WARNING):
+            result = translator._sanitize_url(
+                invalid_url, max_length=2048, field_name="recording_url"
+            )
+
+        assert result == ""
+        assert "Dropping invalid URL for BoardMeeting.recording_url" in caplog.text
+
+    def test_drops_overlong_url_with_warning(self, caplog):
+        """Verify overlong URLs are dropped with a warning."""
+        overlong_url = f"https://example.com/{'a' * 500}"
+        with caplog.at_level(logging.WARNING):
+            result = translator._sanitize_url(
+                overlong_url, max_length=200, field_name="call_in_url"
+            )
+
+        assert result == ""
+        assert "Dropping overlong URL for BoardMeeting.call_in_url" in caplog.text
