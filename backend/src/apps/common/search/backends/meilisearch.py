@@ -1,0 +1,243 @@
+"""Meilisearch search backend."""
+
+from __future__ import annotations
+
+import time
+from http import HTTPStatus
+from typing import Any
+
+import requests
+from django.conf import settings
+
+from apps.common.search.backends.base import SearchBackend, SearchBackendError
+from apps.common.search.geo import resolve_coordinates
+from apps.common.search.translation import (
+    facet_filters_to_filter,
+    split_index_name,
+    to_document_field,
+)
+from apps.core.utils.index import deep_camelize, get_params_for_index
+
+DEFAULT_TIMEOUT_IN_SECONDS = 10
+DEFAULT_TASK_TIMEOUT_IN_SECONDS = 60
+TASK_POLL_INTERVAL_IN_SECONDS = 0.5
+
+
+class MeilisearchSearchBackend(SearchBackend):
+    """Meilisearch backend, talking to the HTTP API directly."""
+
+    name = "meilisearch"
+
+    def __init__(
+        self,
+        url: str | None = None,
+        api_key: str | None = None,
+        timeout: int = DEFAULT_TIMEOUT_IN_SECONDS,
+    ) -> None:
+        """Initialize the backend.
+
+        Args:
+            url (str, optional): The Meilisearch base URL, defaults to settings.
+            api_key (str, optional): The API key, defaults to settings.
+            timeout (int, optional): Request timeout in seconds.
+
+        """
+        configured_url = settings.MEILISEARCH_URL or "" if url is None else url
+        configured_key = settings.MEILISEARCH_API_KEY or "" if api_key is None else api_key
+
+        self.url = configured_url.rstrip("/")
+        self.api_key = str(configured_key)
+        self.timeout = timeout
+
+    @property
+    def headers(self) -> dict[str, str]:
+        """Return the request headers."""
+        return {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
+
+    def index_uid(self, index_name: str) -> str:
+        """Return the Meilisearch index name for an index.
+
+        Mirrors the ``{environment}_{index}`` naming Algolia uses, so both engines can
+        hold the same indexes side by side.
+
+        Args:
+            index_name (str): The base index name.
+
+        Returns:
+            str: The prefixed index name.
+
+        """
+        return f"{settings.ENVIRONMENT.lower()}_{index_name}"
+
+    def request(self, method: str, path: str, payload: dict | list | None = None) -> Any:
+        """Send a request to Meilisearch.
+
+        Args:
+            method (str): The HTTP method.
+            path (str): The path, starting with a slash.
+            payload (dict, optional): The JSON body.
+
+        Returns:
+            Any: The decoded JSON response.
+
+        Raises:
+            SearchBackendError: If the backend is not configured or the call fails.
+
+        """
+        if not self.url:
+            message = "MEILISEARCH_URL is not set."
+            raise SearchBackendError(message)
+
+        try:
+            response = requests.request(
+                method,
+                f"{self.url}{path}",
+                json=payload,
+                headers=self.headers,
+                timeout=self.timeout,
+            )
+        except requests.RequestException as error:
+            message = f"Meilisearch request failed: {error}"
+            raise SearchBackendError(message) from error
+
+        if response.status_code >= HTTPStatus.BAD_REQUEST:
+            message = f"Meilisearch returned {response.status_code} for {method} {path}."
+            raise SearchBackendError(message)
+
+        try:
+            return response.json()
+        except ValueError as error:
+            message = f"Meilisearch returned a non-JSON body for {method} {path}."
+            raise SearchBackendError(message) from error
+
+    def wait_for_task(
+        self,
+        task_uid: int,
+        timeout: int = DEFAULT_TASK_TIMEOUT_IN_SECONDS,
+    ) -> dict[str, Any]:
+        """Wait until an asynchronous Meilisearch task finishes.
+
+        Settings and document updates are tasks, so without this a reindex reports
+        success before anything is searchable.
+
+        Args:
+            task_uid (int): The task uid returned by the write request.
+            timeout (int, optional): Seconds to wait before giving up. Defaults to 60
+                seconds.
+
+        Returns:
+            dict: The finished task.
+
+        Raises:
+            SearchBackendError: If the task fails, is canceled, or times out.
+
+        """
+        deadline = time.monotonic() + timeout
+
+        while True:
+            # Checked before every poll so the wait cannot run past the deadline.
+            if time.monotonic() >= deadline:
+                message = f"Meilisearch task {task_uid} did not finish within {timeout}s."
+                raise SearchBackendError(message)
+
+            task = self.request("GET", f"/tasks/{task_uid}")
+            status = task.get("status")
+
+            if status == "succeeded":
+                return task
+            if status in {"failed", "canceled"}:
+                message = f"Meilisearch task {task_uid} ended {status}: {task.get('error')}"
+                raise SearchBackendError(message)
+
+            time.sleep(TASK_POLL_INTERVAL_IN_SECONDS)
+
+    def search(
+        self,
+        *,
+        index_name: str,
+        query: str,
+        page: int,
+        hits_per_page: int,
+        facet_filters: list,
+        ip_address: str | None = None,
+    ) -> dict[str, Any]:
+        """Return search results from Meilisearch."""
+        base_index, sort_field, sort_order = split_index_name(index_name)
+        params = get_params_for_index(base_index)
+
+        body: dict[str, Any] = {
+            "q": query,
+            "page": page,
+            "hitsPerPage": hits_per_page,
+        }
+
+        if attributes := [
+            attribute
+            for attribute in params.get("attributesToRetrieve") or []
+            if attribute != "_geo"
+        ]:
+            body["attributesToRetrieve"] = attributes
+
+        if filter_expression := facet_filters_to_filter(facet_filters):
+            body["filter"] = filter_expression
+
+        if sort := self.get_sort(sort_field, sort_order, params, ip_address):
+            body["sort"] = sort
+
+        result = self.request("POST", f"/indexes/{self.index_uid(base_index)}/search", body)
+
+        return {
+            "hits": deep_camelize(result.get("hits") or []),
+            "nbPages": result.get("totalPages") or 0,
+        }
+
+    def get_sort(
+        self,
+        sort_field: str | None,
+        sort_order: str | None,
+        params: dict,
+        ip_address: str | None,
+    ) -> list[str]:
+        """Return the Meilisearch sort rules for a request.
+
+        Args:
+            sort_field (str, optional): The field the frontend asked to sort on.
+            sort_order (str, optional): The sort direction.
+            params (dict): The index search params.
+            ip_address (str, optional): The visitor IP address.
+
+        Returns:
+            list: The sort rules, empty when the request is unsorted.
+
+        """
+        if sort_field and sort_order:
+            return [f"{to_document_field(sort_field)}:{sort_order}"]
+
+        if params.get("aroundLatLngViaIP") and (coordinates := resolve_coordinates(ip_address)):
+            latitude, longitude = coordinates
+            return [f"_geoPoint({latitude},{longitude}):asc"]
+
+        return []
+
+    def get_total_count(self, index_name: str, search_filters: str | None = None) -> int | None:
+        """Return the number of records in a Meilisearch index.
+
+        ``hitsPerPage`` 0 with a page asks Meilisearch for the exhaustive ``totalHits``.
+        The ``limit``/``offset`` form only returns ``estimatedTotalHits``, which stops at
+        the index ``maxTotalHits`` setting.
+
+        Args:
+            index_name (str): The name of the index.
+            search_filters (str, optional): Filters in the Algolia ``field:value`` form.
+
+        Returns:
+            int: The total count of records in the index.
+
+        """
+        body: dict[str, Any] = {"q": "", "page": 1, "hitsPerPage": 0}
+        if search_filters and (filter_expression := facet_filters_to_filter([search_filters])):
+            body["filter"] = filter_expression
+
+        result = self.request("POST", f"/indexes/{self.index_uid(index_name)}/search", body)
+
+        return result.get("totalHits") or 0
