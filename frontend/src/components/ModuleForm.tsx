@@ -328,8 +328,8 @@ const ModuleForm = ({
                       Mentees can manage deadlines
                     </p>
                     <p className="text-xs text-gray-500 dark:text-gray-400">
-                      Allow enrolled mentees to set or update deadlines on issues assigned to them
-                      in this module.
+                      Allow enrolled mentees to set or update deadlines on issues assigned only to
+                      them in this module.
                     </p>
                   </div>
                 </div>

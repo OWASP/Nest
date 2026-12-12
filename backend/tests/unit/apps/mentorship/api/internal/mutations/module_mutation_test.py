@@ -1661,6 +1661,8 @@ class TestModuleMutationReorderModules:
 class TestModuleMutationMenteeDeadline:
     """Tests for mentee-specific deadline permission in set_task_deadline."""
 
+    DEADLINE = datetime(2025, 12, 1, tzinfo=UTC)
+
     def _make_info(self, user):
         info = MagicMock()
         info.context.request.user = user
@@ -1736,20 +1738,24 @@ class TestModuleMutationMenteeDeadline:
                 deadline_at=deadline_at,
             )
 
-    @patch("apps.mentorship.api.internal.mutations.module.Task")
-    @patch("apps.mentorship.api.internal.mutations.module.Module")
-    @patch("apps.mentorship.api.internal.mutations.module.timezone")
-    def test_mentee_can_set_deadline_when_assignee(self, mock_tz, mock_module, mock_task):
-        """Mentee can set deadline when enabled and assigned to the issue."""
-        github_user = MagicMock()
-        user = MagicMock()
-        user.github_user = github_user
-        info = MagicMock()
-        info.context.request.user = user
+    @pytest.fixture
+    def deadline_mocks(self):
+        """Patch Module, Task and timezone for set_task_deadline tests."""
+        path = "apps.mentorship.api.internal.mutations.module"
+        with (
+            patch(f"{path}.Module") as mock_module,
+            patch(f"{path}.Task") as mock_task,
+            patch(f"{path}.timezone") as mock_tz,
+        ):
+            mock_tz.is_naive.return_value = False
+            mock_task.objects.get_or_create.side_effect = lambda **_: (MagicMock(), True)
+            yield mock_module, mock_task
 
+    def _setup_module(self, mock_module, *, assignees, is_mentor=False, is_mentee=True):
+        """Return a module (mentee deadlines enabled) and an issue with the given assignees."""
         mock_mod = MagicMock()
-        mock_mod.has_mentor.return_value = False
-        mock_mod.has_mentee.return_value = True
+        mock_mod.has_mentor.return_value = is_mentor
+        mock_mod.has_mentee.return_value = is_mentee
         mock_mod.mentee_can_manage_deadlines = True
         mock_mod.program.has_admin.return_value = False
         mock_mod.started_at = datetime(2025, 1, 1, tzinfo=UTC)
@@ -1758,27 +1764,68 @@ class TestModuleMutationMenteeDeadline:
             mock_mod
         )
 
-        mock_issue = MagicMock()
         assignees_qs = MagicMock()
         assignees_qs.exists.return_value = True
-        assignees_qs.filter.return_value.exists.return_value = True
+        assignees_qs.__iter__.side_effect = lambda: iter(assignees)
+        mock_issue = MagicMock()
         mock_issue.assignees.all.return_value = assignees_qs
-        (
-            mock_mod.issues.select_related.return_value.prefetch_related.return_value.filter.return_value.first.return_value
-        ) = mock_issue
+        issues_qs = mock_mod.issues.select_related.return_value.prefetch_related.return_value
+        issues_qs.filter.return_value.first.return_value = mock_issue
+        return mock_mod, mock_issue
 
-        mock_tz.is_naive.return_value = False
-
-        mock_task_instance = MagicMock()
-        mock_task.objects.get_or_create.return_value = (mock_task_instance, True)
-
-        mutation = ModuleMutation()
-        result = mutation.set_task_deadline(
-            info,
+    def _set_deadline(self, user):
+        return ModuleMutation().set_task_deadline(
+            self._make_info(user),
             module_key="mod-1",
             program_key="prog-1",
             issue_id=GlobalID("IssueNode", "1"),
-            deadline_at=datetime(2025, 12, 1, tzinfo=UTC),
+            deadline_at=self.DEADLINE,
         )
-        assert result is not None
+
+    def test_mentee_can_set_deadline_when_assignee(self, deadline_mocks):
+        """Mentee can set the deadline when they are the sole assignee."""
+        mock_module, mock_task = deadline_mocks
+        mentee = MagicMock(name="mentee")
+        mock_mod, mock_issue = self._setup_module(mock_module, assignees=[mentee])
+
+        assert self._set_deadline(MagicMock(github_user=mentee)) is mock_mod
+        mock_task.objects.get_or_create.assert_called_once_with(
+            module=mock_mod, issue=mock_issue, assignee=mentee
+        )
         mock_task.objects.bulk_update.assert_called_once()
+
+    def test_mentee_refused_on_issue_with_multiple_assignees(self, deadline_mocks):
+        """Mentee cannot set a deadline on an issue shared with other assignees."""
+        mock_module, mock_task = deadline_mocks
+        mentee = MagicMock(name="mentee")
+        self._setup_module(mock_module, assignees=[mentee, MagicMock(name="co_assignee")])
+
+        with pytest.raises(PermissionDenied, match="multiple assignees can only be set"):
+            self._set_deadline(MagicMock(github_user=mentee))
+        mock_task.objects.get_or_create.assert_not_called()
+        mock_task.objects.bulk_update.assert_not_called()
+
+    def test_mentee_membership_checked_against_loaded_assignees(self, deadline_mocks):
+        """A fresh query can't vouch for a mentee missing from the loaded assignees."""
+        mock_module, mock_task = deadline_mocks
+        mentee = MagicMock(name="mentee")
+        _, mock_issue = self._setup_module(mock_module, assignees=[MagicMock(name="other")])
+        # Simulate a concurrent assignment that only a new query would see.
+        mock_issue.assignees.all.return_value.filter.return_value.exists.return_value = True
+
+        with pytest.raises(PermissionDenied, match="You can only set deadlines"):
+            self._set_deadline(MagicMock(github_user=mentee))
+        mock_task.objects.get_or_create.assert_not_called()
+
+    def test_mentor_sets_deadline_for_every_assignee(self, deadline_mocks):
+        """Mentor setting a deadline on a shared issue still updates every assignee."""
+        mock_module, mock_task = deadline_mocks
+        assignees = [MagicMock(name="assignee_a"), MagicMock(name="assignee_b")]
+        self._setup_module(mock_module, assignees=assignees, is_mentor=True, is_mentee=False)
+
+        self._set_deadline(MagicMock())
+        called = [c.kwargs["assignee"] for c in mock_task.objects.get_or_create.call_args_list]
+        assert called == assignees
+        updated_tasks, updated_fields = mock_task.objects.bulk_update.call_args.args
+        assert [task.deadline_at for task in updated_tasks] == [self.DEADLINE, self.DEADLINE]
+        assert "deadline_at" in updated_fields

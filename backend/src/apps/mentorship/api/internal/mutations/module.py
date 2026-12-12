@@ -34,6 +34,9 @@ NOT_MENTOR_CLEAR_DEADLINE_MSG = "Only mentors of this module can clear deadlines
 NOT_MENTOR_SET_DEADLINE_MSG = "Only mentors of this module can set deadlines."
 NOT_MENTOR_UNASSIGN_MSG = "Only mentors of this module can unassign issues."
 NOT_MENTEE_ASSIGNEE_SET_DEADLINE_MSG = "You can only set deadlines for issues assigned to you."
+SHARED_ISSUE_MENTEE_SET_DEADLINE_MSG = (
+    "Deadlines on issues with multiple assignees can only be set by a mentor or program admin."
+)
 
 logger = logging.getLogger(__name__)
 
@@ -274,8 +277,14 @@ class ModuleMutation:
 
         if is_mentee and not is_mentor and not is_admin:
             github_user = getattr(user, "github_user", None)
-            if github_user is None or not assignees.filter(id=github_user.id).exists():
+            # Check membership and count against the same loaded assignee list that the
+            # loop below updates, so a concurrent assignment can't split the two reads.
+            assignee_ids = {assignee.id for assignee in assignees}
+            if github_user is None or github_user.id not in assignee_ids:
                 raise PermissionDenied(NOT_MENTEE_ASSIGNEE_SET_DEADLINE_MSG)
+            # Mentees may only manage deadlines on issues assigned solely to them.
+            if len(assignee_ids) > 1:
+                raise PermissionDenied(SHARED_ISSUE_MENTEE_SET_DEADLINE_MSG)
 
         normalized_deadline = deadline_at
         if timezone.is_naive(normalized_deadline):
