@@ -13,8 +13,10 @@ DISABLED = override_settings(SEARCH_GEOIP_ENABLED=False, SEARCH_GEOIP_DB_PATH=DA
 @pytest.fixture(autouse=True)
 def _clear_database_cache():
     geo._open_database.cache_clear()
+    geo._broken_paths.clear()
     yield
     geo._open_database.cache_clear()
+    geo._broken_paths.clear()
 
 
 class TestGeoLookupDisabled:
