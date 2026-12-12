@@ -76,18 +76,6 @@ export default function GlobalSearch() {
     }
   }, [isOpen, shouldAutoFocus])
 
-  useEffect(() => {
-    if (!isOpen) {
-      searchVersionRef.current++
-      setSearchQuery('')
-      setIsSearching(false)
-      setSuggestions([])
-      setShowSuggestions(false)
-      setHighlightedIndex(null)
-      setSearchError(false)
-    }
-  }, [isOpen])
-
   const debouncedSearch = useMemo(
     () =>
       debounce(async (query: string) => {
@@ -160,6 +148,19 @@ export default function GlobalSearch() {
       debouncedSearch.cancel()
     }
   }, [debouncedSearch])
+
+  useEffect(() => {
+    if (!isOpen) {
+      debouncedSearch.cancel()
+      searchVersionRef.current++
+      setSearchQuery('')
+      setIsSearching(false)
+      setSuggestions([])
+      setShowSuggestions(false)
+      setHighlightedIndex(null)
+      setSearchError(false)
+    }
+  }, [isOpen, debouncedSearch])
 
   const handleSuggestionClick = useCallback(
     (suggestion: SearchHit, indexName: string) => {
@@ -285,6 +286,7 @@ export default function GlobalSearch() {
   }
 
   const handleClearSearch = () => {
+    debouncedSearch.cancel()
     searchVersionRef.current++
     setSearchQuery('')
     setIsSearching(false)

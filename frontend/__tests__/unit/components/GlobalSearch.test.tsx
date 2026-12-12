@@ -1,5 +1,5 @@
 import { sendGAEvent } from '@next/third-parties/google'
-import { screen, render, waitFor, fireEvent } from '@testing-library/react'
+import { screen, render, waitFor, fireEvent, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useRouter } from 'next/navigation'
 import React from 'react'
@@ -18,14 +18,6 @@ jest.mock('@next/third-parties/google', () => ({
 
 jest.mock('server/fetchAlgoliaData', () => ({
   fetchAlgoliaData: jest.fn(),
-}))
-
-jest.mock('lodash', () => ({
-  debounce: jest.fn((fn: (...args: unknown[]) => unknown) => {
-    const debouncedFn = (...args: unknown[]) => fn(...args)
-    debouncedFn.cancel = jest.fn()
-    return debouncedFn
-  }),
 }))
 
 jest.mock('react-icons/fa', () => ({
@@ -432,6 +424,64 @@ describe('GlobalSearch', () => {
     })
   })
 
+  test('ignores a pending response when the query changes during the debounce interval', async () => {
+    jest.useFakeTimers()
+    let resolveFirst: (value: { hits: { key: string; name: string }[]; totalPages: number }) => void
+    const firstPromise = new Promise<{ hits: { key: string; name: string }[]; totalPages: number }>(
+      (resolve) => {
+        resolveFirst = resolve
+      }
+    )
+    ;(fetchAlgoliaData as jest.Mock).mockReturnValue(firstPromise)
+
+    try {
+      render(<GlobalSearch />)
+      fireEvent.click(screen.getByLabelText('Open search'))
+      const input = screen.getByPlaceholderText('Search the OWASP community...')
+
+      fireEvent.change(input, { target: { value: 'first' } })
+      await act(async () => {
+        jest.advanceTimersByTime(300)
+      })
+      expect(fetchAlgoliaData).toHaveBeenCalled()
+
+      fireEvent.change(input, { target: { value: 'second' } })
+      await act(async () => {
+        resolveFirst!({ hits: [{ key: 'stale-result', name: 'Stale Result' }], totalPages: 1 })
+        await firstPromise
+      })
+
+      expect(screen.queryByText('Stale Result')).not.toBeInTheDocument()
+      expect(fetchAlgoliaData).toHaveBeenCalledTimes(5)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  test.each(['clear', 'close'])('cancels a queued search when the modal is %s', async (action) => {
+    jest.useFakeTimers()
+
+    try {
+      render(<GlobalSearch />)
+      fireEvent.click(screen.getByLabelText('Open search'))
+      const input = screen.getByPlaceholderText('Search the OWASP community...')
+      fireEvent.change(input, { target: { value: 'queued query' } })
+
+      if (action === 'clear') {
+        fireEvent.click(screen.getByLabelText('Clear search'))
+      } else {
+        fireEvent.keyDown(document, { key: 'Escape' })
+      }
+
+      await act(async () => {
+        jest.advanceTimersByTime(300)
+      })
+
+      expect(fetchAlgoliaData).not.toHaveBeenCalled()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
   test('clears suggestions when search query becomes empty', async () => {
     ;(fetchAlgoliaData as jest.Mock).mockImplementation((index: string) => {
       if (index === 'projects') {
