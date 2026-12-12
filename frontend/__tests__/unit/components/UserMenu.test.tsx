@@ -538,6 +538,57 @@ describe('UserMenu Component', () => {
         expect(screen.getByText('Signing out...')).toBeInTheDocument()
       })
     })
+
+    it.each(['header', 'drawer'] as const)(
+      'renders the user name and @login in the %s trigger',
+      (variant) => {
+        mockUseSession.mockReturnValue({
+          session: { ...mockSession, user: { ...mockSession.user, login: 'johndoe' } },
+          isSyncing: false,
+          status: 'authenticated',
+        })
+
+        render(<UserMenu isGitHubAuthEnabled={true} variant={variant} />)
+
+        const trigger = screen.getByRole('button', { name: 'User menu' })
+        expect(trigger).toHaveTextContent('John Doe')
+        expect(trigger).toHaveTextContent('@johndoe')
+      }
+    )
+
+    it('falls back to the email prefix for the handle when login is missing', () => {
+      mockUseSession.mockReturnValue({
+        session: mockSession,
+        isSyncing: false,
+        status: 'authenticated',
+      })
+
+      render(<UserMenu isGitHubAuthEnabled={true} />)
+
+      const trigger = screen.getByRole('button', { name: 'User menu' })
+      expect(trigger).toHaveTextContent('@john')
+      expect(trigger).not.toHaveTextContent('@john@example.com')
+    })
+
+    it('rotates the chevron while the menu is open', () => {
+      mockUseSession.mockReturnValue({
+        session: mockSession,
+        isSyncing: false,
+        status: 'authenticated',
+      })
+
+      render(<UserMenu isGitHubAuthEnabled={true} />)
+
+      const trigger = screen.getByRole('button', { name: 'User menu' })
+      const chevron = trigger.querySelector('svg')
+      expect(chevron).not.toHaveClass('rotate-180')
+
+      fireEvent.click(trigger)
+      expect(chevron).toHaveClass('rotate-180')
+
+      fireEvent.click(trigger)
+      expect(chevron).not.toHaveClass('rotate-180')
+    })
   })
 
   describe('Handles edge cases and invalid inputs', () => {
