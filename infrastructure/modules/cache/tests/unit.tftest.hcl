@@ -131,7 +131,7 @@ run "test_subnet_group_uses_provided_subnets" {
   }
 }
 
-run "test_redis_secret_preserves_auth_token_and_ssm_reference" {
+run "test_redis_secret_preserves_auth_token" {
   command = apply
 
   variables {
@@ -164,7 +164,16 @@ run "test_redis_secret_preserves_auth_token_and_ssm_reference" {
   }
 
   assert {
-    condition     = output.redis_password_arn == aws_ssm_parameter.django_redis_password.arn
-    error_message = "The Redis password output must continue to reference SSM."
+    condition     = output.redis_password_secret_arn == aws_secretsmanager_secret.django_redis_password.arn
+    error_message = "The Redis password output must reference the existing Secrets Manager secret."
+  }
+}
+
+run "test_retained_password_matches_secret" {
+  command = apply
+
+  assert {
+    condition     = aws_ssm_parameter.django_redis_password.value == local.redis_auth_token
+    error_message = "The retained legacy parameter must keep the working credential."
   }
 }

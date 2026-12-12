@@ -156,7 +156,7 @@ run "test_ssm_parameter_path_format" {
   }
 }
 
-run "test_database_secret_preserves_password_and_ssm_reference" {
+run "test_database_secret_preserves_password" {
   command = apply
 
   variables {
@@ -187,11 +187,6 @@ run "test_database_secret_preserves_password_and_ssm_reference" {
     condition     = aws_secretsmanager_secret_version.django_db_password.secret_string == aws_ssm_parameter.django_db_password.value
     error_message = "The Django database secret must match the existing SSM parameter value."
   }
-
-  assert {
-    condition     = output.db_password_arn == aws_ssm_parameter.django_db_password.arn
-    error_message = "The database password output must continue to reference SSM."
-  }
 }
 
 run "test_storage_encrypted" {
@@ -209,5 +204,14 @@ run "test_subnet_group_uses_provided_subnets" {
   assert {
     condition     = toset(aws_db_subnet_group.main.subnet_ids) == toset(var.db_subnet_ids)
     error_message = "Subnet group must use the provided subnet IDs."
+  }
+}
+
+run "test_retained_password_matches_secret" {
+  command = apply
+
+  assert {
+    condition     = aws_ssm_parameter.django_db_password.value == local.db_password
+    error_message = "The retained legacy parameter must keep the working credential."
   }
 }

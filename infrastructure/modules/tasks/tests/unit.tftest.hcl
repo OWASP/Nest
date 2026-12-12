@@ -3,7 +3,7 @@ mock_provider "aws" {}
 variables {
   aws_region                    = "us-east-2"
   common_tags                   = { Environment = "test", Project = "nest" }
-  container_parameters_arns     = {}
+  container_secrets_refs        = {}
   ecr_repository_arn            = "arn:aws:ecr:us-east-2:123456789012:repository/nest-test-backend"
   ecr_repository_url            = "123456789012.dkr.ecr.us-east-2.amazonaws.com/nest-test-backend"
   ecs_sg_id                     = "sg-12345678"
@@ -152,5 +152,45 @@ run "test_eventbridge_policy_name_format" {
   assert {
     condition     = aws_iam_policy.event_bridge_ecs_policy.name == "${var.project_name}-${var.environment}-event-bridge-ecs-policy"
     error_message = "EventBridge policy name must follow format: {project}-{environment}-event-bridge-ecs-policy."
+  }
+}
+
+run "test_execution_policy_scopes_secrets" {
+  command = plan
+
+  variables {
+    container_secrets_refs = {
+      CONFIG             = "arn:aws:ssm:us-east-2:123456789012:parameter/nest/test/CONFIG"
+      DJANGO_DB_PASSWORD = "arn:aws:secretsmanager:us-east-2:123456789012:secret:nest-test-db-credentials-AbCdEf:password::"
+      NEXTAUTH_SECRET    = "arn:aws:secretsmanager:us-east-2:123456789012:secret:/nest/test/NEXTAUTH_SECRET-AbCdEf"
+    }
+    secret_arns = [
+      "arn:aws:secretsmanager:us-east-2:123456789012:secret:/nest/test/NEXTAUTH_SECRET-AbCdEf",
+      "arn:aws:secretsmanager:us-east-2:123456789012:secret:nest-test-db-credentials-AbCdEf",
+    ]
+  }
+
+  assert {
+    condition = (
+      length(jsondecode(aws_iam_policy.ecs_tasks_execution_role_ssm_policy.policy).Statement) == 3 &&
+      toset(jsondecode(aws_iam_policy.ecs_tasks_execution_role_ssm_policy.policy).Statement[1].Resource) == var.secret_arns &&
+      jsondecode(aws_iam_policy.ecs_tasks_execution_role_ssm_policy.policy).Statement[1].Action == ["secretsmanager:GetSecretValue"] &&
+      jsondecode(aws_iam_policy.ecs_tasks_execution_role_ssm_policy.policy).Statement[2].Resource == [var.kms_key_arn] &&
+      jsondecode(aws_iam_policy.ecs_tasks_execution_role_ssm_policy.policy).Statement[2].Action == ["kms:Decrypt"]
+    )
+    error_message = "Execution permissions must grant only the supplied secret ARNs and the configured KMS key."
+  }
+}
+
+run "test_execution_policy_without_secrets" {
+  command = plan
+
+  variables {
+    secret_arns = []
+  }
+
+  assert {
+    condition     = length(jsondecode(aws_iam_policy.ecs_tasks_execution_role_ssm_policy.policy).Statement) == 1
+    error_message = "An empty secret_arns must not produce invalid empty Secrets Manager policy statements."
   }
 }

@@ -9,8 +9,8 @@ variable "common_tags" {
   default     = {}
 }
 
-variable "container_parameters_arns" {
-  description = "Map of environment variable names to the ARNs of all SSM parameters."
+variable "container_secrets_refs" {
+  description = "Map of environment variable names to SSM and Secrets Manager references."
   type        = map(string)
   default     = {}
 }
@@ -133,6 +133,12 @@ variable "private_subnet_ids" {
 variable "project_name" {
   description = "The name of the project."
   type        = string
+}
+
+variable "secret_arns" {
+  description = "Secrets Manager ARNs the tasks execution role may read."
+  type        = set(string)
+  default     = []
 }
 
 variable "sync_data_task_cpu" {

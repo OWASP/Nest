@@ -138,6 +138,16 @@ run "test_external_versions_copy_updated_ssm_values" {
   }
 }
 
+run "test_fractional_recovery_window_is_rejected" {
+  command = plan
+
+  variables {
+    secret_recovery_window_in_days = 7.5
+  }
+
+  expect_failures = [var.secret_recovery_window_in_days]
+}
+
 run "test_invalid_recovery_window" {
   command = plan
 

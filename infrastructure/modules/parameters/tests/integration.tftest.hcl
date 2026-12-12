@@ -10,7 +10,6 @@ provider "aws" {
 
 variables {
   common_tags                   = { Environment = "test", Project = "nest" }
-  db_password_arn               = "arn:aws:ssm:us-east-1:000000000000:parameter/nest/test/DJANGO_DB_PASSWORD"
   django_allowed_hosts          = "nest.owasp.dev"
   django_allowed_origins        = "https://nest.owasp.dev"
   django_aws_static_bucket_name = "nest-test-static-abcd1234"
@@ -22,12 +21,12 @@ variables {
   django_redis_host             = "redis.example.com"
   django_release_version        = "1.0.0"
   django_settings_module        = "settings.staging"
+  enable_additional_parameters  = true
   environment                   = "test"
   next_server_csrf_url          = "https://nest.owasp.dev/csrf"
   next_server_graphql_url       = "https://nest.owasp.dev/graphql"
   nextauth_url                  = "https://nest.owasp.dev"
   project_name                  = "nest"
-  redis_password_arn            = "arn:aws:ssm:us-east-1:000000000000:parameter/nest/test/DJANGO_REDIS_PASSWORD"
   slack_bot_token_suffix        = "T04T40NHX"
 }
 

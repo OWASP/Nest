@@ -12,9 +12,9 @@ variables {
   image_tag             = "test-tag"
   kms_key_arn           = "arn:aws:kms:us-east-2:123456789012:key/12345678-1234-1234-1234-123456789012"
   log_retention_in_days = 7
-  parameters_arns       = { "NEXT_PUBLIC_API_URL" = "arn:aws:ssm:us-east-2:123456789012:parameter/nest/test/NEXT_PUBLIC_API_URL" }
   private_subnet_ids    = ["subnet-1", "subnet-2"]
   project_name          = "nest"
+  secrets_refs          = { "NEXT_PUBLIC_API_URL" = "arn:aws:ssm:us-east-2:123456789012:parameter/nest/test/NEXT_PUBLIC_API_URL" }
   security_group_id     = "sg-service-12345"
   service_name          = "service"
   target_group_arn      = "arn:aws:elasticloadbalancing:us-east-2:123456789012:targetgroup/nest-test-service-tg/1234567890123456"
@@ -300,7 +300,7 @@ run "test_service_works_with_backend_config" {
     container_memory = 2048
     container_port   = 8000
     service_name     = "backend"
-    parameters_arns = {
+    secrets_refs = {
       "DJANGO_SECRET_KEY" = "arn:aws:ssm:us-east-2:123456789012:parameter/nest/test/DJANGO_SECRET_KEY"
     }
   }
@@ -367,5 +367,61 @@ run "test_service_uses_private_subnets" {
   assert {
     condition     = one(aws_ecs_service.main.network_configuration).subnets == toset(var.private_subnet_ids)
     error_message = "ECS service must be deployed into the configured private subnets."
+  }
+}
+
+run "test_execution_policy_scopes_secrets" {
+  command = plan
+
+  override_resource {
+    override_during = plan
+    target          = aws_ecr_repository.main
+    values = {
+      repository_url = "123456789012.dkr.ecr.us-east-2.amazonaws.com/test"
+    }
+  }
+
+  variables {
+    secret_arns = [
+      "arn:aws:secretsmanager:us-east-2:123456789012:secret:/nest/test/NEXTAUTH_SECRET-AbCdEf",
+      "arn:aws:secretsmanager:us-east-2:123456789012:secret:nest-test-db-credentials-AbCdEf",
+    ]
+    secrets_refs = {
+      CONFIG             = "arn:aws:ssm:us-east-2:123456789012:parameter/nest/test/CONFIG"
+      DJANGO_DB_PASSWORD = "arn:aws:secretsmanager:us-east-2:123456789012:secret:nest-test-db-credentials-AbCdEf:password::"
+      NEXTAUTH_SECRET    = "arn:aws:secretsmanager:us-east-2:123456789012:secret:/nest/test/NEXTAUTH_SECRET-AbCdEf"
+    }
+  }
+
+  assert {
+    condition = (
+      length(jsondecode(aws_iam_policy.ecs_task_execution_ssm_policy.policy).Statement) == 3 &&
+      toset(jsondecode(aws_iam_policy.ecs_task_execution_ssm_policy.policy).Statement[1].Resource) == var.secret_arns &&
+      jsondecode(aws_iam_policy.ecs_task_execution_ssm_policy.policy).Statement[1].Action == ["secretsmanager:GetSecretValue"] &&
+      jsondecode(aws_iam_policy.ecs_task_execution_ssm_policy.policy).Statement[2].Resource == [var.kms_key_arn] &&
+      jsondecode(aws_iam_policy.ecs_task_execution_ssm_policy.policy).Statement[2].Action == ["kms:Decrypt"]
+    )
+    error_message = "Execution permissions must grant only the supplied secret ARNs and the configured KMS key."
+  }
+
+  assert {
+    condition = tomap({
+      for secret in jsondecode(aws_ecs_task_definition.main.container_definitions)[0].secrets :
+      secret.name => secret.valueFrom
+    }) == var.secrets_refs
+    error_message = "ECS must preserve every environment name and valueFrom reference, including the database password selector."
+  }
+}
+
+run "test_execution_policy_without_secrets" {
+  command = plan
+
+  variables {
+    secret_arns = []
+  }
+
+  assert {
+    condition     = length(jsondecode(aws_iam_policy.ecs_task_execution_ssm_policy.policy).Statement) == 1
+    error_message = "An empty secret_arns must not produce invalid empty Secrets Manager policy statements."
   }
 }

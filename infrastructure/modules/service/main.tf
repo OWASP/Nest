@@ -39,7 +39,7 @@ locals {
           protocol      = "tcp"
         }
       ]
-      secrets = [for name, valueFrom in var.parameters_arns : {
+      secrets = [for name, valueFrom in var.secrets_refs : {
         name      = name
         valueFrom = valueFrom
       }]
@@ -133,6 +133,8 @@ resource "aws_ecs_task_definition" "main" {
 }
 
 resource "aws_ecs_service" "main" {
+  depends_on = [aws_iam_role_policy_attachment.ecs_task_execution_ssm_policy_attachment]
+
   cluster                           = aws_ecs_cluster.main.id
   desired_count                     = var.desired_count
   force_new_deployment              = var.force_new_deployment
@@ -147,6 +149,11 @@ resource "aws_ecs_service" "main" {
     base              = 0
     capacity_provider = var.use_fargate_spot ? "FARGATE_SPOT" : "FARGATE"
     weight            = 1
+  }
+
+  deployment_circuit_breaker {
+    enable   = true
+    rollback = true
   }
 
   load_balancer {
@@ -265,7 +272,7 @@ resource "aws_iam_policy" "ecs_task_execution_ssm_policy" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         Action = [
           "ssm:GetParameter",
@@ -274,7 +281,24 @@ resource "aws_iam_policy" "ecs_task_execution_ssm_policy" {
         Effect   = "Allow"
         Resource = "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/${var.project_name}/${var.environment}/*"
       }
-    ]
+      ], length(var.secret_arns) > 0 ? [
+      {
+        Action   = ["secretsmanager:GetSecretValue"]
+        Effect   = "Allow"
+        Resource = var.secret_arns
+      }
+      ] : [], length(var.secret_arns) > 0 ? [
+      {
+        Action = ["kms:Decrypt"]
+        Condition = {
+          StringEquals = {
+            "kms:ViaService" = "secretsmanager.${var.aws_region}.amazonaws.com"
+          }
+        }
+        Effect   = "Allow"
+        Resource = [var.kms_key_arn]
+      }
+    ] : [])
   })
 }
 

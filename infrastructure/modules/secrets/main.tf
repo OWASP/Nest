@@ -37,6 +37,9 @@ resource "aws_secretsmanager_secret" "external_runtime" {
   tags                    = var.common_tags
 }
 
+# Copy the SSM secret values into Secrets Manager.
+# SSM remains the source of truth until this resource is removed.
+# TODO: remove migrated SSM parameters.
 resource "aws_secretsmanager_secret_version" "external_runtime" {
   for_each = local.external_runtime_secrets
 
