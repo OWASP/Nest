@@ -5,6 +5,7 @@ from collections.abc import Callable
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
+from apps.common.search.backends.base import SearchBackendError
 from apps.owasp.index.meilisearch import index_chapters, index_projects
 
 INDEXERS: dict[str, Callable[[], int]] = {
@@ -17,7 +18,7 @@ SUPPORTED_INDEXES = tuple(INDEXERS)
 class Command(BaseCommand):
     """Reindex a search index into the configured search backend."""
 
-    help = "Reindex a search index into the configured search backend."
+    help = "Reindex a search index into Meilisearch. Requires SEARCH_BACKEND=meilisearch."
 
     def add_arguments(self, parser) -> None:
         """Add command arguments."""
@@ -37,7 +38,7 @@ class Command(BaseCommand):
             )
             raise CommandError(message)
 
-        if settings.SEARCH_BACKEND != "meilisearch":
+        if (settings.SEARCH_BACKEND or "").lower() != "meilisearch":
             message = (
                 f"SEARCH_BACKEND is {settings.SEARCH_BACKEND!r}. "
                 "Set SEARCH_BACKEND=meilisearch to reindex into Meilisearch."
@@ -45,7 +46,12 @@ class Command(BaseCommand):
             raise CommandError(message)
 
         self.stdout.write(f"\n Indexing {index_name} into Meilisearch...\n")
-        documents_count = INDEXERS[index_name]()
+        try:
+            documents_count = INDEXERS[index_name]()
+        except SearchBackendError as error:
+            message = f"Reindex of {index_name} failed: {error}"
+            raise CommandError(message) from error
+
         self.stdout.write(
             self.style.SUCCESS(f"\n {documents_count} documents sent to Meilisearch.\n")
         )
