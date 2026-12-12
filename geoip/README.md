@@ -22,5 +22,7 @@ it.
    ```
 
 The local Compose file mounts this directory read-only at `/geoip` in the backend
-container. When the file is missing, the lookup logs a warning and searches simply run
-without a distance sort, so the stack still works.
+container. When the file is missing, the lookup logs an error with a traceback and
+searches simply run without a distance sort, so the stack still works. A failed path
+is remembered for the life of the process, so restart the backend container after
+adding the file if it was already running.
