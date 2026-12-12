@@ -2,11 +2,33 @@
 
 from unittest.mock import Mock
 
+from graphql import (
+    GraphQLArgument,
+    GraphQLField,
+    GraphQLInt,
+    GraphQLList,
+    GraphQLObjectType,
+    GraphQLResolveInfo,
+    GraphQLString,
+)
+from graphql.language.ast import (
+    ArgumentNode,
+    FieldNode,
+    IntValueNode,
+    NameNode,
+    VariableNode,
+)
+
 from apps.github.api.internal.nodes.issue import IssueNode
 from apps.github.api.internal.nodes.milestone import MilestoneNode
 from apps.github.api.internal.nodes.organization import OrganizationNode
 from apps.github.api.internal.nodes.release import ReleaseNode
-from apps.github.api.internal.nodes.repository import RECENT_ISSUES_LIMIT, RepositoryNode
+from apps.github.api.internal.nodes.repository import (
+    RECENT_ISSUES_LIMIT,
+    RECENT_MILESTONES_LIMIT,
+    RepositoryNode,
+    _get_recent_milestones_prefetch,
+)
 from apps.github.api.internal.nodes.repository_contributor import RepositoryContributorNode
 from tests.unit.apps.common.graphql_node_base_test import GraphQLNodeBaseTest
 
@@ -148,17 +170,166 @@ class TestRepositoryNode(GraphQLNodeBaseTest):
         result = field.base_resolver.wrapped_func(None, mock_repository)
         assert result == mock_project
 
-    def test_recent_milestones_method(self):
-        """Test recent_milestones method resolution."""
+    def test_recent_milestones_method_prefetched(self):
+        """Test recent_milestones method resolution with prefetched milestones."""
         mock_repository = Mock()
+        mock_milestone_1 = Mock()
+        mock_milestone_2 = Mock()
+        mock_repository.prefetched_recent_milestones = [mock_milestone_1, mock_milestone_2]
         mock_milestones = Mock()
-        mock_milestones.order_by.return_value.__getitem__ = Mock(return_value=[])
+        mock_milestones.__getitem__ = Mock()
         mock_repository.recent_milestones = mock_milestones
 
         field = self._get_field_by_name("recent_milestones", RepositoryNode)
         resolver = field.base_resolver.wrapped_func
-        resolver(None, mock_repository, limit=3)
-        mock_milestones.order_by.assert_called_with("-created_at")
+        result = resolver(None, mock_repository, limit=1)
+
+        assert result == [mock_milestone_1]
+        mock_milestones.__getitem__.assert_not_called()
+
+    def test_recent_milestones_method_fallback(self):
+        """Test recent_milestones method fallback when not prefetched."""
+        mock_repository = Mock(spec=["recent_milestones"])
+        mock_milestone = Mock()
+        mock_milestones = Mock()
+        mock_milestones.__getitem__ = Mock(return_value=[mock_milestone])
+        mock_repository.recent_milestones = mock_milestones
+
+        field = self._get_field_by_name("recent_milestones", RepositoryNode)
+        resolver = field.base_resolver.wrapped_func
+        result = resolver(None, mock_repository, limit=3)
+
+        assert result == [mock_milestone]
+        mock_milestones.__getitem__.assert_called_once_with(slice(None, 3, None))
+
+    @staticmethod
+    def _make_recent_milestones_resolve_info(
+        arguments=(),
+        *,
+        field_name="recentMilestones",
+        include_field_node=True,
+        variable_values=None,
+        with_parent_type=True,
+    ):
+        """Build a GraphQLResolveInfo for recentMilestones prefetch tests."""
+        field_node = FieldNode(name=NameNode(value=field_name), arguments=arguments)
+        parent_type = (
+            GraphQLObjectType(
+                "RepositoryNode",
+                fields={
+                    "recentMilestones": GraphQLField(
+                        GraphQLList(GraphQLString),
+                        args={
+                            "limit": GraphQLArgument(
+                                GraphQLInt,
+                                default_value=RECENT_MILESTONES_LIMIT,
+                            )
+                        },
+                    )
+                },
+            )
+            if with_parent_type
+            else None
+        )
+        return GraphQLResolveInfo(
+            field_name=field_name,
+            field_nodes=[field_node] if include_field_node else [],
+            return_type=GraphQLList(GraphQLString),
+            parent_type=parent_type,
+            path=None,
+            schema=None,
+            fragments={},
+            root_value=None,
+            operation=None,
+            variable_values=variable_values or {},
+            context=None,
+            is_awaitable=None,
+        )
+
+    def test_recent_milestones_prefetch_default_limit(self):
+        """Test recent_milestones prefetch uses default limit when omitted."""
+        info = self._make_recent_milestones_resolve_info()
+        prefetch = _get_recent_milestones_prefetch(info)
+        assert prefetch.prefetch_through == "milestones"
+        assert prefetch.to_attr == "prefetched_recent_milestones"
+        assert prefetch.queryset.query.low_mark == 0
+        assert prefetch.queryset.query.high_mark == RECENT_MILESTONES_LIMIT
+        assert prefetch.queryset.query.order_by == ("-created_at",)
+        assert prefetch.queryset.query.select_related == {
+            "author": {},
+            "repository": {"organization": {}},
+        }
+
+        empty_nodes_prefetch = _get_recent_milestones_prefetch(
+            self._make_recent_milestones_resolve_info(include_field_node=False)
+        )
+        assert empty_nodes_prefetch.queryset.query.high_mark == RECENT_MILESTONES_LIMIT
+
+        other_field_prefetch = _get_recent_milestones_prefetch(
+            self._make_recent_milestones_resolve_info(field_name="repositories")
+        )
+        assert other_field_prefetch.queryset.query.high_mark == RECENT_MILESTONES_LIMIT
+
+    def test_recent_milestones_prefetch_custom_limit(self):
+        """Test recent_milestones prefetch respects literal and variable limits."""
+        literal_info = self._make_recent_milestones_resolve_info(
+            arguments=(ArgumentNode(name=NameNode(value="limit"), value=IntValueNode(value="10")),)
+        )
+        literal_prefetch = _get_recent_milestones_prefetch(literal_info)
+        assert literal_prefetch.queryset.query.low_mark == 0
+        assert literal_prefetch.queryset.query.high_mark == 10
+
+        variable_info = self._make_recent_milestones_resolve_info(
+            arguments=(
+                ArgumentNode(
+                    name=NameNode(value="limit"),
+                    value=VariableNode(name=NameNode(value="milestoneLimit")),
+                ),
+            ),
+            variable_values={"milestoneLimit": 12},
+        )
+        variable_prefetch = _get_recent_milestones_prefetch(variable_info)
+        assert variable_prefetch.queryset.query.low_mark == 0
+        assert variable_prefetch.queryset.query.high_mark == 12
+
+    def test_recent_milestones_prefetch_ast_fallback(self):
+        """Test recent_milestones prefetch falls back to FieldNode AST without parent_type."""
+        literal_info = self._make_recent_milestones_resolve_info(
+            arguments=(
+                ArgumentNode(name=NameNode(value="other"), value=IntValueNode(value="1")),
+                ArgumentNode(name=NameNode(value="limit"), value=IntValueNode(value="8")),
+            ),
+            with_parent_type=False,
+        )
+        assert _get_recent_milestones_prefetch(literal_info).queryset.query.high_mark == 8
+
+        variable_info = self._make_recent_milestones_resolve_info(
+            arguments=(
+                ArgumentNode(
+                    name=NameNode(value="limit"),
+                    value=VariableNode(name=NameNode(value="milestoneLimit")),
+                ),
+            ),
+            variable_values={"milestoneLimit": 7},
+            with_parent_type=False,
+        )
+        assert _get_recent_milestones_prefetch(variable_info).queryset.query.high_mark == 7
+
+        default_info = self._make_recent_milestones_resolve_info(with_parent_type=False)
+        assert (
+            _get_recent_milestones_prefetch(default_info).queryset.query.high_mark
+            == RECENT_MILESTONES_LIMIT
+        )
+
+    def test_recent_milestones_prefetch_invalid_limit(self):
+        """Test recent_milestones prefetch uses empty queryset for invalid limit."""
+        info = self._make_recent_milestones_resolve_info(
+            arguments=(ArgumentNode(name=NameNode(value="limit"), value=IntValueNode(value="0")),)
+        )
+        prefetch = _get_recent_milestones_prefetch(info)
+        assert prefetch.prefetch_through == "milestones"
+        assert prefetch.to_attr == "prefetched_recent_milestones"
+        assert prefetch.queryset.query.is_empty()
 
     def test_releases_method(self):
         """Test releases method resolution."""
