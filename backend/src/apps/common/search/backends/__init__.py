@@ -16,7 +16,14 @@ BACKENDS: dict[str, type[SearchBackend]] = {
 
 DEFAULT_BACKEND = AlgoliaSearchBackend.name
 
+# The indexes each backend can answer for. A backend missing from this map serves every
+# index; Meilisearch holds only the indexes this proof of concept reindexes.
+SEARCH_BACKEND_INDEXES: dict[str, frozenset[str]] = {
+    MeilisearchSearchBackend.name: frozenset({"chapters", "projects"}),
+}
+
 __all__ = [
+    "SEARCH_BACKEND_INDEXES",
     "AlgoliaSearchBackend",
     "MeilisearchSearchBackend",
     "SearchBackend",
