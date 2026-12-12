@@ -71,13 +71,52 @@ class UserMutations:
                     ok=False,
                 )
 
-            nest_user, _ = User.objects.get_or_create(
-                defaults={
-                    "email": gh_user_email,
-                    "github_user": github_user,
-                },
-                username=gh_user.login,
-            )
+            nest_user = User.objects.filter(github_user=github_user).first()
+            if nest_user is None:
+                nest_user, created = User.objects.get_or_create(
+                    defaults={
+                        "email": gh_user_email,
+                        "github_user": github_user,
+                    },
+                    username=gh_user.login,
+                )
+            else:
+                created = False
+
+            if not created:
+                if nest_user.github_user is not None and nest_user.github_user != github_user:
+                    logger.warning(
+                        "Username %s is already linked to a different GitHub user.",
+                        gh_user.login,
+                    )
+                    return GitHubAuthResult(
+                        message="This username is already linked to another GitHub account.",
+                        ok=False,
+                    )
+
+                update_fields = []
+                if nest_user.username != gh_user.login:
+                    if (
+                        not User.objects.filter(username=gh_user.login)
+                        .exclude(pk=nest_user.pk)
+                        .exists()
+                    ):
+                        nest_user.username = gh_user.login
+                        update_fields.append("username")
+                    else:
+                        logger.warning(
+                            "Cannot update username to %s for user %s: username already in use.",
+                            gh_user.login,
+                            nest_user.pk,
+                        )
+                if nest_user.email != gh_user_email:
+                    nest_user.email = gh_user_email
+                    update_fields.append("email")
+                if nest_user.github_user is None:
+                    nest_user.github_user = github_user
+                    update_fields.append("github_user")
+                if update_fields:
+                    nest_user.save(update_fields=update_fields)
 
             # Log the user in and attach it to a session.
             # https://docs.djangoproject.com/en/5.2/topics/auth/default/#django.contrib.auth.login
