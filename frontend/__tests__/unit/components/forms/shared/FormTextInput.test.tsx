@@ -12,6 +12,7 @@ jest.mock('@heroui/react', () => ({
       isInvalid,
       errorMessage,
       maxLength,
+      isDisabled,
       'aria-describedby': ariaDescribedBy,
     }: {
       id: string
@@ -21,6 +22,7 @@ jest.mock('@heroui/react', () => ({
       isInvalid?: boolean
       errorMessage?: string
       maxLength?: number
+      isDisabled?: boolean
       'aria-describedby'?: string
     }) => (
       <div>
@@ -29,6 +31,7 @@ jest.mock('@heroui/react', () => ({
           id={id}
           value={value}
           maxLength={maxLength}
+          disabled={isDisabled}
           aria-invalid={isInvalid}
           aria-describedby={ariaDescribedBy}
           onChange={(e) => onValueChange(e.target.value)}
@@ -116,5 +119,17 @@ describe('FormTextInput', () => {
       'aria-describedby',
       'test-input-char-count'
     )
+  })
+
+  it('is enabled by default', () => {
+    render(<FormTextInput {...defaultProps} />)
+
+    expect(screen.getByLabelText('Test Label')).toBeEnabled()
+  })
+
+  it('disables the input when disabled is true', () => {
+    render(<FormTextInput {...defaultProps} disabled />)
+
+    expect(screen.getByLabelText('Test Label')).toBeDisabled()
   })
 })
