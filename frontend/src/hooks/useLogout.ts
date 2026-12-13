@@ -25,22 +25,28 @@ export const useLogout = () => {
         'Logout failed: ' + (error instanceof Error ? error.message : String(error)),
         { cause: error }
       )
+      let persisted = false
       try {
         sessionStorage.setItem(LOGOUT_ERROR_STORAGE_KEY, logoutError.message)
+        persisted = true
       } catch {
         // Ignore sessionStorage errors (e.g. restricted storage environments)
       }
       try {
         await signOut({ callbackUrl: '/' })
       } catch (signOutError) {
-        try {
-          sessionStorage.removeItem(LOGOUT_ERROR_STORAGE_KEY)
-        } catch {
-          // Ignore sessionStorage errors
+        if (persisted) {
+          try {
+            sessionStorage.removeItem(LOGOUT_ERROR_STORAGE_KEY)
+          } catch {
+            // Ignore sessionStorage errors
+          }
         }
         throw signOutError
       }
-      throw logoutError
+      if (!persisted) {
+        throw logoutError
+      }
     } finally {
       setIsLoggingOut(false)
     }

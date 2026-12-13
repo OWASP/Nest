@@ -43,20 +43,42 @@ describe('useLogout', () => {
     expect(sessionStorage.getItem(LOGOUT_ERROR_STORAGE_KEY)).toBeNull()
   })
 
-  it('persists error in sessionStorage before fallback signOut when logoutUser fails', async () => {
+  it('persists error in sessionStorage and resolves without throwing when fallback signOut succeeds', async () => {
     mockLogoutUser.mockRejectedValueOnce(new Error('Network error'))
     mockSignOut.mockResolvedValueOnce(undefined as never)
 
     const { result } = renderHook(() => useLogout())
 
-    await expect(
-      act(async () => {
-        await result.current.logout()
-      })
-    ).rejects.toThrow('Logout failed: Network error')
+    await act(async () => {
+      await result.current.logout()
+    })
 
     expect(mockSignOut).toHaveBeenCalledWith({ callbackUrl: '/' })
     expect(sessionStorage.getItem(LOGOUT_ERROR_STORAGE_KEY)).toBe('Logout failed: Network error')
+  })
+
+  it('throws error to caller when sessionStorage is unavailable and fallback signOut succeeds', async () => {
+    const setItemSpy = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('Storage disabled')
+    })
+    mockLogoutUser.mockRejectedValueOnce(new Error('Network error'))
+    mockSignOut.mockResolvedValueOnce(undefined as never)
+
+    const { result } = renderHook(() => useLogout())
+
+    let caughtError: unknown
+    await act(async () => {
+      try {
+        await result.current.logout()
+      } catch (err) {
+        caughtError = err
+      }
+    })
+
+    expect(caughtError).toBeInstanceOf(Error)
+    expect((caughtError as Error).message).toBe('Logout failed: Network error')
+    expect(mockSignOut).toHaveBeenCalledWith({ callbackUrl: '/' })
+    setItemSpy.mockRestore()
   })
 
   it('removes persisted error when fallback signOut also fails', async () => {
@@ -90,17 +112,10 @@ describe('useLogout', () => {
 
     const { result } = renderHook(() => useLogout())
 
-    let caughtError: unknown
     await act(async () => {
-      try {
-        await result.current.logout()
-      } catch (err) {
-        caughtError = err
-      }
+      await result.current.logout()
     })
 
-    expect(caughtError).toBeInstanceOf(Error)
-    expect((caughtError as Error).message).toBe('Logout failed: Primary signOut failed')
     expect(mockSignOut).toHaveBeenCalledTimes(2)
     expect(mockClearStore).not.toHaveBeenCalled()
     expect(sessionStorage.getItem(LOGOUT_ERROR_STORAGE_KEY)).toBe(
@@ -117,17 +132,10 @@ describe('useLogout', () => {
 
     const { result } = renderHook(() => useLogout())
 
-    let caughtError: unknown
     await act(async () => {
-      try {
-        await result.current.logout()
-      } catch (err) {
-        caughtError = err
-      }
+      await result.current.logout()
     })
 
-    expect(caughtError).toBeInstanceOf(Error)
-    expect((caughtError as Error).message).toBe('Logout failed: Store reset failed')
     expect(mockSignOut).toHaveBeenCalledTimes(2)
     expect(sessionStorage.getItem(LOGOUT_ERROR_STORAGE_KEY)).toBe(
       'Logout failed: Store reset failed'
