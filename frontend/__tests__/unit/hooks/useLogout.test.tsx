@@ -61,47 +61,53 @@ describe('useLogout', () => {
     const setItemSpy = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('Storage disabled')
     })
-    mockLogoutUser.mockRejectedValueOnce(new Error('Network error'))
-    mockSignOut.mockResolvedValueOnce(undefined as never)
+    try {
+      mockLogoutUser.mockRejectedValueOnce(new Error('Network error'))
+      mockSignOut.mockResolvedValueOnce(undefined as never)
 
-    const { result } = renderHook(() => useLogout())
+      const { result } = renderHook(() => useLogout())
 
-    let caughtError: unknown
-    await act(async () => {
-      try {
-        await result.current.logout()
-      } catch (err) {
-        caughtError = err
-      }
-    })
+      let caughtError: unknown
+      await act(async () => {
+        try {
+          await result.current.logout()
+        } catch (err) {
+          caughtError = err
+        }
+      })
 
-    expect(caughtError).toBeInstanceOf(Error)
-    expect((caughtError as Error).message).toBe('Logout failed: Network error')
-    expect(mockSignOut).toHaveBeenCalledWith({ callbackUrl: '/' })
-    setItemSpy.mockRestore()
+      expect(caughtError).toBeInstanceOf(Error)
+      expect((caughtError as Error).message).toBe('Logout failed: Network error')
+      expect(mockSignOut).toHaveBeenCalledWith({ callbackUrl: '/' })
+    } finally {
+      setItemSpy.mockRestore()
+    }
   })
 
   it('removes persisted error when fallback signOut also fails', async () => {
     const removeItemSpy = jest.spyOn(Storage.prototype, 'removeItem')
-    mockLogoutUser.mockRejectedValueOnce(new Error('Django error'))
-    mockSignOut.mockRejectedValueOnce(new Error('NextAuth error'))
+    try {
+      mockLogoutUser.mockRejectedValueOnce(new Error('Django error'))
+      mockSignOut.mockRejectedValueOnce(new Error('NextAuth error'))
 
-    const { result } = renderHook(() => useLogout())
+      const { result } = renderHook(() => useLogout())
 
-    let caughtError: unknown
-    await act(async () => {
-      try {
-        await result.current.logout()
-      } catch (err) {
-        caughtError = err
-      }
-    })
+      let caughtError: unknown
+      await act(async () => {
+        try {
+          await result.current.logout()
+        } catch (err) {
+          caughtError = err
+        }
+      })
 
-    expect(caughtError).toBeInstanceOf(Error)
-    expect((caughtError as Error).message).toBe('NextAuth error')
-    expect(removeItemSpy).toHaveBeenCalledWith(LOGOUT_ERROR_STORAGE_KEY)
-    expect(sessionStorage.getItem(LOGOUT_ERROR_STORAGE_KEY)).toBeNull()
-    removeItemSpy.mockRestore()
+      expect(caughtError).toBeInstanceOf(Error)
+      expect((caughtError as Error).message).toBe('NextAuth error')
+      expect(removeItemSpy).toHaveBeenCalledWith(LOGOUT_ERROR_STORAGE_KEY)
+      expect(sessionStorage.getItem(LOGOUT_ERROR_STORAGE_KEY)).toBeNull()
+    } finally {
+      removeItemSpy.mockRestore()
+    }
   })
 
   it('persists error and runs fallback signOut when primary signOut fails', async () => {
