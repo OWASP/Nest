@@ -178,9 +178,9 @@ class TestGetRelease:
     @pytest.mark.parametrize(
         "tag_name",
         [
-            "gopls/v0.24.0",
+            "server/v0.24.0",
             "helm/chart/v1.2.3",
-            "gopls%2Fv0.24.0",
+            "server%2Fv0.24.0",
         ],
     )
     def test_get_release_with_slash_in_tag_name(self, mocker, tag_name):
@@ -211,18 +211,18 @@ class TestReleaseRouteResolution:
         ("url_path", "expected_org", "expected_repo", "expected_tag"),
         [
             ("/api/v0/releases/OWASP/Nest/v1.0.0", "OWASP", "Nest", "v1.0.0"),
-            ("/api/v0/releases/golang/tools/gopls/v0.24.0", "golang", "tools", "gopls/v0.24.0"),
+            ("/api/v0/releases/golang/tools/server/v0.24.0", "golang", "tools", "server/v0.24.0"),
             (
-                "/api/v0/releases/golang/tools/gopls%2Fv0.24.0",
+                "/api/v0/releases/golang/tools/server%2Fv0.24.0",
                 "golang",
                 "tools",
-                "gopls/v0.24.0",
+                "server/v0.24.0",
             ),
             (
-                "/api/v0/releases/golang/tools/gopls%252Fv0.24.0",
+                "/api/v0/releases/golang/tools/server%252Fv0.24.0",
                 "golang",
                 "tools",
-                "gopls%2Fv0.24.0",
+                "server%2Fv0.24.0",
             ),
             (
                 "/api/v0/releases/helm/charts/stable/redis/v1.0.0",
