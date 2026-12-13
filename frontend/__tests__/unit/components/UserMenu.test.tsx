@@ -1,10 +1,10 @@
 import { useLazyQuery } from '@apollo/client/react'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { handleAppError } from 'app/global-error'
 import { useDjangoSession } from 'hooks/useDjangoSession'
 import { useLogout } from 'hooks/useLogout'
 import { signIn } from 'next-auth/react'
 import React from 'react'
+import { handleAppError } from 'app/global-error'
 import { ExtendedSession } from 'types/auth'
 import UserMenu from 'components/UserMenu'
 
