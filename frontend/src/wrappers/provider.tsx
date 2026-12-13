@@ -2,9 +2,11 @@
 import { ApolloProvider } from '@apollo/client/react'
 import { HeroUIProvider, ToastProvider } from '@heroui/react'
 import { useDjangoSession } from 'hooks/useDjangoSession'
+import { LOGOUT_ERROR_STORAGE_KEY } from 'hooks/useLogout'
 import { SessionProvider } from 'next-auth/react'
 import { ThemeProvider as NextThemesProvider } from 'next-themes'
-import React, { Suspense } from 'react'
+import React, { Suspense, useEffect } from 'react'
+import { handleAppError } from 'app/global-error'
 import apolloClient from 'utils/helpers/apolloClient'
 
 // <AppInitializer> is a component that initializes the Django session.
@@ -14,6 +16,19 @@ import apolloClient from 'utils/helpers/apolloClient'
 
 function AppInitializer() {
   useDjangoSession()
+
+  useEffect(() => {
+    try {
+      const pendingLogoutError = sessionStorage.getItem(LOGOUT_ERROR_STORAGE_KEY)
+      if (pendingLogoutError) {
+        sessionStorage.removeItem(LOGOUT_ERROR_STORAGE_KEY)
+        handleAppError(new Error(pendingLogoutError))
+      }
+    } catch {
+      // Ignore sessionStorage errors (e.g. restricted storage environments)
+    }
+  }, [])
+
   return null
 }
 
