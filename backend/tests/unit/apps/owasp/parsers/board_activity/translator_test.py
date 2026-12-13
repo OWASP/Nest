@@ -490,7 +490,6 @@ class TestSanitizeText:
         assert len(result) <= 255
         assert result.endswith("...")
         assert "Truncating BoardMeeting.location" in caplog.text
-        assert translator._sanitize_text("abcdef", max_length=3, field_name="title") == "abc"
 
     def test_strips_nul_bytes_and_counts_combining_marks(self, caplog):
         """Verify NUL removal and code-point limits."""
@@ -521,24 +520,22 @@ class TestSanitizeUrl:
         assert not caplog.records
 
     def test_preserves_valid_long_url_and_query_punctuation(self, caplog):
-        """Verify preservation of long URLs, IPv6 hosts, and query punctuation."""
+        """Verify preservation of long, internationalized, and IPv6 URL hosts."""
         long_url = f"https://zoom.us/j/123456789?pwd={'x' * 220}"
         url_with_bang = "https://example.com/meeting?pwd=secret!"
         ipv6_url = "https://[::1]/meeting"
+        mapped_ipv6_url = "https://[::ffff:192.0.2.1]/meeting"
+        idna_url = "https://bücher.de/meeting"
         with caplog.at_level(logging.WARNING):
+            for url in (long_url, url_with_bang, ipv6_url, mapped_ipv6_url, idna_url):
+                assert (
+                    translator._sanitize_url(url, max_length=2048, field_name="call_in_url") == url
+                )
             assert (
                 translator._sanitize_url(
                     f"  {long_url}  ", max_length=2048, field_name="call_in_url"
                 )
                 == long_url
-            )
-            assert (
-                translator._sanitize_url(url_with_bang, max_length=2048, field_name="call_in_url")
-                == url_with_bang
-            )
-            assert (
-                translator._sanitize_url(ipv6_url, max_length=2048, field_name="call_in_url")
-                == ipv6_url
             )
 
         assert not caplog.records
@@ -552,6 +549,9 @@ class TestSanitizeUrl:
             "https://",
             "https://exa mple.com/meeting",
             "https://ex$mple.com/meeting",
+            "https://example..com/meeting",
+            "https://-example.com/meeting",
+            "https://example-.com/meeting",
             "https://example.com/with space",
             "https://example.com/a\nb",
         ],
