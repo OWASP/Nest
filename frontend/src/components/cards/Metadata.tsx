@@ -41,13 +41,22 @@ const Metadata = ({
   const statistics = stats ?? []
   const hasStatistics = showStatistics && statistics.length > 0
   const hasContributionInfo = contributionScore !== undefined || tierLevel !== undefined
+  const hasGeolocation = showGeolocation && geolocationData.length > 0
+
+  // The grid has 7 columns: details share a row with statistics (5 + 2) or with the map (3 + 4).
+  let detailsColumns = 'md:col-span-7'
+  if (hasStatistics) {
+    detailsColumns = 'md:col-span-5'
+  } else if (hasGeolocation) {
+    detailsColumns = 'md:col-span-3'
+  }
 
   return (
     <div className={`grid grid-cols-1 gap-6 md:grid-cols-7 ${className}`}>
       <SecondaryCard
         icon={FaRectangleList}
         title={<AnchorTitle title={detailsTitle} />}
-        className={`gap-2 ${hasStatistics ? 'md:col-span-5' : 'md:col-span-7'}`}
+        className={`gap-2 ${detailsColumns}`}
       >
         <div
           className={`flex ${hasContributionInfo ? 'flex-col sm:flex-row sm:gap-0' : 'flex-col'}`}
@@ -147,7 +156,7 @@ const Metadata = ({
           ))}
         </SecondaryCard>
       )}
-      {showGeolocation && geolocationData && geolocationData.length > 0 && (
+      {hasGeolocation && (
         <div className="mb-8 h-[250px] md:col-span-4 md:h-auto">
           <ChapterMapWrapper
             geoLocData={geolocationData}

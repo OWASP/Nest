@@ -34,7 +34,7 @@ repos:
         exclude: pnpm-lock.yaml
 
   - repo: https://github.com/antonbabenko/pre-commit-terraform
-    rev: 4c4437d784e93cacb1f05f1d7bc28e4354fafd20  # v1.109.4
+    rev: b9e409b0fee34ee0eee7e6f6a407061f15032926  # v1.109.5
     hooks:
       - id: terraform_providers_lock
         args:
@@ -52,7 +52,7 @@ repos:
           - --args=--config=__GIT_WORKING_DIR__/infrastructure/.tflint.hcl
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: c0f278f1254ccc8fb09676bcdb8d847e7db493e5  # v0.17.4
+    rev: ef6cf06c079dd6b299dfc720b0f14400c9d168e1  # v0.17.5
     hooks:
       - id: ruff-check
         args:
@@ -65,7 +65,7 @@ repos:
           - ruff.toml
 
   - repo: https://github.com/djlint/djLint
-    rev: 291f0f5d120ad016b3ff63a863c7fe8ad59402a5  # v1.49.10
+    rev: ba83fa585bc2e2bf853a8eb50e297c14f0a652b5  # v1.54.0
     hooks:
       - id: djlint-reformat-django
         files: templates/.*.html
@@ -101,8 +101,8 @@ repos:
           - strawberry-graphql==0.341.2
           - strawberry-graphql-django==0.96.3
           - types-lxml==2026.2.16
-          - types-python-dateutil==2.9.0.20261104
-          - types-PyYAML==6.0.12.20261103
+          - types-python-dateutil==2.9.0.20261116
+          - types-PyYAML==6.0.12.20261113
           - types-requests==2.33.0.20261030
         entry: bash -c 'cd backend && mypy --config-file pyproject.toml src tests'
 
@@ -150,7 +150,7 @@ repos:
       - id: actionlint-docker
 
   - repo: https://github.com/terraform-docs/terraform-docs
-    rev: 9d4455198941806aa02ec14369de030cda2c2b59  # v0.24.0
+    rev: d73141fa37317d84d924366385fb2a8552c0812b  # v0.25.1
     hooks:
       - id: terraform-docs-go
         args:
@@ -158,7 +158,7 @@ repos:
         files: ^infrastructure/.*\.tf$|^infrastructure/\.terraform-docs\.ya?ml$
 
   - repo: https://github.com/tox-dev/pyproject-fmt
-    rev: 3c6e76e10abcae02303212289efed3413350769c  # v2.30.6
+    rev: 44297c38117367c60ae9aeb270694de876ddcddf  # v2.31.1
     hooks:
       - id: pyproject-fmt
         additional_dependencies:

@@ -116,7 +116,7 @@ describe('UserMenu Component', () => {
 
       const loadingElement = document.querySelector('.animate-pulse')
       expect(loadingElement).toBeInTheDocument()
-      expect(loadingElement).toHaveClass('h-10', 'w-10', 'rounded-full')
+      expect(loadingElement).toHaveClass('h-8', 'w-8', 'rounded-full')
     })
 
     it('renders sign in button when user is not authenticated', () => {
@@ -538,6 +538,57 @@ describe('UserMenu Component', () => {
         expect(screen.getByText('Signing out...')).toBeInTheDocument()
       })
     })
+
+    it.each(['header', 'drawer'] as const)(
+      'renders the user name and @login in the %s trigger',
+      (variant) => {
+        mockUseSession.mockReturnValue({
+          session: { ...mockSession, user: { ...mockSession.user, login: 'johndoe' } },
+          isSyncing: false,
+          status: 'authenticated',
+        })
+
+        render(<UserMenu isGitHubAuthEnabled={true} variant={variant} />)
+
+        const trigger = screen.getByRole('button', { name: 'User menu' })
+        expect(trigger).toHaveTextContent('John Doe')
+        expect(trigger).toHaveTextContent('@johndoe')
+      }
+    )
+
+    it('falls back to the email prefix for the handle when login is missing', () => {
+      mockUseSession.mockReturnValue({
+        session: mockSession,
+        isSyncing: false,
+        status: 'authenticated',
+      })
+
+      render(<UserMenu isGitHubAuthEnabled={true} />)
+
+      const trigger = screen.getByRole('button', { name: 'User menu' })
+      expect(trigger).toHaveTextContent('@john')
+      expect(trigger).not.toHaveTextContent('@john@example.com')
+    })
+
+    it('rotates the chevron while the menu is open', () => {
+      mockUseSession.mockReturnValue({
+        session: mockSession,
+        isSyncing: false,
+        status: 'authenticated',
+      })
+
+      render(<UserMenu isGitHubAuthEnabled={true} />)
+
+      const trigger = screen.getByRole('button', { name: 'User menu' })
+      const chevron = trigger.querySelector('svg')
+      expect(chevron).not.toHaveClass('rotate-180')
+
+      fireEvent.click(trigger)
+      expect(chevron).toHaveClass('rotate-180')
+
+      fireEvent.click(trigger)
+      expect(chevron).not.toHaveClass('rotate-180')
+    })
   })
 
   describe('Handles edge cases and invalid inputs', () => {
@@ -718,10 +769,10 @@ describe('UserMenu Component', () => {
 
       render(<UserMenu isGitHubAuthEnabled={true} />)
 
-      const loadingContainer = document.querySelector('.flex.h-10.w-10.items-center.justify-center')
+      const loadingContainer = document.querySelector('.flex.h-8.w-8.items-center.justify-center')
       expect(loadingContainer).toBeInTheDocument()
 
-      const loadingSpinner = document.querySelector('.animate-pulse.h-10.w-10.rounded-full')
+      const loadingSpinner = document.querySelector('.animate-pulse.h-8.w-8.rounded-full')
       expect(loadingSpinner).toBeInTheDocument()
     })
 
@@ -738,7 +789,14 @@ describe('UserMenu Component', () => {
       expect(container).toHaveClass('relative', 'flex', 'items-center', 'justify-center')
 
       const avatarButton = screen.getByRole('button')
-      expect(avatarButton).toHaveClass('w-auto', 'focus:outline-hidden')
+      expect(avatarButton).toHaveClass(
+        'h-10',
+        'w-auto',
+        'focus:outline-hidden',
+        'rounded-md',
+        'bg-[#87a1bc]',
+        'dark:bg-slate-900'
+      )
     })
 
     it('applies correct CSS classes to dropdown menu', async () => {
