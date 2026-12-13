@@ -16,6 +16,7 @@ from graphql.language.ast import (
     FieldNode,
     IntValueNode,
     NameNode,
+    NullValueNode,
     VariableNode,
 )
 
@@ -320,6 +321,12 @@ class TestRepositoryNode(GraphQLNodeBaseTest):
             _get_recent_milestones_prefetch(default_info).queryset.query.high_mark
             == RECENT_MILESTONES_LIMIT
         )
+
+        null_info = self._make_recent_milestones_resolve_info(
+            arguments=(ArgumentNode(name=NameNode(value="limit"), value=NullValueNode()),),
+            with_parent_type=False,
+        )
+        assert _get_recent_milestones_prefetch(null_info).queryset.query.is_empty()
 
     def test_recent_milestones_prefetch_invalid_limit(self):
         """Test recent_milestones prefetch uses empty queryset for invalid limit."""

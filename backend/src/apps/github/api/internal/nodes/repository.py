@@ -11,6 +11,7 @@ from graphql import (
     get_argument_values,
 )
 from graphql.language.ast import VariableNode
+from strawberry.types import Info
 
 from apps.common.utils import normalize_limit
 from apps.github.api.internal.nodes.issue import IssueNode
@@ -30,23 +31,24 @@ RECENT_MILESTONES_LIMIT = 5
 RECENT_RELEASES_LIMIT = 5
 
 
-def _get_recent_milestones_limit(info: GraphQLResolveInfo) -> int | None:
+def _get_recent_milestones_limit(info: GraphQLResolveInfo | Info) -> int | None:
     """Extract normalized limit for recentMilestones from GraphQL resolve info.
 
     Args:
-        info (GraphQLResolveInfo): GraphQL resolve info for the recentMilestones field.
+        info (GraphQLResolveInfo | Info): GraphQL resolve info for the recentMilestones field.
 
     Returns:
         int | None: Normalized limit, or None if the requested limit is invalid.
 
     """
-    field_nodes = getattr(info, "field_nodes", None) or ()
+    raw_info = getattr(info, "_raw_info", info)
+    field_nodes = getattr(raw_info, "field_nodes", None) or ()
     field_node = field_nodes[0] if field_nodes else None
     if field_node is None or field_node.name.value != "recentMilestones":
         return RECENT_MILESTONES_LIMIT
 
-    variable_values = getattr(info, "variable_values", None) or {}
-    parent_type = getattr(info, "parent_type", None)
+    variable_values = getattr(raw_info, "variable_values", None)
+    parent_type = getattr(raw_info, "parent_type", None)
     fields = getattr(parent_type, "fields", None)
     field_def = fields.get(field_node.name.value) if fields else None
 
@@ -61,20 +63,23 @@ def _get_recent_milestones_limit(info: GraphQLResolveInfo) -> int | None:
     if limit_arg is None:
         return RECENT_MILESTONES_LIMIT
 
+    coerced_variables = getattr(variable_values, "coerced", variable_values) or {}
     arg_value = limit_arg.value
     raw_limit = (
-        variable_values.get(arg_value.name.value, RECENT_MILESTONES_LIMIT)
+        coerced_variables.get(arg_value.name.value, RECENT_MILESTONES_LIMIT)
         if isinstance(arg_value, VariableNode)
         else getattr(arg_value, "value", None)
     )
+    if raw_limit is None:
+        return None
     return normalize_limit(raw_limit, MAX_LIMIT)
 
 
-def _get_recent_milestones_prefetch(info: GraphQLResolveInfo) -> Prefetch:
+def _get_recent_milestones_prefetch(info: GraphQLResolveInfo | Info) -> Prefetch:
     """Build a Prefetch for recent milestones bounded by the requested limit.
 
     Args:
-        info (GraphQLResolveInfo): GraphQL resolve info for the recentMilestones field.
+        info (GraphQLResolveInfo | Info): GraphQL resolve info for the recentMilestones field.
 
     Returns:
         Prefetch: Prefetch configured for the requested recentMilestones limit.
