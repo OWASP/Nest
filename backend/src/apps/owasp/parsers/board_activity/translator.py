@@ -3,15 +3,14 @@
 from __future__ import annotations
 
 import logging
-import re
 from datetime import date
 from typing import TYPE_CHECKING
-from urllib.parse import urlparse
 
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator
 from django.db import transaction
 
-from apps.common.utils import validate_url
 from apps.owasp.models.board_discussion import BoardDiscussion
 from apps.owasp.models.board_meeting import BoardMeeting
 from apps.owasp.models.board_meeting_action import BoardMeetingAction
@@ -37,7 +36,7 @@ if TYPE_CHECKING:
     PersonResolver = Callable[..., list[EntityMember]]
 
 logger = logging.getLogger(__name__)
-HOSTNAME_RE = re.compile(r"^(?:[a-zA-Z0-9.-]+|[0-9a-fA-F:]+)$")
+URL_VALIDATOR = URLValidator(schemes=["http", "https"])
 
 
 def _sanitize_text(value: str, *, max_length: int, field_name: str) -> str:
@@ -63,8 +62,6 @@ def _sanitize_text(value: str, *, max_length: int, field_name: str) -> str:
         max_length,
     )
     ellipsis = "..."
-    if max_length <= len(ellipsis):
-        return cleaned[:max_length]
     return f"{cleaned[: max_length - len(ellipsis)]}{ellipsis}"
 
 
@@ -84,11 +81,6 @@ def _sanitize_url(value: str, *, max_length: int, field_name: str) -> str:
     if not cleaned:
         return ""
 
-    hostname = urlparse(cleaned).hostname if validate_url(cleaned) else None
-    if not hostname or any(ch.isspace() for ch in cleaned) or not HOSTNAME_RE.match(hostname):
-        logger.warning("Dropping invalid URL for BoardMeeting.%s: %r", field_name, value)
-        return ""
-
     if len(cleaned) > max_length:
         logger.warning(
             "Dropping overlong URL for BoardMeeting.%s (%d > %d characters).",
@@ -96,6 +88,12 @@ def _sanitize_url(value: str, *, max_length: int, field_name: str) -> str:
             len(cleaned),
             max_length,
         )
+        return ""
+
+    try:
+        URL_VALIDATOR(cleaned)
+    except ValidationError:
+        logger.warning("Dropping invalid URL for BoardMeeting.%s: %r", field_name, value)
         return ""
 
     return cleaned
