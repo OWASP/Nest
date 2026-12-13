@@ -48,4 +48,3 @@ class MentorshipNotFoundError(GraphQLError):
     def __init__(self, message: str = "Object not found.") -> None:
         """Build the GraphQL error with NOT_FOUND extension."""
         super().__init__(message, extensions={"code": "NOT_FOUND"})
-

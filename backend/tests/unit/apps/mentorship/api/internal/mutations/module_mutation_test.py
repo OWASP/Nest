@@ -274,7 +274,6 @@ class TestModuleMutationCreateModule:
         with pytest.raises(MentorshipPermissionDeniedError):
             mutation.create_module(info, input_data)
 
-
     @patch("apps.mentorship.api.internal.mutations.module.resolve_mentors_from_logins")
     @patch("apps.mentorship.api.internal.mutations.module.Module")
     @patch("apps.mentorship.api.internal.mutations.module.Project")
@@ -476,7 +475,9 @@ class TestModuleMutationAssignIssue:
 
         mutation = ModuleMutation()
         issue_id = GlobalID("IssueNode", "1")
-        with pytest.raises(MentorshipPermissionDeniedError, match="Only mentors of this module can assign"):
+        with pytest.raises(
+            MentorshipPermissionDeniedError, match="Only mentors of this module can assign"
+        ):
             mutation.assign_issue_to_user(
                 info,
                 module_key="mod-1",
@@ -681,7 +682,6 @@ class TestModuleMutationUnassignIssue:
             )
 
 
-
 class TestModuleMutationSetTaskDeadline:
     """Tests for ModuleMutation.set_task_deadline."""
 
@@ -749,9 +749,7 @@ class TestModuleMutationSetTaskDeadline:
         issues[other_pk].assignees.all.assert_not_called()
         mock_task.objects.bulk_update.assert_called_once()
 
-    def _call_set_deadline(
-        self, info, module_key="mod-1", program_key="prog-1", deadline_at=None
-    ):
+    def _call_set_deadline(self, info, module_key="mod-1", program_key="prog-1", deadline_at=None):
         return ModuleMutation().set_task_deadline(
             info,
             module_key=module_key,
@@ -794,7 +792,9 @@ class TestModuleMutationSetTaskDeadline:
         mock_mod.program.has_admin.return_value = False
 
         mutation = ModuleMutation()
-        with pytest.raises(MentorshipPermissionDeniedError, match="Only mentors of this module can set"):
+        with pytest.raises(
+            MentorshipPermissionDeniedError, match="Only mentors of this module can set"
+        ):
             mutation.set_task_deadline(
                 info,
                 module_key="mod-1",
@@ -847,7 +847,9 @@ class TestModuleMutationSetTaskDeadline:
         issue_qs.prefetch_related.return_value.filter.return_value.first.return_value = mock_issue
 
         mutation = ModuleMutation()
-        with pytest.raises(MentorshipValidationError, match="Cannot set deadline: issue has no assignees"):
+        with pytest.raises(
+            MentorshipValidationError, match="Cannot set deadline: issue has no assignees"
+        ):
             mutation.set_task_deadline(
                 info,
                 module_key="mod-1",
@@ -1237,7 +1239,9 @@ class TestModuleMutationClearTaskDeadline:
 
         mutation = ModuleMutation()
         issue_id = GlobalID("IssueNode", "1")
-        with pytest.raises(MentorshipPermissionDeniedError, match="Only mentors of this module can clear"):
+        with pytest.raises(
+            MentorshipPermissionDeniedError, match="Only mentors of this module can clear"
+        ):
             mutation.clear_task_deadline(
                 info, module_key="mod-1", program_key="prog-1", issue_id=issue_id
             )
@@ -1284,7 +1288,9 @@ class TestModuleMutationClearTaskDeadline:
 
         mutation = ModuleMutation()
         issue_id = GlobalID("IssueNode", "1")
-        with pytest.raises(MentorshipValidationError, match="Cannot clear deadline: issue has no assignees"):
+        with pytest.raises(
+            MentorshipValidationError, match="Cannot clear deadline: issue has no assignees"
+        ):
             mutation.clear_task_deadline(
                 info, module_key="mod-1", program_key="prog-1", issue_id=issue_id
             )
@@ -1659,7 +1665,9 @@ class TestModuleMutationReorderModules:
         mock_prog.has_admin.return_value = True
 
         mutation = ModuleMutation()
-        with pytest.raises(MentorshipValidationError, match=r"Duplicate module keys are not allowed."):
+        with pytest.raises(
+            MentorshipValidationError, match=r"Duplicate module keys are not allowed."
+        ):
             mutation.reorder_modules(info, input_data)
 
     @patch("apps.mentorship.api.internal.mutations.module.Module")
@@ -1680,7 +1688,8 @@ class TestModuleMutationReorderModules:
 
         mutation = ModuleMutation()
         with pytest.raises(
-            MentorshipValidationError, match=r"Provided module keys do not match the program's modules."
+            MentorshipValidationError,
+            match=r"Provided module keys do not match the program's modules.",
         ):
             mutation.reorder_modules(info, input_data)
 
@@ -1719,7 +1728,9 @@ class TestModuleMutationMenteeDeadline:
         mutation = ModuleMutation()
         deadline_at = datetime(2025, 12, 1, tzinfo=UTC)
         issue_id = GlobalID("IssueNode", "1")
-        with pytest.raises(MentorshipPermissionDeniedError, match="Only mentors of this module can set"):
+        with pytest.raises(
+            MentorshipPermissionDeniedError, match="Only mentors of this module can set"
+        ):
             mutation.set_task_deadline(
                 info,
                 module_key="mod-1",

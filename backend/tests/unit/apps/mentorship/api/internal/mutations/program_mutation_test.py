@@ -294,7 +294,6 @@ class TestCreateProgram:
         assert exc_info.value.extensions.get("field") == "endedAt"
 
 
-
 class TestUpdateProgram:
     """Tests for ProgramMutation.update_program."""
 
@@ -358,7 +357,8 @@ class TestUpdateProgram:
         mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
 
         with pytest.raises(
-            MentorshipPermissionDeniedError, match="You must be an admin of this program to update it"
+            MentorshipPermissionDeniedError,
+            match="You must be an admin of this program to update it",
         ):
             mutation.update_program(info, input_data)
 
@@ -550,4 +550,3 @@ class TestUpdateProgramStatus:
 
         with pytest.raises(MentorshipPermissionDeniedError):
             mutation.update_program_status(info, input_data)
-
