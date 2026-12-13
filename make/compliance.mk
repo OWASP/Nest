@@ -18,6 +18,7 @@ compliance-license-check: ## Check repository and dependency licenses with Trivy
 		fs
 		'--config=/.trivy.yaml'
 		'--scanners=license'
+		'--license-full'
 		/src
 	)
 	docker run "$${args[@]}"
