@@ -1783,7 +1783,7 @@ class TestModuleMutationMenteeDeadline:
         )
 
     def test_mentee_can_set_deadline_when_assignee(self, deadline_mocks):
-        """Mentee can set the deadline when they are the sole assignee."""
+        """Verify that a mentee can set the deadline when they are the sole assignee."""
         mock_module, mock_task = deadline_mocks
         mentee = MagicMock(name="mentee")
         mock_mod, mock_issue = self._setup_module(mock_module, assignees=[mentee])
@@ -1795,7 +1795,7 @@ class TestModuleMutationMenteeDeadline:
         mock_task.objects.bulk_update.assert_called_once()
 
     def test_mentee_refused_on_issue_with_multiple_assignees(self, deadline_mocks):
-        """Mentee cannot set a deadline on an issue shared with other assignees."""
+        """Verify that a mentee cannot set a deadline on an issue shared with other assignees."""
         mock_module, mock_task = deadline_mocks
         mentee = MagicMock(name="mentee")
         self._setup_module(mock_module, assignees=[mentee, MagicMock(name="co_assignee")])
@@ -1806,7 +1806,7 @@ class TestModuleMutationMenteeDeadline:
         mock_task.objects.bulk_update.assert_not_called()
 
     def test_mentee_membership_checked_against_loaded_assignees(self, deadline_mocks):
-        """A fresh query can't vouch for a mentee missing from the loaded assignees."""
+        """Verify that a mentee missing from the loaded assignees is refused."""
         mock_module, mock_task = deadline_mocks
         mentee = MagicMock(name="mentee")
         _, mock_issue = self._setup_module(mock_module, assignees=[MagicMock(name="other")])
@@ -1818,7 +1818,7 @@ class TestModuleMutationMenteeDeadline:
         mock_task.objects.get_or_create.assert_not_called()
 
     def test_mentor_sets_deadline_for_every_assignee(self, deadline_mocks):
-        """Mentor setting a deadline on a shared issue still updates every assignee."""
+        """Verify that a mentor setting a shared issue deadline updates every assignee."""
         mock_module, mock_task = deadline_mocks
         assignees = [MagicMock(name="assignee_a"), MagicMock(name="assignee_b")]
         self._setup_module(mock_module, assignees=assignees, is_mentor=True, is_mentee=False)
