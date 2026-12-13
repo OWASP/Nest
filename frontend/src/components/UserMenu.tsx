@@ -1,7 +1,6 @@
 'use client'
 
 import { useLazyQuery } from '@apollo/client/react'
-import { handleAppError } from 'app/global-error'
 import { useDjangoSession } from 'hooks/useDjangoSession'
 import { useLogout } from 'hooks/useLogout'
 import Image from 'next/image'
@@ -9,7 +8,7 @@ import Link from 'next/link'
 import { signIn } from 'next-auth/react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { FaGithub } from 'react-icons/fa'
-
+import { handleAppError } from 'app/global-error'
 import { GetMyCertificateDocument } from 'types/__generated__/certificateQueries.generated'
 
 export default function UserMenu({
