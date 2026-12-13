@@ -19,7 +19,6 @@ jest.mock('@/components/MarkdownWrapper', () => {
   )
 })
 
-
 jest.mock('components/SubscribeButton', () => {
   return function MockSubscribeButton() {
     return <button data-testid="subscribe-button">Subscribe</button>
@@ -29,7 +28,6 @@ jest.mock('components/SubscribeButton', () => {
 jest.mock('hooks/useShouldAutoFocusSearch', () => ({
   useShouldAutoFocusSearch: () => false,
 }))
- 
 
 describe.each([
   { theme: 'light', name: 'light' },
