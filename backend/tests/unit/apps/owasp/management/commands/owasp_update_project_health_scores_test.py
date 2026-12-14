@@ -30,13 +30,9 @@ class TestUpdateProjectHealthMetricsScoreCommand:
             patch(
                 "apps.owasp.models.project_health_requirements.ProjectHealthRequirements.objects.all"
             ) as requirements_patch,
-            patch(
-                "apps.owasp.models.project_health_metrics.ProjectHealthMetrics.bulk_save"
-            ) as bulk_save_patch,
         ):
             self.mock_metrics = metrics_patch
             self.mock_requirements = requirements_patch
-            self.mock_bulk_save = bulk_save_patch
             yield
 
     def test_handle_successful_update(self):
@@ -78,34 +74,28 @@ class TestUpdateProjectHealthMetricsScoreCommand:
 
         self.mock_requirements.assert_called_once()
 
-        # Check if score was calculated correctly
-        self.mock_bulk_save.assert_called_once_with(
-            [mock_metric],
-            fields=[
-                "score",
-            ],
+        # Check if score was calculated correctly and persisted with revision guard.
+        self.mock_metrics.assert_any_call(
+            id=mock_metric.id,
+            score__isnull=True,
+            nest_updated_at=mock_metric.nest_updated_at,
         )
+        self.mock_metrics.return_value.update.assert_called_once_with(score=EXPECTED_SCORE)
         assert mock_metric.score == EXPECTED_SCORE
         assert "Updated project health scores successfully." in self.stdout.getvalue()
         assert "Updating score for project: Test Project" in self.stdout.getvalue()
 
     @pytest.mark.parametrize(
-        ("project_age_days", "expected_score"),
+        "project_age_days",
         [
-            pytest.param(REQUIREMENT_DAYS - 1, MAX_SCORE, id="younger-than-requirement"),
-            pytest.param(REQUIREMENT_DAYS, MAX_SCORE, id="equal-to-requirement"),
-            pytest.param(
-                REQUIREMENT_DAYS + 1,
-                MAX_SCORE - MISSING_DATES_WEIGHT,
-                id="older-than-requirement",
-            ),
-            pytest.param(None, MAX_SCORE - MISSING_DATES_WEIGHT, id="no-created-at"),
+            pytest.param(REQUIREMENT_DAYS - 1, id="younger-than-requirement"),
+            pytest.param(REQUIREMENT_DAYS, id="equal-to-requirement"),
+            pytest.param(REQUIREMENT_DAYS + 1, id="older-than-requirement"),
+            pytest.param(None, id="no-created-at"),
         ],
     )
-    def test_handle_counts_missing_dates_from_project_start(
-        self, project_age_days, expected_score
-    ):
-        """Test missing dates count from the project start, or earn nothing without one."""
+    def test_handle_skips_missing_activity_dates(self, project_age_days):
+        """Skip backward fields with null activity timestamps regardless of created_at."""
         project = Project(name="Test Project", level="lab")
         metric = ProjectHealthMetrics(
             created_at=(
@@ -129,7 +119,7 @@ class TestUpdateProjectHealthMetricsScoreCommand:
 
         call_command("owasp_update_project_health_scores", stdout=self.stdout)
 
-        assert metric.score == expected_score
+        assert metric.score == MAX_SCORE - MISSING_DATES_WEIGHT
 
     def test_handle_scores_activity_dates_without_created_at(self):
         """Test activity dates earn points when the project start date is missing."""
