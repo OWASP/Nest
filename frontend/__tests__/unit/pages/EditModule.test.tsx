@@ -526,6 +526,10 @@ describe('EditModulePage', () => {
 
     await waitFor(() => {
       expect(mockUpdateModule).toHaveBeenCalled()
+      expect(screen.getByPlaceholderText('Start typing project name...')).toHaveAttribute(
+        'aria-invalid',
+        'true'
+      )
       expect(screen.getByText("Project with id '123' not found.")).toBeInTheDocument()
       expect(handleAppError).not.toHaveBeenCalled()
     })
