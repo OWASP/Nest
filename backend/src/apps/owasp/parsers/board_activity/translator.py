@@ -93,7 +93,7 @@ def _sanitize_url(value: str, *, max_length: int, field_name: str) -> str:
     try:
         URL_VALIDATOR(cleaned)
     except ValidationError:
-        logger.warning("Dropping invalid URL for BoardMeeting.%s: %r", field_name, value)
+        logger.warning("Dropping invalid URL for BoardMeeting.%s", field_name)
         return ""
 
     return cleaned

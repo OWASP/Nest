@@ -565,6 +565,7 @@ class TestSanitizeUrl:
 
         assert result == ""
         assert "Dropping invalid URL for BoardMeeting.recording_url" in caplog.text
+        assert invalid_url not in caplog.text
 
     def test_drops_overlong_url_with_warning(self, caplog):
         """Verify overlong URLs are dropped with a warning."""
