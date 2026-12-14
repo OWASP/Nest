@@ -456,7 +456,7 @@ make security-scan
 This command runs:
 
 - SAST (Semgrep)
-- Repository scanning for secrets and misconfigurations (Trivy)
+- Repository scanning for secrets, misconfigurations, and vulnerabilities (Trivy)
 - Dependency scanning for known vulnerabilities (package audits, CVE Lite CLI, Trivy, and OSV-Scanner)
 - Container image scans for backend and frontend
 - DAST (ZAP baseline scan against the running frontend)
@@ -492,6 +492,24 @@ incomplete detection data, and continues checking the remaining lock files after
 failure. The same command and configuration run in CI, in the dependency check job, which
 follows the existing non-blocking dependency check policy. It is also included in
 `make security-dependency-check`, `make security-dependency-scan`, and `make security-scan`.
+
+#### Running Compliance Checks Only
+
+```bash
+make compliance-check
+```
+
+This runs compliance checks for the repository. Today that is the
+[FOSSology](https://github.com/fossology/fossology) license scanners on files tracked by git
+(plus new files that are not ignored). The check is implemented in
+`tools/compliance/fossology_license_check.py`. It fails if the scanners detect a license that is
+not listed in `.fossology-allowlist.json`. Contents of archives (e.g. `.gz`, `.zip`) are not
+scanned. The scanner image is linux/amd64 only; the Python check passes `--platform linux/amd64`
+so local runs work on Apple Silicon via emulation. Add a license to the allowlist only if it is
+compatible with the project, and use `exclude` for exact paths that are false positives (findings
+in excluded paths are filtered out from the scanner results). `make/compliance.mk` is excluded
+because nomos misreads the interpreter token in that recipe as a license identifier. The same
+command runs in CI as the standalone License check workflow (not part of code checks).
 
 #### Running SAST Scans Only
 
