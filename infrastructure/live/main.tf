@@ -16,14 +16,14 @@ terraform {
 
 locals {
   backend_runtime_secret_arns = toset(concat(
-    values(module.secrets.django_secret_arns),
-    [module.cache.redis_password_secret_arn, module.database.db_credentials_secret_arn],
+    values(module.secrets.backend_secret_arns),
+    [module.cache.redis_password_secret_arn, module.database.db_password_secret_arn],
   ))
   backend_runtime_secrets_refs = merge(
     module.parameters.backend_ssm_parameter_arns,
-    module.secrets.django_secret_arns,
+    module.secrets.backend_secret_arns,
     {
-      DJANGO_DB_PASSWORD    = "${module.database.db_credentials_secret_arn}:password::"
+      DJANGO_DB_PASSWORD    = module.database.db_password_secret_arn
       DJANGO_REDIS_PASSWORD = module.cache.redis_password_secret_arn
     }
   )

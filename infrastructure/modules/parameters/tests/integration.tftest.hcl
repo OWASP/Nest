@@ -21,7 +21,6 @@ variables {
   django_redis_host             = "redis.example.com"
   django_release_version        = "1.0.0"
   django_settings_module        = "settings.staging"
-  enable_additional_parameters  = true
   environment                   = "test"
   next_server_csrf_url          = "https://nest.owasp.dev/csrf"
   next_server_graphql_url       = "https://nest.owasp.dev/graphql"

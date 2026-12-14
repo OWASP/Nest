@@ -23,7 +23,7 @@ output "backend_ssm_parameter_arns" {
 }
 
 output "django_secret_key" {
-  description = "The Terraform-generated Django secret key."
+  description = "The generated Django secret key used by the SSM parameter."
   sensitive   = true
   value       = random_password.django_secret_key.result
 }

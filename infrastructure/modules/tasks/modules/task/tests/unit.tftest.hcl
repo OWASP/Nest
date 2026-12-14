@@ -214,7 +214,7 @@ run "test_task_preserves_mixed_runtime_references" {
   variables {
     container_secrets_refs = {
       DJANGO_CONFIGURATION = "arn:aws:ssm:us-east-2:123456789012:parameter/nest/test/DJANGO_CONFIGURATION"
-      DJANGO_DB_PASSWORD   = "arn:aws:secretsmanager:us-east-2:123456789012:secret:nest-test-db-credentials-AbCdEf:password::"
+      DJANGO_DB_PASSWORD   = "arn:aws:secretsmanager:us-east-2:123456789012:secret:/nest/test/DJANGO_DB_PASSWORD-AbCdEf"
       SLACK_BOT_TOKEN_TEST = "arn:aws:secretsmanager:us-east-2:123456789012:secret:/nest/test/SLACK_BOT_TOKEN_TEST-AbCdEf"
     }
   }
@@ -224,6 +224,6 @@ run "test_task_preserves_mixed_runtime_references" {
       for secret in jsondecode(aws_ecs_task_definition.task.container_definitions)[0].secrets :
       secret.name => secret.valueFrom
     }) == var.container_secrets_refs
-    error_message = "Scheduled tasks must preserve SSM configuration, the database password selector, and suffixed Slack variable names."
+    error_message = "Scheduled tasks must preserve SSM and Secrets Manager references, including suffixed Slack variable names."
   }
 }

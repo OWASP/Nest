@@ -384,11 +384,11 @@ run "test_execution_policy_scopes_secrets" {
   variables {
     secret_arns = [
       "arn:aws:secretsmanager:us-east-2:123456789012:secret:/nest/test/NEXTAUTH_SECRET-AbCdEf",
-      "arn:aws:secretsmanager:us-east-2:123456789012:secret:nest-test-db-credentials-AbCdEf",
+      "arn:aws:secretsmanager:us-east-2:123456789012:secret:/nest/test/DJANGO_DB_PASSWORD-AbCdEf",
     ]
     secrets_refs = {
       CONFIG             = "arn:aws:ssm:us-east-2:123456789012:parameter/nest/test/CONFIG"
-      DJANGO_DB_PASSWORD = "arn:aws:secretsmanager:us-east-2:123456789012:secret:nest-test-db-credentials-AbCdEf:password::"
+      DJANGO_DB_PASSWORD = "arn:aws:secretsmanager:us-east-2:123456789012:secret:/nest/test/DJANGO_DB_PASSWORD-AbCdEf"
       NEXTAUTH_SECRET    = "arn:aws:secretsmanager:us-east-2:123456789012:secret:/nest/test/NEXTAUTH_SECRET-AbCdEf"
     }
   }
@@ -409,7 +409,7 @@ run "test_execution_policy_scopes_secrets" {
       for secret in jsondecode(aws_ecs_task_definition.main.container_definitions)[0].secrets :
       secret.name => secret.valueFrom
     }) == var.secrets_refs
-    error_message = "ECS must preserve every environment name and valueFrom reference, including the database password selector."
+    error_message = "ECS must preserve every environment name and valueFrom reference."
   }
 }
 

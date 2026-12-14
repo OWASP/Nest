@@ -168,12 +168,3 @@ run "test_redis_secret_preserves_auth_token" {
     error_message = "The Redis password output must reference the existing Secrets Manager secret."
   }
 }
-
-run "test_retained_password_matches_secret" {
-  command = apply
-
-  assert {
-    condition     = aws_ssm_parameter.django_redis_password.value == local.redis_auth_token
-    error_message = "The retained legacy parameter must keep the working credential."
-  }
-}

@@ -161,12 +161,12 @@ run "test_execution_policy_scopes_secrets" {
   variables {
     container_secrets_refs = {
       CONFIG             = "arn:aws:ssm:us-east-2:123456789012:parameter/nest/test/CONFIG"
-      DJANGO_DB_PASSWORD = "arn:aws:secretsmanager:us-east-2:123456789012:secret:nest-test-db-credentials-AbCdEf:password::"
+      DJANGO_DB_PASSWORD = "arn:aws:secretsmanager:us-east-2:123456789012:secret:/nest/test/DJANGO_DB_PASSWORD-AbCdEf"
       NEXTAUTH_SECRET    = "arn:aws:secretsmanager:us-east-2:123456789012:secret:/nest/test/NEXTAUTH_SECRET-AbCdEf"
     }
     secret_arns = [
       "arn:aws:secretsmanager:us-east-2:123456789012:secret:/nest/test/NEXTAUTH_SECRET-AbCdEf",
-      "arn:aws:secretsmanager:us-east-2:123456789012:secret:nest-test-db-credentials-AbCdEf",
+      "arn:aws:secretsmanager:us-east-2:123456789012:secret:/nest/test/DJANGO_DB_PASSWORD-AbCdEf",
     ]
   }
 
