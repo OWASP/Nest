@@ -67,7 +67,7 @@ class TestAiUpdateRepositoryChunksCommand:
         with patch.object(command.__class__.__bases__[0], "get_base_queryset") as mock_super:
             mock_queryset = Mock()
             mock_super.return_value = mock_queryset
-            mock_queryset.filter.return_value = "filtered_queryset"
+            mock_queryset.filter.return_value.exclude.return_value = "filtered_queryset"
 
             result = command.get_base_queryset()
 
@@ -76,6 +76,9 @@ class TestAiUpdateRepositoryChunksCommand:
                 is_owasp_site_repository=True,
                 is_archived=False,
                 is_empty=False,
+            )
+            mock_queryset.filter.return_value.exclude.assert_called_once_with(
+                key__regex=r"^www-(chapter|committee|project)-",
             )
             assert result == "filtered_queryset"
 
@@ -104,7 +107,7 @@ class TestAiUpdateRepositoryChunksCommand:
         with patch.object(command.__class__.__bases__[0], "get_base_queryset") as mock_super:
             mock_queryset = Mock()
             mock_super.return_value = mock_queryset
-            mock_queryset.filter.return_value = "filtered_queryset"
+            mock_queryset.filter.return_value.exclude.return_value = "filtered_queryset"
 
             result = command.get_base_queryset()
 
@@ -112,6 +115,9 @@ class TestAiUpdateRepositoryChunksCommand:
                 is_owasp_site_repository=True,
                 is_archived=False,
                 is_empty=False,
+            )
+            mock_queryset.filter.return_value.exclude.assert_called_once_with(
+                key__regex=r"^www-(chapter|committee|project)-",
             )
             assert result == "filtered_queryset"
 
