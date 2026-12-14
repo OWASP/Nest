@@ -108,7 +108,6 @@ class TestBaseBadgeCommand(SimpleTestCase):
 
         eligible_users = MagicMock()
         eligible_users.exclude.return_value = []
-        MockCommand.get_eligible_users = MagicMock(return_value=eligible_users)
 
         rows = mock_user_badge.objects.filter.return_value
         rows.update.return_value = 2
@@ -116,6 +115,7 @@ class TestBaseBadgeCommand(SimpleTestCase):
 
         out = StringIO()
         cmd = MockCommand()
+        cmd.get_eligible_users = MagicMock(return_value=eligible_users)
         cmd.stdout = out
         cmd.handle()
 
@@ -135,7 +135,6 @@ class TestBaseBadgeCommand(SimpleTestCase):
         new_user = MagicMock()
         eligible_users = MagicMock()
         eligible_users.exclude.return_value = [new_user]
-        MockCommand.get_eligible_users = MagicMock(return_value=eligible_users)
 
         rows = mock_user_badge.objects.filter.return_value
         rows.update.return_value = 1
@@ -152,6 +151,7 @@ class TestBaseBadgeCommand(SimpleTestCase):
 
         out = StringIO()
         cmd = MockCommand()
+        cmd.get_eligible_users = MagicMock(return_value=eligible_users)
         cmd.stdout = out
         cmd.handle()
 
