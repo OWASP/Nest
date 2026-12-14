@@ -749,6 +749,43 @@ class TestCheckDuplicateSetupEdgeCases:
         assert result is False
         mock_qs.exclude.assert_not_called()
 
+    @patch("apps.owasp.models.snapshot_subscription.SnapshotSubscription.objects")
+    def test_filters_only_active_subscriptions(self, mock_objects):
+        """Test check_duplicate_setup queries only active subscriptions."""
+        mock_qs = MagicMock()
+        mock_qs.prefetch_related.return_value = mock_qs
+        mock_qs.exists.return_value = False
+        mock_objects.filter.return_value = mock_qs
+        user = MagicMock()
+
+        SnapshotSubscription.check_duplicate_setup(
+            user=user,
+            frequency="weekly",
+            include_chapters=False,
+            include_events=False,
+            include_issues=False,
+            include_posts=False,
+            include_projects=False,
+            include_pull_requests=False,
+            include_releases=False,
+            include_users=False,
+            entity_ids={"projects": [], "chapters": [], "committees": []},
+        )
+
+        mock_objects.filter.assert_called_once_with(
+            user=user,
+            is_active=True,
+            frequency="weekly",
+            include_chapters=False,
+            include_events=False,
+            include_issues=False,
+            include_posts=False,
+            include_projects=False,
+            include_pull_requests=False,
+            include_releases=False,
+            include_users=False,
+        )
+
 
 class TestGenerateDefaultName:
     """Test SnapshotSubscription.generate_default_name method."""

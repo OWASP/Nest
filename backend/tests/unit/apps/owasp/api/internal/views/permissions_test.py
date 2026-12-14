@@ -25,6 +25,13 @@ class TestPermissions:
         user.github_user.is_owasp_staff = False
         return user
 
+    @pytest.fixture
+    def user_without_github_user(self, mocker):
+        user = mocker.Mock()
+        user.is_authenticated = True
+        user.github_user = None
+        return user
+
     def test_has_dashboard_permission_e2e(self, mocker):
         request = mocker.Mock()
         mocker.patch(
@@ -99,6 +106,40 @@ class TestPermissions:
 
         request = mocker.Mock()
         request.user = user_without_staff
+        mocker.patch(
+            "apps.owasp.api.internal.views.permissions.settings.IS_E2E_ENVIRONMENT",
+            new=False,
+        )
+        mocker.patch(
+            "apps.owasp.api.internal.views.permissions.settings.IS_FUZZ_ENVIRONMENT",
+            new=False,
+        )
+
+        response = my_view(request)
+        assert response.status_code == HTTPStatus.FORBIDDEN
+
+    def test_has_dashboard_permission_without_github_user(self, mocker, user_without_github_user):
+        request = mocker.Mock()
+        request.user = user_without_github_user
+        mocker.patch(
+            "apps.owasp.api.internal.views.permissions.settings.IS_E2E_ENVIRONMENT",
+            new=False,
+        )
+        mocker.patch(
+            "apps.owasp.api.internal.views.permissions.settings.IS_FUZZ_ENVIRONMENT",
+            new=False,
+        )
+        assert not has_dashboard_permission(request)
+
+    def test_dashboard_access_required_decorator_without_github_user(
+        self, mocker, user_without_github_user
+    ):
+        @dashboard_access_required
+        def my_view(_request):
+            return HttpResponse("OK")
+
+        request = mocker.Mock()
+        request.user = user_without_github_user
         mocker.patch(
             "apps.owasp.api.internal.views.permissions.settings.IS_E2E_ENVIRONMENT",
             new=False,
