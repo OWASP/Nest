@@ -130,7 +130,7 @@ const ChaptersPage = () => {
     >
       {chapters.length > 0 && (
         <>
-          <div className="mt-5 mb-4 grid w-full grid-cols-2 items-stretch gap-2 md:mt-0 md:flex md:items-center md:justify-between md:gap-2">
+          <div className="mt-4 mb-4 grid w-full grid-cols-2 items-stretch gap-2 md:mt-0 md:flex md:items-center md:justify-between md:gap-2">
             <div className="min-w-0 flex-1 sm:flex-initial">
               <CountryFilter
                 countries={countries}
