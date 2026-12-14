@@ -362,4 +362,64 @@ describe('CreateModulePage', () => {
       expect(handleAppError).toHaveBeenCalledWith('String error')
     })
   }, 15000)
+
+  it('displays projectId field error when mutation returns NOT_FOUND for projectId', async () => {
+    const { handleAppError } = jest.requireMock('app/global-error')
+    const user = userEvent.setup({ delay: null })
+
+    ;(useSession as jest.Mock).mockReturnValue({
+      data: { user: { login: 'admin-user' } },
+      status: 'authenticated',
+    })
+    ;(useQuery as unknown as jest.Mock).mockReturnValue({
+      data: {
+        managementProgram: {
+          admins: [{ login: 'admin-user' }],
+          startedAt: '2025-01-15T00:00:00Z',
+          endedAt: '2025-12-31T00:00:00Z',
+        },
+      },
+      loading: false,
+    })
+
+    const mockCreateModuleNotFound = jest.fn().mockRejectedValue({
+      errors: [
+        {
+          message: "Project with id '123' not found.",
+          extensions: { code: 'NOT_FOUND', field: 'projectId' },
+        },
+      ],
+    })
+    ;(useMutation as unknown as jest.Mock).mockReturnValue([
+      mockCreateModuleNotFound,
+      { loading: false },
+    ])
+
+    render(<CreateModulePage />)
+
+    await user.type(screen.getByLabelText('Name'), 'Test Module 3')
+    await user.type(screen.getByLabelText(/Description/i), 'Desc 3')
+    await user.type(screen.getByLabelText(/Start Date/i), '2025-07-15')
+    await user.type(screen.getByLabelText(/End Date/i), '2025-08-15')
+
+    const projectInput = await waitFor(() =>
+      screen.getByPlaceholderText('Start typing project name...')
+    )
+    await user.type(projectInput, 'Aw')
+
+    await waitFor(() => {
+      expect(mockQuery).toHaveBeenCalled()
+    })
+
+    const projectOption = await waitFor(() => screen.getByText('Awesome Project'))
+    await user.click(projectOption)
+
+    await user.click(screen.getByRole('button', { name: /Create Module/i }))
+
+    await waitFor(() => {
+      expect(mockCreateModuleNotFound).toHaveBeenCalled()
+      expect(screen.getByText("Project with id '123' not found.")).toBeInTheDocument()
+      expect(handleAppError).not.toHaveBeenCalled()
+    })
+  }, 15000)
 })

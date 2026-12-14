@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
+from django.db import IntegrityError
 from django.utils import timezone
 from strawberry.relay import GlobalID
 
@@ -94,7 +95,7 @@ class TestValidateModuleDates:
                 datetime(2025, 1, 1, tzinfo=UTC),
                 datetime(2025, 12, 31, tzinfo=UTC),
                 "Both start and end dates are required",
-                "startedAt",
+                "endedAt",
             ),
             (
                 datetime(2025, 6, 30, tzinfo=UTC),
@@ -253,6 +254,66 @@ class TestModuleMutationCreateModule:
         mutation = ModuleMutation()
         with pytest.raises(MentorshipNotFoundError):
             mutation.create_module(info, input_data)
+
+    @patch("apps.mentorship.api.internal.mutations.module.Project")
+    @patch("apps.mentorship.api.internal.mutations.module.Program")
+    def test_create_module_project_not_found(self, mock_program, mock_project):
+        """Test MentorshipNotFoundError with projectId field when project not found."""
+        user = MagicMock()
+        info = self._make_info(user)
+        input_data = self._make_input_data()
+
+        mock_program.objects.get.return_value = MagicMock()
+        mock_project.DoesNotExist = type("DoesNotExist", (Exception,), {})
+        mock_project.objects.get.side_effect = mock_project.DoesNotExist
+
+        mutation = ModuleMutation()
+        with pytest.raises(MentorshipNotFoundError, match=r"Project with id .* not found") as exc:
+            mutation.create_module(info, input_data)
+
+        assert exc.value.extensions == {"code": "NOT_FOUND", "field": "projectId"}
+
+    @pytest.mark.parametrize(
+        ("db_error", "expected_exc", "expected_field"),
+        [
+            ("unique_module_key_in_program", MentorshipValidationError, "name"),
+            ("some_other_constraint", IntegrityError, None),
+        ],
+    )
+    @patch("apps.mentorship.api.internal.mutations.module.Module")
+    @patch("apps.mentorship.api.internal.mutations.module.Project")
+    @patch("apps.mentorship.api.internal.mutations.module.Program")
+    @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
+    def test_create_module_integrity_error(
+        self,
+        mock_validate,
+        mock_program,
+        mock_project,
+        mock_module,
+        db_error,
+        expected_exc,
+        expected_field,
+    ):
+        """Test IntegrityError handling during module creation."""
+        user = MagicMock()
+        info = self._make_info(user)
+        input_data = self._make_input_data()
+
+        mock_prog = MagicMock()
+        mock_prog.started_at = datetime(2025, 1, 1, tzinfo=UTC)
+        mock_prog.ended_at = datetime(2025, 12, 31, tzinfo=UTC)
+        mock_prog.has_admin.return_value = True
+        mock_program.objects.get.return_value = mock_prog
+        mock_project.objects.get.return_value = MagicMock()
+        mock_validate.return_value = (input_data.started_at, input_data.ended_at)
+        mock_module.objects.create.side_effect = IntegrityError(db_error)
+
+        mutation = ModuleMutation()
+        with pytest.raises(expected_exc) as exc_info:
+            mutation.create_module(info, input_data)
+
+        if expected_field:
+            assert exc_info.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
     @patch("apps.mentorship.api.internal.mutations.module.Project")
     @patch("apps.mentorship.api.internal.mutations.module.Program")
@@ -1421,8 +1482,37 @@ class TestModuleMutationUpdateModule:
         mock_project.objects.get.side_effect = mock_project.DoesNotExist
 
         mutation = ModuleMutation()
-        with pytest.raises(MentorshipNotFoundError, match=r"Project with id .* not found"):
+        with pytest.raises(MentorshipNotFoundError, match=r"Project with id .* not found") as exc:
             mutation.update_module(info, input_data)
+
+        assert exc.value.extensions == {"code": "NOT_FOUND", "field": "projectId"}
+
+    @patch("apps.mentorship.api.internal.mutations.module.Project")
+    @patch("apps.mentorship.api.internal.mutations.module.Module")
+    @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
+    def test_update_module_duplicate_name_integrity_error(
+        self, mock_validate, mock_module, mock_project
+    ):
+        """Test MentorshipValidationError on duplicate module name during update."""
+        user = MagicMock()
+        info = self._make_info(user)
+        input_data = self._make_input_data(mentor_logins=None)
+
+        mock_mod = MagicMock()
+        mock_mod.program.started_at = datetime(2025, 1, 1, tzinfo=UTC)
+        mock_mod.program.ended_at = datetime(2025, 12, 31, tzinfo=UTC)
+        mock_mod.program.has_admin.return_value = True
+        mock_mod.save.side_effect = IntegrityError("unique_module_key_in_program")
+        mod_qs = mock_module.objects.select_related.return_value
+        mod_qs.select_for_update.return_value.get.return_value = mock_mod
+        mock_validate.return_value = (input_data.started_at, input_data.ended_at)
+        mock_project.objects.get.return_value = MagicMock()
+
+        mutation = ModuleMutation()
+        with pytest.raises(MentorshipValidationError) as exc_info:
+            mutation.update_module(info, input_data)
+
+        assert exc_info.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
     @patch("apps.mentorship.api.internal.mutations.module.Project")
     @patch("apps.mentorship.api.internal.mutations.module.Module")
@@ -1847,7 +1937,9 @@ class TestModuleMutationMenteeDeadline:
         mentee = MagicMock(name="mentee")
         self._setup_module(mock_module, assignees=[mentee, MagicMock(name="co_assignee")])
 
-        with pytest.raises(PermissionDenied, match="multiple assignees can only be set"):
+        with pytest.raises(
+            MentorshipPermissionDeniedError, match="multiple assignees can only be set"
+        ):
             self._set_deadline(MagicMock(github_user=mentee))
         mock_task.objects.get_or_create.assert_not_called()
         mock_task.objects.bulk_update.assert_not_called()
@@ -1860,7 +1952,7 @@ class TestModuleMutationMenteeDeadline:
         # Simulate a concurrent assignment that only a new query would see.
         mock_issue.assignees.all.return_value.filter.return_value.exists.return_value = True
 
-        with pytest.raises(PermissionDenied, match="You can only set deadlines"):
+        with pytest.raises(MentorshipPermissionDeniedError, match="You can only set deadlines"):
             self._set_deadline(MagicMock(github_user=mentee))
         mock_task.objects.get_or_create.assert_not_called()
 

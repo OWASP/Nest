@@ -64,7 +64,8 @@ def _validate_module_dates(started_at, ended_at, program_started_at, program_end
     """Validate and normalize module start/end dates against program constraints."""
     if started_at is None or ended_at is None:
         msg = "Both start and end dates are required."
-        raise MentorshipValidationError(msg, field="startedAt")
+        field = "startedAt" if started_at is None else "endedAt"
+        raise MentorshipValidationError(msg, field=field)
 
     if timezone.is_naive(started_at):
         started_at = timezone.make_aware(started_at)
@@ -115,7 +116,7 @@ class ModuleMutation:
             project = Project.objects.get(id=input_data.project_id)
         except Project.DoesNotExist as e:
             msg = f"Project with id '{input_data.project_id}' not found."
-            raise MentorshipNotFoundError(msg) from e
+            raise MentorshipNotFoundError(msg, field="projectId") from e
 
         if not program.has_admin(user):
             msg = "You must be an admin of the program to create a module."
@@ -287,10 +288,10 @@ class ModuleMutation:
             # loop below updates, so a concurrent assignment can't split the two reads.
             assignee_ids = {assignee.id for assignee in assignees}
             if github_user is None or github_user.id not in assignee_ids:
-                raise PermissionDenied(NOT_MENTEE_ASSIGNEE_SET_DEADLINE_MSG)
+                raise MentorshipPermissionDeniedError(NOT_MENTEE_ASSIGNEE_SET_DEADLINE_MSG)
             # Mentees may only manage deadlines on issues assigned solely to them.
             if len(assignee_ids) > 1:
-                raise PermissionDenied(SHARED_ISSUE_MENTEE_SET_DEADLINE_MSG)
+                raise MentorshipPermissionDeniedError(SHARED_ISSUE_MENTEE_SET_DEADLINE_MSG)
 
         normalized_deadline = deadline_at
         if timezone.is_naive(normalized_deadline):
@@ -428,7 +429,7 @@ class ModuleMutation:
         except Project.DoesNotExist as err:
             msg = f"Project with id '{input_data.project_id}' not found."
             logger.warning(msg, exc_info=True)
-            raise MentorshipNotFoundError(msg) from err
+            raise MentorshipNotFoundError(msg, field="projectId") from err
 
         if input_data.mentor_logins is not None:
             mentors_to_set = resolve_mentors_from_logins(input_data.mentor_logins)

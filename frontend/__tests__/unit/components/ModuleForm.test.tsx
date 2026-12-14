@@ -741,13 +741,14 @@ describe('ModuleForm', () => {
       })
     })
 
-    it('displays mutation errors for description, startedAt, endedAt, and mentorLogins', () => {
+    it('displays mutation errors for module fields including projectId', () => {
       renderModuleForm({
         formData: validFormData,
         validationErrors: {
           description: 'Description is too short.',
           startedAt: 'Module start date cannot be before program start date.',
           endedAt: 'Module end date cannot be after program end date.',
+          projectId: "Project with id '123' not found.",
           mentorLogins: "GitHub user 'unknown' not found.",
         },
       })
@@ -761,18 +762,22 @@ describe('ModuleForm', () => {
       expect(screen.getByTestId('module-end-date-error')).toHaveTextContent(
         'Module end date cannot be after program end date.'
       )
+      expect(screen.getByTestId('autocomplete-error')).toHaveTextContent(
+        "Project with id '123' not found."
+      )
       expect(screen.getByTestId('module-mentor-logins-error')).toHaveTextContent(
         "GitHub user 'unknown' not found."
       )
     })
 
-    it('clears server errors on description, startedAt, endedAt, and mentorLogins when edited', () => {
+    it('clears server errors on module fields including projectId when edited', () => {
       renderModuleForm({
         formData: validFormData,
         validationErrors: {
           description: 'Description is too short.',
           startedAt: 'Module start date cannot be before program start date.',
           endedAt: 'Module end date cannot be after program end date.',
+          projectId: "Project with id '123' not found.",
           mentorLogins: "GitHub user 'unknown' not found.",
         },
       })
@@ -791,6 +796,9 @@ describe('ModuleForm', () => {
         target: { value: '2024-11-30' },
       })
       expect(screen.queryByTestId('module-end-date-error')).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByTestId('autocomplete-clear'))
+      expect(screen.queryByTestId('autocomplete-error')).not.toBeInTheDocument()
 
       fireEvent.change(document.getElementById('module-mentor-logins')!, {
         target: { value: 'valid-mentor' },

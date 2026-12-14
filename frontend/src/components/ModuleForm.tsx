@@ -314,9 +314,20 @@ const ModuleForm = ({
                         projectName: name,
                       }))
                       setTouched((prev) => ({ ...prev, projectId: true }))
+                      if (serverErrors.projectId) {
+                        setServerErrors((prev) => {
+                          const next = { ...prev }
+                          delete next.projectId
+                          return next
+                        })
+                      }
                     }}
-                    isInvalid={touched.projectId && !!errors.projectId}
-                    errorMessage={touched.projectId ? errors.projectId : undefined}
+                    isInvalid={
+                      (touched.projectId && !!errors.projectId) || Boolean(serverErrors.projectId)
+                    }
+                    errorMessage={
+                      (touched.projectId ? errors.projectId : undefined) || serverErrors.projectId
+                    }
                   />
                 </div>
                 <FormTextInput

@@ -199,8 +199,8 @@ const ProgramForm = ({
             placeholder="Enter program description"
             value={formData.description}
             onChange={(e) => handleInputChange('description', e.target.value)}
-            error={errors.description || backendErrors.description}
-            touched={touched.description || Boolean(backendErrors.description)}
+            error={errors.description}
+            touched={touched.description}
             required
           />
         </div>
@@ -217,8 +217,8 @@ const ProgramForm = ({
               handleInputChange('startedAt', value)
               setTouched((prev) => ({ ...prev, startedAt: true }))
             }}
-            error={errors.startedAt || backendErrors.startedAt}
-            touched={touched.startedAt || Boolean(backendErrors.startedAt)}
+            error={errors.startedAt}
+            touched={touched.startedAt}
             required
           />
           <FormDateInput
@@ -241,8 +241,8 @@ const ProgramForm = ({
             placeholder="Enter mentees limit (0 for unlimited)"
             value={formData.menteesLimit?.toString() ?? ''}
             onValueChange={(value) => handleInputChange('menteesLimit', Number(value) || 0)}
-            error={errors.menteesLimit || backendErrors.menteesLimit}
-            touched={touched.menteesLimit || Boolean(backendErrors.menteesLimit)}
+            error={errors.menteesLimit}
+            touched={touched.menteesLimit}
             min={0}
           />
         </div>

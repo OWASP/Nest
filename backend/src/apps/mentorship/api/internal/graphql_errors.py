@@ -45,6 +45,9 @@ class MentorshipValidationError(GraphQLError):
 class MentorshipNotFoundError(GraphQLError):
     """Raised when a requested mentorship entity (program, module, project, etc.) is not found."""
 
-    def __init__(self, message: str = "Object not found.") -> None:
+    def __init__(self, message: str = "Object not found.", field: str | None = None) -> None:
         """Build the GraphQL error with NOT_FOUND extension."""
-        super().__init__(message, extensions={"code": "NOT_FOUND"})
+        extensions: dict[str, str] = {"code": "NOT_FOUND"}
+        if field:
+            extensions["field"] = field
+        super().__init__(message, extensions=extensions)
