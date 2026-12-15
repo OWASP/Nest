@@ -90,7 +90,8 @@ def _rejected_request_response(error: SearchBackendRequestError) -> JsonResponse
     """Return the response for a request the search engine rejected.
 
     A rejected query, such as a filter on a field that is not filterable, is the
-    caller's problem. Only a server-side failure keeps the generic error response.
+    caller's problem. A rejected API key or a rate limit is not, so those keep the
+    generic error response instead of blaming the query.
 
     Args:
         error (SearchBackendRequestError): The error the backend raised.
@@ -99,7 +100,15 @@ def _rejected_request_response(error: SearchBackendRequestError) -> JsonResponse
         JsonResponse: The error response.
 
     """
-    if error.status_code >= HTTPStatus.INTERNAL_SERVER_ERROR:
+    server_side_status_codes = {
+        HTTPStatus.UNAUTHORIZED,
+        HTTPStatus.FORBIDDEN,
+        HTTPStatus.TOO_MANY_REQUESTS,
+    }
+    if (
+        error.status_code >= HTTPStatus.INTERNAL_SERVER_ERROR
+        or error.status_code in server_side_status_codes
+    ):
         return JsonResponse({"error": INTERNAL_ERROR_MESSAGE}, status=500)
 
     return JsonResponse({"error": REJECTED_REQUEST_MESSAGE}, status=400)

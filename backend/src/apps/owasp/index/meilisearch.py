@@ -77,14 +77,11 @@ CHAPTER_INDEX_SETTINGS = {
 
 PROJECT_INDEX_NAME = "projects"
 
-# Fields the project custom ranking rules sort on. Both are null for some projects.
-RANKING_RULE_FIELDS = ("idx_level_raw", "idx_health_score")
-
 # Mirrors ProjectIndex.settings, customRanking included. Meilisearch does not reject a
 # null in a custom ranking rule: it accepts the rule and pins every document carrying
-# one to the end of the bucket, in both directions, which would drop a project below
-# every scored one. build_project_document indexes a missing value as 0, so the two
-# rules always have something to sort on.
+# one to the end of the bucket, in both directions, which is where Algolia puts a
+# missing value as well. Documents keep their nulls, so a project without a level still
+# sorts last in level_raw_asc instead of ahead of every real level.
 PROJECT_INDEX_SETTINGS = {
     "searchableAttributes": [
         "idx_name",
@@ -178,14 +175,6 @@ def build_project_document(project: Project) -> dict:
 
     """
     document = {field: getattr(project, field) for field in ProjectIndex.fields}
-
-    # A null in a field a custom ranking rule sorts on pins the document to the end of
-    # the bucket, so the rule would stop applying to it. Production always has a health
-    # score, so a missing value is indexed as the lowest rank instead of a null.
-    for field in RANKING_RULE_FIELDS:
-        if document.get(field) is None:
-            document[field] = 0
-
     document[PRIMARY_KEY] = str(project.id)
 
     return document

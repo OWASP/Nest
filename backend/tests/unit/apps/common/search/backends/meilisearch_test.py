@@ -399,7 +399,7 @@ class TestWaitForTask:
         assert "id" in body["attributesToRetrieve"]
         assert result["hits"] == [{"id": "7", "name": "OWASP London", "objectID": "7"}]
 
-    def test_a_missing_index_is_not_retried(self, backend, mock_request):
+    def test_a_missing_index_is_not_retried(self, backend, mock_request, caplog):
         mock_request.return_value.status_code = 404
         mock_request.return_value.json.return_value = {
             "message": "Index `test_chapters` not found.",
@@ -416,3 +416,4 @@ class TestWaitForTask:
 
         assert result == {"hits": [], "nbPages": 0}
         assert mock_request.call_count == 1
+        assert "does not exist yet" in caplog.text

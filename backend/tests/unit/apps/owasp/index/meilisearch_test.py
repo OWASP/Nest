@@ -232,15 +232,17 @@ class TestBuildProjectDocument:
         assert "_geo" not in document
         assert "_geoloc" not in document
 
-    def test_indexes_a_missing_ranking_field_as_zero(self):
+    def test_keeps_a_missing_ranking_field_null(self):
         project = build_project()
         project.idx_level_raw = None
         project.idx_health_score = None
 
         document = chapter_index.build_project_document(project)
 
-        assert document["idx_level_raw"] == 0
-        assert document["idx_health_score"] == 0
+        # Meilisearch puts a null last in both directions, the same as Algolia, so a
+        # project without a level keeps sorting after every project that has one.
+        assert document["idx_level_raw"] is None
+        assert document["idx_health_score"] is None
 
     def test_keeps_a_present_ranking_field(self):
         project = build_project()
@@ -328,12 +330,6 @@ class TestRankingRules:
             "idx_forks_count:desc",
             "idx_updated_at:desc",
         ]
-
-    def test_every_ranking_rule_field_is_never_null(self):
-        document = chapter_index.build_project_document(build_project())
-
-        for field in chapter_index.RANKING_RULE_FIELDS:
-            assert document[field] is not None
 
     def test_chapter_searchable_attributes_match_the_source_index(self):
         assert "idx_summary" not in chapter_index.CHAPTER_INDEX_SETTINGS["searchableAttributes"]

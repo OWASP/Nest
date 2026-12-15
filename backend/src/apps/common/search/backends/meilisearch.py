@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from http import HTTPStatus
 from typing import Any
@@ -28,6 +29,8 @@ TASK_POLL_INTERVAL_IN_SECONDS = 0.5
 INDEX_NOT_FOUND = "index_not_found"
 # Matches apps.owasp.index.meilisearch.PRIMARY_KEY. Algolia exposes it as objectID.
 PRIMARY_KEY = "id"
+
+logger = logging.getLogger(__name__)
 
 
 class MeilisearchSearchBackend(SearchBackend):
@@ -232,8 +235,11 @@ class MeilisearchSearchBackend(SearchBackend):
             result = self.search_index(index_uid, body) or {"hits": [], "totalPages": 0}
 
         hits = deep_camelize(result.get("hits") or [])
+        if not isinstance(hits, list):
+            hits = []
+
         for hit in hits:
-            if PRIMARY_KEY in hit:
+            if isinstance(hit, dict) and PRIMARY_KEY in hit:
                 hit["objectID"] = hit[PRIMARY_KEY]
 
         return {
@@ -260,7 +266,9 @@ class MeilisearchSearchBackend(SearchBackend):
 
             # SEARCH_BACKEND can be switched on before the reindex runs, and the index
             # does not exist until it does. Empty results keep /idx/ answering instead
-            # of failing every chapters and projects request.
+            # of failing every chapters and projects request, so the missing index is
+            # logged here to stay visible.
+            logger.warning("Search index %s does not exist yet.", index_uid)
             return None
 
     def get_sort(

@@ -143,6 +143,31 @@ class TestAlgoliaSearchViewWithMeilisearch:
         assert response.status_code == HTTPStatus.BAD_REQUEST
         assert json.loads(response.content) == {"error": "Invalid search request."}
 
+    def test_a_rejected_api_key_returns_a_server_error(self, mock_meilisearch):
+        mock_meilisearch.return_value.status_code = 401
+        mock_meilisearch.return_value.json.return_value = {
+            "message": "The provided API key is invalid.",
+            "code": "invalid_api_key",
+        }
+
+        response = algolia_search(build_request("chapters", query="london"))
+
+        assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+        assert json.loads(response.content) == {
+            "error": "An internal error occurred. Please try again later."
+        }
+
+    def test_a_rate_limited_engine_returns_a_server_error(self, mock_meilisearch):
+        mock_meilisearch.return_value.status_code = 429
+        mock_meilisearch.return_value.json.return_value = {
+            "message": "Too many requests.",
+            "code": "too_many_requests",
+        }
+
+        response = algolia_search(build_request("chapters", query="london"))
+
+        assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+
     def test_a_missing_index_returns_empty_results(self, mock_meilisearch):
         mock_meilisearch.return_value.status_code = 404
         mock_meilisearch.return_value.json.return_value = {
