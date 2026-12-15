@@ -25,6 +25,7 @@ django-rq = "3.2.2"
 django-storages = { extras = [ "s3" ], version = "1.14.6" }
 emoji = "2.15.0"
 geopy = "2.5.0"
+graphql-core = "3.2.12"
 gunicorn = "25.3.0"
 humanize = "4.15.0"
 idna = "3.15"
