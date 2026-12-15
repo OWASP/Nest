@@ -37,6 +37,7 @@ ICN
 Illia
 Ime
 Iyonsi
+Juicet
 Kateryna
 Kerlyn
 Keshav
@@ -90,6 +91,7 @@ acodec
 agentic
 ahmedxgouda
 algoliasearch
+anb
 ansa
 apexcharts
 apk
