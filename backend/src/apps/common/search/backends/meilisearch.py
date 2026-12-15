@@ -215,9 +215,10 @@ class MeilisearchSearchBackend(SearchBackend):
         index_uid = self.index_uid(base_index)
         result = self.search_index(index_uid, body)
 
-        if query and not result.get("hits"):
-            # A relaxed retry can move the page boundaries of a query that only matches
-            # partially. An empty page would be worse.
+        if query and not result.get("totalPages"):
+            # Only relax when the strict search found nothing at all. An empty page past the
+            # end of a query that did match must stay empty, or the relaxed results would
+            # contradict the pages before it.
             body["matchingStrategy"] = "last"
             result = self.search_index(index_uid, body)
 
@@ -295,6 +296,13 @@ class MeilisearchSearchBackend(SearchBackend):
         if search_filters and (filter_expression := facet_filters_to_filter([search_filters])):
             body["filter"] = filter_expression
 
-        result = self.request("POST", f"/indexes/{self.index_uid(index_name)}/search", body)
+        try:
+            result = self.request("POST", f"/indexes/{self.index_uid(index_name)}/search", body)
+        except SearchBackendRequestError as error:
+            if error.code != INDEX_NOT_FOUND:
+                raise
+
+            # Nothing has been indexed yet, so the index holds no documents.
+            return 0
 
         return result.get("totalHits") or 0

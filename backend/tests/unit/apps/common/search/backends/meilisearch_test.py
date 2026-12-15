@@ -349,3 +349,33 @@ class TestWaitForTask:
             pytest.raises(SearchBackendError, match="did not finish within 60s"),
         ):
             backend.wait_for_task(7, timeout=60)
+
+    def test_does_not_relax_a_page_past_the_end(self, backend, mock_request):
+        mock_request.return_value.json.return_value = {"hits": [], "totalPages": 2}
+
+        result = backend.search(
+            index_name="chapters",
+            query="san francisco",
+            page=3,
+            hits_per_page=25,
+            facet_filters=[],
+        )
+
+        body = mock_request.call_args.kwargs["json"]
+
+        assert body["matchingStrategy"] == "all"
+        assert mock_request.call_count == 1
+        assert result == {"hits": [], "nbPages": 2}
+
+    def test_get_total_count_returns_zero_when_the_index_does_not_exist(
+        self,
+        backend,
+        mock_request,
+    ):
+        mock_request.return_value.status_code = 404
+        mock_request.return_value.json.return_value = {
+            "message": "Index `test_chapters` not found.",
+            "code": "index_not_found",
+        }
+
+        assert backend.get_total_count("chapters") == 0
