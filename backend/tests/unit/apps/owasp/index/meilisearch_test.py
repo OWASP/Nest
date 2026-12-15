@@ -232,6 +232,26 @@ class TestBuildProjectDocument:
         assert "_geo" not in document
         assert "_geoloc" not in document
 
+    def test_indexes_a_missing_ranking_field_as_zero(self):
+        project = build_project()
+        project.idx_level_raw = None
+        project.idx_health_score = None
+
+        document = chapter_index.build_project_document(project)
+
+        assert document["idx_level_raw"] == 0
+        assert document["idx_health_score"] == 0
+
+    def test_keeps_a_present_ranking_field(self):
+        project = build_project()
+        project.idx_level_raw = 2.5
+        project.idx_health_score = 81
+
+        document = chapter_index.build_project_document(project)
+
+        assert document["idx_level_raw"] == 2.5
+        assert document["idx_health_score"] == 81
+
 
 class TestGetProjectDocuments:
     def test_skips_projects_that_are_not_indexable(self):
@@ -298,6 +318,22 @@ class TestRankingRules:
     def test_an_explicit_sort_outranks_the_relevance_rules(self):
         assert chapter_index.CHAPTER_INDEX_SETTINGS["rankingRules"][0] == "sort"
         assert chapter_index.PROJECT_INDEX_SETTINGS["rankingRules"][0] == "sort"
+
+    def test_projects_keep_the_algolia_custom_ranking(self):
+        assert chapter_index.PROJECT_INDEX_SETTINGS["rankingRules"][-6:] == [
+            "idx_level_raw:desc",
+            "idx_health_score:desc",
+            "idx_stars_count:desc",
+            "idx_contributors_count:desc",
+            "idx_forks_count:desc",
+            "idx_updated_at:desc",
+        ]
+
+    def test_every_ranking_rule_field_is_never_null(self):
+        document = chapter_index.build_project_document(build_project())
+
+        for field in chapter_index.RANKING_RULE_FIELDS:
+            assert document[field] is not None
 
     def test_chapter_searchable_attributes_match_the_source_index(self):
         assert "idx_summary" not in chapter_index.CHAPTER_INDEX_SETTINGS["searchableAttributes"]

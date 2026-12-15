@@ -77,11 +77,14 @@ CHAPTER_INDEX_SETTINGS = {
 
 PROJECT_INDEX_NAME = "projects"
 
-# Mirrors ProjectIndex.settings. Algolia's customRanking also leads with idx_level_raw
-# and idx_health_score, which are left out here: both are null for some projects and
-# Meilisearch wants every document to carry a numeric or string value in a custom
-# ranking rule. Those two still sort correctly through the frontend sort options,
-# which Meilisearch serves as query-time sorts.
+# Fields the project custom ranking rules sort on. Both are null for some projects.
+RANKING_RULE_FIELDS = ("idx_level_raw", "idx_health_score")
+
+# Mirrors ProjectIndex.settings, customRanking included. Meilisearch does not reject a
+# null in a custom ranking rule: it accepts the rule and pins every document carrying
+# one to the end of the bucket, in both directions, which would drop a project below
+# every scored one. build_project_document indexes a missing value as 0, so the two
+# rules always have something to sort on.
 PROJECT_INDEX_SETTINGS = {
     "searchableAttributes": [
         "idx_name",
@@ -123,6 +126,8 @@ PROJECT_INDEX_SETTINGS = {
         "attributeRank",
         "wordPosition",
         "exactness",
+        "idx_level_raw:desc",
+        "idx_health_score:desc",
         "idx_stars_count:desc",
         "idx_contributors_count:desc",
         "idx_forks_count:desc",
@@ -172,10 +177,18 @@ def build_project_document(project: Project) -> dict:
         dict: The document.
 
     """
-    return {
-        **{field: getattr(project, field) for field in ProjectIndex.fields},
-        PRIMARY_KEY: str(project.id),
-    }
+    document = {field: getattr(project, field) for field in ProjectIndex.fields}
+
+    # A null in a field a custom ranking rule sorts on pins the document to the end of
+    # the bucket, so the rule would stop applying to it. Production always has a health
+    # score, so a missing value is indexed as the lowest rank instead of a null.
+    for field in RANKING_RULE_FIELDS:
+        if document.get(field) is None:
+            document[field] = 0
+
+    document[PRIMARY_KEY] = str(project.id)
+
+    return document
 
 
 def get_chapter_documents() -> list[dict]:
