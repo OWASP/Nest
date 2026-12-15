@@ -389,8 +389,16 @@ describe('ProgramDetailsPage', () => {
 
   test('calls handleAppError when mutation fails', async () => {
     const mockError = new Error('Mutation failed')
-    const mockUpdateProgram = jest.fn().mockRejectedValue(mockError)
-    ;(useMutation as unknown as jest.Mock).mockReturnValue([mockUpdateProgram, { loading: false }])
+    const mockUpdateProgram = jest.fn()
+    ;(useMutation as unknown as jest.Mock).mockImplementation(
+      (_doc: unknown, options?: { onError?: (err: Error) => void }) => [
+        mockUpdateProgram.mockImplementation(async () => {
+          options?.onError?.(mockError)
+          throw mockError
+        }),
+        { loading: false },
+      ]
+    )
     ;(useSession as jest.Mock).mockReturnValue({
       data: { user: { login: 'admin-user' } },
       status: 'authenticated',
@@ -408,6 +416,7 @@ describe('ProgramDetailsPage', () => {
 
     await waitFor(() => {
       expect(mockUpdateProgram).toHaveBeenCalled()
+      expect(handleAppError).toHaveBeenCalledTimes(1)
       expect(handleAppError).toHaveBeenCalledWith(mockError)
     })
   })
