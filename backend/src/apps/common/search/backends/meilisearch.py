@@ -9,7 +9,11 @@ from typing import Any
 import requests
 from django.conf import settings
 
-from apps.common.search.backends.base import SearchBackend, SearchBackendError
+from apps.common.search.backends.base import (
+    SearchBackend,
+    SearchBackendError,
+    SearchBackendRequestError,
+)
 from apps.common.search.geo import resolve_coordinates
 from apps.common.search.translation import (
     facet_filters_to_filter,
@@ -21,6 +25,7 @@ from apps.core.utils.index import deep_camelize, get_params_for_index
 DEFAULT_TIMEOUT_IN_SECONDS = 10
 DEFAULT_TASK_TIMEOUT_IN_SECONDS = 60
 TASK_POLL_INTERVAL_IN_SECONDS = 0.5
+INDEX_NOT_FOUND = "index_not_found"
 
 
 class MeilisearchSearchBackend(SearchBackend):
@@ -82,6 +87,7 @@ class MeilisearchSearchBackend(SearchBackend):
 
         Raises:
             SearchBackendError: If the backend is not configured or the call fails.
+            SearchBackendRequestError: If Meilisearch rejects the request itself.
 
         """
         if not self.url:
@@ -102,6 +108,22 @@ class MeilisearchSearchBackend(SearchBackend):
 
         if response.status_code >= HTTPStatus.BAD_REQUEST:
             message = f"Meilisearch returned {response.status_code} for {method} {path}."
+
+            if response.status_code < HTTPStatus.INTERNAL_SERVER_ERROR:
+                # A rejected request, such as a filter on a field that is not filterable
+                # or an index that does not exist yet, is the caller's problem. It keeps
+                # the engine's status code so the view can answer 4xx instead of 500.
+                try:
+                    error = response.json()
+                except ValueError:
+                    error = {}
+
+                raise SearchBackendRequestError(
+                    message,
+                    status_code=response.status_code,
+                    code=error.get("code") if isinstance(error, dict) else None,
+                )
+
             raise SearchBackendError(message)
 
         try:
@@ -169,6 +191,12 @@ class MeilisearchSearchBackend(SearchBackend):
             "q": query,
             "page": page,
             "hitsPerPage": hits_per_page,
+            # Algolia only drops query words when nothing matches (allOptional). The
+            # Meilisearch default, "last", drops them as soon as there are fewer results
+            # than the page holds, which lets a partial match outrank an exact one once
+            # the sort rule comes first. Ask for every word and relax only when that
+            # returns nothing.
+            "matchingStrategy": "all",
         }
 
         if attributes := [
@@ -184,12 +212,41 @@ class MeilisearchSearchBackend(SearchBackend):
         if sort := self.get_sort(sort_field, sort_order, params, ip_address):
             body["sort"] = sort
 
-        result = self.request("POST", f"/indexes/{self.index_uid(base_index)}/search", body)
+        index_uid = self.index_uid(base_index)
+        result = self.search_index(index_uid, body)
+
+        if query and not result.get("hits"):
+            # A relaxed retry can move the page boundaries of a query that only matches
+            # partially. An empty page would be worse.
+            body["matchingStrategy"] = "last"
+            result = self.search_index(index_uid, body)
 
         return {
             "hits": deep_camelize(result.get("hits") or []),
             "nbPages": result.get("totalPages") or 0,
         }
+
+    def search_index(self, index_uid: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Run one search request, treating a missing index as an empty result.
+
+        Args:
+            index_uid (str): The Meilisearch index name.
+            body (dict): The search request body.
+
+        Returns:
+            dict: The Meilisearch response.
+
+        """
+        try:
+            return self.request("POST", f"/indexes/{index_uid}/search", body)
+        except SearchBackendRequestError as error:
+            if error.code != INDEX_NOT_FOUND:
+                raise
+
+            # SEARCH_BACKEND can be switched on before the reindex runs, and the index
+            # does not exist until it does. Empty results keep /idx/ answering instead
+            # of failing every chapters and projects request.
+            return {"hits": [], "totalPages": 0}
 
     def get_sort(
         self,

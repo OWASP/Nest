@@ -15,7 +15,7 @@ from django.http import HttpRequest, HttpResponseNotAllowed, JsonResponse
 from apps.common.index import IndexBase
 from apps.common.search.backends import SEARCH_BACKEND_INDEXES, get_search_backend
 from apps.common.search.backends.algolia import AlgoliaSearchBackend
-from apps.common.search.backends.base import SearchBackendError
+from apps.common.search.backends.base import SearchBackendError, SearchBackendRequestError
 from apps.common.search.translation import split_index_name
 from apps.common.utils import get_user_ip_address
 from apps.core.constants import CACHE_PREFIX
@@ -23,6 +23,8 @@ from apps.core.utils.index import deep_camelize, get_params_for_index
 from apps.core.validators import validate_search_params
 
 CACHE_TTL_IN_SECONDS = 3600  # 1 hour
+INTERNAL_ERROR_MESSAGE = "An internal error occurred. Please try again later."
+REJECTED_REQUEST_MESSAGE = "Invalid search request."
 
 
 def algolia_search(request: HttpRequest) -> JsonResponse | HttpResponseNotAllowed:
@@ -78,11 +80,29 @@ def algolia_search(request: HttpRequest) -> JsonResponse | HttpResponseNotAllowe
         cache.set(cache_key, result, CACHE_TTL_IN_SECONDS)
 
         return JsonResponse(result)
+    except SearchBackendRequestError as error:
+        return _rejected_request_response(error)
     except (AlgoliaException, SearchBackendError, json.JSONDecodeError):
-        return JsonResponse(
-            {"error": "An internal error occurred. Please try again later."},
-            status=500,
-        )
+        return JsonResponse({"error": INTERNAL_ERROR_MESSAGE}, status=500)
+
+
+def _rejected_request_response(error: SearchBackendRequestError) -> JsonResponse:
+    """Return the response for a request the search engine rejected.
+
+    A rejected query, such as a filter on a field that is not filterable, is the
+    caller's problem. Only a server-side failure keeps the generic error response.
+
+    Args:
+        error (SearchBackendRequestError): The error the backend raised.
+
+    Returns:
+        JsonResponse: The error response.
+
+    """
+    if error.status_code >= HTTPStatus.INTERNAL_SERVER_ERROR:
+        return JsonResponse({"error": INTERNAL_ERROR_MESSAGE}, status=500)
+
+    return JsonResponse({"error": REJECTED_REQUEST_MESSAGE}, status=400)
 
 
 def _algolia_search_results(

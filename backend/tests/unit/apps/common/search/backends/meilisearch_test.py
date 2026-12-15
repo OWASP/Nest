@@ -7,7 +7,7 @@ from django.test import override_settings
 
 from apps.common.search.backends import get_search_backend
 from apps.common.search.backends.algolia import AlgoliaSearchBackend
-from apps.common.search.backends.base import SearchBackendError
+from apps.common.search.backends.base import SearchBackendError, SearchBackendRequestError
 from apps.common.search.backends.meilisearch import MeilisearchSearchBackend
 
 MEILISEARCH_URL = "http://meilisearch:7700"
@@ -198,6 +198,115 @@ class TestMeilisearchSearchBackend:
         body = mock_request.call_args.kwargs["json"]
 
         assert body["filter"] == "idx_is_active = true"
+
+    def test_asks_for_every_word_by_default(self, backend, mock_request):
+        mock_request.return_value.json.return_value = {
+            "hits": [{"idx_name": "OWASP London"}],
+            "totalPages": 1,
+        }
+
+        backend.search(
+            index_name="chapters",
+            query="san francisco",
+            page=1,
+            hits_per_page=25,
+            facet_filters=[],
+        )
+
+        body = mock_request.call_args.kwargs["json"]
+
+        assert body["matchingStrategy"] == "all"
+        assert mock_request.call_count == 1
+
+    def test_relaxes_the_matching_strategy_when_nothing_matches(self, backend, mock_request):
+        strict = Mock()
+        strict.status_code = 200
+        strict.json.return_value = {"hits": [], "totalPages": 0}
+        relaxed = Mock()
+        relaxed.status_code = 200
+        relaxed.json.return_value = {
+            "hits": [{"idx_name": "OWASP San Diego"}],
+            "totalPages": 1,
+        }
+        mock_request.side_effect = [strict, relaxed]
+
+        result = backend.search(
+            index_name="chapters",
+            query="san francisco",
+            page=1,
+            hits_per_page=25,
+            facet_filters=[],
+        )
+
+        assert result["hits"] == [{"name": "OWASP San Diego"}]
+        assert result["nbPages"] == 1
+
+    def test_does_not_relax_a_query_that_matches(self, backend, mock_request):
+        mock_request.return_value.json.return_value = {
+            "hits": [{"idx_name": "OWASP London"}],
+            "totalPages": 1,
+        }
+
+        backend.search(
+            index_name="chapters",
+            query="london",
+            page=1,
+            hits_per_page=25,
+            facet_filters=[],
+        )
+
+        assert mock_request.call_count == 1
+
+    def test_returns_empty_results_when_the_index_does_not_exist(self, backend, mock_request):
+        mock_request.return_value.status_code = 404
+        mock_request.return_value.json.return_value = {
+            "message": "Index `test_chapters` not found.",
+            "code": "index_not_found",
+        }
+
+        result = backend.search(
+            index_name="chapters",
+            query="london",
+            page=1,
+            hits_per_page=25,
+            facet_filters=[],
+        )
+
+        assert result == {"hits": [], "nbPages": 0}
+
+    def test_raises_a_request_error_on_a_rejected_query(self, backend, mock_request):
+        mock_request.return_value.status_code = 400
+        mock_request.return_value.json.return_value = {
+            "message": "Attribute `idx_region` is not filterable.",
+            "code": "invalid_search_filter",
+        }
+
+        with pytest.raises(SearchBackendRequestError) as error:
+            backend.search(
+                index_name="chapters",
+                query="london",
+                page=1,
+                hits_per_page=25,
+                facet_filters=["idx_region:Asia"],
+            )
+
+        assert error.value.status_code == 400
+        assert error.value.code == "invalid_search_filter"
+
+    def test_keeps_a_server_error_as_a_backend_error(self, backend, mock_request):
+        mock_request.return_value.status_code = 503
+        mock_request.return_value.json.return_value = {}
+
+        with pytest.raises(SearchBackendError) as error:
+            backend.search(
+                index_name="chapters",
+                query="london",
+                page=1,
+                hits_per_page=25,
+                facet_filters=[],
+            )
+
+        assert not isinstance(error.value, SearchBackendRequestError)
 
 
 class TestWaitForTask:

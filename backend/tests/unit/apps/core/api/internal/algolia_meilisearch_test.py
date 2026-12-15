@@ -130,3 +130,27 @@ class TestAlgoliaSearchViewWithMeilisearch:
 
         algolia_results.assert_called_once()
         mock_meilisearch.assert_not_called()
+
+    def test_a_rejected_query_returns_a_bad_request(self, mock_meilisearch):
+        mock_meilisearch.return_value.status_code = 400
+        mock_meilisearch.return_value.json.return_value = {
+            "message": "Attribute `idx_region` is not filterable.",
+            "code": "invalid_search_filter",
+        }
+
+        response = algolia_search(build_request("chapters", query="london"))
+
+        assert response.status_code == HTTPStatus.BAD_REQUEST
+        assert json.loads(response.content) == {"error": "Invalid search request."}
+
+    def test_a_missing_index_returns_empty_results(self, mock_meilisearch):
+        mock_meilisearch.return_value.status_code = 404
+        mock_meilisearch.return_value.json.return_value = {
+            "message": "Index `test_chapters` not found.",
+            "code": "index_not_found",
+        }
+
+        response = algolia_search(build_request("chapters", query="london"))
+
+        assert response.status_code == HTTPStatus.OK
+        assert json.loads(response.content) == {"hits": [], "nbPages": 0}

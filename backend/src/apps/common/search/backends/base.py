@@ -10,6 +10,27 @@ class SearchBackendError(Exception):
     """Raised when a search backend cannot answer a query."""
 
 
+class SearchBackendRequestError(SearchBackendError):
+    """Raised when the search engine rejects the request itself.
+
+    A rejected query is the caller's problem, not a backend outage, so the view turns
+    it into a 4xx instead of the generic 500.
+    """
+
+    def __init__(self, message: str, status_code: int, code: str | None = None) -> None:
+        """Initialize the error.
+
+        Args:
+            message (str): The error message.
+            status_code (int): The status code the engine answered with.
+            code (str, optional): The engine's own error code.
+
+        """
+        super().__init__(message)
+        self.status_code = status_code
+        self.code = code
+
+
 class SearchBackend(ABC):
     """Interface every search backend implements."""
 
