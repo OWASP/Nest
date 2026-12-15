@@ -337,3 +337,18 @@ class TestRankingRules:
 
     def test_chapter_searchable_attributes_match_the_source_index(self):
         assert "idx_summary" not in chapter_index.CHAPTER_INDEX_SETTINGS["searchableAttributes"]
+
+    def test_merges_overlapping_synonym_groups(self, tmp_path):
+        synonyms_dir = tmp_path / "src" / "apps" / "owasp" / "index" / "synonyms"
+        synonyms_dir.mkdir(parents=True)
+        (synonyms_dir / "projects.txt").write_text(
+            "integration standards, cre\ncre, opencre\n",
+            encoding="utf-8",
+        )
+
+        with patch.object(chapter_index.settings, "BASE_DIR", tmp_path):
+            synonyms = chapter_index.get_synonyms("projects")
+
+        assert synonyms["cre"] == ["integration standards", "opencre"]
+        assert synonyms["opencre"] == ["cre"]
+        assert synonyms["integration standards"] == ["cre"]

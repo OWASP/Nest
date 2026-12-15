@@ -26,6 +26,8 @@ DEFAULT_TIMEOUT_IN_SECONDS = 10
 DEFAULT_TASK_TIMEOUT_IN_SECONDS = 60
 TASK_POLL_INTERVAL_IN_SECONDS = 0.5
 INDEX_NOT_FOUND = "index_not_found"
+# Matches apps.owasp.index.meilisearch.PRIMARY_KEY. Algolia exposes it as objectID.
+PRIMARY_KEY = "id"
 
 
 class MeilisearchSearchBackend(SearchBackend):
@@ -204,7 +206,10 @@ class MeilisearchSearchBackend(SearchBackend):
             for attribute in params.get("attributesToRetrieve") or []
             if attribute != "_geo"
         ]:
-            body["attributesToRetrieve"] = attributes
+            # The frontend reads objectID on every hit, which Algolia adds to each record
+            # by itself. Meilisearch only returns what is asked for, so the primary key
+            # has to be requested and renamed below.
+            body["attributesToRetrieve"] = [*attributes, PRIMARY_KEY]
 
         if filter_expression := facet_filters_to_filter(facet_filters):
             body["filter"] = filter_expression
@@ -215,19 +220,28 @@ class MeilisearchSearchBackend(SearchBackend):
         index_uid = self.index_uid(base_index)
         result = self.search_index(index_uid, body)
 
+        if result is None:
+            # The index has not been created yet, so there is nothing to relax.
+            return {"hits": [], "nbPages": 0}
+
         if query and not result.get("totalPages"):
             # Only relax when the strict search found nothing at all. An empty page past the
             # end of a query that did match must stay empty, or the relaxed results would
             # contradict the pages before it.
             body["matchingStrategy"] = "last"
-            result = self.search_index(index_uid, body)
+            result = self.search_index(index_uid, body) or {"hits": [], "totalPages": 0}
+
+        hits = deep_camelize(result.get("hits") or [])
+        for hit in hits:
+            if PRIMARY_KEY in hit:
+                hit["objectID"] = hit[PRIMARY_KEY]
 
         return {
-            "hits": deep_camelize(result.get("hits") or []),
+            "hits": hits,
             "nbPages": result.get("totalPages") or 0,
         }
 
-    def search_index(self, index_uid: str, body: dict[str, Any]) -> dict[str, Any]:
+    def search_index(self, index_uid: str, body: dict[str, Any]) -> dict[str, Any] | None:
         """Run one search request, treating a missing index as an empty result.
 
         Args:
@@ -235,7 +249,7 @@ class MeilisearchSearchBackend(SearchBackend):
             body (dict): The search request body.
 
         Returns:
-            dict: The Meilisearch response.
+            dict: The Meilisearch response, or None when the index does not exist.
 
         """
         try:
@@ -247,7 +261,7 @@ class MeilisearchSearchBackend(SearchBackend):
             # SEARCH_BACKEND can be switched on before the reindex runs, and the index
             # does not exist until it does. Empty results keep /idx/ answering instead
             # of failing every chapters and projects request.
-            return {"hits": [], "totalPages": 0}
+            return None
 
     def get_sort(
         self,
@@ -286,7 +300,8 @@ class MeilisearchSearchBackend(SearchBackend):
 
         Args:
             index_name (str): The name of the index.
-            search_filters (str, optional): Filters in the Algolia ``field:value`` form.
+            search_filters (str, optional): A single Algolia ``field:value`` filter.
+                Compound Algolia expressions are not translated, so pass one facet.
 
         Returns:
             int: The total count of records in the index.

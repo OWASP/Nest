@@ -12,6 +12,15 @@ from apps.common.management.commands import search_reindex
 from apps.common.search.backends.base import SearchBackendError
 
 
+@pytest.fixture(autouse=True)
+def mock_clear_index_cache():
+    """Patch the cache clear, which needs django-redis and not the test cache."""
+    with patch(
+        "apps.common.management.commands.search_reindex.clear_index_cache",
+    ) as clear_cache:
+        yield clear_cache
+
+
 def failing_indexer() -> int:
     """Fail the way an unconfigured backend does."""
     message = "MEILISEARCH_URL is not set."
@@ -89,3 +98,13 @@ class TestSearchReindexCommand:
     @override_settings(SEARCH_BACKEND="meilisearch")
     def test_keeps_the_supported_indexes_in_step_with_the_indexers(self):
         assert search_reindex.SUPPORTED_INDEXES == ("chapters", "projects")
+
+    @override_settings(SEARCH_BACKEND="meilisearch")
+    def test_clears_the_index_cache_after_a_reindex(self, mock_clear_index_cache):
+        with patch(
+            "apps.common.management.commands.search_reindex.INDEXERS",
+            {"chapters": lambda: 3},
+        ):
+            call_command("search_reindex", "chapters", stdout=StringIO())
+
+        mock_clear_index_cache.assert_called_once_with("chapters")

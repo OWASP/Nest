@@ -248,7 +248,9 @@ def get_synonyms(index_name: str, app_name: str = "owasp") -> dict[str, list[str
     except FileNotFoundError:
         return {}
 
-    synonyms: dict[str, list[str]] = {}
+    # Groups can overlap between lines, so terms are collected first and written out
+    # once; assigning per line would let a later group silently drop an earlier one.
+    collected: dict[str, set[str]] = {}
     for line in file_content.splitlines():
         cleaned_line = line.strip()
         if not cleaned_line or cleaned_line.startswith("#"):
@@ -256,16 +258,16 @@ def get_synonyms(index_name: str, app_name: str = "owasp") -> dict[str, list[str
 
         if ":" in cleaned_line:
             input_term, synonyms_str = cleaned_line.split(":", 1)
-            terms = [term.strip() for term in synonyms_str.split(",") if term.strip()]
+            terms = {term.strip() for term in synonyms_str.split(",") if term.strip()}
             if input_term.strip() and terms:
-                synonyms[input_term.strip()] = terms
+                collected.setdefault(input_term.strip(), set()).update(terms)
             continue
 
-        words = [word.strip() for word in cleaned_line.split(",") if word.strip()]
+        words = {word.strip() for word in cleaned_line.split(",") if word.strip()}
         for word in words:
-            synonyms[word] = [other for other in words if other != word]
+            collected.setdefault(word, set()).update(words - {word})
 
-    return synonyms
+    return {word: sorted(terms) for word, terms in collected.items()}
 
 
 def _configure_index(

@@ -6,6 +6,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.common.search.backends.base import SearchBackendError
+from apps.core.utils.index import clear_index_cache
 from apps.owasp.index.meilisearch import index_chapters, index_projects
 
 INDEXERS: dict[str, Callable[[], int]] = {
@@ -51,6 +52,10 @@ class Command(BaseCommand):
         except SearchBackendError as error:
             message = f"Reindex of {index_name} failed: {error}"
             raise CommandError(message) from error
+
+        # /idx/ caches responses for an hour, so a page cached before the index existed,
+        # or a hit that the reindex removed, would keep being served without this.
+        clear_index_cache(index_name)
 
         self.stdout.write(
             self.style.SUCCESS(f"\n {documents_count} documents sent to Meilisearch.\n")

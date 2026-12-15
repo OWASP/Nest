@@ -125,7 +125,7 @@ class TestMeilisearchSearchBackend:
 
         body = mock_request.call_args.kwargs["json"]
 
-        assert body["attributesToRetrieve"] == ["_geoloc", "idx_name"]
+        assert body["attributesToRetrieve"] == ["_geoloc", "idx_name", "id"]
 
     def test_search_sorts_by_distance_when_the_location_is_known(
         self, backend, mock_request, settings, tmp_path
@@ -379,3 +379,40 @@ class TestWaitForTask:
         }
 
         assert backend.get_total_count("chapters") == 0
+
+    def test_hits_carry_object_id_from_the_primary_key(self, backend, mock_request):
+        mock_request.return_value.json.return_value = {
+            "hits": [{"id": "7", "idx_name": "OWASP London"}],
+            "totalPages": 1,
+        }
+
+        result = backend.search(
+            index_name="chapters",
+            query="london",
+            page=1,
+            hits_per_page=25,
+            facet_filters=[],
+        )
+
+        body = mock_request.call_args.kwargs["json"]
+
+        assert "id" in body["attributesToRetrieve"]
+        assert result["hits"] == [{"id": "7", "name": "OWASP London", "objectID": "7"}]
+
+    def test_a_missing_index_is_not_retried(self, backend, mock_request):
+        mock_request.return_value.status_code = 404
+        mock_request.return_value.json.return_value = {
+            "message": "Index `test_chapters` not found.",
+            "code": "index_not_found",
+        }
+
+        result = backend.search(
+            index_name="chapters",
+            query="london",
+            page=1,
+            hits_per_page=25,
+            facet_filters=[],
+        )
+
+        assert result == {"hits": [], "nbPages": 0}
+        assert mock_request.call_count == 1
