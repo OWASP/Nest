@@ -14,9 +14,10 @@ it.
 2. Download the GeoLite2 City database in MaxMind DB format (`.tar.gz`).
 3. Extract `GeoLite2-City.mmdb` from the archive into this directory, so the path is
    `geoip/GeoLite2-City.mmdb`.
-4. Set the path in `backend/.env` (the value in `.env.example` already matches):
+4. Set the path in `backend/.env`. GeoIP is off in `.env.example` because the database
+   is not in the repository, so turn it on there too:
 
-   ```
+   ```text
    DJANGO_SEARCH_GEOIP_ENABLED=True
    DJANGO_SEARCH_GEOIP_DB_PATH=/geoip/GeoLite2-City.mmdb
    ```
@@ -26,3 +27,22 @@ container. When the file is missing, the lookup logs an error with a traceback a
 searches simply run without a distance sort, so the stack still works. A failed path
 is remembered for the life of the process, so restart the backend container after
 adding the file if it was already running.
+
+## Seeing the distance sort locally
+
+`DJANGO_PUBLIC_IP_ADDRESS` in `backend/.env` is the address the lookup uses, because
+the development server never sees the visitor's address. It defaults to `127.0.0.1`,
+which is not in the database, so every lookup returns nothing and the distance sort is
+skipped. Set it to a real public IP to see the sort work.
+
+## Licence
+
+The database is MaxMind's GeoLite2 City data, and the GeoLite End User License
+Agreement asks for two things beyond keeping the data private:
+
+- Attribution. The agreement's example wording is "This product includes GeoLite Data
+  created by MaxMind, available from https://www.maxmind.com." A deployment needs it
+  wherever the data is used, not only in this file.
+- A reasonably current database. MaxMind releases updated versions regularly, and the
+  agreement asks for the new version to be used promptly, with the old one destroyed
+  within 30 days of the release.
