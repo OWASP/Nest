@@ -129,14 +129,10 @@ security-dependency-check-cve-lite-cli:
 
 security-dependency-check-trivy:
 	@echo "Running Trivy vulnerability check..."
-	image="$$(grep -E '^FROM aquasec/trivy:' docker/trivy/Dockerfile | sed 's/^FROM //')"
 	args=(
-		'--rm'
+		$(TRIVY_DOCKER_ARGS)
 		'-v=$(CURDIR):/src'
-		'-v=$(CURDIR)/.trivyignore.yaml:/.trivyignore.yaml:ro'
-		'-v=$(CURDIR)/.trivy.yaml:/.trivy.yaml:ro'
-		'-v=$(CURDIR)/.trivy-cache:/root/.cache/trivy'
-		"$$image"
+		"$(TRIVY_IMAGE)"
 		fs
 		'--config=/.trivy.yaml'
 		'--scanners=vuln'
@@ -161,14 +157,10 @@ security-dependency-check-osv:
 
 security-repository-scan-trivy:
 	@echo "Running Trivy repository scan..."
-	image="$$(grep -E '^FROM aquasec/trivy:' docker/trivy/Dockerfile | sed 's/^FROM //')"
 	args=(
-		'--rm'
+		$(TRIVY_DOCKER_ARGS)
 		'-v=$(CURDIR):/src'
-		'-v=$(CURDIR)/.trivyignore.yaml:/.trivyignore.yaml:ro'
-		'-v=$(CURDIR)/.trivy.yaml:/.trivy.yaml:ro'
-		'-v=$(CURDIR)/.trivy-cache:/root/.cache/trivy'
-		"$$image"
+		"$(TRIVY_IMAGE)"
 		fs
 		'--config=/.trivy.yaml'
 		'--scanners=misconfig,secret'

@@ -5,8 +5,18 @@ filesystem:
 
 ignorefile: /.trivyignore.yaml
 
+# The license check covers runtime dependencies only. Forbidden, restricted, reciprocal and
+# unclassified licenses fail. The licenses below are accepted for every dependency (weak
+# copyleft, used unmodified); other exceptions are in .trivyignore.yaml.
 license:
-  confidenceLevel: 0.9
+  ignored:
+    - LGPL-2.0-or-later
+    - LGPL-2.1-only
+    - LGPL-3.0-or-later
+    - MPL-1.1
+    - MPL-2.0
+    - MPL-2.0 AND (Apache-2.0 OR MIT)  # orjson
+    - MPL-2.0 AND MIT  # tqdm
 
 pkg:
   include-dev-deps: true

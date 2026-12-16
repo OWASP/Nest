@@ -73,6 +73,7 @@ jobs:
 
   run-license-check:
     name: License check
+    continue-on-error: true
     permissions:
       contents: read
     runs-on: ubuntu-26.04-arm
@@ -82,16 +83,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install tooling dependencies
-        uses: ./.github/actions/install-tooling-dependencies
+      - name: Install backend runtime dependencies
+        uses: ./.github/actions/install-backend-runtime-dependencies
 
-      - name: Install frontend dependencies
-        uses: ./.github/actions/install-frontend-dependencies
-
-      - name: Install cspell and e2e dependencies
-        run: |
-          pnpm install --frozen-lockfile --ignore-scripts --prefer-offline --dir cspell
-          pnpm install --frozen-lockfile --ignore-scripts --prefer-offline --dir e2e
+      - name: Install frontend runtime dependencies
+        uses: ./.github/actions/install-frontend-runtime-dependencies
 
       - name: Run Trivy license check
         uses: ./.github/actions/run-trivy-check

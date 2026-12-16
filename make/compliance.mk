@@ -5,20 +5,27 @@
 compliance-check: ## Run compliance checks
 	@$(MAKE) compliance-license-check
 
-compliance-license-check: ## Check repository and dependency licenses with Trivy
+# The license check covers runtime dependencies only: the backend main and video groups and the
+# frontend production dependencies, as shipped in the production images. Trivy reads licenses from
+# installed package metadata, not from lock files, so only these two directories are mounted and
+# they should hold production-only installs (see CONTRIBUTING.md).
+compliance-license-check: ## Check runtime dependency licenses with Trivy
 	@echo "Running Trivy license check..."
-	image="$$(grep -E '^FROM aquasec/trivy:' docker/trivy/Dockerfile | sed 's/^FROM //')"
+	for directory in backend/.venv frontend/node_modules; do
+		if [ ! -d "$$directory" ]; then
+			echo "Error: $$directory is missing, install the runtime dependencies first." >&2
+			exit 1
+		fi
+	done
 	args=(
-		'--rm'
-		'-v=$(CURDIR):/src'
-		'-v=$(CURDIR)/.trivyignore.yaml:/.trivyignore.yaml:ro'
-		'-v=$(CURDIR)/.trivy.yaml:/.trivy.yaml:ro'
-		'-v=$(CURDIR)/.trivy-cache:/root/.cache/trivy'
-		"$$image"
-		fs
+		$(TRIVY_DOCKER_ARGS)
+		'-v=$(CURDIR)/backend/.venv:/src/backend/.venv:ro'
+		'-v=$(CURDIR)/frontend/node_modules:/src/frontend/node_modules:ro'
+		"$(TRIVY_IMAGE)"
+		rootfs
 		'--config=/.trivy.yaml'
 		'--scanners=license'
-		'--license-full'
+		'--table-mode=detailed'
 		/src
 	)
 	docker run "$${args[@]}"

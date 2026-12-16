@@ -36,6 +36,12 @@ Use one singular, goal-based filename for each target group:
 
 Keep the root `makefile` as a thin aggregator that includes these files.
 
+## Common
+
+Put variables and helpers that several target files use in `make/common/`, one file per tool,
+for example `common/trivy.mk`. Common files define no targets, and the root `makefile` includes
+them like the other files.
+
 ## Help
 
 Only high-level repository targets should appear in `make help`. Add a `##`
