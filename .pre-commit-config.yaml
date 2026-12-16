@@ -139,7 +139,7 @@ repos:
       - id: name-tests-test
         args:
           - --pytest
-        exclude: backend/tests/(cluster-fuzz-lite|data)
+        exclude: backend/tests/(cluster-fuzz-lite|data|evaluation)
         files: backend/tests
       - id: trailing-whitespace
         exclude: pnpm-lock.yaml
