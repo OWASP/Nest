@@ -1,15 +1,15 @@
 ##@ Compliance
 
-.PHONY: compliance-check compliance-license-check
+.PHONY: compliance-check compliance-dependency-license-check
 
 compliance-check: ## Run compliance checks
-	@$(MAKE) compliance-license-check
+	@$(MAKE) compliance-dependency-license-check
 
 # The license check covers runtime dependencies only: the backend main and video groups and the
 # frontend production dependencies, as shipped in the production images. Trivy reads licenses from
 # installed package metadata, not from lock files, so only these two directories are mounted and
 # they should hold production-only installs (see CONTRIBUTING.md).
-compliance-license-check: ## Check runtime dependency licenses with Trivy
+compliance-dependency-license-check: ## Check runtime dependency licenses with Trivy
 	@echo "Running Trivy license check..."
 	for directory in backend/.venv frontend/node_modules; do
 		if [ ! -d "$$directory" ]; then

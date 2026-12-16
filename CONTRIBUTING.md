@@ -474,7 +474,7 @@ For addressing findings:
 Run [CVE Lite CLI](https://owasp.github.io/cve-lite-cli/) from the repository root:
 
 ```bash
-make security-dependency-check-cve-lite-cli
+make security-dependency-vulnerability-check-cve-lite-cli
 ```
 
 Locally, the command uses the code-checks Docker image; no host Node.js installation
@@ -489,9 +489,10 @@ dependencies automatically.
 
 The scan returns a nonzero exit code for medium or higher severity findings or
 incomplete detection data, and continues checking the remaining lock files after a
-failure. The same command and configuration run in CI, in the dependency check job, which
-follows the existing non-blocking dependency check policy. It is also included in
-`make security-dependency-check`, `make security-dependency-scan`, and `make security-scan`.
+failure. The same command and configuration run in CI, in the dependency vulnerability
+check job, which follows the existing non-blocking dependency check policy. It is also
+included in `make security-dependency-vulnerability-check`, `make security-dependency-scan`, and
+`make security-scan`.
 
 #### Running Compliance Checks Only
 
@@ -499,10 +500,10 @@ follows the existing non-blocking dependency check policy. It is also included i
 make compliance-check
 ```
 
-This runs `make compliance-license-check`, which checks the licenses of runtime dependencies using
-[Trivy](https://trivy.dev/) (`trivy rootfs --scanners=license`). It uses the Trivy image pinned in
-`docker/trivy/Dockerfile`, the configuration in `.trivy.yaml` and the ignores in
-`.trivyignore.yaml`. Runtime dependencies are what the production images ship: the backend `main`
+This runs `make compliance-dependency-license-check`, which checks the licenses of runtime
+dependencies using [Trivy](https://trivy.dev/) (`trivy rootfs --scanners=license`). It uses the
+Trivy image pinned in `docker/trivy/Dockerfile`, the configuration in `.trivy.yaml` and the ignores
+in `.trivyignore.yaml`. Runtime dependencies are what the production images ship: the backend `main`
 and `video` Poetry groups and the frontend production dependencies. Development, test, docs,
 infrastructure and tooling dependencies are not checked, and neither are the repository's own source
 files.
@@ -530,10 +531,10 @@ Dependencies already in use whose license is not compatible are listed at the en
 under "Known exceptions", each with a statement describing the restriction. Prefer replacing such a
 dependency over adding a new exception.
 
-CI runs `make compliance-license-check` in the License check job of `run-dependency-checks`, after
-separate steps install the runtime dependencies into a fresh checkout. The job fails when there are
-findings, and it follows the existing non-blocking dependency check policy: the rest of the pipeline
-keeps running.
+CI runs `make compliance-dependency-license-check` in the Dependency license check job of
+`run-dependency-checks`, after separate steps install the runtime dependencies into a fresh
+checkout. The job fails when there are findings, and it follows the existing non-blocking dependency
+check policy: the rest of the pipeline keeps running.
 
 #### Running SAST Scans Only
 

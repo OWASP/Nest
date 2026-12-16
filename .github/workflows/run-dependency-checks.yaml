@@ -1,5 +1,7 @@
 name: Dependency checks
 
+# Vulnerability audit and check of all dependencies, and license check of runtime dependencies.
+
 on:
   workflow_call:
 
@@ -9,8 +11,8 @@ env:
 permissions: {}
 
 jobs:
-  run-dependency-audit:
-    name: Dependency audit
+  run-dependency-vulnerability-audit:
+    name: Dependency vulnerability audit
     continue-on-error: true
     permissions:
       contents: read
@@ -37,12 +39,12 @@ jobs:
         with:
           node-version: 24
 
-      - name: Audit dependencies
-        run: make security-dependency-audit
+      - name: Audit dependency vulnerabilities
+        run: make security-dependency-vulnerability-audit
     timeout-minutes: 10
 
-  run-dependency-check:
-    name: Dependency check
+  run-dependency-vulnerability-check:
+    name: Dependency vulnerability check
     continue-on-error: true
     permissions:
       contents: read
@@ -56,23 +58,23 @@ jobs:
       - name: Run CVE Lite CLI vulnerability check
         uses: ./.github/actions/run-cve-lite-cli-check
         with:
-          command: make security-dependency-check-cve-lite-cli
+          command: make security-dependency-vulnerability-check-cve-lite-cli
 
       - name: Run OSV vulnerability check
         if: always()
         uses: ./.github/actions/run-osv-check
         with:
-          command: make security-dependency-check-osv
+          command: make security-dependency-vulnerability-check-osv
 
       - name: Run Trivy vulnerability check
         if: always()
         uses: ./.github/actions/run-trivy-check
         with:
-          command: make security-dependency-check-trivy
+          command: make security-dependency-vulnerability-check-trivy
     timeout-minutes: 5
 
-  run-license-check:
-    name: License check
+  run-dependency-license-check:
+    name: Dependency license check
     continue-on-error: true
     permissions:
       contents: read
@@ -92,5 +94,5 @@ jobs:
       - name: Run Trivy license check
         uses: ./.github/actions/run-trivy-check
         with:
-          command: make compliance-license-check
+          command: make compliance-dependency-license-check
     timeout-minutes: 5
