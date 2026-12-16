@@ -1,6 +1,7 @@
 import { sendGAEvent } from '@next/third-parties/google'
 import { screen, render, waitFor, fireEvent, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { debounce } from 'lodash'
 import { useRouter } from 'next/navigation'
 import React from 'react'
 
@@ -18,6 +19,15 @@ jest.mock('@next/third-parties/google', () => ({
 
 jest.mock('server/fetchAlgoliaData', () => ({
   fetchAlgoliaData: jest.fn(),
+}))
+
+jest.mock('lodash', () => ({
+  ...jest.requireActual('lodash'),
+  debounce: jest.fn((fn: (...args: unknown[]) => unknown) => {
+    const debouncedFn = (...args: unknown[]) => fn(...args)
+    debouncedFn.cancel = jest.fn()
+    return debouncedFn
+  }),
 }))
 
 jest.mock('react-icons/fa', () => ({
@@ -51,6 +61,10 @@ jest.mock('react-icons/si', () => ({
 
 const mockRouter = { push: jest.fn() }
 const mockWindowOpen = jest.fn()
+const realDebounce = jest.requireActual<typeof import('lodash')>('lodash').debounce
+const immediateDebounce = (fn: (...args: unknown[]) => unknown) => {
+  return Object.assign((...args: unknown[]) => fn(...args), { cancel: jest.fn() })
+}
 
 describe('GlobalSearch', () => {
   beforeEach(() => {
@@ -58,6 +72,7 @@ describe('GlobalSearch', () => {
     ;(useRouter as jest.Mock).mockReturnValue(mockRouter)
     ;(fetchAlgoliaData as jest.Mock).mockResolvedValue({ hits: [], totalPages: 0 })
     jest.clearAllMocks()
+    jest.mocked(debounce).mockImplementation(immediateDebounce as typeof debounce)
     Object.defineProperty(globalThis, 'open', { value: mockWindowOpen, writable: true })
   })
 
@@ -426,13 +441,24 @@ describe('GlobalSearch', () => {
 
   test('ignores a pending response when the query changes during the debounce interval', async () => {
     jest.useFakeTimers()
+    jest.mocked(debounce).mockImplementation(realDebounce as typeof debounce)
     let resolveFirst: (value: { hits: { key: string; name: string }[]; totalPages: number }) => void
+    let resolveSecond: (value: { hits: { key: string; name: string }[]; totalPages: number }) => void
     const firstPromise = new Promise<{ hits: { key: string; name: string }[]; totalPages: number }>(
       (resolve) => {
         resolveFirst = resolve
       }
     )
-    ;(fetchAlgoliaData as jest.Mock).mockReturnValue(firstPromise)
+    const secondPromise = new Promise<{
+      hits: { key: string; name: string }[]
+      totalPages: number
+    }>((resolve) => {
+      resolveSecond = resolve
+    })
+    ;(fetchAlgoliaData as jest.Mock).mockImplementation((index: string, query: string) => {
+      if (index !== 'projects') return Promise.resolve({ hits: [], totalPages: 0 })
+      return query === 'first' ? firstPromise : secondPromise
+    })
 
     try {
       render(<GlobalSearch />)
@@ -453,6 +479,18 @@ describe('GlobalSearch', () => {
 
       expect(screen.queryByText('Stale Result')).not.toBeInTheDocument()
       expect(fetchAlgoliaData).toHaveBeenCalledTimes(5)
+
+      await act(async () => {
+        jest.advanceTimersByTime(300)
+      })
+      expect(fetchAlgoliaData).toHaveBeenCalledTimes(10)
+
+      await act(async () => {
+        resolveSecond!({ hits: [{ key: 'current-result', name: 'Current Result' }], totalPages: 1 })
+        await secondPromise
+      })
+      expect(screen.getByText('Current Result')).toBeInTheDocument()
+      expect(screen.queryByText('Stale Result')).not.toBeInTheDocument()
     } finally {
       jest.useRealTimers()
     }
@@ -460,6 +498,7 @@ describe('GlobalSearch', () => {
 
   test.each(['clear', 'close'])('cancels a queued search when the modal is %s', async (action) => {
     jest.useFakeTimers()
+    jest.mocked(debounce).mockImplementation(realDebounce as typeof debounce)
 
     try {
       render(<GlobalSearch />)
