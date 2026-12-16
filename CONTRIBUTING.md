@@ -653,7 +653,7 @@ flowchart TD
     GetAssigned --> ResolveIssue[**Resolve Issue**<br/>work on code/docs/tests updates]
 
     ResolveIssue --> RunChecks{**Run `make check-test`**<br/>locally! This is a required step -- you will not be assigned to new issues if you ignore this}
-    RunChecks -->|Fails| WP1[ ]
+    RunChecks -->|Fails| WP1[**Fix Failed Checks**]
     RunChecks -->|Passes| PushChanges[**Push Changes to<br/>GitHub Fork Branch**]
     WP1 -.-> ResolveIssue
 
@@ -688,7 +688,7 @@ flowchart TD
     style MarkDraft fill:#ff9800,stroke:#f57c00,stroke-width:2px,color:#000000
     style MarkReady fill:#4caf50,stroke:#2e7d32,stroke-width:2px,color:#ffffff
     style CreateDraftPR fill:#ff9800,stroke:#f57c00,stroke-width:2px,color:#000000
-    style WP1 fill:transparent,stroke:transparent,color:transparent,width:0px,height:0px
+    style WP1 fill:#ff9800,stroke:#f57c00,stroke-width:2px,color:#000000
     style WP2 fill:transparent,stroke:transparent,color:transparent,width:0px,height:0px
 
     linkStyle 0 stroke:#4caf50,stroke-width:2px
