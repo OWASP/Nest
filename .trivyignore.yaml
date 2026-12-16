@@ -1,5 +1,6 @@
 licenses:
-  # MIT-compatible licenses that Trivy cannot classify. Every entry needs paths.
+  # MIT-compatible licenses that Trivy cannot classify, and alternatives of multi-licensed
+  # packages. Every entry needs paths.
   - id: BlueOak-1.0.0
     paths:
       - '**/node_modules/@isaacs/nonrecursive-glob-match/package.json'

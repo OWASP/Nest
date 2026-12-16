@@ -25,7 +25,8 @@ belong in their component's `make/` directory.
 
 Use one singular, goal-based filename for each target group:
 
-- `check.mk` — quality checks and `check-test*` compositions
+- `check.mk`
+- `compliance.mk`
 - `help.mk`
 - `maintenance.mk`
 - `run.mk`

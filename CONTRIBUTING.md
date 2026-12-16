@@ -499,45 +499,41 @@ follows the existing non-blocking dependency check policy. It is also included i
 make compliance-check
 ```
 
-This checks the licenses of runtime dependencies using [Trivy](https://trivy.dev/)
-(`trivy rootfs --scanners=license`) via `docker/trivy/Dockerfile` with configuration in
-`.trivy.yaml`. Runtime dependencies are what the production images ship: the backend `main` and
-`video` Poetry groups and the frontend production dependencies. Development, test, docs,
-infrastructure and tooling dependencies are not checked, and neither are the repository's own
-source files.
+This runs `make compliance-license-check`, which checks the licenses of runtime dependencies using
+[Trivy](https://trivy.dev/) (`trivy rootfs --scanners=license`). It uses the Trivy image pinned in
+`docker/trivy/Dockerfile`, the configuration in `.trivy.yaml` and the ignores in
+`.trivyignore.yaml`. Runtime dependencies are what the production images ship: the backend `main`
+and `video` Poetry groups and the frontend production dependencies. Development, test, docs,
+infrastructure and tooling dependencies are not checked, and neither are the repository's own source
+files.
 
 Trivy reads licenses from installed package metadata, not from lock files, and it cannot tell
 runtime packages from development ones. The command does not install anything: it scans
-`backend/.venv` and `frontend/node_modules` and fails if either is missing. To get the same result
-as CI, install runtime dependencies only before running it:
-
-```bash
-(cd backend && poetry sync --no-root --only main --only video)
-(cd frontend && pnpm install --frozen-lockfile --prod)
-```
-
-These commands remove development packages from both directories, so reinstall them afterwards.
-With development packages installed the check still runs, but it also reports their licenses.
+`backend/.venv` and `frontend/node_modules` and fails if either is missing. CI installs runtime
+dependencies only; a local run scans whatever is installed, so with development dependencies it can
+also report their licenses.
 
 The check uses Trivy's default license classification. Forbidden, restricted, reciprocal and
-unclassified licenses fail the check; notice, permissive and unencumbered licenses pass. LGPL and
-MPL licenses are accepted for all packages through `license.ignored` in `.trivy.yaml`, because
-dependencies are used unmodified. A package that declares no license at all is not reported, so
-check the license of a new dependency yourself.
+unclassified licenses fail the check; notice, permissive and unencumbered licenses pass. The LGPL
+and MPL license names listed under `license.ignored` in `.trivy.yaml` are accepted for all packages,
+because dependencies are used unmodified. The match is by exact name, so a variant that is not
+listed still fails. A package that declares no license at all is not reported, so check the license
+of a new dependency yourself.
 
-Use `licenses` in `.trivyignore.yaml` only for a license that is compatible with the MIT license
-of this project and that Trivy cannot classify. When a package offers several licenses, the most
-permissive one applies. Each entry needs the license name exactly as Trivy reports it, path globs
-for the reviewed packages, and a statement explaining why it is acceptable. Do not add entries
-without paths.
+Use `licenses` in `.trivyignore.yaml` for a license that is compatible with the MIT license of this
+project and that Trivy cannot classify. When a package offers several licenses, the most permissive
+one applies, and the other alternatives that Trivy reports get an entry there too. Each entry needs
+the license name exactly as Trivy reports it, path globs for the reviewed packages, and a statement
+explaining why it is acceptable. Do not add entries without paths.
 
 Dependencies already in use whose license is not compatible are listed at the end of that section
-under "Known exceptions", each with a statement describing the restriction. Prefer replacing such
-a dependency over adding a new exception.
+under "Known exceptions", each with a statement describing the restriction. Prefer replacing such a
+dependency over adding a new exception.
 
-The same command runs in CI in the License check job of `run-dependency-checks`, after separate
-steps install the runtime dependencies. The job fails when there are findings, and it follows the
-existing non-blocking dependency check policy: the rest of the pipeline keeps running.
+CI runs `make compliance-license-check` in the License check job of `run-dependency-checks`, after
+separate steps install the runtime dependencies into a fresh checkout. The job fails when there are
+findings, and it follows the existing non-blocking dependency check policy: the rest of the pipeline
+keeps running.
 
 #### Running SAST Scans Only
 

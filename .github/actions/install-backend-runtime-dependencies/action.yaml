@@ -23,6 +23,8 @@ runs:
           poetry-runtime-downloads-${{ runner.os }}-${{ runner.arch }}-python-3.13-
 
     - name: Install backend runtime dependencies
+      env:
+        POETRY_INSTALLER_ONLY_BINARY: ':all:'
       run: poetry install --no-interaction --no-root --only main --only video
       shell: bash
       working-directory: backend
