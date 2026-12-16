@@ -302,6 +302,35 @@ class TestCreateProgram:
         with pytest.raises(ValidationError, match="Mentees limit cannot be negative"):
             mutation.create_program(info, input_data)
 
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_create_program_unrecognized_integrity_error(self, mock_program, mutation):
+        """Test that unrecognized integrity errors return a generic GraphQLError."""
+        user = MagicMock()
+        user.username = "testuser"
+        user.github_user = MagicMock()
+        user.github_user.is_project_leader = True
+        info = _make_info(user)
+
+        input_data = MagicMock()
+        input_data.name = "Program"
+        input_data.description = "desc"
+        input_data.mentees_limit = 5
+        input_data.started_at = datetime(2025, 1, 1, tzinfo=UTC)
+        input_data.ended_at = datetime(2025, 12, 31, tzinfo=UTC)
+        input_data.domains = []
+        input_data.tags = []
+
+        mock_program.objects.create.side_effect = IntegrityError(
+            'new row violates check constraint "mentorship_programs_mentees_limit_check"'
+        )
+
+        with pytest.raises(GraphQLError) as raised:
+            mutation.create_program(info, input_data)
+
+        assert str(raised.value.message) == "Invalid input."
+        assert raised.value.extensions.get("code") == "VALIDATION_ERROR"
+        assert "mentees_limit_check" not in str(raised.value)
+
 
 class TestUpdateProgram:
     """Tests for ProgramMutation.update_program."""
@@ -653,7 +682,7 @@ class TestUpdateProgram:
 
     @patch("apps.mentorship.api.internal.mutations.program.Program")
     def test_update_program_unrecognized_integrity_error(self, mock_program, mutation):
-        """Unrecognized IntegrityError maps to a generic GraphQLError without raw details."""
+        """Test that unrecognized integrity errors return a generic GraphQLError."""
         user = MagicMock()
         info = _make_info(user)
 

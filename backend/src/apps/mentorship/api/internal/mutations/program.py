@@ -72,7 +72,7 @@ def _handle_program_save_integrity_error(exc: IntegrityError) -> None:
         msg = "A program with this name already exists."
         field = "name"
     else:
-        logger.error("Unhandled integrity error while saving program: %s", exc)
+        logger.error("Unhandled integrity error while saving program.", exc_info=exc)
         msg = "Invalid input."
         raise GraphQLError(
             msg,
