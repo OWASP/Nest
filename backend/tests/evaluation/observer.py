@@ -29,11 +29,6 @@ STEPS = (
 )
 
 
-def _token_count(usage: dict, *keys: str) -> int | None:
-    """Return the token count from whichever provider key is present."""
-    return next((usage[key] for key in keys if key in usage), None)
-
-
 def _llm_row(events: dict[str, Any]) -> dict:
     """Build one LLM call row from its started and finished events."""
     start = events.get("llm_call_started")
@@ -56,6 +51,11 @@ def _llm_row(events: dict[str, Any]) -> dict:
         "model": first.model,
         "output_tokens": _token_count(usage, "completion_tokens", "output_tokens"),
     }
+
+
+def _token_count(usage: dict, *keys: str) -> int | None:
+    """Return the token count from whichever provider key is present."""
+    return next((usage[key] for key in keys if key in usage), None)
 
 
 def _wrap_step(name: str, fn: Callable[..., Any], steps: list[dict]) -> Callable[..., Any]:
