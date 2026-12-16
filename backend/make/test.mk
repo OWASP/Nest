@@ -36,9 +36,11 @@ backend-test-evaluation:
 		'-e=EVALUATION_LIVE=1'
 		'-e=EVALUATION_REPORT=tests/evaluation/report.json'
 		'-e=GOOGLE_MODEL_NAME'
+		'-e=HOME=/tmp'
 		'-e=LLM_PROVIDER'
 		'--env-file=backend/.env.unit-tests'
 		'--rm'
+		"--user=$$(id -u):$$(id -g)"
 		'-v=$(CURDIR)/backend/tests/evaluation:/home/owasp/tests/evaluation'
 		nest-test-backend
 		pytest
