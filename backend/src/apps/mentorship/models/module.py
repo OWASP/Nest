@@ -59,7 +59,7 @@ class Module(ExperienceLevel, MatchingAttributes, StartEndRange, TimestampedMode
         verbose_name="Mentee can manage deadlines",
         help_text=(
             "If enabled, mentees can set or update deadlines for issues "
-            "assigned to them in this module."
+            "assigned only to them in this module."
         ),
     )
 

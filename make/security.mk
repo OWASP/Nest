@@ -52,7 +52,7 @@ security-dependency-check: ## Check dependencies for known vulnerabilities
 	$(MAKE) security-dependency-check-trivy || exit_code=1
 	exit $$exit_code
 
-security-repository-scan: ## Scan the repository (misconfig, secret, vuln)
+security-repository-scan: ## Scan the repository for misconfigurations and secrets
 	@$(MAKE) security-repository-scan-trivy
 
 security-dast-scan: ## Run DAST security scan
@@ -171,6 +171,7 @@ security-repository-scan-trivy:
 		"$$image"
 		fs
 		'--config=/.trivy.yaml'
+		'--scanners=misconfig,secret'
 		/src
 	)
 	docker run "$${args[@]}"
