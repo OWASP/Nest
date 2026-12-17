@@ -1,6 +1,6 @@
 from datetime import timedelta
 from io import StringIO
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 from django.core.management import call_command
@@ -154,15 +154,34 @@ class TestUpdateProjectHealthMetricsScoreCommand:
 
         assert metric.score == MAX_SCORE
 
+    def _setup_concurrent_metrics_mock(
+        self,
+        metric: ProjectHealthMetrics,
+        requirements: ProjectHealthRequirements,
+        *,
+        pending_exists: bool,
+    ) -> tuple[MagicMock, MagicMock]:
+        """Configure distinct queryset mocks for concurrent score update tests."""
+        initial_qs = MagicMock()
+        initial_qs.select_related.return_value = [metric]
+        update_qs = MagicMock()
+        update_qs.update.return_value = 0
+        pending_qs = MagicMock()
+        pending_qs.exists.return_value = pending_exists
+        self.mock_metrics.side_effect = [initial_qs, update_qs, pending_qs]
+        self.mock_requirements.return_value = [requirements]
+        return update_qs, pending_qs
+
     def test_handle_raises_when_concurrent_refresh_leaves_metric_pending(self):
         """Raise CommandError if a concurrent refresh left the skipped metric unscored."""
         project = Project(name="Test Project", level="lab")
         metric = ProjectHealthMetrics(id=42, project=project)
         requirements = ProjectHealthRequirements(level=project.level)
-        self.mock_metrics.return_value.select_related.return_value = [metric]
-        self.mock_requirements.return_value = [requirements]
-        self.mock_metrics.return_value.update.return_value = 0
-        self.mock_metrics.return_value.exists.return_value = True
+        update_qs, pending_qs = self._setup_concurrent_metrics_mock(
+            metric,
+            requirements,
+            pending_exists=True,
+        )
 
         with pytest.raises(
             CommandError,
@@ -171,6 +190,17 @@ class TestUpdateProjectHealthMetricsScoreCommand:
             call_command("owasp_update_project_health_scores", stdout=self.stdout)
 
         self.mock_transaction_atomic.assert_called_once_with()
+        assert self.mock_metrics.call_args_list == [
+            call(score__isnull=True),
+            call(
+                id=metric.id,
+                score__isnull=True,
+                nest_updated_at=metric.nest_updated_at,
+            ),
+            call(id=metric.id, score__isnull=True),
+        ]
+        update_qs.update.assert_called_once_with(score=metric.score)
+        pending_qs.exists.assert_called_once_with()
         assert "Updated project health scores successfully." not in self.stdout.getvalue()
 
     def test_handle_succeeds_when_metric_already_scored_concurrently(self):
@@ -178,12 +208,24 @@ class TestUpdateProjectHealthMetricsScoreCommand:
         project = Project(name="Test Project", level="lab")
         metric = ProjectHealthMetrics(id=42, project=project)
         requirements = ProjectHealthRequirements(level=project.level)
-        self.mock_metrics.return_value.select_related.return_value = [metric]
-        self.mock_requirements.return_value = [requirements]
-        self.mock_metrics.return_value.update.return_value = 0
-        self.mock_metrics.return_value.exists.return_value = False
+        update_qs, pending_qs = self._setup_concurrent_metrics_mock(
+            metric,
+            requirements,
+            pending_exists=False,
+        )
 
         call_command("owasp_update_project_health_scores", stdout=self.stdout)
 
         self.mock_transaction_atomic.assert_called_once_with()
+        assert self.mock_metrics.call_args_list == [
+            call(score__isnull=True),
+            call(
+                id=metric.id,
+                score__isnull=True,
+                nest_updated_at=metric.nest_updated_at,
+            ),
+            call(id=metric.id, score__isnull=True),
+        ]
+        update_qs.update.assert_called_once_with(score=metric.score)
+        pending_qs.exists.assert_called_once_with()
         assert "Updated project health scores successfully." in self.stdout.getvalue()

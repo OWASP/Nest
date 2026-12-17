@@ -73,16 +73,36 @@ class TestUpdateProjectHealthMetricsCommand:
             setattr(project, project_field, value)
         return project
 
+    def _track_atomic_calls(self) -> MagicMock:
+        """Attach atomic context and command calls to a single manager mock."""
+        atomic_cm = self.mock_transaction_atomic.return_value
+        manager = MagicMock()
+        manager.attach_mock(atomic_cm.__enter__, "enter")
+        manager.attach_mock(self.mock_bulk_save, "bulk_save")
+        manager.attach_mock(self.mock_call_command, "call_command")
+        manager.attach_mock(atomic_cm.__exit__, "exit")
+        return manager
+
     def test_handle_successful_update(self, mock_project):
         """Test successful metrics update."""
         self.mock_projects.return_value.select_related.return_value = [mock_project]
         self.mock_existing_metrics.return_value = []
+        manager = self._track_atomic_calls()
 
         with patch("sys.stdout", new=self.stdout):
             call_command("owasp_update_project_health_metrics")
 
         self.mock_projects.return_value.select_related.assert_called_once_with("owasp_repository")
         self.mock_transaction_atomic.assert_called_once_with()
+        assert [c[0] for c in manager.mock_calls] == [
+            "enter",
+            "bulk_save",
+            "call_command",
+            "exit",
+        ]
+        self.mock_transaction_atomic.return_value.__exit__.assert_called_once_with(
+            None, None, None
+        )
         self.mock_bulk_save.assert_called_once()
         saved_metrics = self.mock_bulk_save.call_args[0][0]
         assert len(saved_metrics) == 1
@@ -139,6 +159,7 @@ class TestUpdateProjectHealthMetricsCommand:
         self.mock_projects.return_value.select_related.return_value = [mock_project]
         self.mock_existing_metrics.return_value = []
         self.mock_call_command.side_effect = RuntimeError("scoring interrupted")
+        manager = self._track_atomic_calls()
 
         with (
             patch("sys.stdout", new=self.stdout),
@@ -147,5 +168,14 @@ class TestUpdateProjectHealthMetricsCommand:
             call_command("owasp_update_project_health_metrics")
 
         self.mock_transaction_atomic.assert_called_once_with()
+        assert [c[0] for c in manager.mock_calls] == [
+            "enter",
+            "bulk_save",
+            "call_command",
+            "exit",
+        ]
+        self.mock_transaction_atomic.return_value.__exit__.assert_called_once_with(
+            RuntimeError, ANY, ANY
+        )
         self.mock_bulk_save.assert_called_once()
         assert "Evaluated projects health metrics successfully." not in self.stdout.getvalue()
