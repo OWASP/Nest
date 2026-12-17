@@ -38,7 +38,9 @@ class TestProjectHealthMetricsFilter:
         assert level_field is not None
 
         filter_instance = ProjectHealthMetricsFilter()
-        result = level_field.base_resolver.wrapped_func(filter_instance, value=None, prefix="")
+        result = level_field.filter_order_resolver.wrapped_func(
+            filter_instance, value=None, prefix=""
+        )
 
         assert result == Q()
         assert result.children == []
