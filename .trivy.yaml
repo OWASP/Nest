@@ -56,6 +56,3 @@ severity:
   - UNKNOWN
 
 timeout: 10m
-
-vulnerability:
-  ignore-unfixed: true
