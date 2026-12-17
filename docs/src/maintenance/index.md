@@ -61,11 +61,16 @@ Also watch Dependabot pull requests and GitHub dependency alerts.
 
 ### Unfixed findings
 
-Trivy, OSV (part of `security-dependency-scan`), `pip-audit`, and `pnpm audit`
-may report unfixed findings. Treat those as advisory unless a fix exists — do
-not open empty PRs for CVEs with no patched release. Accepted Trivy findings
-can be recorded in
-[`.trivyignore.yaml`](https://github.com/OWASP/Nest/blob/main/.trivyignore.yaml).
+OSV (part of `security-dependency-scan`), `pip-audit`, `pnpm audit`, and
+Trivy's dependency check may report unfixed findings. Treat dependency-audit
+findings as advisory unless a fix exists — do not open empty PRs for CVEs with
+no patched release.
+
+However, `security-image-scan` (and release-image scans in CI/CD) fails on
+unfixed MEDIUM+ vulnerabilities because `.trivy.yaml` sets `exit-code: 1`
+without `continue-on-error`. Accepted image findings must be suppressed in
+[`.trivyignore.yaml`](https://github.com/OWASP/Nest/blob/main/.trivyignore.yaml)
+for `security-image-scan` to pass and image signing to proceed.
 
 Accepted unfixed `pnpm audit` findings must be committed manually in the
 owning workspace’s `pnpm-workspace.yaml` under `audit.ignore` (preferred) or
