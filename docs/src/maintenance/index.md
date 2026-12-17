@@ -61,14 +61,10 @@ Also watch Dependabot pull requests and GitHub dependency alerts.
 
 ### Unfixed findings
 
-Trivy ignores vulnerabilities with no available fix
-(`vulnerability.ignore-unfixed: true` in
-[`.trivy.yaml`](https://github.com/OWASP/Nest/blob/main/.trivy.yaml)).
-
-OSV (part of `security-dependency-scan`) and `pnpm audit` may still report
-unfixed findings. Treat those as advisory unless a fix exists — do not open
-empty PRs for CVEs with no patched release. Accepted Trivy findings can be
-recorded in
+Trivy, OSV (part of `security-dependency-scan`), `pip-audit`, and `pnpm audit`
+may report unfixed findings. Treat those as advisory unless a fix exists — do
+not open empty PRs for CVEs with no patched release. Accepted Trivy findings
+can be recorded in
 [`.trivyignore.yaml`](https://github.com/OWASP/Nest/blob/main/.trivyignore.yaml).
 
 Accepted unfixed `pnpm audit` findings must be committed manually in the
