@@ -37,9 +37,10 @@ For dependency findings, run:
 make security-dependency-scan
 ```
 
-That target runs package-manager audits (Poetry / pnpm), OSV, and an **early**
-Trivy FS vulnerability scan (`vuln` only). For misconfigurations, secrets, and
-vulnerabilities (hard gate in CI):
+That target runs package-manager audits (`pip-audit` for Poetry projects,
+`pnpm audit` for pnpm workspaces), then CVE Lite CLI, OSV, and a Trivy
+filesystem vulnerability scan. For misconfigurations and secrets in the
+repository (blocking in CI):
 
 ```bash
 make security-repository-scan
@@ -52,25 +53,37 @@ When the finding is in a container image (OS packages, installed deps under
 make security-image-scan
 ```
 
-All three use [`.trivy.yaml`](https://github.com/OWASP/Nest/blob/main/.trivy.yaml)
-(MEDIUM+; `misconfig`, `secret`, `vuln`). The early dependency check overrides
-to `vuln` only; repository and image use the full config scanner set. `.venv` /
-`node_modules` are not skipped so image scans inventory installed packages.
+All three Trivy scans use [`.trivy.yaml`](https://github.com/OWASP/Nest/blob/main/.trivy.yaml)
+(MEDIUM, HIGH, CRITICAL, and UNKNOWN severities) but run different scanners:
+the dependency scan runs `vuln` only, the repository scan runs `misconfig` and
+`secret`, and the image scan runs all three. `.venv` / `node_modules` are not
+skipped so image scans inventory installed packages.
 
 Also watch Dependabot pull requests and GitHub dependency alerts.
 
 ### Unfixed findings
 
-OSV (part of `security-dependency-scan`), `pip-audit`, `pnpm audit`, and
-Trivy's dependency check may report unfixed findings. Treat dependency-audit
-findings as advisory unless a fix exists — do not open empty PRs for CVEs with
-no patched release.
+A vulnerability with no patched release yet is handled differently depending
+on where it is found.
 
-However, `security-image-scan` (and release-image scans in CI/CD) fails on
-unfixed MEDIUM+ vulnerabilities because `.trivy.yaml` sets `exit-code: 1`
-without `continue-on-error`. Accepted image findings must be suppressed in
-[`.trivyignore.yaml`](https://github.com/OWASP/Nest/blob/main/.trivyignore.yaml)
-for `security-image-scan` to pass and image signing to proceed.
+**Dependency findings are advisory.** `make security-dependency-scan` exits
+non-zero on any finding, but in CI the dependency audit and dependency check
+jobs run with `continue-on-error: true`, so they never block a merge. If no
+fixed version exists, leave the finding in place and do not open a PR for it.
+Fix it once a patched release is available.
+
+**Image findings block releases.** `make security-image-scan` fails on any
+finding at the severities above, and that includes unfixed vulnerabilities
+because `.trivy.yaml` does not set `ignore-unfixed`. CI/CD runs the same target
+against the release images, and image signing, infrastructure bootstrap, and
+deployment all wait for it, so one failing finding stops the release.
+
+To accept an image finding you cannot fix, add it to the matching section
+(`vulnerabilities`, `misconfigurations`, or `secrets`) of
+[`.trivyignore.yaml`](https://github.com/OWASP/Nest/blob/main/.trivyignore.yaml).
+Scope the entry as narrowly as possible with `paths` or `purls`, explain in
+`statement` why the risk is acceptable, and re-run `make security-image-scan`.
+Remove the entry once a fixed version ships.
 
 Accepted unfixed `pnpm audit` findings must be committed manually in the
 owning workspace’s `pnpm-workspace.yaml` under `audit.ignore` (preferred) or
