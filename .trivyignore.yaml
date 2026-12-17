@@ -125,3 +125,12 @@ vulnerabilities:
     statement: >-
       setuptools MANIFEST.in / Unicode sdist issue; pip vendors only pkg_resources.
       False positive for pip's vendor tree.
+  # Alpine ships the CVE-2026-119586 fix (3.54.1-r1) only for x86_64; aarch64 3.24 is
+  # still on 3.54.1-r0. Remove once aarch64 has r1 and raise the Dockerfile floor.
+  - id: CVE-2026-119586
+    purls:
+      - pkg:apk/alpine/sqlite-libs@3.54.1-r0
+    expired_at: 2027-01-31
+    statement: >-
+      sqlite3 CLI .recover command; the image ships only sqlite-libs (no CLI), and the
+      library has no recover code. Loaded only by slack_bolt's unused OAuth stores.
