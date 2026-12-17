@@ -1,10 +1,13 @@
-.PHONY: test-backend test-backend-fuzz backend-test backend-test-fuzz \
-	backend-test-run-fuzz backend-test-unit
+.PHONY: test-backend test-backend-evaluation test-backend-fuzz backend-test \
+	backend-test-evaluation backend-test-fuzz backend-test-run-fuzz backend-test-unit
 
 include backend/make/clusterfuzz.mk
 
 test-backend: ## Run backend tests
 	@$(MAKE) backend-test
+
+test-backend-evaluation: ## Run NestBot evaluation against a live LLM
+	@$(MAKE) backend-test-evaluation
 
 test-backend-fuzz: ## Run REST API and GraphQL fuzz tests
 	@$(MAKE) backend-test-fuzz
@@ -16,6 +19,36 @@ FUZZ_COMPOSE = docker compose --project-name nest-fuzz -f docker-compose/fuzz/co
 
 backend-test:
 	@$(MAKE) backend-test-unit
+
+backend-test-evaluation:
+	@args=(
+		'-q'
+		'--cache-from=nest-test-backend'
+		'-f=docker/backend/Dockerfile.unit-tests'
+		backend
+		'-t=nest-test-backend'
+	)
+	DOCKER_BUILDKIT=1 docker build "$${args[@]}" 1>/dev/null
+	args=(
+		'-e=DJANGO_GOOGLE_API_KEY'
+		'-e=DJANGO_SETTINGS_MODULE=settings.test'
+		'-e=EVALUATION_DELAY_SECONDS=12'
+		'-e=EVALUATION_LIVE=1'
+		'-e=EVALUATION_REPORT=tests/evaluation/report.json'
+		'-e=GOOGLE_MODEL_NAME'
+		'-e=HOME=/tmp'
+		'-e=LLM_PROVIDER'
+		'--env-file=backend/.env.unit-tests'
+		'--rm'
+		"--user=$$(id -u):$$(id -g)"
+		'-v=$(CURDIR)/backend/tests/evaluation:/home/owasp/tests/evaluation'
+		nest-test-backend
+		pytest
+		'--no-cov'
+		'--numprocesses=0'
+		tests/evaluation
+	)
+	docker run "$${args[@]}"
 
 backend-test-unit:
 	@args=(

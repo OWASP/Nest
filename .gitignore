@@ -55,6 +55,7 @@ backend/data/nest.dump.*
 backend/fuzzing_results/
 backend/generated_videos/
 backend/staticfiles
+backend/tests/evaluation/report.json
 design/
 frontend-sbom-local.cdx.json
 frontend/.next
