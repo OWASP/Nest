@@ -125,8 +125,8 @@ After applying a fix:
 
 1. Re-run the Detect commands above (`make security-dependency-scan`, and
    `make security-image-scan` when relevant).
-2. Confirm CI **Dependency audit** and **Dependency scan** jobs no longer
-   report the finding.
+2. Confirm CI **Dependency vulnerability audit** and **Dependency vulnerability check** jobs no
+   longer report the finding.
 3. Once a release is older than 21 days and the lockfile still resolves without
    them, remove obsolete `minimumReleaseAgeExclude` /
    `min-release-age-exclude` entries.
