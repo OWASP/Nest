@@ -68,7 +68,6 @@ FROM python:3.13.18-alpine3.23@sha256:bf88c40985006a79ca25458159a4da1dffc457f9ae
 ARG OWASP_GID
 ARG OWASP_UID
 
-# Package floors clear Alpine 3.23 fixes for CVE-2026-140044 and the OpenSSL 3.5.10 advisories.
 RUN apk --no-cache update && \
     apk --no-cache upgrade && \
     apk --no-cache add \
@@ -78,7 +77,8 @@ RUN apk --no-cache update && \
         "libcrypto3>=3.5.10-r0" \
         "libssl3>=3.5.10-r0" \
         "make>=4.4.1-r3" \
-        "postgresql16-client>=16.16-r0" && \
+        "postgresql16-client>=16.16-r0" \
+        "sqlite-libs>=3.54.1-r1" && \
     rm -rf /usr/local/lib/python*/site-packages/pip \
            /usr/local/lib/python*/site-packages/pip-*.dist-info \
            /usr/local/bin/pip* \
@@ -133,7 +133,6 @@ FROM python:3.13.18-alpine3.23@sha256:bf88c40985006a79ca25458159a4da1dffc457f9ae
 ARG OWASP_GID
 ARG OWASP_UID
 
-# Package floors clear Alpine 3.23 fixes for CVE-2026-140044 and the OpenSSL 3.5.10 advisories.
 RUN apk --no-cache update && \
     apk --no-cache upgrade && \
     apk --no-cache add \
@@ -145,6 +144,7 @@ RUN apk --no-cache update && \
         "libssl3>=3.5.10-r0" \
         "make>=4.4.1-r3" \
         "postgresql16-client>=16.16-r0" \
+        "sqlite-libs>=3.54.1-r1" \
         # WeasyPrint dependencies: https://doc.courtbouillon.org/weasyprint/stable/first_steps.html
         "fontconfig>=2.17.1-r0" \
         "glib>=2.86.5-r0" \
