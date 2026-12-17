@@ -2,7 +2,7 @@ ARG OWASP_GID=1000
 ARG OWASP_UID=1000
 
 # Shared builder setup for Production/Staging (builder-backend) and video (builder-video) images.
-FROM python:3.13.18-alpine3.23@sha256:bf88c40985006a79ca25458159a4da1dffc457f9ae234e948b2d6df56ca5ebd2 AS builder-base
+FROM python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e AS builder-base
 
 ARG OWASP_GID
 ARG OWASP_UID
@@ -63,7 +63,7 @@ RUN find /home/owasp/.venv -depth -type d -name __pycache__ -exec rm -rf {} + &&
            /home/owasp/.venv/bin/pip*
 
 # Runtime for Production/Staging backend.
-FROM python:3.13.18-alpine3.23@sha256:bf88c40985006a79ca25458159a4da1dffc457f9ae234e948b2d6df56ca5ebd2 AS backend
+FROM python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e AS backend
 
 ARG OWASP_GID
 ARG OWASP_UID
@@ -78,7 +78,7 @@ RUN apk --no-cache update && \
         "libssl3>=3.5.10-r0" \
         "make>=4.4.1-r3" \
         "postgresql16-client>=16.16-r0" \
-        "sqlite-libs>=3.54.1-r1" && \
+        "sqlite-libs>=3.54.1-r0" && \
     rm -rf /usr/local/lib/python*/site-packages/pip \
            /usr/local/lib/python*/site-packages/pip-*.dist-info \
            /usr/local/bin/pip* \
@@ -128,7 +128,7 @@ RUN find /home/owasp/.venv -depth -type d -name __pycache__ -exec rm -rf {} + &&
            /home/owasp/.venv/bin/pip*
 
 # Runtime for video generation: ffmpeg for encoding and WeasyPrint libs for slide rendering.
-FROM python:3.13.18-alpine3.23@sha256:bf88c40985006a79ca25458159a4da1dffc457f9ae234e948b2d6df56ca5ebd2 AS video
+FROM python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e AS video
 
 ARG OWASP_GID
 ARG OWASP_UID
@@ -144,14 +144,14 @@ RUN apk --no-cache update && \
         "libssl3>=3.5.10-r0" \
         "make>=4.4.1-r3" \
         "postgresql16-client>=16.16-r0" \
-        "sqlite-libs>=3.54.1-r1" \
+        "sqlite-libs>=3.54.1-r0" \
         # WeasyPrint dependencies: https://doc.courtbouillon.org/weasyprint/stable/first_steps.html
         "fontconfig>=2.17.1-r0" \
         "glib>=2.86.5-r0" \
         "harfbuzz>=12.2.0-r0" \
         "harfbuzz-subset>=12.2.0-r0" \
         "pango>=1.56.4-r0" \
-        "ttf-freefont>=20120503-r4" && \
+        "font-freefont>=20120503-r4" && \
     rm -rf /usr/local/lib/python*/site-packages/pip \
            /usr/local/lib/python*/site-packages/pip-*.dist-info \
            /usr/local/bin/pip* \
