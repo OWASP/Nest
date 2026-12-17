@@ -156,7 +156,7 @@ run "test_ssm_parameter_path_format" {
   }
 }
 
-run "test_database_secret_preserves_password_and_ssm_reference" {
+run "test_database_secret_preserves_password" {
   command = apply
 
   variables {
@@ -189,8 +189,8 @@ run "test_database_secret_preserves_password_and_ssm_reference" {
   }
 
   assert {
-    condition     = output.db_password_arn == aws_ssm_parameter.django_db_password.arn
-    error_message = "The database password output must continue to reference SSM."
+    condition     = output.db_password_secret_arn == aws_secretsmanager_secret.django_db_password.arn
+    error_message = "The database password output must reference the Django database secret."
   }
 }
 

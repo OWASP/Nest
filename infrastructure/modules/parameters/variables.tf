@@ -4,12 +4,6 @@ variable "common_tags" {
   default     = {}
 }
 
-variable "db_password_arn" {
-  description = "The SSM Parameter ARN of password of the database."
-  type        = string
-  sensitive   = true
-}
-
 variable "django_allowed_hosts" {
   description = "Django allowed hosts - hostname only, no protocol (e.g., nest.owasp.dev)."
   type        = string
@@ -100,12 +94,6 @@ variable "nextauth_url" {
 variable "project_name" {
   description = "The name of the project."
   type        = string
-}
-
-variable "redis_password_arn" {
-  description = "The SSM Parameter ARN of password of the Redis cache."
-  type        = string
-  sensitive   = true
 }
 
 variable "slack_bot_token_suffix" {
