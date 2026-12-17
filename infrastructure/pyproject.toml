@@ -14,7 +14,7 @@ packages = [ { include = "scripts" } ]
 python = "^3.13"
 
 [tool.poetry.group.test.dependencies]
-pytest = "9.0.3"
+pytest = "9.2.0"
 
 [tool.pytest]
 ini_options.testpaths = [ "tests" ]
