@@ -110,7 +110,7 @@ on:
         required: true
         type: boolean
       tf_state_key:
-        description: Terraform state key
+        description: OpenTofu state key
         required: true
         type: string
     secrets:
