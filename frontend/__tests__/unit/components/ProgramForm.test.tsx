@@ -451,6 +451,28 @@ describe('ProgramForm Component', () => {
   })
 
   describe('Mentees Limit Validation', () => {
+    test('keeps mentees limit empty when the field is cleared', async () => {
+      const user = userEvent.setup()
+      render(
+        <ProgramForm
+          formData={{ ...defaultFormData, menteesLimit: 5 }}
+          setFormData={mockSetFormData}
+          onSubmit={mockOnSubmit}
+          loading={false}
+          title="Test"
+        />
+      )
+
+      const menteesInput = screen.getByPlaceholderText('Enter mentees limit (0 for unlimited)')
+      await user.clear(menteesInput)
+
+      expect(mockSetFormData).toHaveBeenCalled()
+      const lastCall = mockSetFormData.mock.calls[mockSetFormData.mock.calls.length - 1][0]
+      const nextState =
+        typeof lastCall === 'function' ? lastCall({ ...defaultFormData, menteesLimit: 5 }) : lastCall
+      expect(nextState.menteesLimit).toBeUndefined()
+    })
+
     test('allows submission with zero mentees limit', async () => {
       const user = userEvent.setup()
       const formData = { ...filledFormData, menteesLimit: 0 }

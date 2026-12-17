@@ -38,7 +38,7 @@ const EditProgramPage = () => {
     description: string
     domains: string
     endedAt: string
-    menteesLimit: number
+    menteesLimit?: number
     name: string
     startedAt: string
     status?: string
@@ -130,7 +130,7 @@ const EditProgramPage = () => {
         domains: parseCommaSeparated(formData.domains),
         endedAt: formData.endedAt,
         key: programKey,
-        menteesLimit: Number(formData.menteesLimit),
+        menteesLimit: formData.menteesLimit ?? 0,
         name: formData.name,
         startedAt: formData.startedAt,
         status: (formData.status ?? ProgramStatusEnum.Draft) as ProgramStatusEnum,

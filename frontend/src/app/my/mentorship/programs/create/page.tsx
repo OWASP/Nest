@@ -22,10 +22,18 @@ const CreateProgramPage = () => {
 
   const [createProgram, { loading }] = useMutation(CreateProgramDocument)
 
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<{
+    name: string
+    description: string
+    menteesLimit?: number
+    startedAt: string
+    endedAt: string
+    tags: string
+    domains: string
+  }>({
     name: '',
     description: '',
-    menteesLimit: 0,
+    menteesLimit: undefined,
     startedAt: '',
     endedAt: '',
     tags: '',
@@ -56,7 +64,7 @@ const CreateProgramPage = () => {
       const input = {
         name: formData.name,
         description: formData.description,
-        menteesLimit: Number(formData.menteesLimit),
+        menteesLimit: formData.menteesLimit ?? 0,
         startedAt: formData.startedAt,
         endedAt: formData.endedAt,
         tags: parseCommaSeparated(formData.tags),
