@@ -69,8 +69,10 @@ on where it is found.
 **Dependency findings are advisory.** `make security-dependency-scan` exits
 non-zero on any finding, but in CI the dependency audit and dependency check
 jobs run with `continue-on-error: true`, so they never block a merge. If no
-fixed version exists, leave the finding in place and do not open a PR for it.
-Fix it once a patched release is available.
+fixed version exists, leave the finding in place and fix it once a patched
+release is available. Do not open a PR only to track it. The exception is an
+accepted `pnpm audit` finding: its suppression must still be committed (see
+below).
 
 **Image findings block releases.** `make security-image-scan` fails on any
 finding at the severities above, and that includes unfixed vulnerabilities
@@ -81,9 +83,22 @@ deployment all wait for it, so one failing finding stops the release.
 To accept an image finding you cannot fix, add it to the matching section
 (`vulnerabilities`, `misconfigurations`, or `secrets`) of
 [`.trivyignore.yaml`](https://github.com/OWASP/Nest/blob/main/.trivyignore.yaml).
-Scope the entry as narrowly as possible with `paths` or `purls`, explain in
+Scope the entry as narrowly as possible: `vulnerabilities` entries may use
+`paths` or `purls`, while `secrets` and `misconfigurations` entries must use
+`paths` (Trivy matches `purls` only for vulnerabilities). Explain in
 `statement` why the risk is acceptable, and re-run `make security-image-scan`.
+The repository scan reads the same ignore file, so a loose entry weakens both
+scans. Because Trivy lists suppressed findings in its output, check that only
+the intended finding is suppressed and that unrelated matches still fail.
 Remove the entry once a fixed version ships.
+
+A failed release scan cannot be fixed in place. Image build has already pushed
+the release tags to ECR, and the release repositories use immutable tags. The
+failed run also scans with the `.trivyignore.yaml` from its own commit, so
+re-running it does not pick up a later exception. Merge the fix or exception to
+`main`, then publish a new release under a new tag. Staging deploys nightly or
+on manual dispatch, and its tags include the date and commit SHA, so the next
+staging run after the fix is merged builds new images.
 
 Accepted unfixed `pnpm audit` findings must be committed manually in the
 owning workspace’s `pnpm-workspace.yaml` under `audit.ignore` (preferred) or
