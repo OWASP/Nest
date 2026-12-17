@@ -1,4 +1,6 @@
 version: 2
+# HashiCorp release keys were compromised, so hashicorp/* updates are blocked:
+# https://www.aikido.dev/blog/stolen-hashicorp-release-keys-users-at-risk
 updates:
   - package-ecosystem: docker
     cooldown:
@@ -7,6 +9,7 @@ updates:
       - .clusterfuzzlite
       - docker/*
     ignore:
+      - dependency-name: hashicorp/*
       - dependency-name: node
         update-types:
           - version-update:semver-major
@@ -44,6 +47,8 @@ updates:
       default-days: 21
     directories:
       - /
+    ignore:
+      - dependency-name: hashicorp/*
     groups:
       version-updates:
         applies-to: version-updates
@@ -114,6 +119,8 @@ updates:
       - infrastructure/bootstrap
       - infrastructure/live
       - infrastructure/modules/**/*
+    ignore:
+      - dependency-name: hashicorp/*
     groups:
       version-updates:
         applies-to: version-updates
@@ -130,6 +137,8 @@ updates:
     cooldown:
       default-days: 21
     directory: infrastructure/state
+    ignore:
+      - dependency-name: hashicorp/*
     groups:
       version-updates:
         applies-to: version-updates
