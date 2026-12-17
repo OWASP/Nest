@@ -5,7 +5,7 @@
 
 Use the following inline permissions for the `nest-state` IAM User
 *Note*: replace the placeholders with appropriate values.
-*Note*: use "*" instead of `AWS_BACKEND_KMS_KEY_ARN` on first `terraform apply`.
+*Note*: use "*" instead of `AWS_BACKEND_KMS_KEY_ARN` on first `tofu apply`.
 
 ```json
 {

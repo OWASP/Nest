@@ -50,7 +50,7 @@ jobs:
         uses: ./.github/actions/apply-infrastructure-changes
         with:
           plugin-cache-dir: ${{ env.TF_PLUGIN_CACHE_DIR }}
-          summary-title: Bootstrap Terraform Plan Output (${{ inputs.environment }})
+          summary-title: Bootstrap OpenTofu Plan Output (${{ inputs.environment }})
           tfbackend-path: infrastructure/bootstrap/terraform.tfbackend
           tfbackend-content: |
             bucket="${{ secrets.BOOTSTRAP_TF_STATE_BUCKET_NAME }}"

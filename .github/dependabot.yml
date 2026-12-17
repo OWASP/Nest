@@ -107,7 +107,7 @@ updates:
       interval: weekly
     target-branch: main
 
-  - package-ecosystem: terraform
+  - package-ecosystem: opentofu
     cooldown:
       default-days: 21
     directories:
@@ -124,9 +124,9 @@ updates:
       interval: weekly
     target-branch: main
 
-  # Kept separate from the Terraform entry above: Dependabot update PRs skip this
+  # Kept separate from the OpenTofu entry above: Dependabot update PRs skip this
   # directory when it is part of the shared update, leaving its provider versions stale.
-  - package-ecosystem: terraform
+  - package-ecosystem: opentofu
     cooldown:
       default-days: 21
     directory: infrastructure/state

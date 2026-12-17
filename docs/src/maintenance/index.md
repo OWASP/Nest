@@ -18,10 +18,10 @@ Dependabot opens weekly, grouped version-update PRs on `main` each Thursday for:
 - docker
 - docker-compose
 - github-actions
+- opentofu
 - pnpm (Dependabot ecosystem `npm`)
 - poetry (Dependabot ecosystem `pip`)
 - pre-commit
-- terraform
 
 Each ecosystem uses a 21-day cooldown so routine bumps wait for mature releases.
 Review the PR, ensure CI is green, then merge.
@@ -115,7 +115,7 @@ the matching `poetry.toml`. Dependabot covers `backend`, `docs`, and
 
 #### Other ecosystems
 
-For github-actions, pre-commit, docker, docker-compose, and terraform, prefer
+For github-actions, pre-commit, docker, docker-compose, and opentofu, prefer
 Dependabot PRs. When a security fix cannot wait, bump the pin or image tag
 manually in the same files Dependabot would change.
 

@@ -186,7 +186,7 @@ jobs:
       - name: Apply infrastructure changes
         uses: ./.github/actions/apply-infrastructure-changes
         with:
-          summary-title: Terraform Plan Output
+          summary-title: OpenTofu Plan Output
           tfbackend-path: infrastructure/live/terraform.tfbackend
           tfbackend-content: |
             bucket="${{ secrets.TF_STATE_BUCKET_NAME }}"
@@ -225,17 +225,17 @@ jobs:
             tasks_use_fargate_spot=${{ inputs.tasks_use_fargate_spot }}
           working-directory: infrastructure/live
 
-      - name: Capture terraform outputs
+      - name: Capture OpenTofu outputs
         id: tf-outputs
         run: |
           {
-            echo "backend_cluster_name=$(terraform output -raw backend_cluster_name)"
-            echo "backend_service_name=$(terraform output -raw backend_service_name)"
-            echo "frontend_cluster_name=$(terraform output -raw frontend_cluster_name)"
-            echo "frontend_service_name=$(terraform output -raw frontend_service_name)"
-            echo "tasks_cluster_name=$(terraform output -raw tasks_cluster_name)"
-            echo "tasks_security_group_id=$(terraform output -raw tasks_security_group_id)"
-            echo "tasks_subnet_ids=$(terraform output -json tasks_subnet_ids | jq -r 'join(",")')"
+            echo "backend_cluster_name=$(tofu output -raw backend_cluster_name)"
+            echo "backend_service_name=$(tofu output -raw backend_service_name)"
+            echo "frontend_cluster_name=$(tofu output -raw frontend_cluster_name)"
+            echo "frontend_service_name=$(tofu output -raw frontend_service_name)"
+            echo "tasks_cluster_name=$(tofu output -raw tasks_cluster_name)"
+            echo "tasks_security_group_id=$(tofu output -raw tasks_security_group_id)"
+            echo "tasks_subnet_ids=$(tofu output -json tasks_subnet_ids | jq -r 'join(",")')"
           } >> "$GITHUB_OUTPUT"
         working-directory: infrastructure/live
 
