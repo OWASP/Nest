@@ -1,4 +1,5 @@
 import userEvent from '@testing-library/user-event'
+import React, { useState } from 'react'
 import { render, screen, waitFor } from 'wrappers/testUtil'
 import ProgramForm from 'components/ProgramForm'
 
@@ -1068,6 +1069,64 @@ describe('ProgramForm Component', () => {
       await waitFor(() => {
         expect(mockOnSubmit).toHaveBeenCalled()
       })
+    })
+
+    test('clearing menteesLimit leaves it empty instead of resetting to 0', async () => {
+      const user = userEvent.setup()
+
+      const StatefulWrapper = () => {
+        const [state, setState] = useState<{
+          name: string
+          description: string
+          menteesLimit?: number
+          startedAt: string
+          endedAt: string
+          tags: string
+          domains: string
+          adminLogins?: string
+          status?: string
+        }>({ ...filledFormData, menteesLimit: 5 })
+
+        return (
+          <ProgramForm
+            formData={state}
+            setFormData={setState}
+            onSubmit={mockOnSubmit}
+            loading={false}
+            title="Test"
+          />
+        )
+      }
+
+      render(<StatefulWrapper />)
+
+      const menteesInput = screen.getByPlaceholderText(
+        'Enter mentees limit (0 for unlimited)'
+      ) as HTMLInputElement
+      expect(menteesInput.value).toBe('5')
+
+      await user.clear(menteesInput)
+      expect(menteesInput.value).toBe('')
+
+      await user.type(menteesInput, '0')
+      expect(menteesInput.value).toBe('0')
+    })
+
+    test('renders empty menteesLimit input when initialized as undefined', () => {
+      render(
+        <ProgramForm
+          formData={{ ...filledFormData, menteesLimit: undefined }}
+          setFormData={mockSetFormData}
+          onSubmit={mockOnSubmit}
+          loading={false}
+          title="Test"
+        />
+      )
+
+      const menteesInput = screen.getByPlaceholderText(
+        'Enter mentees limit (0 for unlimited)'
+      ) as HTMLInputElement
+      expect(menteesInput.value).toBe('')
     })
   })
 })

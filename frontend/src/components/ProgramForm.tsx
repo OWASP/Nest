@@ -22,7 +22,7 @@ interface ProgramFormProps {
   formData: {
     name: string
     description: string
-    menteesLimit: number
+    menteesLimit?: number
     startedAt: string
     endedAt: string
     tags: string
@@ -34,7 +34,7 @@ interface ProgramFormProps {
     React.SetStateAction<{
       name: string
       description: string
-      menteesLimit: number
+      menteesLimit?: number
       startedAt: string
       endedAt: string
       tags: string
@@ -62,7 +62,7 @@ const ProgramForm = ({
   const [touched, setTouched] = useState<Record<string, boolean>>({})
   const [backendErrors, setBackendErrors] = useState<Record<string, string>>({})
 
-  const handleInputChange = (name: string, value: string | number) => {
+  const handleInputChange = (name: string, value: string | number | undefined) => {
     setFormData((prev) => ({ ...prev, [name]: value }))
     if (backendErrors[name]) {
       setBackendErrors((prev) => {
@@ -81,7 +81,10 @@ const ProgramForm = ({
     return validateEndDate(value, formData.startedAt)
   }
 
-  const validateMenteesLimit = (value: number | string): string | undefined => {
+  const validateMenteesLimit = (value: number | string | undefined): string | undefined => {
+    if (value === undefined || value === '') {
+      return undefined
+    }
     const numValue = typeof value === 'string' ? Number(value) : value
     if (numValue < 0) {
       return 'Mentees limit cannot be negative'
@@ -239,7 +242,9 @@ const ProgramForm = ({
             label="Mentees Limit"
             placeholder="Enter mentees limit (0 for unlimited)"
             value={formData.menteesLimit?.toString() ?? ''}
-            onValueChange={(value) => handleInputChange('menteesLimit', Number(value) || 0)}
+            onValueChange={(value) =>
+              handleInputChange('menteesLimit', value === '' ? undefined : Number(value))
+            }
             error={errors.menteesLimit}
             touched={touched.menteesLimit}
             min={0}
