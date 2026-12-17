@@ -26,7 +26,7 @@ help: ## Display this help
 			    } \
 	    	} \
 		for (i = 1; i <= n; i++) { \
-			printf "  " c "%-30s" r " %s\n", keys[i], targets[keys[i]]; \
+			printf "  " c "%-40s" r " %s\n", keys[i], targets[keys[i]]; \
 			} \
 		delete targets; \
 	} \

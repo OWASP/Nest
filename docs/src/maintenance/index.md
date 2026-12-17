@@ -37,13 +37,25 @@ For dependency findings, run:
 make security-dependency-scan
 ```
 
-That target runs package-manager audits (Poetry / pnpm), OSV, and Trivy
-vulnerability scanning. When the finding is in a container image (including
-Node/npm-bundled packages), also run:
+That target runs package-manager audits (Poetry / pnpm), OSV, and an **early**
+Trivy FS vulnerability scan (`vuln` only). For misconfigurations, secrets, and
+vulnerabilities (hard gate in CI):
+
+```bash
+make security-repository-scan
+```
+
+When the finding is in a container image (OS packages, installed deps under
+`.venv` / `node_modules`, and Node/npm-bundled packages), also run:
 
 ```bash
 make security-image-scan
 ```
+
+All three use [`.trivy.yaml`](https://github.com/OWASP/Nest/blob/main/.trivy.yaml)
+(MEDIUM+; `misconfig`, `secret`, `vuln`). The early dependency check overrides
+to `vuln` only; repository and image use the full config scanner set. `.venv` /
+`node_modules` are not skipped so image scans inventory installed packages.
 
 Also watch Dependabot pull requests and GitHub dependency alerts.
 
@@ -113,8 +125,8 @@ After applying a fix:
 
 1. Re-run the Detect commands above (`make security-dependency-scan`, and
    `make security-image-scan` when relevant).
-2. Confirm CI **Dependency audit** and **Dependency scan** jobs no longer
-   report the finding.
+2. Confirm CI **Dependency vulnerability audit** and **Dependency vulnerability check** jobs no
+   longer report the finding.
 3. Once a release is older than 21 days and the lockfile still resolves without
    them, remove obsolete `minimumReleaseAgeExclude` /
    `min-release-age-exclude` entries.

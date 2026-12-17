@@ -1,6 +1,6 @@
-.PHONY: frontend-dependency-audit frontend-security-image-scan
+.PHONY: frontend-dependency-vulnerability-audit frontend-security-image-scan
 
-frontend-dependency-audit:
+frontend-dependency-vulnerability-audit:
 	@echo "Auditing frontend npm dependencies..."
 	@$(MAKE) code-checks CMD='cd frontend && pnpm audit --audit-level=moderate'
 

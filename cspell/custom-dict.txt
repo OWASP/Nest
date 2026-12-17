@@ -37,6 +37,7 @@ ICN
 Illia
 Ime
 Iyonsi
+Juicet
 Kateryna
 Kerlyn
 Keshav
@@ -90,6 +91,7 @@ acodec
 agentic
 ahmedxgouda
 algoliasearch
+anb
 ansa
 apexcharts
 apk
@@ -102,6 +104,7 @@ asvs
 atheris
 attisdropped
 bangbang
+binsh
 boardofdirectors
 bsky
 carryforward
@@ -133,8 +136,6 @@ ephemerals
 euo
 facebookexternalhit
 fdp
-fossology
-fossologyscanner
 fpr
 gamesec
 geocoders
@@ -198,7 +199,6 @@ nestbot
 ngx
 nohup
 noinput
-nomos
 nosniff
 notab
 nspname
@@ -209,6 +209,7 @@ opencre
 openstreetmap
 owasppcitoolkit
 owtf
+pango
 pdfgen
 pdfium
 pentest
@@ -234,6 +235,7 @@ replicationgroup
 repositorycontributor
 requirepass
 rhysd
+rootfs
 rqworker
 rsc
 rudransh
