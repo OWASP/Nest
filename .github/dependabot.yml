@@ -8,6 +8,7 @@ multi-ecosystem-groups:
     schedule:
       day: thursday
       interval: weekly
+    target-branch: main
 
 # HashiCorp release keys were compromised, so hashicorp/* updates are blocked:
 # https://www.aikido.dev/blog/stolen-hashicorp-release-keys-users-at-risk
@@ -57,7 +58,6 @@ updates:
     multi-ecosystem-group: e2e
     patterns:
       - '*'
-    target-branch: main
 
   - package-ecosystem: docker-compose
     cooldown:
@@ -115,7 +115,6 @@ updates:
     multi-ecosystem-group: e2e
     patterns:
       - '*'
-    target-branch: main
 
   - package-ecosystem: pip
     cooldown:
