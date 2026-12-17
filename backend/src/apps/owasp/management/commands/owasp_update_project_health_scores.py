@@ -1,6 +1,7 @@
 """A command to update OWASP project health metrics scores."""
 
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
 
 from apps.owasp.models.project_health_metrics import ProjectHealthMetrics
 from apps.owasp.models.project_health_requirements import ProjectHealthRequirements
@@ -82,10 +83,23 @@ class Command(BaseCommand):
             metric.score = score
             project_health_metrics.append((metric, metric.nest_updated_at))
 
-        for metric, expected_updated_at in project_health_metrics:
-            ProjectHealthMetrics.objects.filter(
-                id=metric.id,
-                score__isnull=True,
-                nest_updated_at=expected_updated_at,
-            ).update(score=metric.score)
+        with transaction.atomic():
+            for metric, expected_updated_at in project_health_metrics:
+                updated = ProjectHealthMetrics.objects.filter(
+                    id=metric.id,
+                    score__isnull=True,
+                    nest_updated_at=expected_updated_at,
+                ).update(score=metric.score)
+                if (
+                    not updated
+                    and ProjectHealthMetrics.objects.filter(
+                        id=metric.id,
+                        score__isnull=True,
+                    ).exists()
+                ):
+                    msg = (
+                        f"Project health metrics for {metric.project.name} changed concurrently "
+                        "before scoring completed."
+                    )
+                    raise CommandError(msg)
         self.stdout.write(self.style.SUCCESS("Updated project health scores successfully."))

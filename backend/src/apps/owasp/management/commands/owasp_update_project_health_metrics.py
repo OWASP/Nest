@@ -2,6 +2,7 @@
 
 from django.core.management import call_command
 from django.core.management.base import BaseCommand
+from django.db import transaction
 from django.utils import timezone
 
 from apps.owasp.models.project import Project
@@ -35,9 +36,14 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         now = timezone.now()
         active_projects = Project.objects.filter(is_active=True).select_related("owasp_repository")
-        ProjectHealthMetrics.bulk_save(self.build_metrics(active_projects, now))
+        with transaction.atomic():
+            ProjectHealthMetrics.bulk_save(self.build_metrics(active_projects, now))
+            call_command(
+                "owasp_update_project_health_scores",
+                stdout=self.stdout,
+                stderr=self.stderr,
+            )
         self.stdout.write(self.style.SUCCESS("Evaluated projects health metrics successfully. "))
-        call_command("owasp_update_project_health_scores", stdout=self.stdout, stderr=self.stderr)
 
     def build_metrics(self, active_projects, now) -> list[ProjectHealthMetrics]:
         """Build health metrics instances for active projects."""

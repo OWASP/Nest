@@ -28,11 +28,15 @@ class TestUpdateProjectHealthMetricsCommand:
             patch(
                 "apps.owasp.management.commands.owasp_update_project_health_metrics.call_command"
             ) as call_command_patch,
+            patch(
+                "apps.owasp.management.commands.owasp_update_project_health_metrics.transaction.atomic"
+            ) as transaction_atomic_patch,
         ):
             self.mock_projects = projects_patch
             self.mock_existing_metrics = existing_metrics_patch
             self.mock_bulk_save = bulk_save_patch
             self.mock_call_command = call_command_patch
+            self.mock_transaction_atomic = transaction_atomic_patch
             yield
 
     @pytest.fixture
@@ -78,6 +82,7 @@ class TestUpdateProjectHealthMetricsCommand:
             call_command("owasp_update_project_health_metrics")
 
         self.mock_projects.return_value.select_related.assert_called_once_with("owasp_repository")
+        self.mock_transaction_atomic.assert_called_once_with()
         self.mock_bulk_save.assert_called_once()
         saved_metrics = self.mock_bulk_save.call_args[0][0]
         assert len(saved_metrics) == 1
@@ -115,6 +120,7 @@ class TestUpdateProjectHealthMetricsCommand:
             call_command("owasp_update_project_health_metrics")
 
         self.mock_existing_metrics.assert_called_once_with(nest_created_at__date=fixed_now.date())
+        self.mock_transaction_atomic.assert_called_once_with()
         self.mock_bulk_save.assert_called_once()
         saved_metrics = self.mock_bulk_save.call_args[0][0]
         assert saved_metrics == [existing_metric]
@@ -127,3 +133,19 @@ class TestUpdateProjectHealthMetricsCommand:
             stdout=ANY,
             stderr=ANY,
         )
+
+    def test_handle_does_not_report_success_when_scoring_fails(self, mock_project):
+        """Propagate scoring errors inside the atomic block without reporting success."""
+        self.mock_projects.return_value.select_related.return_value = [mock_project]
+        self.mock_existing_metrics.return_value = []
+        self.mock_call_command.side_effect = RuntimeError("scoring interrupted")
+
+        with (
+            patch("sys.stdout", new=self.stdout),
+            pytest.raises(RuntimeError, match="scoring interrupted"),
+        ):
+            call_command("owasp_update_project_health_metrics")
+
+        self.mock_transaction_atomic.assert_called_once_with()
+        self.mock_bulk_save.assert_called_once()
+        assert "Evaluated projects health metrics successfully." not in self.stdout.getvalue()

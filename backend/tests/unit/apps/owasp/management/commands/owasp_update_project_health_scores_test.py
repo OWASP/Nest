@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.utils import timezone
 
 from apps.owasp.management.commands.owasp_update_project_health_scores import Command
@@ -30,9 +31,13 @@ class TestUpdateProjectHealthMetricsScoreCommand:
             patch(
                 "apps.owasp.models.project_health_requirements.ProjectHealthRequirements.objects.all"
             ) as requirements_patch,
+            patch(
+                "apps.owasp.management.commands.owasp_update_project_health_scores.transaction.atomic"
+            ) as transaction_atomic_patch,
         ):
             self.mock_metrics = metrics_patch
             self.mock_requirements = requirements_patch
+            self.mock_transaction_atomic = transaction_atomic_patch
             yield
 
     def test_handle_successful_update(self):
@@ -148,3 +153,37 @@ class TestUpdateProjectHealthMetricsScoreCommand:
         call_command("owasp_update_project_health_scores", stdout=self.stdout)
 
         assert metric.score == MAX_SCORE
+
+    def test_handle_raises_when_concurrent_refresh_leaves_metric_pending(self):
+        """Raise CommandError if a concurrent refresh left the skipped metric unscored."""
+        project = Project(name="Test Project", level="lab")
+        metric = ProjectHealthMetrics(id=42, project=project)
+        requirements = ProjectHealthRequirements(level=project.level)
+        self.mock_metrics.return_value.select_related.return_value = [metric]
+        self.mock_requirements.return_value = [requirements]
+        self.mock_metrics.return_value.update.return_value = 0
+        self.mock_metrics.return_value.exists.return_value = True
+
+        with pytest.raises(
+            CommandError,
+            match="Project health metrics for Test Project changed concurrently",
+        ):
+            call_command("owasp_update_project_health_scores", stdout=self.stdout)
+
+        self.mock_transaction_atomic.assert_called_once_with()
+        assert "Updated project health scores successfully." not in self.stdout.getvalue()
+
+    def test_handle_succeeds_when_metric_already_scored_concurrently(self):
+        """Succeed when a skipped metric was already scored by another worker."""
+        project = Project(name="Test Project", level="lab")
+        metric = ProjectHealthMetrics(id=42, project=project)
+        requirements = ProjectHealthRequirements(level=project.level)
+        self.mock_metrics.return_value.select_related.return_value = [metric]
+        self.mock_requirements.return_value = [requirements]
+        self.mock_metrics.return_value.update.return_value = 0
+        self.mock_metrics.return_value.exists.return_value = False
+
+        call_command("owasp_update_project_health_scores", stdout=self.stdout)
+
+        self.mock_transaction_atomic.assert_called_once_with()
+        assert "Updated project health scores successfully." in self.stdout.getvalue()
