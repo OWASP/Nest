@@ -101,31 +101,35 @@ class _DestinationIndex:
         self._close_positions: list[int] = []
         self._spaces: list[int] = []
 
-        previous = ""
+        backslashes = 0
         for index in range(self._length):
             char = text[index]
             depth = self._depths[index]
-            if char.isspace():
-                self._spaces.append(index)
-            elif previous != "\\":
-                if char == "(":
-                    depth += 1
-                elif char == ")":
-                    self._closes.setdefault(depth, []).append(index)
-                    self._close_positions.append(index)
-                    depth -= 1
+            if char == "\\":
+                backslashes += 1
+            else:
+                escaped = backslashes % 2 == 1
+                backslashes = 0
+                if char.isspace():
+                    self._spaces.append(index)
+                elif not escaped:
+                    if char == "(":
+                        depth += 1
+                    elif char == ")":
+                        self._closes.setdefault(depth, []).append(index)
+                        self._close_positions.append(index)
+                        depth -= 1
             self._depths[index + 1] = depth
-            previous = char
 
     def end(self, start: int) -> tuple[int | None, int]:
         """Return where the destination at start ends and how far the search reached.
 
         The destination ends at the parenthesis that closes it, so parentheses
-        inside the URL stay part of it while they are balanced. Escaped
-        parentheses are part of the URL too and leave the depth alone. A
-        destination that is never closed ends at the first parenthesis, which is
-        where it ended before; a destination that reaches a space with a closing
-        parenthesis still ahead is not a link.
+        inside the URL stay part of it while they are balanced. A parenthesis
+        with an odd number of backslashes in front of it is escaped, stays part of
+        the URL, and leaves the depth alone. A destination that is never closed
+        ends at the first parenthesis, which is where it ended before; one that
+        reaches a space before the parenthesis that would close it is not a link.
 
         Args:
             start (int): Index of the first character of the destination.
@@ -149,7 +153,7 @@ class _DestinationIndex:
             first_close = None
         if stop == self._length:
             return first_close, stop
-        if first_close is None or self._first(self._close_positions, stop) is not None:
+        if first_close is None or close is not None:
             return None, stop
         return first_close, stop
 
