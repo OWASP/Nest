@@ -93,12 +93,16 @@ for (const organization of ['owasp', 'OwAsP']) {
 test('should open the organization from a lowercase repository URL', async ({ page }) => {
   await page.goto('/organizations/owasp/repositories/Nest')
   await expect(page.getByRole('heading', { name: 'Nest', exact: true })).toBeVisible()
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    'href',
+    'https://nest.owasp.org/organizations/OWASP/repositories/nest'
+  )
 
   await page
     .getByRole('navigation', { name: 'breadcrumb' })
-    .locator('a[href="/organizations/owasp" i]')
+    .locator('a[href="/organizations/OWASP"]')
     .click()
-  await expect(page).toHaveURL(/\/organizations\/owasp$/i)
+  await expect(page).toHaveURL(/\/organizations\/OWASP$/)
   await expect(page.getByRole('heading', { name: 'OWASP', exact: true })).toBeVisible()
   await expect(page.getByText('@OWASP', { exact: true })).toBeVisible()
 })

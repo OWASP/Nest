@@ -14,7 +14,7 @@ function buildBreadcrumbItems(
 ): BreadcrumbItem[] {
   const registeredMap = new Map<string, BreadcrumbItem>()
   for (const item of registeredItems) {
-    registeredMap.set(item.path, item)
+    registeredMap.set(item.path.toLowerCase(), item)
   }
 
   const items: BreadcrumbItem[] = [registeredMap.get('/') ?? { title: 'Home', path: '/' }]
@@ -33,7 +33,7 @@ function buildBreadcrumbItems(
       continue
     }
 
-    const registeredItem = registeredMap.get(currentPath)
+    const registeredItem = registeredMap.get(currentPath.toLowerCase())
     if (registeredItem) {
       items.push(registeredItem)
     } else if (UUID_PATTERN.test(segment)) {

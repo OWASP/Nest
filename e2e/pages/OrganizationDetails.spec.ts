@@ -89,6 +89,12 @@ test('should display organization activity for a mixed-case login', async ({ pag
 
   const main = page.getByRole('main')
   await expect(main.getByRole('heading', { name: 'OWASP', exact: true })).toBeVisible()
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    'href',
+    'https://nest.owasp.org/organizations/OWASP'
+  )
+  const jsonLdText = await page.locator('#organization-structured-data').textContent()
+  expect(JSON.parse(jsonLdText ?? '{}').url).toBe('https://nest.owasp.org/organizations/OWASP')
   await expect(main.getByTestId('contributor-link').first()).toBeVisible()
   await expect(main.locator('a[href*="/issues/"]').first()).toBeVisible()
   await expect(main.locator('a[href*="/pull/"]').first()).toBeVisible()
