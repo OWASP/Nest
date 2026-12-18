@@ -1,9 +1,11 @@
 """Nest user GraphQL Mutations."""
 
 import logging
+import uuid
 
 import strawberry
 from django.contrib.auth import login, logout
+from django.db import IntegrityError
 from github import Github
 from github.AuthenticatedUser import AuthenticatedUser
 from github.GithubException import BadCredentialsException
@@ -71,13 +73,101 @@ class UserMutations:
                     ok=False,
                 )
 
-            nest_user, _ = User.objects.get_or_create(
-                defaults={
-                    "email": gh_user_email,
-                    "github_user": github_user,
-                },
-                username=gh_user.login,
-            )
+            nest_user = User.objects.filter(github_user=github_user).first()
+            if nest_user is None:
+                nest_user, created = User.objects.get_or_create(
+                    defaults={
+                        "email": gh_user_email,
+                        "github_user": github_user,
+                    },
+                    username=gh_user.login,
+                )
+                if (
+                    not created
+                    and nest_user.github_user_id is not None
+                    and nest_user.github_user_id != github_user.id
+                ):
+                    logger.warning(
+                        "Username %s is already linked to a different GitHub user; "
+                        "creating fallback user for GitHub user %s.",
+                        gh_user.login,
+                        github_user.id,
+                    )
+                    fallback_username = f"{gh_user.login}_{github_user.id}"
+                    if User.objects.filter(username=fallback_username).exists():
+                        fallback_username = (
+                            f"{gh_user.login}_{github_user.id}_{uuid.uuid4().hex[:8]}"
+                        )
+                    try:
+                        nest_user = User.objects.create(
+                            email=gh_user_email,
+                            github_user=github_user,
+                            username=fallback_username,
+                        )
+                        created = True
+                    except IntegrityError:
+                        existing_user = User.objects.filter(github_user=github_user).first()
+                        if existing_user is not None:
+                            nest_user = existing_user
+                            created = False
+                        else:
+                            try:
+                                nest_user = User.objects.create(
+                                    email=gh_user_email,
+                                    github_user=github_user,
+                                    username=(
+                                        f"{gh_user.login}_{github_user.id}_{uuid.uuid4().hex[:8]}"
+                                    ),
+                                )
+                                created = True
+                            except IntegrityError:
+                                nest_user = User.objects.filter(github_user=github_user).first()
+                                if nest_user is None:
+                                    raise
+                                created = False
+            else:
+                created = False
+
+            if not created:
+                update_fields = []
+                original_username = nest_user.username
+                if nest_user.username != gh_user.login:
+                    if (
+                        not User.objects.filter(username=gh_user.login)
+                        .exclude(pk=nest_user.pk)
+                        .exists()
+                    ):
+                        nest_user.username = gh_user.login
+                        update_fields.append("username")
+                    else:
+                        logger.warning(
+                            "Cannot update username to %s for user %s: username already in use.",
+                            gh_user.login,
+                            nest_user.pk,
+                        )
+                if nest_user.email != gh_user_email:
+                    nest_user.email = gh_user_email
+                    update_fields.append("email")
+                if nest_user.github_user_id is None:
+                    nest_user.github_user = github_user
+                    update_fields.append("github_user")
+                if update_fields:
+                    try:
+                        nest_user.save(update_fields=update_fields)
+                    except IntegrityError:
+                        if "username" not in update_fields:
+                            raise
+                        logger.warning(
+                            "Cannot update username to %s for user %s: username already in use.",
+                            gh_user.login,
+                            nest_user.pk,
+                        )
+                        nest_user.username = original_username
+                        remaining_fields = [
+                            field for field in update_fields if field != "username"
+                        ]
+                        if remaining_fields:
+                            nest_user.save(update_fields=remaining_fields)
 
             # Log the user in and attach it to a session.
             # https://docs.djangoproject.com/en/5.2/topics/auth/default/#django.contrib.auth.login
