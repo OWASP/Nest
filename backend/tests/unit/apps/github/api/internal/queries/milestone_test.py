@@ -63,7 +63,7 @@ class TestMilestoneQuery:
             )
 
             get_queryset.filter.assert_any_call(author__login="user")
-            get_queryset.filter.assert_any_call(repository__organization__login="github")
+            get_queryset.filter.assert_any_call(repository__organization__login__iexact="github")
             assert isinstance(result, list)
 
     def test_recent_milestones_distinct(self):
@@ -103,7 +103,7 @@ class TestMilestoneQuery:
 
         assert isinstance(result, list)
         get_queryset.filter.assert_any_call(author__login="testuser")
-        get_queryset.filter.assert_any_call(repository__organization__login="owasp")
+        get_queryset.filter.assert_any_call(repository__organization__login__iexact="owasp")
         get_queryset.__getitem__.assert_called_with(slice(None, 10))
 
     def test_recent_milestones_invalid_limit(self):

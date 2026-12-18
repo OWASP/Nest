@@ -65,7 +65,7 @@ class TestReleaseQuery:
         result = ReleaseQuery().recent_releases(organization="owasp")
 
         assert result == [mock_release]
-        mock_queryset.filter.assert_called_with(repository__organization__login="owasp")
+        mock_queryset.filter.assert_called_with(repository__organization__login__iexact="owasp")
 
     @patch("apps.github.models.release.Release.objects")
     def test_recent_releases_distinct(self, mock_objects, mock_queryset, mock_release):

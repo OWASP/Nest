@@ -54,7 +54,7 @@ class PullRequestQuery:
             filters["author__login"] = login
 
         if organization:
-            filters["repository__organization__login"] = organization
+            filters["repository__organization__login__iexact"] = organization
 
         queryset = queryset.filter(**filters)
 

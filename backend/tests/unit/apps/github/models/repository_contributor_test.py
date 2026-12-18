@@ -396,5 +396,5 @@ class TestRepositoryContributor(TestCase):
             RepositoryContributor.get_top_contributors(organization="test-org")
             mock_queryset.select_related.assert_called_with("repository__organization")
             mock_after_select.filter.assert_called_once_with(
-                repository__organization__login="test-org"
+                repository__organization__login__iexact="test-org"
             )
