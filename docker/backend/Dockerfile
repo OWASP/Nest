@@ -2,7 +2,7 @@ ARG OWASP_GID=1000
 ARG OWASP_UID=1000
 
 # Shared builder setup for Production/Staging (builder-backend) and video (builder-video) images.
-FROM python:3.13.17-alpine3.23@sha256:df8241c52fff8aefebb789ce9e140fb20e9f1f1ff9e5bca28b2064831eb6ff04 AS builder-base
+FROM python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e AS builder-base
 
 ARG OWASP_GID
 ARG OWASP_UID
@@ -57,18 +57,32 @@ RUN ln -s . backend
 
 RUN find /home/owasp/.venv -depth -type d -name __pycache__ -exec rm -rf {} + && \
     find /home/owasp/.venv -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete && \
-    (find /home/owasp/.venv -depth -type d -name tests -exec rm -rf {} + 2>/dev/null || true)
+    (find /home/owasp/.venv -depth -type d -name tests -exec rm -rf {} + 2>/dev/null || true) && \
+    rm -rf /home/owasp/.venv/lib/python*/site-packages/pip \
+           /home/owasp/.venv/lib/python*/site-packages/pip-*.dist-info \
+           /home/owasp/.venv/bin/pip*
 
 # Runtime for Production/Staging backend.
-FROM python:3.13.17-alpine3.23@sha256:df8241c52fff8aefebb789ce9e140fb20e9f1f1ff9e5bca28b2064831eb6ff04 AS backend
+FROM python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e AS backend
 
 ARG OWASP_GID
 ARG OWASP_UID
 
 RUN apk --no-cache update && \
     apk --no-cache upgrade && \
-    apk --no-cache add make "postgresql16-client>=16.16-r0" && \
-    rm -rf /var/cache/apk/* /var/tmp/* /tmp/* && \
+    apk --no-cache add \
+        "busybox>=1.37.0-r31" \
+        "busybox-binsh>=1.37.0-r31" \
+        "ssl_client>=1.37.0-r31" \
+        "libcrypto3>=3.5.10-r0" \
+        "libssl3>=3.5.10-r0" \
+        "make>=4.4.1-r3" \
+        "postgresql16-client>=16.16-r0" \
+        "sqlite-libs>=3.54.1-r0" && \
+    rm -rf /usr/local/lib/python*/site-packages/pip \
+           /usr/local/lib/python*/site-packages/pip-*.dist-info \
+           /usr/local/bin/pip* \
+           /var/cache/apk/* /var/tmp/* /tmp/* && \
     addgroup -S -g ${OWASP_GID} owasp && \
     adduser -S -h /home/owasp -u ${OWASP_UID} -G owasp owasp
 
@@ -108,21 +122,40 @@ RUN ln -s . backend
 
 RUN find /home/owasp/.venv -depth -type d -name __pycache__ -exec rm -rf {} + && \
     find /home/owasp/.venv -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete && \
-    (find /home/owasp/.venv -depth -type d -name tests -exec rm -rf {} + 2>/dev/null || true)
+    (find /home/owasp/.venv -depth -type d -name tests -exec rm -rf {} + 2>/dev/null || true) && \
+    rm -rf /home/owasp/.venv/lib/python*/site-packages/pip \
+           /home/owasp/.venv/lib/python*/site-packages/pip-*.dist-info \
+           /home/owasp/.venv/bin/pip*
 
 # Runtime for video generation: ffmpeg for encoding and WeasyPrint libs for slide rendering.
-FROM python:3.13.17-alpine3.23@sha256:df8241c52fff8aefebb789ce9e140fb20e9f1f1ff9e5bca28b2064831eb6ff04 AS video
+FROM python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e AS video
 
 ARG OWASP_GID
 ARG OWASP_UID
 
 RUN apk --no-cache update && \
     apk --no-cache upgrade && \
-    apk --no-cache add ffmpeg make "postgresql16-client>=16.16-r0" \
-    # WeasyPrint dependencies: https://doc.courtbouillon.org/weasyprint/stable/first_steps.html
-    so:libfontconfig.so.1 so:libgobject-2.0.so.0 so:libharfbuzz-subset.so.0 \
-    so:libharfbuzz.so.0 so:libpango-1.0.so.0 so:libpangoft2-1.0.so.0 ttf-freefont && \
-    rm -rf /var/cache/apk/* /var/tmp/* /tmp/* && \
+    apk --no-cache add \
+        "busybox>=1.37.0-r31" \
+        "busybox-binsh>=1.37.0-r31" \
+        "ssl_client>=1.37.0-r31" \
+        "ffmpeg>=8.0.1-r1" \
+        "libcrypto3>=3.5.10-r0" \
+        "libssl3>=3.5.10-r0" \
+        "make>=4.4.1-r3" \
+        "postgresql16-client>=16.16-r0" \
+        "sqlite-libs>=3.54.1-r0" \
+        # WeasyPrint dependencies: https://doc.courtbouillon.org/weasyprint/stable/first_steps.html
+        "fontconfig>=2.17.1-r0" \
+        "glib>=2.86.5-r0" \
+        "harfbuzz>=12.2.0-r0" \
+        "harfbuzz-subset>=12.2.0-r0" \
+        "pango>=1.56.4-r0" \
+        "font-freefont>=20120503-r4" && \
+    rm -rf /usr/local/lib/python*/site-packages/pip \
+           /usr/local/lib/python*/site-packages/pip-*.dist-info \
+           /usr/local/bin/pip* \
+           /var/cache/apk/* /var/tmp/* /tmp/* && \
     addgroup -S -g ${OWASP_GID} owasp && \
     adduser -S -h /home/owasp -u ${OWASP_UID} -G owasp owasp
 
