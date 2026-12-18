@@ -34,28 +34,25 @@ Publishing does not start a Grafana ECS service. The task definition and service
 are configured separately, as are application OTLP settings and egress rules in #5406.
 The opt-in flag does not enable Terraform's `enable_observability` setting.
 
-## Grafana public URL (pending ingress)
+## Grafana HTTPS access
 
-Use a dedicated subdomain, for example `grafana.nest.owasp.dev` for staging.
-Set `dashboard_domain_name` to the hostname only. This configures Grafana's HTTPS
-root URL, domain, and secure session cookies; it does **not** create DNS, a
-certificate, or an ALB route. TLS must terminate at the ingress while the private
-container continues listening on HTTP port 3000.
+When observability is enabled and both the dashboard image and hostname are set,
+the live configuration adds a host rule to the existing HTTPS listener. Use a
+dedicated hostname such as `grafana.nest.owasp.dev`. The rule takes precedence
+over Nest's backend path rules. ECS registers Grafana's private task IP with the
+target group on port 3000. The ALB checks `/api/health` and its security group
+can reach that port on Grafana's security group.
 
-Before adding a shared-ALB route, resolve the listener-wide Content Security
-Policy in `infrastructure/modules/alb/main.tf`. It also applies to Grafana and
-differs from Grafana's documented policy (including script evaluation and blob
-styles). Browser compatibility is not yet verified. Do not weaken Nest's policy
-globally to make Grafana work. A separate ingress would need maintainer agreement
-on architecture and additional cost.
+The shared ACM certificate includes the Grafana hostname. Follow the
+[DNS setup](../../README.md) to publish its ACM validation CNAME and point the
+Grafana hostname at the ALB. Grafana uses the hostname for HTTPS links and secure
+session cookies. Keep the desired count at zero until credentials and DNS are ready.
 
-Remaining rollout work: agree on ingress/security policy, add HTTPS routing and
-scoped ALB security-group access, wire the verified image digest and settings into
-deployment, and verify login, datasource health, provisioned dashboards, and data
-persistence after a task restart in staging. Maintainers must supply the hostname,
-DNS/certificate setup, and externally managed SSM password parameter ARN. Keep
-the task count at zero until access is configured. App metrics export belongs to
-the separate metrics-wiring PR.
+The shared listener applies Nest's Content Security Policy to Grafana responses.
+Before rollout, test login, datasource queries and dashboard rendering in a browser
+and check the console for blocked scripts, styles or connections. Also verify
+persistence after a task restart. Release automation still needs to pass the
+verified image digest and environment settings to Terraform.
 
 ## Grafana runtime (draft)
 
@@ -82,8 +79,7 @@ design. It is not a backup strategy.
 
 The datasource uses VictoriaMetrics' private Cloud Map name, with security-group
 rules allowing Grafana to query the metrics port. No application OTLP settings
-are changed. No Grafana ingress is opened yet; ALB/HTTPS integration remains
-pending. Anonymous access and self-signup are disabled. Keep the service stopped
+are changed. Anonymous access and self-signup are disabled. Keep the service stopped
 until credentials and browser access are configured.
 
 ### Initial admin credentials
@@ -118,13 +114,13 @@ workflow still needs to pass the parameter ARN alongside the image settings.
 | Name | Version |
 | ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | ~> 1.17.0 |
-| <a name="requirement_aws"></a> [aws](#requirement\_aws) | ~> 6.71.0 |
+| <a name="requirement_aws"></a> [aws](#requirement\_aws) | ~> 6.73.0 |
 
 ## Providers
 
 | Name | Version |
 | ---- | ------- |
-| <a name="provider_aws"></a> [aws](#provider\_aws) | 6.71.0 |
+| <a name="provider_aws"></a> [aws](#provider\_aws) | 6.73.0 |
 
 ## Modules
 
@@ -159,8 +155,10 @@ No modules.
 | [aws_security_group.efs](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group) | resource |
 | [aws_security_group.grafana](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group) | resource |
 | [aws_security_group.vm](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group) | resource |
+| [aws_security_group_rule.alb_to_grafana](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group_rule) | resource |
 | [aws_security_group_rule.efs_from_grafana](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group_rule) | resource |
 | [aws_security_group_rule.efs_from_vm](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group_rule) | resource |
+| [aws_security_group_rule.grafana_from_alb](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group_rule) | resource |
 | [aws_security_group_rule.grafana_https](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group_rule) | resource |
 | [aws_security_group_rule.grafana_to_efs](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group_rule) | resource |
 | [aws_security_group_rule.grafana_to_metrics](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group_rule) | resource |
@@ -185,6 +183,7 @@ No modules.
 | <a name="input_dashboard_desired_count"></a> [dashboard\_desired\_count](#input\_dashboard\_desired\_count) | Dashboard task count (0 or 1). Keep zero until credentials and access are configured. | `number` | `0` | no |
 | <a name="input_dashboard_domain_name"></a> [dashboard\_domain\_name](#input\_dashboard\_domain\_name) | Public dashboard hostname, without scheme or path; null leaves public URL configuration unset. | `string` | `null` | no |
 | <a name="input_dashboard_image"></a> [dashboard\_image](#input\_dashboard\_image) | Digest-pinned dashboard image; null omits dashboard runtime resources. | `string` | `null` | no |
+| <a name="input_dashboard_load_balancer"></a> [dashboard\_load\_balancer](#input\_dashboard\_load\_balancer) | Target group and ALB security group for the optional Grafana HTTPS route. | <pre>object({<br/>    target_group_arn  = string<br/>    security_group_id = string<br/>  })</pre> | `null` | no |
 | <a name="input_desired_count"></a> [desired\_count](#input\_desired\_count) | The number of observability tasks to run (0 or 1; the current backend is a single-node store). | `number` | `1` | no |
 | <a name="input_environment"></a> [environment](#input\_environment) | The environment (e.g., staging, production). | `string` | n/a | yes |
 | <a name="input_image"></a> [image](#input\_image) | The observability backend container image (including digest). | `string` | n/a | yes |

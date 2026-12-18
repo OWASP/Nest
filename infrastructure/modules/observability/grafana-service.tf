@@ -1,5 +1,6 @@
 locals {
   dashboard_enabled = var.dashboard_image != null
+  dashboard_routed  = local.dashboard_enabled && var.dashboard_load_balancer != null
 
   dashboard_container_definition = {
     name      = "grafana"
@@ -109,6 +110,28 @@ resource "aws_security_group" "grafana" {
   tags        = var.common_tags
 }
 
+resource "aws_security_group_rule" "alb_to_grafana" {
+  count                    = local.dashboard_routed ? 1 : 0
+  type                     = "egress"
+  protocol                 = "tcp"
+  from_port                = 3000
+  to_port                  = 3000
+  security_group_id        = var.dashboard_load_balancer.security_group_id
+  source_security_group_id = aws_security_group.grafana[0].id
+  description              = "ALB requests to Grafana"
+}
+
+resource "aws_security_group_rule" "grafana_from_alb" {
+  count                    = local.dashboard_routed ? 1 : 0
+  type                     = "ingress"
+  protocol                 = "tcp"
+  from_port                = 3000
+  to_port                  = 3000
+  security_group_id        = aws_security_group.grafana[0].id
+  source_security_group_id = var.dashboard_load_balancer.security_group_id
+  description              = "Grafana requests from the ALB"
+}
+
 resource "aws_security_group_rule" "grafana_https" {
   count             = local.dashboard_enabled ? 1 : 0
   description       = "HTTPS for image pulls and CloudWatch Logs"
@@ -203,6 +226,14 @@ resource "aws_ecs_service" "grafana" {
     capacity_provider = "FARGATE"
     weight            = 1
   }
+  dynamic "load_balancer" {
+    for_each = var.dashboard_load_balancer[*]
+    content {
+      target_group_arn = load_balancer.value.target_group_arn
+      container_name   = "grafana"
+      container_port   = 3000
+    }
+  }
   network_configuration {
     assign_public_ip = false
     security_groups  = [aws_security_group.grafana[0].id]
@@ -217,6 +248,8 @@ resource "aws_ecs_service" "grafana" {
     aws_iam_role_policy_attachment.grafana_image_pull,
     aws_iam_role_policy.grafana_logs,
     aws_iam_role_policy.grafana_password,
+    aws_security_group_rule.alb_to_grafana,
+    aws_security_group_rule.grafana_from_alb,
     aws_security_group_rule.grafana_https,
     aws_security_group_rule.grafana_to_efs,
     aws_security_group_rule.efs_from_grafana,

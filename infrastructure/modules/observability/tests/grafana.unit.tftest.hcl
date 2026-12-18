@@ -242,3 +242,32 @@ run "grafana_pull_permissions_are_repository_scoped" {
     error_message = "Repository outputs must identify Grafana's release repository."
   }
 }
+
+run "grafana_alb_attachment" {
+  command = plan
+  variables {
+    dashboard_image = "example.com/grafana@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    dashboard_load_balancer = {
+      target_group_arn  = "arn:aws:elasticloadbalancing:us-east-2:123456789012:targetgroup/grafana/0123456789abcdef"
+      security_group_id = "sg-0123456789abcdef0"
+    }
+  }
+  override_resource {
+    target          = aws_security_group.grafana[0]
+    override_during = plan
+    values          = { id = "sg-0123456789abcdef1" }
+  }
+  assert {
+    condition = (
+      one(aws_ecs_service.grafana[0].load_balancer).target_group_arn == var.dashboard_load_balancer.target_group_arn &&
+      one(aws_ecs_service.grafana[0].load_balancer).container_name == local.dashboard_container_definition.name &&
+      one(aws_ecs_service.grafana[0].load_balancer).container_port == one(local.dashboard_container_definition.portMappings).containerPort &&
+      aws_security_group_rule.grafana_from_alb[0].source_security_group_id == var.dashboard_load_balancer.security_group_id &&
+      aws_security_group_rule.alb_to_grafana[0].security_group_id == var.dashboard_load_balancer.security_group_id &&
+      aws_security_group_rule.grafana_from_alb[0].security_group_id == aws_security_group.grafana[0].id &&
+      aws_security_group_rule.alb_to_grafana[0].source_security_group_id == aws_security_group.grafana[0].id &&
+      alltrue([for rule in [aws_security_group_rule.grafana_from_alb[0], aws_security_group_rule.alb_to_grafana[0]] : rule.protocol == "tcp" && rule.from_port == 3000 && rule.to_port == 3000])
+    )
+    error_message = "The ECS service must register the Grafana container and allow TCP port 3000 between the ALB and Grafana security groups."
+  }
+}

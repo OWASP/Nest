@@ -4,7 +4,7 @@ terraform {
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "~> 6.71.0"
+      version = "~> 6.73.0"
     }
     # tflint-ignore: terraform_unused_required_providers
     random = {
@@ -20,8 +20,9 @@ locals {
     ManagedBy   = "Terraform"
     Project     = var.project_name
   }
-  fixtures_bucket_name = coalesce(var.fixtures_bucket_name, "${var.project_name}-${var.environment}-fixtures")
-  observability_image  = regex("(?m)^FROM (victoriametrics/victoria-metrics:\\S+)", file("${path.root}/../../docker/victoriametrics/Dockerfile"))[0]
+  fixtures_bucket_name    = coalesce(var.fixtures_bucket_name, "${var.project_name}-${var.environment}-fixtures")
+  observability_image     = regex("(?m)^FROM (victoriametrics/victoria-metrics:\\S+)", file("${path.root}/../../docker/victoriametrics/Dockerfile"))[0]
+  grafana_routing_enabled = var.enable_observability && var.observability_dashboard_image != null && var.observability_dashboard_domain_name != null
 }
 
 module "alb" {
@@ -32,6 +33,7 @@ module "alb" {
   domain_name           = var.domain_name
   environment           = var.environment
   frontend_port         = 3000
+  grafana_domain_name   = local.grafana_routing_enabled ? var.observability_dashboard_domain_name : null
   project_name          = var.project_name
   public_subnet_ids     = module.networking.public_subnet_ids
   static_s3_bucket_name = module.storage.static_s3_bucket_name
@@ -71,16 +73,17 @@ module "backend" {
 module "cache" {
   source = "../modules/cache"
 
-  common_tags           = local.common_tags
-  environment           = var.environment
-  kms_key_arn           = module.kms.key_arn
-  project_name          = var.project_name
-  redis_engine_version  = var.redis_engine_version
-  redis_node_type       = var.redis_node_type
-  redis_num_cache_nodes = var.redis_num_cache_nodes
-  redis_port            = var.redis_port
-  security_group_ids    = [module.security.redis_sg_id]
-  subnet_ids            = module.networking.private_subnet_ids
+  common_tags                    = local.common_tags
+  environment                    = var.environment
+  kms_key_arn                    = module.kms.key_arn
+  project_name                   = var.project_name
+  redis_engine_version           = var.redis_engine_version
+  redis_node_type                = var.redis_node_type
+  redis_num_cache_nodes          = var.redis_num_cache_nodes
+  redis_port                     = var.redis_port
+  secret_recovery_window_in_days = var.secret_recovery_window_in_days
+  security_group_ids             = [module.security.redis_sg_id]
+  subnet_ids                     = module.networking.private_subnet_ids
 }
 
 module "database" {
@@ -199,6 +202,11 @@ module "observability" {
   project_name                           = var.project_name
   subnet_ids                             = module.networking.private_subnet_ids
   vpc_id                                 = module.networking.vpc_id
+
+  dashboard_load_balancer = local.grafana_routing_enabled ? {
+    target_group_arn  = module.alb.grafana_target_group_arn
+    security_group_id = module.security.alb_sg_id
+  } : null
 }
 
 module "parameters" {
@@ -225,6 +233,21 @@ module "parameters" {
   project_name                  = var.project_name
   redis_password_arn            = module.cache.redis_password_arn
   slack_bot_token_suffix        = var.slack_bot_token_suffix
+}
+
+module "secrets" {
+  source = "../modules/secrets"
+
+  common_tags                    = local.common_tags
+  django_secret_key              = module.parameters.django_secret_key
+  enable_additional_secrets      = var.enable_additional_parameters
+  environment                    = var.environment
+  external_secret_values         = module.parameters.external_secret_values
+  kms_key_arn                    = module.kms.key_arn
+  nextauth_secret                = module.parameters.nextauth_secret
+  project_name                   = var.project_name
+  secret_recovery_window_in_days = var.secret_recovery_window_in_days
+  slack_bot_token_suffix         = var.slack_bot_token_suffix
 }
 
 module "security" {

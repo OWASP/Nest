@@ -4,7 +4,7 @@ terraform {
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "~> 6.71.0"
+      version = "~> 6.73.0"
     }
     random = {
       source  = "hashicorp/random"
@@ -57,7 +57,8 @@ resource "random_id" "suffix" {
 }
 
 resource "aws_acm_certificate" "main" {
-  domain_name = var.domain_name
+  domain_name               = var.domain_name
+  subject_alternative_names = var.grafana_domain_name == null ? [] : [var.grafana_domain_name]
   tags = merge(var.common_tags, {
     Name = "${var.project_name}-${var.environment}-alb-cert"
   })
@@ -128,6 +129,40 @@ resource "aws_lb_listener" "https" {
   default_action {
     target_group_arn = aws_lb_target_group.frontend.arn
     type             = "forward"
+  }
+}
+
+resource "aws_lb_listener_rule" "grafana_https" {
+  count        = var.grafana_domain_name == null ? 0 : 1
+  listener_arn = aws_lb_listener.https.arn
+  priority     = 50
+  tags         = var.common_tags
+
+  condition {
+    host_header {
+      values = [var.grafana_domain_name]
+    }
+  }
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.grafana[0].arn
+  }
+}
+
+resource "aws_lb_target_group" "grafana" {
+  count                = var.grafana_domain_name == null ? 0 : 1
+  name                 = "${var.project_name}-${var.environment}-grafana-tg"
+  target_type          = "ip"
+  vpc_id               = var.vpc_id
+  port                 = 3000
+  protocol             = "HTTP"
+  deregistration_delay = 30
+  tags                 = var.common_tags
+
+  health_check {
+    path    = "/api/health"
+    matcher = "200"
   }
 }
 

@@ -63,6 +63,15 @@ variable "dashboard_domain_name" {
   }
 }
 
+variable "dashboard_load_balancer" {
+  description = "Target group and ALB security group for the optional Grafana HTTPS route."
+  type = object({
+    target_group_arn  = string
+    security_group_id = string
+  })
+  default = null
+}
+
 variable "dashboard_image" {
   description = "Digest-pinned dashboard image; null omits dashboard runtime resources."
   type        = string
