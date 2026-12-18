@@ -1,0 +1,233 @@
+name: Manage stale issues and pull requests
+
+on:
+  schedule:
+    - cron: 30 1 * * *
+
+permissions: {}
+
+concurrency:
+  group: stale
+
+env:
+  STALE_AFTER_DAYS: 60
+  ISSUE_CLOSE_AFTER_DAYS: 30
+  STALE_LABEL: stale
+
+jobs:
+  manage-stale:
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    runs-on: ubuntu-26.04-arm
+    steps:
+      - name: Warn about inactive issues and pull requests and close stale issues
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+        with:
+          script: |
+            const repo = context.repo;
+            const day = 24 * 60 * 60 * 1000;
+            const now = Date.now();
+            const staleAfterDays = Number(process.env.STALE_AFTER_DAYS);
+            const closeAfterDays = Number(process.env.ISSUE_CLOSE_AFTER_DAYS);
+            const staleCutoff = now - staleAfterDays * day;
+            const closeCutoff = now - closeAfterDays * day;
+            const staleLabel = process.env.STALE_LABEL.toLowerCase();
+            const bot = 'github-actions[bot]';
+            const codeOwnersByRef = new Map();
+            const findStaleLabel = (item) => item.labels.find(
+              ({ name }) => name.toLowerCase() === staleLabel
+            )?.name;
+            const codeOwnerWildcards = new Map([
+              ['**/', '(?:.*/)?'], ['**', '.*'], ['*', '[^/]*'], ['?', '[^/]'],
+            ]);
+
+            function codeOwnerPattern(pattern) {
+              const path = pattern.replace(/^\//, '');
+              const rooted = pattern.startsWith('/') || path.replace(/\/$/, '').includes('/');
+              const parts = path.split(/(\*\*\/|\*\*|\*|\?)/);
+              const expression = parts.map((part) => codeOwnerWildcards.get(part) ?? RegExp.escape(part)).join('');
+              const suffix = path.endsWith('/') ? '' : parts.length === 1 ? '(?:/|$)' : '$';
+              return new RegExp(`${rooted ? '^' : '(?:^|/)'}${expression}${suffix}`);
+            }
+
+            async function codeOwners(ref) {
+              if (codeOwnersByRef.has(ref)) {
+                return codeOwnersByRef.get(ref);
+              }
+
+              for (const path of ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS']) {
+                try {
+                  const { data } = await github.rest.repos.getContent({ ...repo, path, ref });
+                  const rules = Buffer.from(data.content, 'base64').toString('utf8')
+                    .split(/\r?\n/)
+                    .map((line) => line.split('#')[0].trim())
+                    .filter(Boolean)
+                    .map((line) => {
+                      const [pattern, ...owners] = line.split(/\s+/);
+                      return {
+                        pattern: codeOwnerPattern(pattern),
+                        owners: owners.filter((owner) => owner.startsWith('@')),
+                      };
+                    });
+                  codeOwnersByRef.set(ref, rules);
+                  return rules;
+                } catch (error) {
+                  if (error.status !== 404) {
+                    throw error;
+                  }
+                }
+              }
+
+              codeOwnersByRef.set(ref, []);
+              return [];
+            }
+
+            async function pullRequestRecipients(pull) {
+              const recipients = new Set([
+                ...(pull.requested_reviewers ?? []).map(({ login }) => `@${login}`),
+                ...(pull.requested_teams ?? []).map(({ slug }) => `@${repo.owner}/${slug}`),
+              ]);
+              if (pull.user?.type === 'User') {
+                recipients.add(`@${pull.user.login}`);
+              }
+              const rules = await codeOwners(pull.base.sha);
+              if (rules.length) {
+                const files = await github.paginate(github.rest.pulls.listFiles, {
+                  ...repo,
+                  pull_number: pull.number,
+                  per_page: 100,
+                });
+                for (const { filename, previous_filename } of files) {
+                  for (const path of [filename, previous_filename].filter(Boolean)) {
+                    const rule = rules.findLast(({ pattern }) => pattern.test(path));
+                    rule?.owners.forEach((owner) => recipients.add(owner));
+                  }
+                }
+              }
+              return [...recipients].join(' ');
+            }
+
+            let writes = 0;
+            async function write(method, params) {
+              writes += 1;
+              await method(params);
+            }
+
+            async function processItem(item) {
+              const issue = { ...repo, issue_number: item.number };
+              const pull = Boolean(item.pull_request);
+              const marker = pull ? '<!-- stale-pull-request-reminder -->' : '<!-- stale-issue-reminder -->';
+              const getItem = pull
+                ? () => github.rest.pulls.get({ ...repo, pull_number: item.number })
+                : () => github.rest.issues.get(issue);
+              const { data: current } = await getItem();
+              if (current.state !== 'open' || current.locked) {
+                return;
+              }
+
+              const label = findStaleLabel(current);
+              if (label) {
+                const events = await github.paginate(github.rest.issues.listEvents, {
+                  ...issue,
+                  per_page: 100,
+                });
+                const applied = events.findLast(({ event, label }) =>
+                  event === 'labeled' && label?.name.toLowerCase() === staleLabel
+                );
+                if (!applied) {
+                  return;
+                }
+                const labeledAt = Date.parse(applied.created_at);
+                const comments = await github.paginate(github.rest.issues.listComments, {
+                  ...issue,
+                  per_page: 100,
+                  since: new Date(labeledAt - 1000).toISOString(),
+                });
+                const reminder = comments.findLast((comment) =>
+                  comment.user?.login === bot && comment.body?.startsWith(marker) &&
+                  Date.parse(comment.created_at) >= labeledAt
+                );
+                const newComment = comments.some((comment) =>
+                  comment.user?.login !== bot && Date.parse(comment.updated_at ?? comment.created_at) >= labeledAt
+                );
+                const lastBotUpdate = reminder ? Date.parse(reminder.updated_at ?? reminder.created_at) : labeledAt;
+                // Re-fetch after reading the history so activity during this run can prevent closure.
+                const { data: latest } = await getItem();
+                if (latest.state !== 'open' || latest.locked || !findStaleLabel(latest)) {
+                  return;
+                }
+                if (newComment || Date.parse(latest.updated_at) > lastBotUpdate) {
+                  try {
+                    await write(github.rest.issues.removeLabel, { ...issue, name: label });
+                  } catch (error) {
+                    if (error.status !== 404) {
+                      throw error;
+                    }
+                  }
+                  return;
+                }
+                if (applied.actor?.login !== bot) {
+                  return;
+                }
+                if (reminder) {
+                  if (!pull && Date.parse(reminder.created_at) <= closeCutoff) {
+                    await write(github.rest.issues.update, { ...issue, state: 'closed', state_reason: 'not_planned' });
+                    await write(github.rest.issues.createComment, {
+                      ...issue,
+                      body: `This issue was closed after ${closeAfterDays} days without activity following the stale warning. If it is still relevant, please comment with an update so a maintainer can reopen it.`,
+                    });
+                  }
+                  return;
+                }
+                // A previous run applied the label but could not post the warning.
+              } else if (Date.parse(current.updated_at) > staleCutoff) {
+                return;
+              }
+
+              let warning;
+              if (pull) {
+                warning = [
+                  await pullRequestRecipients(current),
+                  `This pull request has had no activity for ${staleAfterDays} days.`,
+                  'Please share an update or let us know what is needed to move it forward. The stale label will be removed when activity resumes.',
+                ];
+              } else {
+                warning = [
+                  `This issue has had no activity for ${staleAfterDays} days. Please comment with an update if it is still relevant.`,
+                  `New activity removes the stale label. This issue will close after another ${closeAfterDays} days without activity.`,
+                ];
+              }
+              if (!label) {
+                await write(github.rest.issues.addLabels, { ...issue, labels: [staleLabel] });
+              }
+              await write(github.rest.issues.createComment, {
+                ...issue,
+                body: [marker, ...warning].filter(Boolean).join('\n\n'),
+              });
+            }
+
+            const items = await github.paginate(github.rest.issues.listForRepo, {
+              ...repo,
+              state: 'open',
+              sort: 'updated',
+              direction: 'asc',
+              per_page: 100,
+            });
+            for (const item of items) {
+              // Each item needs at most two writes. Leave any backlog for the next scheduled run.
+              if (writes >= 199) {
+                core.info('Reached the per-run write limit.');
+                break;
+              }
+              if (item.locked || (!findStaleLabel(item) && Date.parse(item.updated_at) > staleCutoff)) {
+                continue;
+              }
+              try {
+                await processItem(item);
+              } catch (error) {
+                core.setFailed(`#${item.number}: ${error.message}`);
+              }
+            }
+    timeout-minutes: 10
