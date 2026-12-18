@@ -4,6 +4,7 @@ import { useSearchPage } from 'hooks/useSearchPage'
 import React, { useState } from 'react'
 import { FaGithub, FaWandMagicSparkles } from 'react-icons/fa6'
 import type { Issue } from 'types/issue'
+import { RECENT_SEARCH_STORAGE_KEYS } from 'utils/searchConstants'
 import { getFilteredIcons } from 'utils/utility'
 import Card from 'components/Card'
 import DialogComp from 'components/Modal'
@@ -72,6 +73,7 @@ const ContributePage = () => {
   return (
     <SearchPageLayout
       currentPage={currentPage}
+      storageKey={RECENT_SEARCH_STORAGE_KEYS.issues}
       empty="No issues found"
       indexName="issues"
       isLoaded={isLoaded}
