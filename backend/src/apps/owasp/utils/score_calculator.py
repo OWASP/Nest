@@ -168,18 +168,29 @@ class ContributionScoreCalculator:
         start_date: date | None = None,
         end_date: date | None = None,
     ) -> int:
-        """Count completed issues created by user."""
+        """Count completed issues created by user.
+
+        Args:
+            user (User): The user.
+            start_date (date, optional): Start date filter. Defaults to None.
+            end_date (date, optional): End date filter. Defaults to None.
+
+        Returns:
+            int: Count of completed issues.
+
+        """
         query = Issue.objects.filter(
             author=user,
             state_reason=Issue.StateReason.COMPLETED,
+            closed_at__isnull=False,
             repository__is_fork=False,
             repository__organization__is_owasp_related_organization=True,
         )
 
         if start_date:
-            query = query.filter(created_at__date__gte=start_date)
+            query = query.filter(closed_at__date__gte=start_date)
         if end_date:
-            query = query.filter(created_at__date__lte=end_date)
+            query = query.filter(closed_at__date__lte=end_date)
 
         return query.count()
 
@@ -222,6 +233,7 @@ class ContributionScoreCalculator:
 
         issue_authors = Issue.objects.filter(
             state_reason=Issue.StateReason.COMPLETED,
+            closed_at__isnull=False,
             repository__is_fork=False,
             repository__organization__is_owasp_related_organization=True,
         ).values("author_id")
@@ -268,6 +280,7 @@ class ContributionScoreCalculator:
         issue_completed_counts: dict[int, int] = dict(
             Issue.objects.filter(
                 state_reason=Issue.StateReason.COMPLETED,
+                closed_at__isnull=False,
                 repository__is_fork=False,
                 repository__organization__is_owasp_related_organization=True,
             )

@@ -1,4 +1,4 @@
-FROM node:24.21-alpine3.24@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1 AS base
+FROM node:24.22-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS base
 
 # Install dependencies and build the project.
 FROM base AS builder
@@ -24,7 +24,7 @@ RUN mkdir -p ${APK_CACHE_DIR} && \
 
 RUN --mount=type=cache,target=${APK_CACHE_DIR} \
     apk --no-cache update && \
-    apk --no-cache add libc6-compat
+    apk --no-cache add "libc6-compat>=1.1.0-r4"
 
 WORKDIR /app
 
@@ -53,14 +53,21 @@ RUN --mount=type=secret,id=RELEASE_VERSION \
     pnpm run build
 
 # Production image: Alpine OS + Node binary only (no npm/corepack/yarn).
-FROM alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6 AS runner
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS runner
 
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
 
 # libstdc++ is required by the Node binary (ldd); busybox wget/shell cover ECS health checks.
+# Package floors clear Alpine 3.24 fixes for CVE-2026-140044 and the OpenSSL 3.5.9 advisories.
 RUN apk --no-cache upgrade && \
-    apk --no-cache add libstdc++=15.2.0-r5 && \
+    apk --no-cache add \
+        "busybox>=1.37.0-r32" \
+        "busybox-binsh>=1.37.0-r32" \
+        "ssl_client>=1.37.0-r32" \
+        "libcrypto3>=3.5.9-r2" \
+        "libssl3>=3.5.9-r2" \
+        "libstdc++>=15.2.0-r5" && \
     addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 -G nodejs nextjs && \
     rm -rf /var/cache/apk/* /var/tmp/* /tmp/*

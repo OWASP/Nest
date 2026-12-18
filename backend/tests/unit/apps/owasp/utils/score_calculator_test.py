@@ -184,6 +184,7 @@ class TestContributionScoreCalculator:
         mock_issue.objects.filter.assert_called_once_with(
             author=user,
             state_reason=mock_issue.StateReason.COMPLETED,
+            closed_at__isnull=False,
             repository__is_fork=False,
             repository__organization__is_owasp_related_organization=True,
         )
@@ -194,8 +195,8 @@ class TestContributionScoreCalculator:
         end = date(2026, 2, 1)
         calc.count_completed_issues(user, start_date=start, end_date=end)
         assert mock_qs.filter.call_args_list == [
-            call(created_at__date__gte=start),
-            call(created_at__date__lte=end),
+            call(closed_at__date__gte=start),
+            call(closed_at__date__lte=end),
         ]
 
     @pytest.mark.parametrize(
@@ -203,7 +204,7 @@ class TestContributionScoreCalculator:
         [
             ("count_merged_pull_requests", "PullRequest", "merged_at"),
             ("count_opened_pull_requests", "PullRequest", "created_at"),
-            ("count_completed_issues", "Issue", "created_at"),
+            ("count_completed_issues", "Issue", "closed_at"),
         ],
     )
     @patch.object(ContributionScoreCalculator, "load_scoring_weights", return_value={})
@@ -312,6 +313,16 @@ class TestContributionScoreCalculator:
         mock_bulk_save_model.bulk_save.assert_called_once_with(
             ContributionScore, ANY, fields=["value", "tier", "nest_updated_at"]
         )
+        expected_issue_filter = call(
+            state_reason=mock_issue.StateReason.COMPLETED,
+            closed_at__isnull=False,
+            repository__is_fork=False,
+            repository__organization__is_owasp_related_organization=True,
+        )
+        assert mock_issue.objects.filter.call_args_list == [
+            expected_issue_filter,
+            expected_issue_filter,
+        ]
         assert mock_cert_class.issue_certificate.call_count == 2
 
     @patch("django.db.transaction.Atomic.__enter__", return_value=None)
