@@ -8,6 +8,7 @@ from lxml.etree import ParserError
 from requests.exceptions import RequestException
 
 from apps.common.constants import OWASP_NEWS_URL
+from apps.slack.common import text as slack_text
 from apps.slack.utils import (
     escape,
     format_links_for_slack,
@@ -157,6 +158,30 @@ class TestFormatLinksForSlack:
     def test_format_links_for_slack_keeps_parentheses_in_urls(self, input_text, expected_output):
         """Test URLs with balanced parentheses keep their full destination."""
         assert format_links_for_slack(input_text) == expected_output
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "[x](" * 200 + ")",
+            "[x](" * 200 + ")" * 200,
+            "[x](" * 200 + ") " + "[x](" * 200 + ")",
+            "[x](" * 200 + " " + ")" * 200,
+        ],
+    )
+    def test_format_links_for_slack_scans_text_once(self, text, mocker):
+        """Test malformed links do not make the formatter rescan the text."""
+        scanned = []
+        find_destination_end = slack_text._find_destination_end
+
+        def counting_find_destination_end(source: str, start: int) -> tuple[int | None, int]:
+            end, stop = find_destination_end(source, start)
+            scanned.append(stop - start)
+            return end, stop
+
+        mocker.patch.object(slack_text, "_find_destination_end", counting_find_destination_end)
+        format_links_for_slack(text)
+
+        assert sum(scanned) <= len(text)
 
 
 class TestGetText:
