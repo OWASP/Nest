@@ -17,6 +17,7 @@ SLACK_SECTION_TEXT_LIMIT = 3000
 ALERT_SECTION_HEADROOM = 100
 ALERT_SECTION_BUDGET = SLACK_SECTION_TEXT_LIMIT - ALERT_SECTION_HEADROOM
 SLACK_LINK_PATTERN = re.compile(r"<(https?://[^|]+)\|([^>]+)>")
+MARKDOWN_LINK_START_PATTERN = re.compile(r"\[([^\]]+)\]\(")
 
 
 def escape(content: str) -> str:
@@ -35,6 +36,10 @@ def escape(content: str) -> str:
 def format_links_for_slack(text: str) -> str:
     """Convert Markdown links to Slack markdown link format.
 
+    Link destinations may contain balanced parentheses, so each destination is
+    scanned up to its matching closing parenthesis instead of stopping at the first
+    one, which would truncate URLs such as ``.../Function_(mathematics)``.
+
     Args:
         text (str): The input text that may include Markdown links.
 
@@ -45,8 +50,61 @@ def format_links_for_slack(text: str) -> str:
     if not text:
         return text
 
-    markdown_link_pattern = re.compile(r"\[([^\]]+)\]\((https?://[^\s)]+)\)")
-    return markdown_link_pattern.sub(r"<\2|\1>", text)
+    formatted: list[str] = []
+    position = 0
+
+    for match in MARKDOWN_LINK_START_PATTERN.finditer(text):
+        if match.start() < position:
+            continue
+
+        destination_start = match.end()
+        destination_end = _find_destination_end(text, destination_start)
+        if destination_end is None:
+            continue
+
+        destination = text[destination_start:destination_end]
+        scheme, separator, rest = destination.partition("://")
+        if scheme not in {"http", "https"} or not separator or not rest:
+            continue
+
+        formatted.append(text[position : match.start()])
+        formatted.append(f"<{destination}|{match.group(1)}>")
+        position = destination_end + 1
+
+    formatted.append(text[position:])
+
+    return "".join(formatted)
+
+
+def _find_destination_end(text: str, start: int) -> int | None:
+    """Return the index of the parenthesis that closes a link destination.
+
+    Parentheses inside the destination belong to the URL while they are balanced,
+    which keeps URLs such as ``.../Function_(mathematics)`` whole.
+
+    Args:
+        text (str): The text that contains the link.
+        start (int): Index of the first character of the destination.
+
+    Returns:
+        int | None: Index of the closing parenthesis, or None when the destination is
+            not closed before whitespace or the end of the text.
+
+    """
+    depth = 0
+
+    for index in range(start, len(text)):
+        char = text[index]
+        if char.isspace():
+            return None
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            if depth == 0:
+                return index
+            depth -= 1
+
+    return None
 
 
 def get_text(blocks: Sequence[Mapping[str, Any]]) -> str:
