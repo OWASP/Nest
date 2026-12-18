@@ -170,10 +170,22 @@ class TestFormatLinksForSlack:
                 "[escaped](https://e.test/foo\\)bar)",
                 "<https://e.test/foo\\)bar|escaped>",
             ),
+            (
+                "[a](https://e.test/x\\\\)[b](https://b.test)",
+                "<https://e.test/x\\\\|a><https://b.test|b>",
+            ),
             ("[space](https://example.com/a b)", "[space](https://example.com/a b)"),
             (
                 "[space](https://example.com/a(b) c) and [ok](https://example.com/d)",
                 "[space](https://example.com/a(b) c) and <https://example.com/d|ok>",
+            ),
+            (
+                "[unclosed](https://example.com/x_(y) stays a link [ok](https://e.test)",
+                "<https://example.com/x_(y|unclosed> stays a link <https://e.test|ok>",
+            ),
+            (
+                "[unclosed](https://example.com/x_(y) stays a link (note)",
+                "<https://example.com/x_(y|unclosed> stays a link (note)",
             ),
             (
                 "[a](https://x.test/[) [b](https://y.test)",
@@ -198,11 +210,10 @@ class TestFormatLinksForSlack:
             "[x](http://a()" * 200,
         ],
     )
-    def test_format_links_for_slack_scans_text_once(self, text):
+    def test_format_links_for_slack_scans_text_once(self, text, monkeypatch):
         """Test malformed links do not make the formatter rescan the text."""
-        counted = _CountingText(text)
-        _CountingText.reads = 0
-        format_links_for_slack(counted)
+        monkeypatch.setattr(_CountingText, "reads", 0)
+        format_links_for_slack(_CountingText(text))
 
         assert _CountingText.reads <= len(text)
 
