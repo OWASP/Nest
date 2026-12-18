@@ -24,6 +24,7 @@ services:
     volumes:
       - ../../backend:/home/owasp
       - backend-venv:/home/owasp/.venv
+      - ../../geoip:/geoip:ro
 
   cache:
     command: >
@@ -42,6 +43,21 @@ services:
       - nest-network
     volumes:
       - cache-data:/data
+
+  meilisearch:
+    command: >
+      sh -c '
+        meilisearch --master-key "$$DJANGO_MEILISEARCH_API_KEY" --env development --http-addr 0.0.0.0:7700 --db-path /meili_data
+      '
+    container_name: nest-meilisearch
+    env_file: ../../backend/.env
+    image: getmeili/meilisearch:v1.60.1@sha256:886ac790377daf1aa13a837c59591bd763c3d4917c22e098fa86d684dfdba9e3
+    networks:
+      - nest-network
+    ports:
+      - 7700:7700
+    volumes:
+      - meilisearch-data:/meili_data
 
   db:
     container_name: nest-db
@@ -127,5 +143,6 @@ volumes:
   backend-venv:
   cache-data:
   db-data:
+  meilisearch-data:
   frontend-next:
   frontend-node-modules:

@@ -1,0 +1,48 @@
+# GeoIP database
+
+The Meilisearch proof of concept resolves a visitor IP address to coordinates so it
+can sort chapters by distance, which Algolia does itself for `aroundLatLngViaIP`.
+
+Meilisearch has no geo ranking rule, so the backend reads a MaxMind GeoLite2 City
+database and turns the location into a `_geoPoint` sort at query time. The database
+file is not in the repository because MaxMind's licence does not allow redistributing
+it.
+
+## Getting the file
+
+1. Create a free account at <https://www.maxmind.com/en/geolite2/signup>.
+2. Download the GeoLite2 City database in MaxMind DB format (`.tar.gz`).
+3. Extract `GeoLite2-City.mmdb` from the archive into this directory, so the path is
+   `geoip/GeoLite2-City.mmdb`.
+4. Set the path in `backend/.env`. GeoIP is off in `.env.example` because the database
+   is not in the repository, so turn it on there too:
+
+   ```text
+   DJANGO_SEARCH_GEOIP_ENABLED=True
+   DJANGO_SEARCH_GEOIP_DB_PATH=/geoip/GeoLite2-City.mmdb
+   ```
+
+The local Compose file mounts this directory read-only at `/geoip` in the backend
+container. When the file is missing, the lookup logs an error with a traceback and
+searches simply run without a distance sort, so the stack still works. A failed path
+is remembered for the life of the process, so restart the backend container after
+adding the file if it was already running.
+
+## Seeing the distance sort locally
+
+`DJANGO_PUBLIC_IP_ADDRESS` in `backend/.env` is the address the lookup uses, because
+the development server never sees the visitor's address. It defaults to `127.0.0.1`,
+which is not in the database, so every lookup returns nothing and the distance sort is
+skipped. Set it to a real public IP to see the sort work.
+
+## Licence
+
+The database is MaxMind's GeoLite2 City data, and the GeoLite End User License
+Agreement asks for two things beyond keeping the data private:
+
+- Attribution. The agreement's example wording is "This product includes GeoLite Data
+  created by MaxMind, available from https://www.maxmind.com." A deployment needs it
+  wherever the data is used, not only in this file.
+- A reasonably current database. MaxMind releases updated versions regularly, and the
+  agreement asks for the new version to be used promptly, with the old one destroyed
+  within 30 days of the release.

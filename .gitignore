@@ -72,6 +72,7 @@ frontend/coverage
 frontend/dist
 frontend/out
 frontend/test-results/
+geoip/*.mmdb
 logs
 node_modules
 override.tf
