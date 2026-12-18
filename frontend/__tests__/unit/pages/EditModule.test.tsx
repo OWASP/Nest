@@ -473,4 +473,65 @@ describe('EditModulePage', () => {
       )
     })
   })
+
+  it('displays projectId field error when mutation returns NOT_FOUND for projectId', async () => {
+    const { handleAppError } = jest.requireMock('app/global-error')
+    ;(useSession as jest.Mock).mockReturnValue({
+      data: { user: { login: 'admin-user' } },
+      status: 'authenticated',
+    })
+    ;(useQuery as unknown as jest.Mock).mockReturnValue({
+      loading: false,
+      data: {
+        managementProgram: {
+          admins: [{ login: 'admin-user' }],
+          startedAt: null,
+          endedAt: null,
+        },
+        managementModule: {
+          name: 'Existing Module',
+          description: 'Desc',
+          experienceLevel: ExperienceLevelEnum.Beginner,
+          startedAt: '2025-07-01T00:00:00Z',
+          endedAt: '2025-07-31T00:00:00Z',
+          domains: [],
+          tags: [],
+          projectName: 'Awesome Project',
+          projectId: '123',
+          mentors: [],
+          labels: [],
+        },
+      },
+    })
+    ;(useMutation as unknown as jest.Mock).mockReturnValue([
+      mockUpdateModule.mockRejectedValue({
+        errors: [
+          {
+            message: "Project with id '123' not found.",
+            extensions: { code: 'NOT_FOUND', field: 'projectId' },
+          },
+        ],
+      }),
+      { loading: false },
+    ])
+
+    render(<EditModulePage />)
+
+    expect(await screen.findByDisplayValue('Existing Module')).toBeInTheDocument()
+
+    await act(async () => {
+      jest.runAllTimers()
+      fireEvent.click(screen.getByRole('button', { name: /Save/i }))
+    })
+
+    await waitFor(() => {
+      expect(mockUpdateModule).toHaveBeenCalled()
+      expect(screen.getByPlaceholderText('Start typing project name...')).toHaveAttribute(
+        'aria-invalid',
+        'true'
+      )
+      expect(screen.getByText("Project with id '123' not found.")).toBeInTheDocument()
+      expect(handleAppError).not.toHaveBeenCalled()
+    })
+  })
 })

@@ -4,12 +4,15 @@ import logging
 
 import strawberry
 from django.contrib.auth import get_user_model
-from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
-from graphql import GraphQLError
 
 from apps.github.models import User as GithubUser
+from apps.mentorship.api.internal.graphql_errors import (
+    MentorshipNotFoundError,
+    MentorshipPermissionDeniedError,
+    MentorshipValidationError,
+)
 from apps.mentorship.api.internal.nodes.enum import ProgramStatusEnum
 from apps.mentorship.api.internal.nodes.program import (
     CreateProgramInput,
@@ -46,10 +49,7 @@ def resolve_admins_from_logins(logins: list[str]) -> set:
         except GithubUser.DoesNotExist as e:
             msg = f"GitHub user '{login}' not found."
             logger.warning(msg, exc_info=True)
-            raise GraphQLError(
-                msg,
-                extensions={"code": "VALIDATION_ERROR", "field": "adminLogins"},
-            ) from e
+            raise MentorshipValidationError(msg, field="adminLogins") from e
 
     return admins
 
@@ -74,10 +74,7 @@ def _handle_program_save_integrity_error(exc: IntegrityError) -> None:
     else:
         raise exc
 
-    raise GraphQLError(
-        msg,
-        extensions={"code": "VALIDATION_ERROR", "field": field},
-    ) from exc
+    raise MentorshipValidationError(msg, field=field) from exc
 
 
 @strawberry.type
@@ -97,7 +94,7 @@ class ProgramMutation:
                 user.username,
                 input_data.name,
             )
-            raise PermissionDenied(msg)
+            raise MentorshipPermissionDeniedError(msg)
 
         if input_data.ended_at <= input_data.started_at:
             msg = "End date must be after start date."
@@ -107,7 +104,7 @@ class ProgramMutation:
                 input_data.name,
                 msg,
             )
-            raise ValidationError(msg)
+            raise MentorshipValidationError(msg, field="endedAt")
 
         try:
             program = Program.objects.create(
@@ -151,7 +148,7 @@ class ProgramMutation:
         except Program.DoesNotExist as err:
             msg = f"Program with key '{input_data.key}' not found."
             logger.warning(msg, exc_info=True)
-            raise ObjectDoesNotExist(msg) from err
+            raise MentorshipNotFoundError(msg) from err
 
         if not program.has_admin(user):
             msg = "You must be an admin of this program to update it."
@@ -160,7 +157,7 @@ class ProgramMutation:
                 user.username,
                 program.key,
             )
-            raise PermissionDenied(msg)
+            raise MentorshipPermissionDeniedError(msg)
 
         started_at = input_data.started_at
         if started_at is not None and timezone.is_naive(started_at):
@@ -179,7 +176,7 @@ class ProgramMutation:
             ):
                 msg = "End date must be after start date."
                 logger.warning("Validation error updating program '%s': %s", program.key, msg)
-                raise ValidationError(msg)
+                raise MentorshipValidationError(msg, field="endedAt")
 
         field_mapping = {
             "name": input_data.name,
@@ -204,10 +201,7 @@ class ProgramMutation:
             if not resolved_admins:
                 msg = "A mentorship program must retain at least one administrator."
                 logger.warning("Validation error updating program '%s': %s", program.key, msg)
-                raise GraphQLError(
-                    msg,
-                    extensions={"code": "VALIDATION_ERROR", "field": "adminLogins"},
-                )
+                raise MentorshipValidationError(msg, field="adminLogins")
 
         try:
             program.save()
@@ -231,10 +225,11 @@ class ProgramMutation:
             program = Program.objects.select_for_update().get(key=input_data.key)
         except Program.DoesNotExist as e:
             msg = f"Program with key '{input_data.key}' not found."
-            raise ObjectDoesNotExist(msg) from e
+            raise MentorshipNotFoundError(msg) from e
 
         if not program.has_admin(user):
-            raise PermissionDenied
+            msg = "You must be an admin of this program to update its status."
+            raise MentorshipPermissionDeniedError(msg)
 
         program.status = input_data.status.value
         program.save()

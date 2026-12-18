@@ -154,11 +154,13 @@ const EditProgramPage = () => {
 
       router.push(`/my/mentorship/programs/${updatedProgramKey}`)
     } catch (err) {
-      const { hasValidationErrors } = extractGraphQLErrors(err)
+      const { hasValidationErrors, unmappedErrors } = extractGraphQLErrors(err)
       if (!hasValidationErrors) {
         addToast({
           title: 'Update Failed',
-          description: 'There was an error updating the program.',
+          description:
+            unmappedErrors[0] ||
+            (err instanceof Error ? err.message : 'There was an error updating the program.'),
           color: 'danger',
           variant: 'solid',
           timeout: 3000,
