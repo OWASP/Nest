@@ -1,0 +1,66 @@
+name: Welcome new contributors
+
+on:
+  issues:
+    types:
+      - opened
+
+permissions: {}
+
+jobs:
+  welcome:
+    if: github.event.issue.user.type == 'User'
+    concurrency:
+      group: welcome-issue-${{ github.event.issue.number }}
+    permissions:
+      issues: write
+    runs-on: ubuntu-26.04-arm
+    steps:
+      - name: Welcome first-time issue authors
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+        env:
+          WELCOME_MESSAGE: |
+            Welcome to OWASP Nest, @${{ github.event.issue.user.login }}! Thanks for opening your first issue. We're glad you're here.
+
+            - Read our [contributing guide](https://github.com/OWASP/Nest/blob/main/CONTRIBUTING.md) to get started.
+            - [Join OWASP Slack](https://owasp.org/slack/invite), then head to [#project-nest](https://owasp.slack.com/archives/project-nest) to ask questions and meet the community.
+
+            Happy contributing!
+        with:
+          script: |
+            const { number, user } = context.payload.issue;
+            const issue = { ...context.repo, issue_number: number };
+
+            // The Issues API includes pull requests as well as issues.
+            const contributions = github.paginate.iterator(github.rest.issues.listForRepo, {
+              ...context.repo,
+              creator: user.login,
+              state: 'all',
+              sort: 'created',
+              direction: 'asc',
+              per_page: 100,
+            });
+            for await (const { data } of contributions) {
+              if (data.some(contribution => contribution.number < number)) {
+                return;
+              }
+            }
+
+            const marker = '<!-- nest-welcome -->';
+            const comments = github.paginate.iterator(github.rest.issues.listComments, {
+              ...issue,
+              per_page: 100,
+            });
+            for await (const { data } of comments) {
+              if (data.some(comment =>
+                comment.user?.login === 'github-actions[bot]' && comment.body?.includes(marker)
+              )) {
+                return;
+              }
+            }
+
+            await github.rest.issues.createComment({
+              ...issue,
+              body: `${process.env.WELCOME_MESSAGE.trim()}\n\n${marker}`,
+            });
+    timeout-minutes: 5
