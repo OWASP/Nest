@@ -36,9 +36,7 @@ def escape(content: str) -> str:
 def format_links_for_slack(text: str) -> str:
     """Convert Markdown links to Slack markdown link format.
 
-    Link destinations may contain balanced parentheses, so each destination is
-    scanned up to its matching closing parenthesis instead of stopping at the first
-    one, which would truncate URLs such as ``.../Function_(mathematics)``.
+    Link destinations may contain balanced parentheses.
 
     Args:
         text (str): The input text that may include Markdown links.
@@ -52,14 +50,19 @@ def format_links_for_slack(text: str) -> str:
 
     formatted: list[str] = []
     position = 0
+    no_close_until = 0
 
     for match in MARKDOWN_LINK_START_PATTERN.finditer(text):
         if match.start() < position:
             continue
 
         destination_start = match.end()
-        destination_end = _find_destination_end(text, destination_start)
+        if destination_start < no_close_until:
+            continue
+
+        destination_end, stop = _find_destination_end(text, destination_start)
         if destination_end is None:
+            no_close_until = stop
             continue
 
         destination = text[destination_start:destination_end]
@@ -76,35 +79,40 @@ def format_links_for_slack(text: str) -> str:
     return "".join(formatted)
 
 
-def _find_destination_end(text: str, start: int) -> int | None:
-    """Return the index of the parenthesis that closes a link destination.
+def _find_destination_end(text: str, start: int) -> tuple[int | None, int]:
+    """Return where a link destination ends and how far the search reached.
 
-    Parentheses inside the destination belong to the URL while they are balanced,
-    which keeps URLs such as ``.../Function_(mathematics)`` whole.
+    The destination ends at the parenthesis that closes it, so parentheses inside
+    the URL stay part of it while they are balanced. A destination that is never
+    closed ends at the first parenthesis, which is where it ended before.
 
     Args:
         text (str): The text that contains the link.
         start (int): Index of the first character of the destination.
 
     Returns:
-        int | None: Index of the closing parenthesis, or None when the destination is
-            not closed before whitespace or the end of the text.
+        tuple[int | None, int]: Index of the closing parenthesis and the index the
+            search reached, or None and that index when the destination has no
+            closing parenthesis before whitespace or the end of the text.
 
     """
     depth = 0
+    first_close = None
 
     for index in range(start, len(text)):
         char = text[index]
         if char.isspace():
-            return None
+            return first_close, index
         if char == "(":
             depth += 1
         elif char == ")":
             if depth == 0:
-                return index
+                return index, index
             depth -= 1
+            if first_close is None:
+                first_close = index
 
-    return None
+    return first_close, len(text)
 
 
 def get_text(blocks: Sequence[Mapping[str, Any]]) -> str:
