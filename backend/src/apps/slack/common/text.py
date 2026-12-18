@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from bisect import bisect_left
 from html import escape as escape_html
 from typing import TYPE_CHECKING, Any
 
@@ -49,21 +50,21 @@ def format_links_for_slack(text: str) -> str:
     if not text:
         return text
 
+    destinations = _DestinationIndex(text)
     formatted: list[str] = []
     position = 0
     no_close_until = 0
+    cursor = 0
 
-    for match in MARKDOWN_LINK_START_PATTERN.finditer(text):
-        if match.start() < position:
-            continue
-
+    while match := MARKDOWN_LINK_START_PATTERN.search(text, cursor):
         destination_start = match.end()
+        cursor = destination_start
         if destination_start < no_close_until:
             continue
         if not text.startswith(MARKDOWN_LINK_SCHEMES, destination_start):
             continue
 
-        destination_end, stop = _find_destination_end(text, destination_start)
+        destination_end, stop = destinations.end(destination_start)
         if destination_end is None:
             no_close_until = stop
             continue
@@ -75,46 +76,97 @@ def format_links_for_slack(text: str) -> str:
         formatted.append(text[position : match.start()])
         formatted.append(f"<{destination}|{match.group(1)}>")
         position = destination_end + 1
+        cursor = position
 
     formatted.append(text[position:])
 
     return "".join(formatted)
 
 
-def _find_destination_end(text: str, start: int) -> tuple[int | None, int]:
-    """Return where a link destination ends and how far the search reached.
+class _DestinationIndex:
+    """Locate where link destinations end in one text without rescanning it.
 
-    The destination ends at the parenthesis that closes it, so parentheses inside
-    the URL stay part of it while they are balanced. A destination that is never
-    closed ends at the first parenthesis, which is where it ended before.
+    Parenthesis depths are counted once, so a destination that never closes is
+    recognised by a lookup instead of a walk to the end of the text.
 
     Args:
-        text (str): The text that contains the link.
-        start (int): Index of the first character of the destination.
-
-    Returns:
-        tuple[int | None, int]: Index of the closing parenthesis and the index the
-            search reached, or None and that index when the destination has no
-            closing parenthesis before whitespace or the end of the text.
+        text (str): The text that contains the links.
 
     """
-    depth = 0
-    first_close = None
 
-    for index in range(start, len(text)):
-        char = text[index]
-        if char.isspace():
-            return first_close, index
-        if char == "(":
-            depth += 1
-        elif char == ")":
-            if depth == 0:
-                return index, index
-            depth -= 1
-            if first_close is None:
-                first_close = index
+    def __init__(self, text: str) -> None:
+        self._length = len(text)
+        self._depths = [0] * (self._length + 1)
+        self._closes: dict[int, list[int]] = {}
+        self._close_positions: list[int] = []
+        self._spaces: list[int] = []
 
-    return first_close, len(text)
+        previous = ""
+        for index in range(self._length):
+            char = text[index]
+            depth = self._depths[index]
+            if char.isspace():
+                self._spaces.append(index)
+            elif previous != "\\":
+                if char == "(":
+                    depth += 1
+                elif char == ")":
+                    self._closes.setdefault(depth, []).append(index)
+                    self._close_positions.append(index)
+                    depth -= 1
+            self._depths[index + 1] = depth
+            previous = char
+
+    def end(self, start: int) -> tuple[int | None, int]:
+        """Return where the destination at start ends and how far the search reached.
+
+        The destination ends at the parenthesis that closes it, so parentheses
+        inside the URL stay part of it while they are balanced. Escaped
+        parentheses are part of the URL too and leave the depth alone. A
+        destination that is never closed ends at the first parenthesis, which is
+        where it ended before; a destination that reaches a space with a closing
+        parenthesis still ahead is not a link.
+
+        Args:
+            start (int): Index of the first character of the destination.
+
+        Returns:
+            tuple[int | None, int]: Index of the closing parenthesis and the index
+                the search reached, or None and that index when the destination
+                has no closing parenthesis to use.
+
+        """
+        depth = self._depths[start]
+        close = self._first(self._closes.get(depth, ()), start)
+        space = self._first(self._spaces, start)
+
+        if close is not None and (space is None or close < space):
+            return close, close
+
+        stop = self._length if space is None else space
+        first_close = self._first(self._close_positions, start)
+        if first_close is not None and first_close >= stop:
+            first_close = None
+        if stop == self._length:
+            return first_close, stop
+        if first_close is None or self._first(self._close_positions, stop) is not None:
+            return None, stop
+        return first_close, stop
+
+    @staticmethod
+    def _first(positions: Sequence[int], start: int) -> int | None:
+        """Return the first of the sorted positions at or after start.
+
+        Args:
+            positions (Sequence[int]): The positions to search.
+            start (int): The index to search from.
+
+        Returns:
+            int | None: The first position, or None when there is none.
+
+        """
+        index = bisect_left(positions, start)
+        return positions[index] if index < len(positions) else None
 
 
 def get_text(blocks: Sequence[Mapping[str, Any]]) -> str:
