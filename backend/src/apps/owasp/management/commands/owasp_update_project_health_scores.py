@@ -1,6 +1,7 @@
 """A command to update OWASP project health metrics scores."""
 
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
 
 from apps.owasp.models.project_health_metrics import ProjectHealthMetrics
 from apps.owasp.models.project_health_requirements import ProjectHealthRequirements
@@ -17,15 +18,15 @@ class Command(BaseCommand):
     help = "Update OWASP project health scores."
 
     @staticmethod
-    def is_missing_activity_without_start(metric: ProjectHealthMetrics, field: str) -> bool:
-        """Check if a days field has neither its activity date nor the project start date.
+    def is_missing_activity_date(metric: ProjectHealthMetrics, field: str) -> bool:
+        """Check if a days field is missing its underlying activity timestamp.
 
         Args:
             metric (ProjectHealthMetrics): The project health metrics to check.
             field (str): The days field name.
 
         """
-        if (date_field := ACTIVITY_DATE_FIELDS.get(field)) is None or metric.created_at:
+        if (date_field := ACTIVITY_DATE_FIELDS.get(field)) is None:
             return False
         return getattr(metric, date_field) is None
 
@@ -74,18 +75,31 @@ class Command(BaseCommand):
                     score += weight
 
             for field, weight in backward_fields.items():
-                if self.is_missing_activity_without_start(metric, field):
+                if self.is_missing_activity_date(metric, field):
                     continue
                 if int(getattr(metric, field)) <= int(getattr(requirements, field)):
                     score += weight
 
             metric.score = score
-            project_health_metrics.append(metric)
+            project_health_metrics.append((metric, metric.nest_updated_at))
 
-        ProjectHealthMetrics.bulk_save(
-            project_health_metrics,
-            fields=[
-                "score",
-            ],
-        )
+        with transaction.atomic():
+            for metric, expected_updated_at in project_health_metrics:
+                updated = ProjectHealthMetrics.objects.filter(
+                    id=metric.id,
+                    score__isnull=True,
+                    nest_updated_at=expected_updated_at,
+                ).update(score=metric.score)
+                if (
+                    not updated
+                    and ProjectHealthMetrics.objects.filter(
+                        id=metric.id,
+                        score__isnull=True,
+                    ).exists()
+                ):
+                    msg = (
+                        f"Project health metrics for {metric.project.name} changed concurrently "
+                        "before scoring completed."
+                    )
+                    raise CommandError(msg)
         self.stdout.write(self.style.SUCCESS("Updated project health scores successfully."))
