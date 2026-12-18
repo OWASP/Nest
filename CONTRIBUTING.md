@@ -352,7 +352,7 @@ Nest enforces code quality standards to ensure consistency and maintainability. 
 make check
 ```
 
-This command runs static analysis only (no tests, no running application). Checks run inside the `nest-code-checks` Docker image (built on first use), so host Node, Python, pre-commit, Terraform, and TFLint installs are not required. It runs:
+This command runs static analysis only (no tests, no running application). Checks run inside the `nest-code-checks` Docker image (built on first use), so host Node, Python, pre-commit, OpenTofu, and TFLint installs are not required. It runs:
 
 1. **Pre-commit** — repository hooks (formatting, linting, and other configured checks)
 2. **Prettier** — formatting for repository source files covered by `.prettierignore` (read-only; see [Prettier](#prettier))
