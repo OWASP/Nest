@@ -69,7 +69,7 @@ repos:
           - ruff.toml
 
   - repo: https://github.com/djlint/djLint
-    rev: c7997c85286ab89756958c54be384bb4a59b57f2  # v1.54.1
+    rev: 766077ded5dfe6fd2b72aae500df37e233aaf1d2  # v1.54.2
     hooks:
       - id: djlint-reformat-django
         files: templates/.*.html

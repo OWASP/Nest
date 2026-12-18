@@ -110,21 +110,28 @@ misconfigurations:
       - infrastructure/modules/tasks/main.tf
 
 vulnerabilities:
-  # pip ships an embedded CycloneDX SBOM (pip/_vendor/bom.cdx.json); Trivy
-  # synthesizes packages with no PkgPath — scope by versioned PURL only.
-  # Upstream: https://github.com/pypa/pip/issues/14224
-  - id: CVE-2025-47273
+  # Alpine ships the busybox fixes for CVE-2026-38754 (1.37.0-r33) and CVE-2026-38753
+  # (1.37.0-r34) only for x86_64; aarch64 3.24 is still on 1.37.0-r32. Remove once
+  # aarch64 has r34 or later and raise the Dockerfile floors.
+  - id: CVE-2026-38753
     purls:
-      - pkg:pypi/setuptools@70.3.0
+      - pkg:apk/alpine/busybox-binsh@1.37.0-r32
+      - pkg:apk/alpine/busybox@1.37.0-r32
+      - pkg:apk/alpine/ssl_client@1.37.0-r32
+    expired_at: 2026-12-24
     statement: >-
-      setuptools PackageIndex path traversal; pip vendors only pkg_resources, not
-      package_index. False positive for pip's vendor tree.
-  - id: CVE-2026-59890
+      Denial of service via a crafted AWK script in awk_sub(); the images never run
+      busybox awk, and no request data can supply a script to it.
+  - id: CVE-2026-38754
     purls:
-      - pkg:pypi/setuptools@70.3.0
+      - pkg:apk/alpine/busybox-binsh@1.37.0-r32
+      - pkg:apk/alpine/busybox@1.37.0-r32
+      - pkg:apk/alpine/ssl_client@1.37.0-r32
+    expired_at: 2026-12-24
     statement: >-
-      setuptools MANIFEST.in / Unicode sdist issue; pip vendors only pkg_resources.
-      False positive for pip's vendor tree.
+      Denial of service via heap overflow in the shell's ifsbreakup() word splitting;
+      the shell runs only the fixed entrypoint and ECS health check command, with
+      deployment-controlled input and no request data.
   # Alpine ships the CVE-2026-119586 fix (3.54.1-r1) only for x86_64; aarch64 3.24 is
   # still on 3.54.1-r0. Remove once aarch64 has r1 and raise the Dockerfile floor.
   - id: CVE-2026-119586
