@@ -105,7 +105,7 @@ variable "mentorship_sync_modules_data_task_cpu" {
 variable "mentorship_sync_modules_data_task_memory" {
   description = "The memory for the mentorship-sync-modules-data task."
   type        = string
-  default     = "1024"
+  default     = "2048"
 }
 
 variable "migrate_task_cpu" {

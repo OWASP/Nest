@@ -1,8 +1,8 @@
-# Keep hashicorp/terraform digest in sync with docker/infrastructure/Dockerfile.tests.
-FROM hashicorp/terraform:1.17.1@sha256:a5d5a5a892c98f60fcbfa81eac2a40fc19e7b3fa7719bccae10ff6111d22524a AS terraform
-FROM ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
+# Keep ghcr.io/opentofu/opentofu digest in sync with docker/infrastructure/Dockerfile.tests.
+FROM ghcr.io/opentofu/opentofu:1.13.12-minimal@sha256:7fdf6e0597409a68306ea86a5d7866c38b63331007f75d44d5b50325790cf0a3 AS opentofu
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 FROM ghcr.io/terraform-linters/tflint:v0.66.0@sha256:65b9944a9274c4989492c1d79998c2801664bf8a55fddb4bd3a9e6d73a006ddc AS tflint
-FROM node:24.21-alpine3.24@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1 AS node
+FROM node:24.22-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS node
 
 FROM node AS node-deps
 
@@ -75,14 +75,14 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 COPY package.json /tmp/package.json
 WORKDIR /tmp
-RUN corepack install && corepack enable pnpm && rm -f package.json
+RUN corepack install && corepack enable pnpm && pnpm --version && rm -f package.json
 WORKDIR /
 
 COPY --from=node-deps /opt/code-checks/node_modules /nest/node_modules
 COPY --from=node-deps /opt/code-checks/frontend/node_modules /nest/frontend/node_modules
 COPY --from=node-deps /opt/code-checks/cspell/node_modules /nest/cspell/node_modules
 COPY --from=node-deps /opt/code-checks/e2e/node_modules /nest/e2e/node_modules
-COPY --from=terraform --chmod=555 /bin/terraform /usr/local/bin/terraform
+COPY --from=opentofu --chmod=555 /usr/local/bin/tofu /usr/local/bin/tofu
 COPY --from=tflint --chmod=555 /usr/local/bin/tflint /usr/local/bin/tflint
 
 COPY --chmod=444 backend/requirements/build.txt /tmp/build.txt

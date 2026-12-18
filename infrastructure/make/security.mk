@@ -1,6 +1,6 @@
-.PHONY: infrastructure-dependency-audit
+.PHONY: infrastructure-dependency-vulnerability-audit
 
-infrastructure-dependency-audit:
+infrastructure-dependency-vulnerability-audit:
 	@echo "Auditing infrastructure Python dependencies..."
 	@$(MAKE) code-checks CMD='cd infrastructure && \
 		req=$$(mktemp) && trap "rm -f \"$$req\"" EXIT && \

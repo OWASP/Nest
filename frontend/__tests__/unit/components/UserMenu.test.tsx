@@ -4,12 +4,17 @@ import { useDjangoSession } from 'hooks/useDjangoSession'
 import { useLogout } from 'hooks/useLogout'
 import { signIn } from 'next-auth/react'
 import React from 'react'
+import { handleAppError } from 'app/global-error'
 import { ExtendedSession } from 'types/auth'
 import UserMenu from 'components/UserMenu'
 
 // Mock next-auth
 jest.mock('next-auth/react', () => ({
   signIn: jest.fn(),
+}))
+
+jest.mock('app/global-error', () => ({
+  handleAppError: jest.fn(),
 }))
 
 jest.mock('hooks/useDjangoSession', () => ({
@@ -52,6 +57,7 @@ describe('UserMenu Component', () => {
   const mockUseSession = useDjangoSession as jest.MockedFunction<typeof useDjangoSession>
   const mockSignIn = signIn as jest.MockedFunction<typeof signIn>
   const mockUseLogout = useLogout as jest.MockedFunction<typeof useLogout>
+  const mockHandleAppError = handleAppError as jest.MockedFunction<typeof handleAppError>
   const mockUseLazyQuery = useLazyQuery as unknown as jest.Mock
 
   const mockLogout = jest.fn()
@@ -116,7 +122,7 @@ describe('UserMenu Component', () => {
 
       const loadingElement = document.querySelector('.animate-pulse')
       expect(loadingElement).toBeInTheDocument()
-      expect(loadingElement).toHaveClass('h-10', 'w-10', 'rounded-full')
+      expect(loadingElement).toHaveClass('h-8', 'w-8', 'rounded-full')
     })
 
     it('renders sign in button when user is not authenticated', () => {
@@ -280,6 +286,32 @@ describe('UserMenu Component', () => {
       await waitFor(() => {
         expect(avatarButton).toHaveAttribute('aria-expanded', 'false')
       })
+    })
+
+    it('handles logout failure gracefully and calls handleAppError', async () => {
+      const logoutError = new Error('Logout failed: Network error')
+      mockLogout.mockRejectedValueOnce(logoutError)
+      mockUseSession.mockReturnValue({
+        session: mockSession,
+        isSyncing: false,
+        status: 'authenticated',
+      })
+
+      render(<UserMenu isGitHubAuthEnabled={true} />)
+
+      const avatarButton = screen.getByRole('button')
+      fireEvent.click(avatarButton)
+
+      await waitFor(() => {
+        expect(screen.getByText('Sign out')).toBeInTheDocument()
+      })
+
+      fireEvent.click(screen.getByText('Sign out'))
+
+      await waitFor(() => {
+        expect(mockHandleAppError).toHaveBeenCalledWith(logoutError)
+      })
+      expect(avatarButton).toHaveAttribute('aria-expanded', 'false')
     })
 
     it('closes dropdown when clicking outside', async () => {
@@ -538,6 +570,57 @@ describe('UserMenu Component', () => {
         expect(screen.getByText('Signing out...')).toBeInTheDocument()
       })
     })
+
+    it.each(['header', 'drawer'] as const)(
+      'renders the user name and @login in the %s trigger',
+      (variant) => {
+        mockUseSession.mockReturnValue({
+          session: { ...mockSession, user: { ...mockSession.user, login: 'johndoe' } },
+          isSyncing: false,
+          status: 'authenticated',
+        })
+
+        render(<UserMenu isGitHubAuthEnabled={true} variant={variant} />)
+
+        const trigger = screen.getByRole('button', { name: 'User menu' })
+        expect(trigger).toHaveTextContent('John Doe')
+        expect(trigger).toHaveTextContent('@johndoe')
+      }
+    )
+
+    it('falls back to the email prefix for the handle when login is missing', () => {
+      mockUseSession.mockReturnValue({
+        session: mockSession,
+        isSyncing: false,
+        status: 'authenticated',
+      })
+
+      render(<UserMenu isGitHubAuthEnabled={true} />)
+
+      const trigger = screen.getByRole('button', { name: 'User menu' })
+      expect(trigger).toHaveTextContent('@john')
+      expect(trigger).not.toHaveTextContent('@john@example.com')
+    })
+
+    it('rotates the chevron while the menu is open', () => {
+      mockUseSession.mockReturnValue({
+        session: mockSession,
+        isSyncing: false,
+        status: 'authenticated',
+      })
+
+      render(<UserMenu isGitHubAuthEnabled={true} />)
+
+      const trigger = screen.getByRole('button', { name: 'User menu' })
+      const chevron = trigger.querySelector('svg')
+      expect(chevron).not.toHaveClass('rotate-180')
+
+      fireEvent.click(trigger)
+      expect(chevron).toHaveClass('rotate-180')
+
+      fireEvent.click(trigger)
+      expect(chevron).not.toHaveClass('rotate-180')
+    })
   })
 
   describe('Handles edge cases and invalid inputs', () => {
@@ -718,10 +801,10 @@ describe('UserMenu Component', () => {
 
       render(<UserMenu isGitHubAuthEnabled={true} />)
 
-      const loadingContainer = document.querySelector('.flex.h-10.w-10.items-center.justify-center')
+      const loadingContainer = document.querySelector('.flex.h-8.w-8.items-center.justify-center')
       expect(loadingContainer).toBeInTheDocument()
 
-      const loadingSpinner = document.querySelector('.animate-pulse.h-10.w-10.rounded-full')
+      const loadingSpinner = document.querySelector('.animate-pulse.h-8.w-8.rounded-full')
       expect(loadingSpinner).toBeInTheDocument()
     })
 
@@ -738,7 +821,14 @@ describe('UserMenu Component', () => {
       expect(container).toHaveClass('relative', 'flex', 'items-center', 'justify-center')
 
       const avatarButton = screen.getByRole('button')
-      expect(avatarButton).toHaveClass('w-auto', 'focus:outline-hidden')
+      expect(avatarButton).toHaveClass(
+        'h-10',
+        'w-auto',
+        'focus:outline-hidden',
+        'rounded-md',
+        'bg-[#87a1bc]',
+        'dark:bg-slate-900'
+      )
     })
 
     it('applies correct CSS classes to dropdown menu', async () => {
@@ -857,6 +947,7 @@ describe('UserMenu Component', () => {
     })
 
     it.each([
+      { role: 'program admin', flags: { isAdmin: true } },
       { role: 'mentor', flags: { isMentor: true } },
       { role: 'mentee', flags: { isMentee: true } },
     ])('shows My Mentorship for a $role who is not a project leader', async ({ flags }) => {

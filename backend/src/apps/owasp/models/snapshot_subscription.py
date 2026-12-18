@@ -316,6 +316,7 @@ class SnapshotSubscription(models.Model):
         """
         other_subs = cls.objects.filter(
             user=user,
+            is_active=True,
             frequency=frequency,
             include_chapters=include_chapters,
             include_events=include_events,
