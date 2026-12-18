@@ -14,10 +14,10 @@ include make/common/trivy.mk
 include make/compliance.mk
 include make/help.mk
 include make/maintenance.mk
+include make/opentofu.mk
 include make/run.mk
 include make/security.mk
 include make/shell.mk
-include make/terraform.mk
 include make/test.mk
 include tools/makefile
 
