@@ -15,6 +15,18 @@ variable "container_parameters_arns" {
   default     = {}
 }
 
+variable "crp_recalculate_scores_task_cpu" {
+  description = "The CPU for the CRP recalculate-scores task."
+  type        = string
+  default     = "256"
+}
+
+variable "crp_recalculate_scores_task_memory" {
+  description = "The memory for the CRP recalculate-scores task."
+  type        = string
+  default     = "1024"
+}
+
 variable "create_snapshot_task_cpu" {
   description = "The CPU for the create-snapshot task."
   type        = string
