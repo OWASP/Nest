@@ -144,6 +144,14 @@ class TestFormatLinksForSlack:
                 "[nested](https://example.com/a_(b_(c)))",
                 "<https://example.com/a_(b_(c))|nested>",
             ),
+            (
+                "[unclosed](https://example.com/x_(y) stays a link",
+                "<https://example.com/x_(y|unclosed> stays a link",
+            ),
+            ("[space](https://example.com/a b)", "[space](https://example.com/a b)"),
+            ("[mail](mailto:someone@example.com)", "[mail](mailto:someone@example.com)"),
+            ("[bare](https://)", "[bare](https://)"),
+            ("[x](" * 50, "[x](" * 50),
         ],
     )
     def test_format_links_for_slack_keeps_parentheses_in_urls(self, input_text, expected_output):
