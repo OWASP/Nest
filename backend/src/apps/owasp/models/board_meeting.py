@@ -13,6 +13,10 @@ from apps.owasp.models.entity_member import EntityMember
 class BoardMeeting(TimestampedModel):
     """Board meeting model."""
 
+    MAX_LOCATION_LENGTH = 255
+    MAX_TITLE_LENGTH = 255
+    MAX_URL_LENGTH = 2048
+
     class Type(models.TextChoices):
         """Board meeting type choices."""
 
@@ -28,16 +32,16 @@ class BoardMeeting(TimestampedModel):
         verbose_name_plural = "Board Meetings"
 
     attachments = models.JSONField(default=list, blank=True)
-    call_in_url = models.URLField(blank=True, default="")
+    call_in_url = models.URLField(max_length=MAX_URL_LENGTH, blank=True, default="")
     date = models.DateTimeField()
     guests = models.JSONField(default=list, blank=True)
-    location = models.CharField(max_length=255, blank=True, default="")
+    location = models.CharField(max_length=MAX_LOCATION_LENGTH, blank=True, default="")
     metadata = models.JSONField(default=dict, blank=True)
     quorum_present = models.BooleanField(blank=True, null=True)
-    recording_url = models.URLField(blank=True, default="")
+    recording_url = models.URLField(max_length=MAX_URL_LENGTH, blank=True, default="")
     source_checksum = models.CharField(max_length=64, blank=True, default="")
     source_path = models.CharField(max_length=500, unique=True)
-    title = models.CharField(max_length=255, blank=True, default="")
+    title = models.CharField(max_length=MAX_TITLE_LENGTH, blank=True, default="")
     type = models.CharField(max_length=7, choices=Type.choices, default=Type.PUBLIC)
 
     absentees = models.ManyToManyField(EntityMember, blank=True, related_name="+")
