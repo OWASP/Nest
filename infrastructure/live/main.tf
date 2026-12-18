@@ -20,8 +20,9 @@ locals {
     ManagedBy   = "Terraform"
     Project     = var.project_name
   }
-  fixtures_bucket_name = coalesce(var.fixtures_bucket_name, "${var.project_name}-${var.environment}-fixtures")
-  observability_image  = regex("(?m)^FROM (victoriametrics/victoria-metrics:\\S+)", file("${path.root}/../../docker/victoriametrics/Dockerfile"))[0]
+  fixtures_bucket_name    = coalesce(var.fixtures_bucket_name, "${var.project_name}-${var.environment}-fixtures")
+  observability_image     = regex("(?m)^FROM (victoriametrics/victoria-metrics:\\S+)", file("${path.root}/../../docker/victoriametrics/Dockerfile"))[0]
+  grafana_routing_enabled = var.enable_observability && var.observability_dashboard_image != null && var.observability_dashboard_domain_name != null
 }
 
 module "alb" {
@@ -32,6 +33,7 @@ module "alb" {
   domain_name           = var.domain_name
   environment           = var.environment
   frontend_port         = 3000
+  grafana_domain_name   = local.grafana_routing_enabled ? var.observability_dashboard_domain_name : null
   project_name          = var.project_name
   public_subnet_ids     = module.networking.public_subnet_ids
   static_s3_bucket_name = module.storage.static_s3_bucket_name
@@ -186,15 +188,25 @@ module "observability" {
     module.security.frontend_sg_id,
     module.security.tasks_sg_id,
   ]
-  assign_public_ip = false
-  aws_region       = var.aws_region
-  common_tags      = local.common_tags
-  environment      = var.environment
-  kms_key_arn      = module.kms.key_arn
-  project_name     = var.project_name
-  subnet_ids       = module.networking.private_subnet_ids
-  image            = local.observability_image
-  vpc_id           = module.networking.vpc_id
+  assign_public_ip                       = false
+  aws_region                             = var.aws_region
+  common_tags                            = local.common_tags
+  dashboard_admin_password_kms_key_arn   = var.observability_dashboard_admin_password_kms_key_arn
+  dashboard_admin_password_parameter_arn = var.observability_dashboard_admin_password_parameter_arn
+  dashboard_desired_count                = var.observability_dashboard_desired_count
+  dashboard_domain_name                  = var.observability_dashboard_domain_name
+  dashboard_image                        = var.observability_dashboard_image
+  environment                            = var.environment
+  image                                  = local.observability_image
+  kms_key_arn                            = module.kms.key_arn
+  project_name                           = var.project_name
+  subnet_ids                             = module.networking.private_subnet_ids
+  vpc_id                                 = module.networking.vpc_id
+
+  dashboard_load_balancer = local.grafana_routing_enabled ? {
+    target_group_arn  = module.alb.grafana_target_group_arn
+    security_group_id = module.security.alb_sg_id
+  } : null
 }
 
 module "parameters" {

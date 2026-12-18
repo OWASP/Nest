@@ -451,3 +451,43 @@ run "test_alb_deletion_protection_disabled" {
     error_message = "ALB deletion protection must be disabled."
   }
 }
+
+run "grafana_route_disabled_by_default" {
+  command = plan
+  assert {
+    condition     = length(aws_lb_listener_rule.grafana_https) == 0 && length(aws_lb_target_group.grafana) == 0 && output.grafana_target_group_arn == null
+    error_message = "The default ALB must omit the Grafana route and target group."
+  }
+}
+
+run "grafana_https_route" {
+  command = plan
+  variables {
+    grafana_domain_name = "grafana.nest.owasp.dev"
+  }
+  override_resource {
+    target          = aws_lb_target_group.grafana[0]
+    override_during = plan
+    values          = { arn = "arn:aws:elasticloadbalancing:us-east-2:123456789012:targetgroup/grafana/0123456789abcdef" }
+  }
+  assert {
+    condition = (
+      contains(aws_acm_certificate.main.subject_alternative_names, var.grafana_domain_name) &&
+      one(one(one(aws_lb_listener_rule.grafana_https[0].condition).host_header).values) == var.grafana_domain_name &&
+      alltrue([for rule in aws_lb_listener_rule.backend_https : rule.priority > aws_lb_listener_rule.grafana_https[0].priority]) &&
+      one(aws_lb_listener_rule.grafana_https[0].action).target_group_arn == output.grafana_target_group_arn &&
+      aws_lb_target_group.grafana[0].target_type == "ip" &&
+      aws_lb_target_group.grafana[0].port == 3000 &&
+      one(aws_lb_target_group.grafana[0].health_check).path == "/api/health"
+    )
+    error_message = "Grafana HTTPS requests must reach healthy Grafana IP targets before Nest path rules are evaluated."
+  }
+}
+
+run "reject_shared_application_hostname" {
+  command = plan
+  variables {
+    grafana_domain_name = "nest.owasp.dev"
+  }
+  expect_failures = [var.grafana_domain_name]
+}

@@ -44,8 +44,10 @@ def is_regular_file(path: Path) -> bool:
 
 
 def is_dockerfile(name: str) -> bool:
-    """Return whether ``name`` is a Dockerfile or a ``Dockerfile.*`` variant."""
-    return name == "Dockerfile" or name.startswith("Dockerfile.")
+    """Identify Dockerfiles and their variants, excluding companion ignore files."""
+    return name == "Dockerfile" or (
+        name.startswith("Dockerfile.") and not name.endswith(".dockerignore")
+    )
 
 
 def discover_dockerfiles(root: Path) -> list[Path]:
