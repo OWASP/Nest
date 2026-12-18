@@ -136,8 +136,6 @@ ephemerals
 euo
 facebookexternalhit
 fdp
-fossology
-fossologyscanner
 fpr
 gamesec
 geocoders
@@ -201,7 +199,6 @@ nestbot
 ngx
 nohup
 noinput
-nomos
 nosniff
 notab
 nspname
@@ -238,6 +235,7 @@ replicationgroup
 repositorycontributor
 requirepass
 rhysd
+rootfs
 rqworker
 rsc
 rudransh

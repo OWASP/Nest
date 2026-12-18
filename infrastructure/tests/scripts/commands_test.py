@@ -15,8 +15,8 @@ class TestCommandRunner:
 
     @patch("shutil.which")
     def test_require_exists(self, mock_which: MagicMock) -> None:
-        mock_which.return_value = "/usr/bin/terraform"
-        assert CommandRunner().require("terraform") == "/usr/bin/terraform"
+        mock_which.return_value = "/usr/bin/tofu"
+        assert CommandRunner().require("tofu") == "/usr/bin/tofu"
 
     @patch("shutil.which")
     def test_require_missing(self, mock_which: MagicMock) -> None:
@@ -32,15 +32,15 @@ class TestCommandRunner:
         mock_which: MagicMock,
         mock_run: MagicMock,
     ) -> None:
-        mock_which.return_value = "/usr/bin/terraform-run"
+        mock_which.return_value = "/usr/bin/tofu-run"
         completed = MagicMock()
         mock_run.return_value = completed
 
-        result = CommandRunner().run("terraform", "init", "-backend=false")
+        result = CommandRunner().run("tofu", "init", "-backend=false")
 
         assert result is completed
         mock_run.assert_called_once_with(
-            ["/usr/bin/terraform-run", "init", "-backend=false"],
+            ["/usr/bin/tofu-run", "init", "-backend=false"],
             check=False,
             capture_output=False,
             text=True,

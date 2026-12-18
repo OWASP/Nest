@@ -59,6 +59,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check Playwright version drift
+        run: make check-playwright-version
+
       - name: Set up backend environment
         uses: ./.github/actions/setup-backend-environment
         with:
