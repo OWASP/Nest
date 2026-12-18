@@ -59,7 +59,7 @@ thefuzz = "0.22.1"
 urllib3 = "2.8.0"
 
 [tool.poetry.group.fuzz.dependencies]
-schemathesis = "4.34.2"
+schemathesis = "4.34.3"
 werkzeug = "3.1.9"
 
 [tool.poetry.group.test.dependencies]

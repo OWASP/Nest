@@ -4431,14 +4431,14 @@ crt = ["botocore[crt] (>=1.37.4,<2.0a0)"]
 
 [[package]]
 name = "schemathesis"
-version = "4.34.2"
+version = "4.34.3"
 description = "Adaptive API testing for OpenAPI, GraphQL, and gRPC"
 optional = false
 python-versions = ">=3.11"
 groups = ["fuzz"]
 files = [
-    {file = "schemathesis-4.34.2-py3-none-any.whl", hash = "sha256:51e3002699cf051005006629208f23fc7dbb120ab3c142b53342c42424880560"},
-    {file = "schemathesis-4.34.2.tar.gz", hash = "sha256:bf5ca148c4cbedecfe3818ff869da56dc791a7546b774da7fb5139e922d32ded"},
+    {file = "schemathesis-4.34.3-py3-none-any.whl", hash = "sha256:20860ecfc8218f872b91d7922f2b1f40f3f09ffba1930e9ef6965e3d6df5d2c6"},
+    {file = "schemathesis-4.34.3.tar.gz", hash = "sha256:f46c1430ec54258180243760e94253b4e3f33bc687dd2e3e19946db7f229f8f6"},
 ]
 
 [package.dependencies]
@@ -5524,4 +5524,4 @@ cffi = ["cffi (>=1.17,<2.0) ; platform_python_implementation != \"PyPy\" and pyt
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.13"
-content-hash = "1c5a15680ac699389acb57aa100651d504d2f4f3a494fe402badfe97bb7f14c2"
+content-hash = "9062a1c7ccde232a16d59c0961bb5d88f9f5b53fd33aef4505193490282e5f6c"
