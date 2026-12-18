@@ -18,6 +18,7 @@ ALERT_SECTION_HEADROOM = 100
 ALERT_SECTION_BUDGET = SLACK_SECTION_TEXT_LIMIT - ALERT_SECTION_HEADROOM
 SLACK_LINK_PATTERN = re.compile(r"<(https?://[^|]+)\|([^>]+)>")
 MARKDOWN_LINK_START_PATTERN = re.compile(r"\[([^\]]+)\]\(")
+MARKDOWN_LINK_SCHEMES = ("http://", "https://")
 
 
 def escape(content: str) -> str:
@@ -59,6 +60,8 @@ def format_links_for_slack(text: str) -> str:
         destination_start = match.end()
         if destination_start < no_close_until:
             continue
+        if not text.startswith(MARKDOWN_LINK_SCHEMES, destination_start):
+            continue
 
         destination_end, stop = _find_destination_end(text, destination_start)
         if destination_end is None:
@@ -66,8 +69,7 @@ def format_links_for_slack(text: str) -> str:
             continue
 
         destination = text[destination_start:destination_end]
-        scheme, separator, rest = destination.partition("://")
-        if scheme not in {"http", "https"} or not separator or not rest:
+        if not destination.partition("://")[2]:
             continue
 
         formatted.append(text[position : match.start()])
