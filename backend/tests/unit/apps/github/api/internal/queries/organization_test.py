@@ -27,7 +27,7 @@ class TestOrganizationQuery:
         result = OrganizationQuery().organization(login="owasp")
 
         assert result == mock_organization
-        mock_get.assert_called_once_with(is_owasp_related_organization=True, login="owasp")
+        mock_get.assert_called_once_with(is_owasp_related_organization=True, login__iexact="owasp")
 
     @patch("apps.github.models.organization.Organization.objects.get")
     def test_organization_not_found(self, mock_get):
@@ -37,7 +37,9 @@ class TestOrganizationQuery:
         result = OrganizationQuery().organization(login="nonexistent")
 
         assert result is None
-        mock_get.assert_called_once_with(is_owasp_related_organization=True, login="nonexistent")
+        mock_get.assert_called_once_with(
+            is_owasp_related_organization=True, login__iexact="nonexistent"
+        )
 
     @patch("apps.github.models.organization.Organization.objects.get")
     def test_organization_with_different_login(self, mock_get, mock_organization):
@@ -47,4 +49,6 @@ class TestOrganizationQuery:
         result = OrganizationQuery().organization(login="test-org")
 
         assert result == mock_organization
-        mock_get.assert_called_once_with(is_owasp_related_organization=True, login="test-org")
+        mock_get.assert_called_once_with(
+            is_owasp_related_organization=True, login__iexact="test-org"
+        )
