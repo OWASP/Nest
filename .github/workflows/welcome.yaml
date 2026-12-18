@@ -20,10 +20,12 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
         env:
           WELCOME_MESSAGE: |
-            Welcome to OWASP Nest! Thanks for opening your first issue.
+            Welcome to OWASP Nest, @${{ github.event.issue.user.login }}! Thanks for opening your first issue. We're glad you're here.
 
             - Read our [contributing guide](https://github.com/OWASP/Nest/blob/main/CONTRIBUTING.md) to get started.
-            - Join [#project-nest on Slack](https://owasp.slack.com/archives/project-nest) to ask questions and meet the community.
+            - [Join OWASP Slack](https://owasp.org/slack/invite), then head to [#project-nest](https://owasp.slack.com/archives/project-nest) to ask questions and meet the community.
+
+            Happy contributing!
         with:
           script: |
             const { number, user } = context.payload.issue;
