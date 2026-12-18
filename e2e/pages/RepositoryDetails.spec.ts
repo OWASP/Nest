@@ -76,3 +76,29 @@ test.describe('Repository Details Page', () => {
     await expect(page.getByRole('button', { name: 'Show more' }).last()).toBeVisible()
   })
 })
+
+for (const organization of ['owasp', 'OwAsP']) {
+  test(`should display repository activity for organization casing ${organization}`, async ({
+    page,
+  }) => {
+    await page.goto(`/organizations/${organization}/repositories/Nest`)
+
+    const main = page.getByRole('main')
+    await expect(main.getByRole('heading', { name: 'Nest', exact: true })).toBeVisible()
+    await expect(main.getByTestId('contributor-link').first()).toBeVisible()
+    await expect(main.locator('a[href*="/OWASP/Nest/pull/"]').first()).toBeVisible()
+  })
+}
+
+test('should open the organization from a lowercase repository URL', async ({ page }) => {
+  await page.goto('/organizations/owasp/repositories/Nest')
+  await expect(page.getByRole('heading', { name: 'Nest', exact: true })).toBeVisible()
+
+  await page
+    .getByRole('navigation', { name: 'breadcrumb' })
+    .locator('a[href="/organizations/owasp" i]')
+    .click()
+  await expect(page).toHaveURL(/\/organizations\/owasp$/i)
+  await expect(page.getByRole('heading', { name: 'OWASP', exact: true })).toBeVisible()
+  await expect(page.getByText('@OWASP', { exact: true })).toBeVisible()
+})
