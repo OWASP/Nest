@@ -8,7 +8,6 @@ from lxml.etree import ParserError
 from requests.exceptions import RequestException
 
 from apps.common.constants import OWASP_NEWS_URL
-from apps.slack.common import text as slack_text
 from apps.slack.utils import (
     escape,
     format_links_for_slack,
@@ -88,6 +87,20 @@ class TestStripMarkdown:
         assert strip_markdown(input_text) == expected_output
 
 
+class _CountingText(str):
+    """Count character reads so a test can check the formatter walks the text once."""
+
+    __slots__ = ()
+
+    reads = 0
+
+    def __getitem__(self, index):
+        """Count one read per character and return it."""
+        if isinstance(index, int):
+            type(self).reads += 1
+        return super().__getitem__(index)
+
+
 class TestFormatLinksForSlack:
     @pytest.mark.parametrize(
         ("input_text", "expected_output"),
@@ -149,7 +162,23 @@ class TestFormatLinksForSlack:
                 "[unclosed](https://example.com/x_(y) stays a link",
                 "<https://example.com/x_(y|unclosed> stays a link",
             ),
+            (
+                "([x](https://e.test/\\(foo)[y](https://e.test/bar))",
+                "(<https://e.test/\\(foo|x><https://e.test/bar|y>)",
+            ),
+            (
+                "[escaped](https://e.test/foo\\)bar)",
+                "<https://e.test/foo\\)bar|escaped>",
+            ),
             ("[space](https://example.com/a b)", "[space](https://example.com/a b)"),
+            (
+                "[space](https://example.com/a(b) c) and [ok](https://example.com/d)",
+                "[space](https://example.com/a(b) c) and <https://example.com/d|ok>",
+            ),
+            (
+                "[a](https://x.test/[) [b](https://y.test)",
+                "<https://x.test/[|a> <https://y.test|b>",
+            ),
             ("[mail](mailto:someone@example.com)", "[mail](mailto:someone@example.com)"),
             ("[bare](https://)", "[bare](https://)"),
             ("[x](" * 50, "[x](" * 50),
@@ -166,22 +195,16 @@ class TestFormatLinksForSlack:
             "[x](" * 200 + ")" * 200,
             "[x](" * 200 + ") " + "[x](" * 200 + ")",
             "[x](" * 200 + " " + ")" * 200,
+            "[x](http://a()" * 200,
         ],
     )
-    def test_format_links_for_slack_scans_text_once(self, text, mocker):
+    def test_format_links_for_slack_scans_text_once(self, text):
         """Test malformed links do not make the formatter rescan the text."""
-        scanned = []
-        find_destination_end = slack_text._find_destination_end
+        counted = _CountingText(text)
+        _CountingText.reads = 0
+        format_links_for_slack(counted)
 
-        def counting_find_destination_end(source: str, start: int) -> tuple[int | None, int]:
-            end, stop = find_destination_end(source, start)
-            scanned.append(stop - start)
-            return end, stop
-
-        mocker.patch.object(slack_text, "_find_destination_end", counting_find_destination_end)
-        format_links_for_slack(text)
-
-        assert sum(scanned) <= len(text)
+        assert _CountingText.reads <= len(text)
 
 
 class TestGetText:
