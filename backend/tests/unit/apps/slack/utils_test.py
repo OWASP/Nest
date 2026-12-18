@@ -94,10 +94,60 @@ class TestFormatLinksForSlack:
             ("Check [link](https://example.com)", "Check <https://example.com|link>"),
             ("", ""),
             (None, None),
+            (
+                "Already Slack: <https://example.com|link>",
+                "Already Slack: <https://example.com|link>",
+            ),
+            (
+                "`f(x)` and **bold** stay as they are",
+                "`f(x)` and **bold** stay as they are",
+            ),
+            (
+                (
+                    "See [the guide](https://example.com/guide) in the list:"
+                    "\n- [a](https://example.com/a)"
+                ),
+                (
+                    "See <https://example.com/guide|the guide> in the list:"
+                    "\n- <https://example.com/a|a>"
+                ),
+            ),
+            (
+                "Parentheses in the label: [see (this)](https://example.com/z)",
+                "Parentheses in the label: <https://example.com/z|see (this)>",
+            ),
         ],
     )
     def test_format_links_for_slack(self, input_text, expected_output):
         """Test format_links_for_slack with various inputs including empty text."""
+        assert format_links_for_slack(input_text) == expected_output
+
+    @pytest.mark.parametrize(
+        ("input_text", "expected_output"),
+        [
+            (
+                (
+                    "See [Function (mathematics)]"
+                    "(https://en.wikipedia.org/wiki/Function_(mathematics)) for details."
+                ),
+                (
+                    "See <https://en.wikipedia.org/wiki/Function_(mathematics)"
+                    "|Function (mathematics)> for details."
+                ),
+            ),
+            ("[q](https://example.com/x_(y))", "<https://example.com/x_(y)|q>"),
+            (
+                "[a](https://example.com/a) and [b](https://example.com/b_(c))",
+                "<https://example.com/a|a> and <https://example.com/b_(c)|b>",
+            ),
+            (
+                "[nested](https://example.com/a_(b_(c)))",
+                "<https://example.com/a_(b_(c))|nested>",
+            ),
+        ],
+    )
+    def test_format_links_for_slack_keeps_parentheses_in_urls(self, input_text, expected_output):
+        """Test URLs with balanced parentheses keep their full destination."""
         assert format_links_for_slack(input_text) == expected_output
 
 
