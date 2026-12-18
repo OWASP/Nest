@@ -101,6 +101,12 @@ RUN rm -rf /home/owasp/.cache && \
 
 USER owasp
 
+# Fixture verification is a developer/CI tool and is kept out of the runtime image.
+FROM ghcr.io/sigstore/cosign/cosign:v3.1.4@sha256:0f06154836d2de34f887a5c273506d52ca43edaa1d9e53e6510fa78a48f69c2d AS cosign
+
+FROM backend AS fixture-tools
+COPY --from=cosign --chmod=555 /ko-app/cosign /usr/local/bin/cosign
+
 # Optional video image for community snapshot video generation.
 FROM builder-base AS builder-video
 

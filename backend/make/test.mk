@@ -36,7 +36,7 @@ backend-test-unit:
 	)
 	docker run "$${args[@]}"
 
-backend-test-fuzz:
+backend-test-fuzz: fetch-nest-dump
 	@docker container rm -f fuzz-nest-db >/dev/null 2>&1 || true
 	docker volume rm -f nest-fuzz_fuzz-db-data >/dev/null 2>&1 || true
 	up_args=(
