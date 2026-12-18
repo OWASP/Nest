@@ -18,10 +18,10 @@ Dependabot opens weekly, grouped version-update PRs on `main` each Thursday for:
 - docker
 - docker-compose
 - github-actions
+- opentofu
 - pnpm (Dependabot ecosystem `npm`)
 - poetry (Dependabot ecosystem `pip`)
 - pre-commit
-- terraform
 
 Each ecosystem uses a 21-day cooldown so routine bumps wait for mature releases.
 Review the PR, ensure CI is green, then merge.
@@ -37,9 +37,10 @@ For dependency findings, run:
 make security-dependency-scan
 ```
 
-That target runs package-manager audits (Poetry / pnpm), OSV, and an **early**
-Trivy FS vulnerability scan (`vuln` only). For misconfigurations, secrets, and
-vulnerabilities (hard gate in CI):
+That target runs package-manager audits (`pip-audit` for Poetry projects,
+`pnpm audit` for pnpm workspaces), then CVE Lite CLI, OSV, and a Trivy
+filesystem vulnerability scan. For misconfigurations and secrets in the
+repository (blocking in CI):
 
 ```bash
 make security-repository-scan
@@ -52,24 +53,52 @@ When the finding is in a container image (OS packages, installed deps under
 make security-image-scan
 ```
 
-All three use [`.trivy.yaml`](https://github.com/OWASP/Nest/blob/main/.trivy.yaml)
-(MEDIUM+; `misconfig`, `secret`, `vuln`). The early dependency check overrides
-to `vuln` only; repository and image use the full config scanner set. `.venv` /
-`node_modules` are not skipped so image scans inventory installed packages.
+All three Trivy scans use [`.trivy.yaml`](https://github.com/OWASP/Nest/blob/main/.trivy.yaml)
+(MEDIUM, HIGH, CRITICAL, and UNKNOWN severities) but run different scanners:
+the dependency scan runs `vuln` only, the repository scan runs `misconfig` and
+`secret`, and the image scan runs all three. `.venv` / `node_modules` are not
+skipped so image scans inventory installed packages.
 
 Also watch Dependabot pull requests and GitHub dependency alerts.
 
 ### Unfixed findings
 
-Trivy ignores vulnerabilities with no available fix
-(`vulnerability.ignore-unfixed: true` in
-[`.trivy.yaml`](https://github.com/OWASP/Nest/blob/main/.trivy.yaml)).
+A vulnerability with no patched release yet is handled differently depending
+on where it is found.
 
-OSV (part of `security-dependency-scan`) and `pnpm audit` may still report
-unfixed findings. Treat those as advisory unless a fix exists — do not open
-empty PRs for CVEs with no patched release. Accepted Trivy findings can be
-recorded in
+**Dependency findings are advisory.** `make security-dependency-scan` exits
+non-zero on any finding, but in CI the dependency audit and dependency check
+jobs run with `continue-on-error: true`, so they never block a merge. If no
+fixed version exists, leave the finding in place and fix it once a patched
+release is available. Do not open a PR only to track it. The exception is an
+accepted `pnpm audit` finding: its suppression must still be committed (see
+below).
+
+**Image findings block releases.** `make security-image-scan` fails on any
+finding at the severities above, and that includes unfixed vulnerabilities
+because `.trivy.yaml` does not set `ignore-unfixed`. CI/CD runs the same target
+against the release images, and image signing, infrastructure bootstrap, and
+deployment all wait for it, so one failing finding stops the release.
+
+To accept an image finding you cannot fix, add it to the matching section
+(`vulnerabilities`, `misconfigurations`, or `secrets`) of
 [`.trivyignore.yaml`](https://github.com/OWASP/Nest/blob/main/.trivyignore.yaml).
+Scope the entry as narrowly as possible: `vulnerabilities` entries may use
+`paths` or `purls`, while `secrets` and `misconfigurations` entries must use
+`paths` (Trivy matches `purls` only for vulnerabilities). Explain in
+`statement` why the risk is acceptable, and re-run `make security-image-scan`.
+The repository scan reads the same ignore file, so a loose entry weakens both
+scans. Because Trivy lists suppressed findings in its output, check that only
+the intended finding is suppressed and that unrelated matches still fail.
+Remove the entry once a fixed version ships.
+
+A failed release scan cannot be fixed in place. Image build has already pushed
+the release tags to ECR, and the release repositories use immutable tags. The
+failed run also scans with the `.trivyignore.yaml` from its own commit, so
+re-running it does not pick up a later exception. Merge the fix or exception to
+`main`, then publish a new release under a new tag. Staging deploys nightly or
+on manual dispatch, and its tags include the date and commit SHA, so the next
+staging run after the fix is merged builds new images.
 
 Accepted unfixed `pnpm audit` findings must be committed manually in the
 owning workspace’s `pnpm-workspace.yaml` under `audit.ignore` (preferred) or
@@ -115,7 +144,7 @@ the matching `poetry.toml`. Dependabot covers `backend`, `docs`, and
 
 #### Other ecosystems
 
-For github-actions, pre-commit, docker, docker-compose, and terraform, prefer
+For github-actions, pre-commit, docker, docker-compose, and opentofu, prefer
 Dependabot PRs. When a security fix cannot wait, bump the pin or image tag
 manually in the same files Dependabot would change.
 
@@ -125,8 +154,8 @@ After applying a fix:
 
 1. Re-run the Detect commands above (`make security-dependency-scan`, and
    `make security-image-scan` when relevant).
-2. Confirm CI **Dependency audit** and **Dependency scan** jobs no longer
-   report the finding.
+2. Confirm CI **Dependency vulnerability audit** and **Dependency vulnerability check** jobs no
+   longer report the finding.
 3. Once a release is older than 21 days and the lockfile still resolves without
    them, remove obsolete `minimumReleaseAgeExclude` /
    `min-release-age-exclude` entries.

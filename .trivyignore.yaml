@@ -1,3 +1,65 @@
+licenses:
+  # MIT-compatible licenses that Trivy cannot classify, and alternatives of multi-licensed
+  # packages. Every entry needs paths.
+  - id: BlueOak-1.0.0
+    paths:
+      - '**/node_modules/@isaacs/nonrecursive-glob-match/package.json'
+      - '**/node_modules/glob/package.json'
+      - '**/node_modules/graceful-fs/package.json'
+      - '**/node_modules/lru-cache/package.json'
+      - '**/node_modules/minimatch/package.json'
+      - '**/node_modules/minipass/package.json'
+      - '**/node_modules/path-scurry/package.json'
+    statement: Permissive.
+  - id: dependency licenses
+    paths:
+      - '**/site-packages/pypdfium2-*.dist-info/METADATA'
+    statement: Free-text part of the license field; pypdfium2 is BSD-3-Clause / Apache-2.0.
+  - id: GPL-2.0-or-later
+    paths:
+      - '**/site-packages/pyphen-*.dist-info/METADATA'
+    statement: >-
+      Code is tri-licensed (GPL / LGPL / MPL 1.1); the most permissive, MPL 1.1, applies.
+      Bundled hyphenation dictionaries are separate data files, some GPL-only.
+  - id: MIT OR SEE LICENSE IN FEEL-FREE.md
+    paths:
+      - '**/node_modules/rgbcolor/package.json'
+    statement: Dual-licensed; the most permissive, MIT, applies.
+  - id: MIT-0
+    paths:
+      - '**/node_modules/@csstools/color-helpers/package.json'
+    statement: Permissive; development dependency, seen only in local full installs.
+  - id: MIT-CMU
+    paths:
+      - '**/site-packages/pillow-*.dist-info/METADATA'
+    statement: Permissive.
+  - id: PSF-2.0
+    paths:
+      - '**/node_modules/argparse/package.json'
+      - '**/site-packages/typing_extensions-*.dist-info/METADATA'
+    statement: Permissive.
+  - id: Python Software Foundation License
+    paths:
+      - '**/site-packages/aiohappyeyeballs-*.dist-info/METADATA'
+      - '**/site-packages/premailer-*.dist-info/METADATA'
+    statement: Permissive; classifier name for PSF-2.0.
+  - id: SEE LICENSE IN LICENSE
+    paths:
+      - '**/node_modules/react-leaflet-cluster/package.json'
+    statement: The LICENSE file is MIT.
+  # Known exceptions: licenses that are not MIT-compatible.
+  - id: FSL-1.1-Apache-2.0
+    paths:
+      - '**/node_modules/sentry/package.json'
+    statement: >-
+      Sentry CLI, build-time only. Forbids competing commercial use; becomes Apache-2.0 after
+      two years.
+  - id: Hippocratic-2.1
+    paths:
+      - '**/node_modules/@react-leaflet/core/package.json'
+      - '**/node_modules/react-leaflet/package.json'
+    statement: Chapter map. Use must be consistent with human rights law; not OSI-approved.
+
 misconfigurations:
   - id: AVD-AWS-0030  # BuildKit cache-only ECR; release images use scan-on-push.
     paths:
@@ -11,7 +73,6 @@ misconfigurations:
       - docker/code-checks/Dockerfile
       - docker/docksec/Dockerfile
       - docker/e2e/Dockerfile
-      - docker/fossology/Dockerfile
       - docker/localstack/Dockerfile
       - docker/semgrep/Dockerfile
       - docker/trivy/Dockerfile
@@ -49,18 +110,54 @@ misconfigurations:
       - infrastructure/modules/tasks/main.tf
 
 vulnerabilities:
-  # pip ships an embedded CycloneDX SBOM (pip/_vendor/bom.cdx.json); Trivy
-  # synthesizes packages with no PkgPath — scope by versioned PURL only.
-  # Upstream: https://github.com/pypa/pip/issues/14224
-  - id: CVE-2025-47273
+  # Alpine ships the busybox fixes for CVE-2026-38754 (1.37.0-r33), CVE-2026-38753
+  # (1.37.0-r34), CVE-2026-124747 and CVE-2026-38755 (1.37.0-r35) only for x86_64;
+  # aarch64 3.24 is still on 1.37.0-r32. Remove once aarch64 has r35 or later and raise
+  # the Dockerfile floors.
+  - id: CVE-2026-38753
     purls:
-      - pkg:pypi/setuptools@70.3.0
+      - pkg:apk/alpine/busybox-binsh@1.37.0-r32
+      - pkg:apk/alpine/busybox@1.37.0-r32
+      - pkg:apk/alpine/ssl_client@1.37.0-r32
+    expired_at: 2026-12-24
     statement: >-
-      setuptools PackageIndex path traversal; pip vendors only pkg_resources, not
-      package_index. False positive for pip's vendor tree.
-  - id: CVE-2026-59890
+      Denial of service via a crafted AWK script in awk_sub(); the images never run
+      busybox awk, and no request data can supply a script to it.
+  - id: CVE-2026-38754
     purls:
-      - pkg:pypi/setuptools@70.3.0
+      - pkg:apk/alpine/busybox-binsh@1.37.0-r32
+      - pkg:apk/alpine/busybox@1.37.0-r32
+      - pkg:apk/alpine/ssl_client@1.37.0-r32
+    expired_at: 2026-12-24
     statement: >-
-      setuptools MANIFEST.in / Unicode sdist issue; pip vendors only pkg_resources.
-      False positive for pip's vendor tree.
+      Denial of service via heap overflow in the shell's ifsbreakup() word splitting;
+      the shell runs only the fixed entrypoint and ECS health check command, with
+      deployment-controlled input and no request data.
+  - id: CVE-2026-38755
+    purls:
+      - pkg:apk/alpine/busybox-binsh@1.37.0-r32
+      - pkg:apk/alpine/busybox@1.37.0-r32
+      - pkg:apk/alpine/ssl_client@1.37.0-r32
+    expired_at: 2026-12-24
+    statement: >-
+      Denial of service via heap overflow in the shell's evalcommand(); the shell runs
+      only the fixed entrypoint and ECS health check command, with deployment-controlled
+      input and no request data.
+  - id: CVE-2026-124747
+    purls:
+      - pkg:apk/alpine/busybox-binsh@1.37.0-r32
+      - pkg:apk/alpine/busybox@1.37.0-r32
+      - pkg:apk/alpine/ssl_client@1.37.0-r32
+    expired_at: 2026-12-24
+    statement: >-
+      Heap buffer overflow in busybox wget when resuming an FTP download; wget runs
+      only in the ECS health check, as a plain HTTP request to the container itself.
+  # Alpine ships the CVE-2026-119586 fix (3.54.1-r1) only for x86_64; aarch64 3.24 is
+  # still on 3.54.1-r0. Remove once aarch64 has r1 and raise the Dockerfile floor.
+  - id: CVE-2026-119586
+    purls:
+      - pkg:apk/alpine/sqlite-libs@3.54.1-r0
+    expired_at: 2027-01-31
+    statement: >-
+      sqlite3 CLI .recover command; the image ships only sqlite-libs (no CLI), and the
+      library has no recover code. Loaded only by slack_bolt's unused OAuth stores.
