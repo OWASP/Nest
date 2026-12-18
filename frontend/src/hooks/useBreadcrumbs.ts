@@ -7,14 +7,19 @@ export type { BreadcrumbItem } from 'types/breadcrumb'
 
 const HIDDEN_SEGMENTS = new Set(['mentees', 'modules', 'programs', 'repositories'])
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const CASE_INSENSITIVE_PATH_PATTERN = /^\/organizations\/[^/]+(?:\/repositories\/[^/]+)?$/i
 
 function buildBreadcrumbItems(
   pathname: string | null,
   registeredItems: BreadcrumbItem[]
 ): BreadcrumbItem[] {
   const registeredMap = new Map<string, BreadcrumbItem>()
+  const caseInsensitiveMap = new Map<string, BreadcrumbItem>()
   for (const item of registeredItems) {
-    registeredMap.set(item.path.toLowerCase(), item)
+    registeredMap.set(item.path, item)
+    if (CASE_INSENSITIVE_PATH_PATTERN.test(item.path)) {
+      caseInsensitiveMap.set(item.path.toLowerCase(), item)
+    }
   }
 
   const items: BreadcrumbItem[] = [registeredMap.get('/') ?? { title: 'Home', path: '/' }]
@@ -33,7 +38,11 @@ function buildBreadcrumbItems(
       continue
     }
 
-    const registeredItem = registeredMap.get(currentPath.toLowerCase())
+    const registeredItem =
+      registeredMap.get(currentPath) ??
+      (CASE_INSENSITIVE_PATH_PATTERN.test(currentPath)
+        ? caseInsensitiveMap.get(currentPath.toLowerCase())
+        : undefined)
     if (registeredItem) {
       items.push(registeredItem)
     } else if (UUID_PATTERN.test(segment)) {
