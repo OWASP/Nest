@@ -75,7 +75,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 COPY package.json /tmp/package.json
 WORKDIR /tmp
-RUN corepack install && corepack enable pnpm && rm -f package.json
+RUN corepack install && corepack enable pnpm && pnpm --version && rm -f package.json
 WORKDIR /
 
 COPY --from=node-deps /opt/code-checks/node_modules /nest/node_modules
