@@ -42,10 +42,14 @@ repos:
           - --args=-platform=linux_amd64
           - --args=-platform=linux_arm64
           - --hook-config=--mode=regenerate-lockfile-if-some-platform-missed
+          - --hook-config=--tf-path=tofu
         files: .terraform.lock.hcl
-        name: Lock Terraform providers
+        name: Lock OpenTofu providers
       - id: terraform_fmt
+        args:
+          - --hook-config=--tf-path=tofu
         files: ^infrastructure/.*\.(tf|tftest\.hcl)$
+        name: OpenTofu fmt
       - id: terraform_tflint
         files: ^infrastructure/.*\.tf$
         args:
