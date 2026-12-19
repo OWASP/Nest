@@ -47,12 +47,12 @@ run "test_runtime_secret_inventory" {
       secret.name == "/${var.project_name}/${var.environment}/${name}" &&
       secret.kms_key_id == var.kms_key_arn &&
       secret.recovery_window_in_days == var.secret_recovery_window_in_days &&
-      secret.tags == var.common_tags
+      secret.tags == tomap(var.common_tags)
       ]) && alltrue([
       for secret in [aws_secretsmanager_secret.django_secret_key, aws_secretsmanager_secret.nextauth_secret] :
       secret.kms_key_id == var.kms_key_arn &&
       secret.recovery_window_in_days == var.secret_recovery_window_in_days &&
-      secret.tags == var.common_tags
+      secret.tags == tomap(var.common_tags)
     ])
     error_message = "Runtime secrets must use the environment namespace, configured KMS key, recovery window, and tags."
   }

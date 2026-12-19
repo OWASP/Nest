@@ -1,5 +1,21 @@
 mock_provider "aws" {
-  override_during = plan
+  mock_resource "aws_cloudwatch_log_group" {
+    defaults = {
+      arn = "arn:aws:logs:us-east-2:123456789012:log-group:/aws/vpc-flow-logs/nest-test"
+    }
+  }
+
+  mock_resource "aws_iam_policy" {
+    defaults = {
+      arn = "arn:aws:iam::123456789012:policy/nest-test-flow-logs-policy"
+    }
+  }
+
+  mock_resource "aws_iam_role" {
+    defaults = {
+      arn = "arn:aws:iam::123456789012:role/nest-test-flow-logs-role"
+    }
+  }
 
   mock_resource "aws_nat_gateway" {
     defaults = {

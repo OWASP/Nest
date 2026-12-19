@@ -1,4 +1,28 @@
-mock_provider "aws" {}
+mock_provider "aws" {
+  mock_resource "aws_acm_certificate" {
+    defaults = {
+      arn = "arn:aws:acm:us-east-2:123456789012:certificate/12345678-1234-1234-1234-123456789012"
+    }
+  }
+
+  mock_resource "aws_lb" {
+    defaults = {
+      arn = "arn:aws:elasticloadbalancing:us-east-2:123456789012:loadbalancer/app/nest-test-alb/0123456789abcdef"
+    }
+  }
+
+  mock_resource "aws_lb_listener" {
+    defaults = {
+      arn = "arn:aws:elasticloadbalancing:us-east-2:123456789012:listener/app/nest-test-alb/0123456789abcdef/fedcba9876543210"
+    }
+  }
+
+  mock_resource "aws_lb_target_group" {
+    defaults = {
+      arn = "arn:aws:elasticloadbalancing:us-east-2:123456789012:targetgroup/nest-test-tg/0123456789abcdef"
+    }
+  }
+}
 
 variables {
   alb_sg_id                  = "sg-alb-12345"
