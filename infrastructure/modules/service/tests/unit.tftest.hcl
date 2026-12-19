@@ -398,8 +398,7 @@ run "test_execution_policy_scopes_secrets" {
   command = plan
 
   override_resource {
-    override_during = plan
-    target          = aws_ecr_repository.main
+    target = aws_ecr_repository.main
     values = {
       repository_url = "123456789012.dkr.ecr.us-east-2.amazonaws.com/test"
     }
@@ -420,7 +419,7 @@ run "test_execution_policy_scopes_secrets" {
   assert {
     condition = (
       length(jsondecode(aws_iam_policy.ecs_task_execution_ssm_policy.policy).Statement) == 3 &&
-      toset(jsondecode(aws_iam_policy.ecs_task_execution_ssm_policy.policy).Statement[1].Resource) == var.secret_arns &&
+      toset(jsondecode(aws_iam_policy.ecs_task_execution_ssm_policy.policy).Statement[1].Resource) == toset(var.secret_arns) &&
       jsondecode(aws_iam_policy.ecs_task_execution_ssm_policy.policy).Statement[1].Action == ["secretsmanager:GetSecretValue"] &&
       jsondecode(aws_iam_policy.ecs_task_execution_ssm_policy.policy).Statement[2].Resource == [var.kms_key_arn] &&
       jsondecode(aws_iam_policy.ecs_task_execution_ssm_policy.policy).Statement[2].Action == ["kms:Decrypt"]
@@ -432,7 +431,7 @@ run "test_execution_policy_scopes_secrets" {
     condition = tomap({
       for secret in jsondecode(aws_ecs_task_definition.main.container_definitions)[0].secrets :
       secret.name => secret.valueFrom
-    }) == var.secrets_refs
+    }) == tomap(var.secrets_refs)
     error_message = "ECS must preserve every environment name and valueFrom reference."
   }
 }

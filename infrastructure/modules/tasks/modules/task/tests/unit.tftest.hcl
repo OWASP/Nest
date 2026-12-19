@@ -229,7 +229,7 @@ run "test_task_preserves_mixed_runtime_references" {
     condition = tomap({
       for secret in jsondecode(aws_ecs_task_definition.task.container_definitions)[0].secrets :
       secret.name => secret.valueFrom
-    }) == var.container_secrets_refs
+    }) == tomap(var.container_secrets_refs)
     error_message = "Scheduled tasks must preserve SSM and Secrets Manager references, including suffixed Slack variable names."
   }
 }

@@ -197,7 +197,7 @@ run "test_execution_policy_scopes_secrets" {
   assert {
     condition = (
       length(jsondecode(aws_iam_policy.ecs_tasks_execution_role_ssm_policy.policy).Statement) == 3 &&
-      toset(jsondecode(aws_iam_policy.ecs_tasks_execution_role_ssm_policy.policy).Statement[1].Resource) == var.secret_arns &&
+      toset(jsondecode(aws_iam_policy.ecs_tasks_execution_role_ssm_policy.policy).Statement[1].Resource) == toset(var.secret_arns) &&
       jsondecode(aws_iam_policy.ecs_tasks_execution_role_ssm_policy.policy).Statement[1].Action == ["secretsmanager:GetSecretValue"] &&
       jsondecode(aws_iam_policy.ecs_tasks_execution_role_ssm_policy.policy).Statement[2].Resource == [var.kms_key_arn] &&
       jsondecode(aws_iam_policy.ecs_tasks_execution_role_ssm_policy.policy).Statement[2].Action == ["kms:Decrypt"]
