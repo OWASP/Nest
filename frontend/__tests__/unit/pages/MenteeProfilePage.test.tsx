@@ -4,6 +4,7 @@ import { useParams } from 'next/navigation'
 import React from 'react'
 import { handleAppError } from 'app/global-error'
 import MenteeProfilePage from 'app/my/mentorship/programs/[programKey]/modules/[moduleKey]/mentees/[menteeKey]/page'
+import { getDeadlineCategory } from 'utils/deadlineUtils'
 
 // Mock dependencies
 jest.mock('@apollo/client/react', () => ({
@@ -160,7 +161,7 @@ const mockMenteeData = {
     domains: ['frontend', 'backend'],
     tags: ['react', 'nodejs'],
   },
-  getMenteeModuleIssues: [
+  assignments: [
     {
       id: 'issue1',
       number: 101,
@@ -188,6 +189,54 @@ const mockMenteeData = {
   ],
 }
 
+type AssignmentFixture = {
+  [key: string]: unknown
+  state: string
+  taskDeadline?: string | null
+}
+
+const DEADLINE_CATEGORY_BY_ENUM: Record<string, string> = {
+  OVERDUE: 'overdue',
+  DUE_SOON: 'due-soon',
+  UPCOMING: 'upcoming',
+  NO_DEADLINE: 'no-deadline',
+}
+
+const mockProfileQuery = (result: {
+  data?: { assignments?: AssignmentFixture[]; getMenteeDetails?: unknown }
+  loading: boolean
+  error?: unknown
+}) => {
+  mockUseQuery.mockImplementation((_query, { variables }) => {
+    if (!result.data) return result
+
+    const { assignments = [], ...data } = result.data
+    const { status, deadlineCategory, limit, offset } = variables
+    const matching = assignments.filter(
+      (issue) =>
+        (!status || issue.state.toUpperCase() === status) &&
+        (!deadlineCategory ||
+          getDeadlineCategory(issue.taskDeadline) === DEADLINE_CATEGORY_BY_ENUM[deadlineCategory])
+    )
+
+    return {
+      ...result,
+      data: {
+        ...data,
+        getMenteeModuleIssuesPage: {
+          items: matching.slice(offset, offset + limit).map(({ taskDeadline, ...issue }) => ({
+            issue,
+            taskDeadline: taskDeadline ?? null,
+          })),
+          openCount: assignments.filter((issue) => issue.state === 'open').length,
+          closedCount: assignments.filter((issue) => issue.state === 'closed').length,
+          matchingCount: matching.length,
+        },
+      },
+    }
+  })
+}
+
 describe('MenteeProfilePage', () => {
   beforeEach(() => {
     jest.clearAllMocks()
@@ -199,20 +248,20 @@ describe('MenteeProfilePage', () => {
   })
 
   it('renders a loading spinner while data is being fetched', () => {
-    mockUseQuery.mockReturnValue({ data: undefined, loading: true, error: undefined })
+    mockProfileQuery({ data: undefined, loading: true, error: undefined })
     render(<MenteeProfilePage />)
     expect(screen.getAllByAltText('Loading indicator')[0]).toBeInTheDocument()
   })
 
   it('calls handleAppError on query error', () => {
     const error = new Error('Test error')
-    mockUseQuery.mockReturnValue({ data: undefined, loading: false, error })
+    mockProfileQuery({ data: undefined, loading: false, error })
     render(<MenteeProfilePage />)
     expect(mockHandleAppError).toHaveBeenCalledWith(error)
   })
 
   it('renders a 404 error if the mentee is not found', () => {
-    mockUseQuery.mockReturnValue({
+    mockProfileQuery({
       data: { getMenteeDetails: null },
       loading: false,
       error: undefined,
@@ -222,7 +271,7 @@ describe('MenteeProfilePage', () => {
   })
 
   it('renders the mentee profile and issues successfully', () => {
-    mockUseQuery.mockReturnValue({ data: mockMenteeData, loading: false, error: undefined })
+    mockProfileQuery({ data: mockMenteeData, loading: false, error: undefined })
     render(<MenteeProfilePage />)
 
     // Check header
@@ -257,7 +306,7 @@ describe('MenteeProfilePage', () => {
   })
 
   it('filters issues correctly when the dropdown is used', () => {
-    mockUseQuery.mockReturnValue({ data: mockMenteeData, loading: false, error: undefined })
+    mockProfileQuery({ data: mockMenteeData, loading: false, error: undefined })
     render(<MenteeProfilePage />)
 
     const statusFilterButton = screen.getByLabelText('Filter by status')
@@ -282,12 +331,51 @@ describe('MenteeProfilePage', () => {
     expect(screen.queryByText('Open Issue 2')).not.toBeInTheDocument()
   })
 
+  it('requests the older overdue assignment and shows full counts across server pages', () => {
+    const closed = mockMenteeData.assignments[1]
+    const assignments = Array.from({ length: 50 }, (_, index) => ({
+      ...closed,
+      id: `closed-${index}`,
+      number: 100 + index,
+      title: `Closed assignment ${index}`,
+      taskDeadline: null as string | null,
+    }))
+    assignments.push({
+      ...mockMenteeData.assignments[0],
+      title: 'Older overdue assignment',
+      taskDeadline: '2000-01-01T00:00:00Z',
+    })
+    mockProfileQuery({ data: { ...mockMenteeData, assignments }, loading: false })
+    render(<MenteeProfilePage />)
+
+    expect(screen.queryByText('Older overdue assignment')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Go to next page' }))
+    expect(mockUseQuery.mock.lastCall?.[1].variables).toMatchObject({ limit: 20, offset: 20 })
+
+    fireEvent.click(screen.getByLabelText('Filter by status'))
+    expect(screen.getByText('Closed (50)')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Open (1)'))
+    expect(mockUseQuery.mock.lastCall?.[1].variables).toMatchObject({
+      offset: 0,
+      status: 'OPEN',
+    })
+    fireEvent.click(screen.getByLabelText('Filter by deadline'))
+    fireEvent.click(within(screen.getByTestId('select-popover')).getByText('Overdue'))
+    expect(mockUseQuery.mock.lastCall?.[1].variables).toMatchObject({
+      offset: 0,
+      status: 'OPEN',
+      deadlineCategory: 'OVERDUE',
+    })
+    expect(screen.getAllByText('Older overdue assignment').length).toBeGreaterThan(0)
+    expect(screen.queryByText('No issues found for the selected filter.')).not.toBeInTheDocument()
+  })
+
   it('shows a message when no issues are assigned', () => {
     const noIssuesData = {
       ...mockMenteeData,
-      getMenteeModuleIssues: [],
+      assignments: [],
     }
-    mockUseQuery.mockReturnValue({ data: noIssuesData, loading: false, error: undefined })
+    mockProfileQuery({ data: noIssuesData, loading: false, error: undefined })
     render(<MenteeProfilePage />)
     const emptyMessages = screen.getAllByText('No issues found for the selected filter.')
     expect(emptyMessages.length).toBeGreaterThan(0)
@@ -303,7 +391,7 @@ describe('MenteeProfilePage', () => {
     })
 
     it('opens the issue URL in a new tab when clicking on an issue with a URL', () => {
-      mockUseQuery.mockReturnValue({ data: mockMenteeData, loading: false, error: undefined })
+      mockProfileQuery({ data: mockMenteeData, loading: false, error: undefined })
       render(<MenteeProfilePage />)
 
       // The IssuesTable component renders the title as a button - click on it
@@ -317,11 +405,11 @@ describe('MenteeProfilePage', () => {
     })
 
     it('opens the selected repository issue when GitHub numbers overlap', () => {
-      const issue = mockMenteeData.getMenteeModuleIssues[0]
-      mockUseQuery.mockReturnValue({
+      const issue = mockMenteeData.assignments[0]
+      mockProfileQuery({
         data: {
           ...mockMenteeData,
-          getMenteeModuleIssues: [
+          assignments: [
             { ...issue, id: 'repo-a', title: 'Repo A', url: 'https://github.com/org/a/issues/101' },
             { ...issue, id: 'repo-b', title: 'Repo B', url: 'https://github.com/org/b/issues/101' },
           ],
@@ -340,7 +428,7 @@ describe('MenteeProfilePage', () => {
     it('does not call window.open when issue has no URL', () => {
       const dataWithNoUrl = {
         ...mockMenteeData,
-        getMenteeModuleIssues: [
+        assignments: [
           {
             id: 'issue1',
             number: 101,
@@ -351,7 +439,7 @@ describe('MenteeProfilePage', () => {
           },
         ],
       }
-      mockUseQuery.mockReturnValue({ data: dataWithNoUrl, loading: false, error: undefined })
+      mockProfileQuery({ data: dataWithNoUrl, loading: false, error: undefined })
       render(<MenteeProfilePage />)
 
       const issueButton = screen.getAllByRole('button', { name: 'Issue without URL' })[0]
@@ -363,7 +451,7 @@ describe('MenteeProfilePage', () => {
     it('does not call window.open when issue URL is undefined', () => {
       const dataWithUndefinedUrl = {
         ...mockMenteeData,
-        getMenteeModuleIssues: [
+        assignments: [
           {
             id: 'issue1',
             number: 101,
@@ -374,7 +462,7 @@ describe('MenteeProfilePage', () => {
           },
         ],
       }
-      mockUseQuery.mockReturnValue({ data: dataWithUndefinedUrl, loading: false, error: undefined })
+      mockProfileQuery({ data: dataWithUndefinedUrl, loading: false, error: undefined })
       render(<MenteeProfilePage />)
 
       const issueButton = screen.getAllByRole('button', { name: 'Issue with undefined URL' })[0]
@@ -392,7 +480,7 @@ describe('MenteeProfilePage', () => {
         name: null,
       },
     }
-    mockUseQuery.mockReturnValue({ data: dataWithoutName, loading: false, error: undefined })
+    mockProfileQuery({ data: dataWithoutName, loading: false, error: undefined })
     render(<MenteeProfilePage />)
 
     // Should show login as the heading when name is null
@@ -409,7 +497,7 @@ describe('MenteeProfilePage', () => {
         bio: null,
       },
     }
-    mockUseQuery.mockReturnValue({ data: dataWithoutBio, loading: false, error: undefined })
+    mockProfileQuery({ data: dataWithoutBio, loading: false, error: undefined })
     render(<MenteeProfilePage />)
 
     expect(screen.queryByText('A test bio.')).not.toBeInTheDocument()
@@ -424,7 +512,7 @@ describe('MenteeProfilePage', () => {
         tags: [],
       },
     }
-    mockUseQuery.mockReturnValue({
+    mockProfileQuery({
       data: dataWithoutDomainsAndTags,
       loading: false,
       error: undefined,
@@ -446,7 +534,7 @@ describe('MenteeProfilePage', () => {
         tags: [],
       },
     }
-    mockUseQuery.mockReturnValue({ data: dataWithOnlyDomains, loading: false, error: undefined })
+    mockProfileQuery({ data: dataWithOnlyDomains, loading: false, error: undefined })
     render(<MenteeProfilePage />)
 
     expect(screen.getByRole('heading', { name: /Domains/i })).toBeInTheDocument()
@@ -464,7 +552,7 @@ describe('MenteeProfilePage', () => {
         tags: ['react'],
       },
     }
-    mockUseQuery.mockReturnValue({ data: dataWithOnlyTags, loading: false, error: undefined })
+    mockProfileQuery({ data: dataWithOnlyTags, loading: false, error: undefined })
     render(<MenteeProfilePage />)
 
     expect(screen.queryByRole('heading', { name: /Domains/i })).not.toBeInTheDocument()
@@ -474,7 +562,7 @@ describe('MenteeProfilePage', () => {
   it('handles issues with null labels using fallback', () => {
     const dataWithNullLabels = {
       ...mockMenteeData,
-      getMenteeModuleIssues: [
+      assignments: [
         {
           id: 'issue1',
           number: 101,
@@ -485,7 +573,7 @@ describe('MenteeProfilePage', () => {
         },
       ],
     }
-    mockUseQuery.mockReturnValue({ data: dataWithNullLabels, loading: false, error: undefined })
+    mockProfileQuery({ data: dataWithNullLabels, loading: false, error: undefined })
     render(<MenteeProfilePage />)
 
     expect(screen.getAllByText('Issue with null labels').length).toBeGreaterThan(0)
@@ -494,7 +582,7 @@ describe('MenteeProfilePage', () => {
   it('handles issues with undefined labels using fallback', () => {
     const dataWithUndefinedLabels = {
       ...mockMenteeData,
-      getMenteeModuleIssues: [
+      assignments: [
         {
           id: 'issue1',
           number: 101,
@@ -505,7 +593,7 @@ describe('MenteeProfilePage', () => {
         },
       ],
     }
-    mockUseQuery.mockReturnValue({
+    mockProfileQuery({
       data: dataWithUndefinedLabels,
       loading: false,
       error: undefined,
@@ -524,7 +612,7 @@ describe('MenteeProfilePage', () => {
         tags: ['react'],
       },
     }
-    mockUseQuery.mockReturnValue({ data: dataWithNullDomains, loading: false, error: undefined })
+    mockProfileQuery({ data: dataWithNullDomains, loading: false, error: undefined })
     render(<MenteeProfilePage />)
 
     expect(screen.queryByRole('heading', { name: /Domains/i })).not.toBeInTheDocument()
@@ -540,7 +628,7 @@ describe('MenteeProfilePage', () => {
         tags: null,
       },
     }
-    mockUseQuery.mockReturnValue({ data: dataWithNullTags, loading: false, error: undefined })
+    mockProfileQuery({ data: dataWithNullTags, loading: false, error: undefined })
     render(<MenteeProfilePage />)
 
     expect(screen.getByRole('heading', { name: /Domains/i })).toBeInTheDocument()
@@ -550,7 +638,7 @@ describe('MenteeProfilePage', () => {
   })
 
   it('does not change filter when selection is empty', () => {
-    mockUseQuery.mockReturnValue({ data: mockMenteeData, loading: false, error: undefined })
+    mockProfileQuery({ data: mockMenteeData, loading: false, error: undefined })
     render(<MenteeProfilePage />)
 
     expect(screen.getAllByText('Open Issue 1').length).toBeGreaterThan(0)
@@ -564,7 +652,7 @@ describe('MenteeProfilePage', () => {
   })
 
   it('uses fallback for invalid status filter', () => {
-    mockUseQuery.mockReturnValue({ data: mockMenteeData, loading: false, error: undefined })
+    mockProfileQuery({ data: mockMenteeData, loading: false, error: undefined })
     render(<MenteeProfilePage />)
 
     expect(screen.getAllByText('Open Issue 1').length).toBeGreaterThan(0)
@@ -590,7 +678,7 @@ describe('MenteeProfilePage', () => {
         tags: undefined,
       },
     }
-    mockUseQuery.mockReturnValue({ data: dataWithUndefined, loading: false, error: undefined })
+    mockProfileQuery({ data: dataWithUndefined, loading: false, error: undefined })
     render(<MenteeProfilePage />)
 
     expect(screen.queryByRole('heading', { name: /Domains/i })).not.toBeInTheDocument()
@@ -614,7 +702,7 @@ describe('MenteeProfilePage', () => {
 
       const dataWithDeadlines = {
         ...mockMenteeData,
-        getMenteeModuleIssues: [
+        assignments: [
           {
             id: 'issue1',
             number: 101,
@@ -635,7 +723,7 @@ describe('MenteeProfilePage', () => {
           },
         ],
       }
-      mockUseQuery.mockReturnValue({ data: dataWithDeadlines, loading: false, error: undefined })
+      mockProfileQuery({ data: dataWithDeadlines, loading: false, error: undefined })
       render(<MenteeProfilePage />)
 
       selectDeadlineOption('Overdue')
@@ -649,7 +737,7 @@ describe('MenteeProfilePage', () => {
 
       const dataWithDeadlines = {
         ...mockMenteeData,
-        getMenteeModuleIssues: [
+        assignments: [
           {
             id: 'issue1',
             number: 101,
@@ -670,7 +758,7 @@ describe('MenteeProfilePage', () => {
           },
         ],
       }
-      mockUseQuery.mockReturnValue({ data: dataWithDeadlines, loading: false, error: undefined })
+      mockProfileQuery({ data: dataWithDeadlines, loading: false, error: undefined })
       render(<MenteeProfilePage />)
 
       selectDeadlineOption('Due Soon')
@@ -684,7 +772,7 @@ describe('MenteeProfilePage', () => {
 
       const dataWithDeadlines = {
         ...mockMenteeData,
-        getMenteeModuleIssues: [
+        assignments: [
           {
             id: 'issue1',
             number: 101,
@@ -705,7 +793,7 @@ describe('MenteeProfilePage', () => {
           },
         ],
       }
-      mockUseQuery.mockReturnValue({ data: dataWithDeadlines, loading: false, error: undefined })
+      mockProfileQuery({ data: dataWithDeadlines, loading: false, error: undefined })
       render(<MenteeProfilePage />)
 
       selectDeadlineOption('Upcoming')
@@ -717,7 +805,7 @@ describe('MenteeProfilePage', () => {
       const now = new Date()
       const dataWithDeadlines = {
         ...mockMenteeData,
-        getMenteeModuleIssues: [
+        assignments: [
           {
             id: 'issue1',
             number: 101,
@@ -738,7 +826,7 @@ describe('MenteeProfilePage', () => {
           },
         ],
       }
-      mockUseQuery.mockReturnValue({ data: dataWithDeadlines, loading: false, error: undefined })
+      mockProfileQuery({ data: dataWithDeadlines, loading: false, error: undefined })
       render(<MenteeProfilePage />)
 
       selectDeadlineOption('No Deadline')
@@ -752,7 +840,7 @@ describe('MenteeProfilePage', () => {
 
       const dataWithDeadlines = {
         ...mockMenteeData,
-        getMenteeModuleIssues: [
+        assignments: [
           {
             id: 'issue1',
             number: 101,
@@ -773,7 +861,7 @@ describe('MenteeProfilePage', () => {
           },
         ],
       }
-      mockUseQuery.mockReturnValue({ data: dataWithDeadlines, loading: false, error: undefined })
+      mockProfileQuery({ data: dataWithDeadlines, loading: false, error: undefined })
       render(<MenteeProfilePage />)
 
       selectDeadlineOption('Due Soon')
@@ -788,7 +876,7 @@ describe('MenteeProfilePage', () => {
 
       const dataWithDeadlines = {
         ...mockMenteeData,
-        getMenteeModuleIssues: [
+        assignments: [
           {
             id: 'issue1',
             number: 101,
@@ -809,7 +897,7 @@ describe('MenteeProfilePage', () => {
           },
         ],
       }
-      mockUseQuery.mockReturnValue({ data: dataWithDeadlines, loading: false, error: undefined })
+      mockProfileQuery({ data: dataWithDeadlines, loading: false, error: undefined })
       render(<MenteeProfilePage />)
 
       selectDeadlineOption('Due Soon')
@@ -825,7 +913,7 @@ describe('MenteeProfilePage', () => {
       const now = new Date()
       const dataWithDeadlines = {
         ...mockMenteeData,
-        getMenteeModuleIssues: [
+        assignments: [
           {
             id: 'issue1',
             number: 101,
@@ -846,7 +934,7 @@ describe('MenteeProfilePage', () => {
           },
         ],
       }
-      mockUseQuery.mockReturnValue({ data: dataWithDeadlines, loading: false, error: undefined })
+      mockProfileQuery({ data: dataWithDeadlines, loading: false, error: undefined })
       render(<MenteeProfilePage />)
 
       selectDeadlineOption('No Deadline')
@@ -863,7 +951,7 @@ describe('MenteeProfilePage', () => {
 
       const dataWithDeadlines = {
         ...mockMenteeData,
-        getMenteeModuleIssues: [
+        assignments: [
           {
             id: 'issue1',
             number: 101,
@@ -893,7 +981,7 @@ describe('MenteeProfilePage', () => {
           },
         ],
       }
-      mockUseQuery.mockReturnValue({ data: dataWithDeadlines, loading: false, error: undefined })
+      mockProfileQuery({ data: dataWithDeadlines, loading: false, error: undefined })
       render(<MenteeProfilePage />)
 
       const deadlineFilterButton = screen.getByLabelText('Filter by deadline')
@@ -921,7 +1009,7 @@ describe('MenteeProfilePage', () => {
 
       const dataWithDeadlines = {
         ...mockMenteeData,
-        getMenteeModuleIssues: [
+        assignments: [
           {
             id: 'issue1',
             number: 101,
@@ -951,7 +1039,7 @@ describe('MenteeProfilePage', () => {
           },
         ],
       }
-      mockUseQuery.mockReturnValue({ data: dataWithDeadlines, loading: false, error: undefined })
+      mockProfileQuery({ data: dataWithDeadlines, loading: false, error: undefined })
       render(<MenteeProfilePage />)
 
       expect(screen.getAllByText('Overdue Issue').length).toBeGreaterThan(0)
@@ -979,7 +1067,7 @@ describe('MenteeProfilePage', () => {
     })
 
     it('does not change status filter when selection is empty', () => {
-      mockUseQuery.mockReturnValue({ data: mockMenteeData, loading: false, error: undefined })
+      mockProfileQuery({ data: mockMenteeData, loading: false, error: undefined })
       render(<MenteeProfilePage />)
 
       expect(screen.getAllByText('Open Issue 1').length).toBeGreaterThan(0)
@@ -996,7 +1084,7 @@ describe('MenteeProfilePage', () => {
     })
 
     it('resets pagination when status filter is changed', () => {
-      mockUseQuery.mockReturnValue({ data: mockMenteeData, loading: false, error: undefined })
+      mockProfileQuery({ data: mockMenteeData, loading: false, error: undefined })
       render(<MenteeProfilePage />)
 
       expect(screen.getAllByText('Open Issue 1').length).toBeGreaterThan(0)

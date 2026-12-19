@@ -1,5 +1,5 @@
 import { useQuery } from '@apollo/client/react'
-import { render } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { axe } from 'jest-axe'
 import { useTheme } from 'next-themes'
 import React from 'react'
@@ -143,32 +143,37 @@ const mockMenteeData = {
     domains: ['frontend', 'backend'],
     tags: ['react', 'nodejs'],
   },
-  getMenteeModuleIssues: [
-    {
-      id: 'issue1',
-      number: 101,
-      title: 'Open Issue 1',
-      state: 'open',
-      url: 'http://example.com/issue1',
-      labels: ['bug'],
-    },
-    {
-      id: 'issue2',
-      number: 102,
-      title: 'Closed Issue 1',
-      state: 'closed',
-      url: 'http://example.com/issue2',
-      labels: ['feature'],
-    },
-    {
-      id: 'issue3',
-      number: 103,
-      title: 'Open Issue 2',
-      state: 'open',
-      url: 'http://example.com/issue3',
-      labels: ['docs'],
-    },
-  ],
+  getMenteeModuleIssuesPage: {
+    matchingCount: 3,
+    openCount: 2,
+    closedCount: 1,
+    items: [
+      {
+        id: 'issue1',
+        number: 101,
+        title: 'Open Issue 1',
+        state: 'open',
+        url: 'http://example.com/issue1',
+        labels: ['bug'],
+      },
+      {
+        id: 'issue2',
+        number: 102,
+        title: 'Closed Issue 1',
+        state: 'closed',
+        url: 'http://example.com/issue2',
+        labels: ['feature'],
+      },
+      {
+        id: 'issue3',
+        number: 103,
+        title: 'Open Issue 2',
+        state: 'open',
+        url: 'http://example.com/issue3',
+        labels: ['docs'],
+      },
+    ].map((issue) => ({ issue, taskDeadline: null })),
+  },
 }
 
 describe.each([
@@ -192,6 +197,7 @@ describe.each([
 
     const { container } = render(<MenteeProfilePage />)
 
+    expect(screen.getAllByText('Open Issue 1').length).toBeGreaterThan(0)
     const results = await axe(container)
     expect(results).toHaveNoViolations()
   })

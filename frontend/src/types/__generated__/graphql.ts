@@ -339,6 +339,33 @@ export type MemberSnapshotNode = Node & {
   totalContributions: Scalars['Int']['output'];
 };
 
+export enum MenteeIssueDeadlineCategory {
+  DueSoon = 'DUE_SOON',
+  NoDeadline = 'NO_DEADLINE',
+  Overdue = 'OVERDUE',
+  Upcoming = 'UPCOMING'
+}
+
+export type MenteeIssuePage = {
+  __typename?: 'MenteeIssuePage';
+  closedCount: Scalars['Int']['output'];
+  items: Array<MenteeIssueRow>;
+  matchingCount: Scalars['Int']['output'];
+  openCount: Scalars['Int']['output'];
+  totalCount: Scalars['Int']['output'];
+};
+
+export type MenteeIssueRow = {
+  __typename?: 'MenteeIssueRow';
+  issue: IssueNode;
+  taskDeadline?: Maybe<Scalars['DateTime']['output']>;
+};
+
+export enum MenteeIssueStatus {
+  Closed = 'CLOSED',
+  Open = 'OPEN'
+}
+
 export type MenteeNode = {
   __typename?: 'MenteeNode';
   avatarUrl: Scalars['String']['output'];
@@ -837,6 +864,7 @@ export type Query = {
   entityContributors: Array<UserNode>;
   getMenteeDetails?: Maybe<MenteeNode>;
   getMenteeModuleIssues: Array<IssueNode>;
+  getMenteeModuleIssuesPage: MenteeIssuePage;
   getModule?: Maybe<ModuleNode>;
   getProgram?: Maybe<ProgramNode>;
   getProgramModules: Array<ModuleNode>;
@@ -931,6 +959,17 @@ export type QueryGetMenteeModuleIssuesArgs = {
   moduleKey: Scalars['String']['input'];
   offset?: Scalars['Int']['input'];
   programKey: Scalars['String']['input'];
+};
+
+
+export type QueryGetMenteeModuleIssuesPageArgs = {
+  deadlineCategory?: InputMaybe<MenteeIssueDeadlineCategory>;
+  limit?: Scalars['Int']['input'];
+  menteeKey: Scalars['String']['input'];
+  moduleKey: Scalars['String']['input'];
+  offset?: Scalars['Int']['input'];
+  programKey: Scalars['String']['input'];
+  status?: InputMaybe<MenteeIssueStatus>;
 };
 
 
