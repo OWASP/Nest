@@ -159,6 +159,13 @@ To do this locally:
 
 - Visit the AWS Console > Systems Manager > Parameter Store.
 - Populate all `DJANGO_*` secrets that have `to-be-set-in-aws-console` value.
+- Run `tofu apply` again to copy the values into Secrets Manager, which is where ECS reads credentials from.
+
+> [!IMPORTANT]
+> Parameter Store is the source of truth for externally managed credentials.
+> ECS reads them from Secrets Manager, and they are copied there only by `tofu apply`.
+> After changing a credential in Parameter Store, run `tofu apply` and then force a new deployment.
+> A value edited directly in Secrets Manager is overwritten by the next `tofu apply`.
 
 ## Populate ECR Repositories
 
@@ -346,6 +353,7 @@ aws ecs run-task \
 
 - Update the frontend server (`NEXT_SERVER_*`) parameters using the backend ALB URL from OpenTofu outputs.
 - Populate all `DJANGO_*` parameters that have `to-be-set-in-aws-console` value.
+- Run `tofu apply` to copy changed credentials from Parameter Store into Secrets Manager.
 
 1. **Restart Backend ECS Tasks**:
 

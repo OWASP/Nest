@@ -240,8 +240,6 @@ resource "aws_iam_role_policy_attachment" "event_bridge_policy_attachment" {
 module "owasp_create_snapshot_task" {
   source = "./modules/task"
 
-  depends_on = [aws_iam_role_policy_attachment.ecs_tasks_execution_role_ssm_policy_attachment]
-
   aws_region = var.aws_region
   command = [
     "/bin/sh",
@@ -273,8 +271,6 @@ module "owasp_create_snapshot_task" {
 module "sync_data_task" {
   source = "./modules/task"
 
-  depends_on = [aws_iam_role_policy_attachment.ecs_tasks_execution_role_ssm_policy_attachment]
-
   aws_region                   = var.aws_region
   command                      = ["/bin/sh", "-c", "EXEC_MODE=direct make sync-data"]
   common_tags                  = var.common_tags
@@ -297,8 +293,6 @@ module "sync_data_task" {
 
 module "slack_sync_data_task" {
   source = "./modules/task"
-
-  depends_on = [aws_iam_role_policy_attachment.ecs_tasks_execution_role_ssm_policy_attachment]
 
   aws_region = var.aws_region
   command = [
@@ -332,8 +326,6 @@ module "slack_sync_data_task" {
 module "owasp_update_project_health_metrics_task" {
   source = "./modules/task"
 
-  depends_on = [aws_iam_role_policy_attachment.ecs_tasks_execution_role_ssm_policy_attachment]
-
   aws_region = var.aws_region
   command = [
     "/bin/sh",
@@ -365,8 +357,6 @@ module "owasp_update_project_health_metrics_task" {
 module "owasp_update_project_health_scores_task" {
   source = "./modules/task"
 
-  depends_on = [aws_iam_role_policy_attachment.ecs_tasks_execution_role_ssm_policy_attachment]
-
   aws_region                   = var.aws_region
   command                      = ["/bin/sh", "-c", "EXEC_MODE=direct make owasp-update-project-health-scores"]
   common_tags                  = var.common_tags
@@ -389,8 +379,6 @@ module "owasp_update_project_health_scores_task" {
 
 module "mentorship_sync_modules_data" {
   source = "./modules/task"
-
-  depends_on = [aws_iam_role_policy_attachment.ecs_tasks_execution_role_ssm_policy_attachment]
 
   aws_region = var.aws_region
   command = [
@@ -423,8 +411,6 @@ module "mentorship_sync_modules_data" {
 module "migrate_task" {
   source = "./modules/task"
 
-  depends_on = [aws_iam_role_policy_attachment.ecs_tasks_execution_role_ssm_policy_attachment]
-
   aws_region                   = var.aws_region
   command                      = ["/bin/sh", "-c", "EXEC_MODE=direct make migrate"]
   common_tags                  = var.common_tags
@@ -445,8 +431,6 @@ module "migrate_task" {
 
 module "load_data_task" {
   source = "./modules/task"
-
-  depends_on = [aws_iam_role_policy_attachment.ecs_tasks_execution_role_ssm_policy_attachment]
 
   aws_region = var.aws_region
   command = [
@@ -490,8 +474,6 @@ module "load_data_task" {
 
 module "index_data_task" {
   source = "./modules/task"
-
-  depends_on = [aws_iam_role_policy_attachment.ecs_tasks_execution_role_ssm_policy_attachment]
 
   aws_region                   = var.aws_region
   command                      = ["/bin/sh", "-c", "EXEC_MODE=direct make index-data"]

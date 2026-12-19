@@ -10,21 +10,24 @@ terraform {
 }
 
 locals {
-  external_runtime_secrets = merge(
+  backend_external_secrets = merge(
     {
-      DJANGO_ALGOLIA_WRITE_API_KEY     = "Algolia write API key."
-      DJANGO_OPEN_AI_SECRET_KEY        = "OpenAI API key."
-      DJANGO_SENTRY_DSN                = "Django Sentry DSN."
-      DJANGO_SLACK_BOT_TOKEN           = "Slack bot token."
-      DJANGO_SLACK_SIGNING_SECRET      = "Slack signing secret."
-      GITHUB_TOKEN                     = "GitHub API token."
-      NEXT_SERVER_GITHUB_CLIENT_SECRET = "GitHub OAuth client secret."
+      DJANGO_ALGOLIA_WRITE_API_KEY = "Algolia write API key."
+      DJANGO_OPEN_AI_SECRET_KEY    = "OpenAI API key."
+      DJANGO_SENTRY_DSN            = "Django Sentry DSN."
+      DJANGO_SLACK_BOT_TOKEN       = "Slack bot token."
+      DJANGO_SLACK_SIGNING_SECRET  = "Slack signing secret."
+      GITHUB_TOKEN                 = "GitHub API token."
     },
     var.enable_additional_secrets ? {
       NEST_GITHUB_APP_PRIVATE_KEY                     = "GitHub App private key."
       "SLACK_BOT_TOKEN_${var.slack_bot_token_suffix}" = "Slack workspace bot token."
     } : {}
   )
+  external_runtime_secrets = merge(local.backend_external_secrets, local.frontend_external_secrets)
+  frontend_external_secrets = {
+    NEXT_SERVER_GITHUB_CLIENT_SECRET = "GitHub OAuth client secret."
+  }
 }
 
 resource "aws_secretsmanager_secret" "external_runtime" {

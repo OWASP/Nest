@@ -327,4 +327,41 @@ jobs:
           aws ecs wait services-stable \
             --cluster "$CLUSTER_NAME" \
             --services "$SERVICE_NAME"
+
+      # The deployment circuit breaker rolls a failed deployment back, after which the
+      # service is stable again. Fail unless each service runs its latest task definition.
+      - name: Verify service rollouts
+        env:
+          BACKEND_CLUSTER_NAME: ${{ steps.tf-outputs.outputs.backend_cluster_name }}
+          BACKEND_SERVICE_NAME: ${{ steps.tf-outputs.outputs.backend_service_name }}
+          FRONTEND_CLUSTER_NAME: ${{ steps.tf-outputs.outputs.frontend_cluster_name }}
+          FRONTEND_SERVICE_NAME: ${{ steps.tf-outputs.outputs.frontend_service_name }}
+        run: |
+          verify_rollout() {
+            local cluster_name="$1" service_name="$2"
+            local running_arn family latest_arn
+
+            running_arn=$(aws ecs describe-services \
+              --cluster "$cluster_name" \
+              --services "$service_name" \
+              --query 'services[0].taskDefinition' \
+              --output text)
+            family="${running_arn##*/}"
+            family="${family%:*}"
+            latest_arn=$(aws ecs describe-task-definition \
+              --task-definition "$family" \
+              --query 'taskDefinition.taskDefinitionArn' \
+              --output text)
+
+            if [ "$running_arn" != "$latest_arn" ]; then
+              echo "::error::$service_name runs $running_arn instead of $latest_arn; the deployment was rolled back"
+              return 1
+            fi
+            echo "$service_name runs $latest_arn"
+          }
+
+          status=0
+          verify_rollout "$BACKEND_CLUSTER_NAME" "$BACKEND_SERVICE_NAME" || status=1
+          verify_rollout "$FRONTEND_CLUSTER_NAME" "$FRONTEND_SERVICE_NAME" || status=1
+          exit "$status"
     timeout-minutes: 60
