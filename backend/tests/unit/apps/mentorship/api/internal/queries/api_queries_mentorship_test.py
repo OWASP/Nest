@@ -499,6 +499,7 @@ class TestGetMenteeModuleIssues:
         mock_mentee_module_filter.assert_called_once_with(mentee=mock_mentee, module=mock_module)
         mock_mentee_module_filter.return_value.exists.assert_called_once()
         mock_module.issues.filter.assert_called_once_with(assignees=mock_github_user)
+        mock_module_filter.return_value.order_by.assert_called_once_with("-created_at", "-pk")
 
     @patch("apps.mentorship.api.internal.queries.mentorship.GithubUser.objects.only")
     @patch("apps.mentorship.api.internal.queries.mentorship.Module.objects.select_related")

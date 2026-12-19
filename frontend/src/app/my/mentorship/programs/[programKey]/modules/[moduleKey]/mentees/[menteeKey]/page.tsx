@@ -1,13 +1,15 @@
 'use client'
 
 import { useQuery } from '@apollo/client/react'
+import { Button } from '@heroui/button'
 import { Select, SelectItem } from '@heroui/select'
 import Image from 'next/image'
 import { useParams } from 'next/navigation'
 import { useMemo, useEffect, useState } from 'react'
 import { ErrorDisplay, handleAppError } from 'app/global-error'
+import { MenteeIssueDeadlineCategory, MenteeIssueStatus } from 'types/__generated__/graphql'
 import { GetModuleMenteeDetailsDocument } from 'types/__generated__/menteeQueries.generated'
-import { DEADLINE_ALL, DEADLINE_OPTIONS, getDeadlineCategory } from 'utils/deadlineUtils'
+import { DEADLINE_ALL, DEADLINE_OPTIONS } from 'utils/deadlineUtils'
 import IssuesTable, { type IssueRow } from 'components/IssuesTable'
 import { LabelList } from 'components/LabelList'
 import LoadingSpinner from 'components/LoadingSpinner'
@@ -15,14 +17,24 @@ import Pagination from 'components/Pagination'
 import SecondaryCard from 'components/SecondaryCard'
 
 const ITEMS_PER_PAGE = 20
+const STATUS_FILTERS: Partial<Record<string, MenteeIssueStatus>> = {
+  open: MenteeIssueStatus.Open,
+  closed: MenteeIssueStatus.Closed,
+}
+const DEADLINE_FILTERS: Partial<Record<string, MenteeIssueDeadlineCategory>> = {
+  overdue: MenteeIssueDeadlineCategory.Overdue,
+  'due-soon': MenteeIssueDeadlineCategory.DueSoon,
+  upcoming: MenteeIssueDeadlineCategory.Upcoming,
+  'no-deadline': MenteeIssueDeadlineCategory.NoDeadline,
+}
 
-const MenteeProfilePage = () => {
-  const { programKey, moduleKey, menteeKey } = useParams<{
-    programKey: string
-    moduleKey: string
-    menteeKey: string
-  }>()
+type MenteeProfileKeys = {
+  programKey: string
+  moduleKey: string
+  menteeKey: string
+}
 
+const MenteeProfile = ({ programKey, moduleKey, menteeKey }: MenteeProfileKeys) => {
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [selectedDeadline, setSelectedDeadline] = useState<string>(DEADLINE_ALL)
   const [currentPage, setCurrentPage] = useState(1)
@@ -31,13 +43,20 @@ const MenteeProfilePage = () => {
     data,
     error,
     loading: isLoading,
+    previousData,
+    refetch,
   } = useQuery(GetModuleMenteeDetailsDocument, {
     variables: {
       programKey,
       moduleKey,
       menteeKey,
+      limit: ITEMS_PER_PAGE,
+      offset: (currentPage - 1) * ITEMS_PER_PAGE,
+      status: STATUS_FILTERS[statusFilter] ?? null,
+      deadlineCategory: DEADLINE_FILTERS[selectedDeadline] ?? null,
     },
     skip: !programKey || !moduleKey || !menteeKey,
+    notifyOnNetworkStatusChange: true,
     fetchPolicy: 'cache-and-network',
   })
 
@@ -47,11 +66,19 @@ const MenteeProfilePage = () => {
     }
   }, [error])
 
-  const menteeDetails = data?.getMenteeDetails ?? null
+  const fallbackData = isLoading || error ? previousData : undefined
+  const menteeDetails = data ? data.getMenteeDetails : fallbackData?.getMenteeDetails
+  const issuePage = data?.getMenteeModuleIssuesPage
+  const counts = issuePage ?? fallbackData?.getMenteeModuleIssuesPage
+  const totalPages = Math.ceil((counts?.matchingCount ?? 0) / ITEMS_PER_PAGE)
+  const lastPage = Math.max(1, totalPages)
+
+  if (!isLoading && !error && issuePage && currentPage > lastPage) {
+    setCurrentPage(lastPage)
+  }
 
   const menteeIssues: IssueRow[] = useMemo(() => {
-    const issues = data?.getMenteeModuleIssues ?? []
-    return issues.map((issue) => ({
+    return (issuePage?.items ?? []).map(({ issue, taskDeadline }) => ({
       objectID: issue.id,
       number: issue.number,
       title: issue.title,
@@ -59,14 +86,14 @@ const MenteeProfilePage = () => {
       isMerged: issue.isMerged,
       labels: issue.labels || [],
       assignees: issue.assignees || [],
-      deadline: issue.taskDeadline ?? null,
+      deadline: taskDeadline ?? null,
       url: issue.url,
     }))
-  }, [data])
+  }, [issuePage])
 
-  if (isLoading) return <LoadingSpinner />
+  if (isLoading && !menteeDetails) return <LoadingSpinner />
 
-  if (error) {
+  if (error && !menteeDetails) {
     return (
       <ErrorDisplay
         statusCode={500}
@@ -86,32 +113,10 @@ const MenteeProfilePage = () => {
     )
   }
 
-  const openIssues = menteeIssues.filter((issue) => issue.state.toLowerCase() === 'open')
-  const closedIssues = menteeIssues.filter((issue) => issue.state.toLowerCase() === 'closed')
-
-  const issueMap: Record<string, IssueRow[]> = {
-    all: menteeIssues,
-    open: openIssues,
-    closed: closedIssues,
-  }
-  let filteredIssues = issueMap[statusFilter] || menteeIssues
-
-  if (selectedDeadline !== DEADLINE_ALL) {
-    filteredIssues = filteredIssues.filter(
-      (issue) => getDeadlineCategory(issue.deadline) === selectedDeadline
-    )
-  }
-
-  const totalPages = Math.ceil(filteredIssues.length / ITEMS_PER_PAGE)
-  const paginatedIssues = filteredIssues.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE
-  )
-
   const statusFilterOptions = [
-    { key: 'all', label: 'All', count: menteeIssues.length },
-    { key: 'open', label: 'Open', count: openIssues.length },
-    { key: 'closed', label: 'Closed', count: closedIssues.length },
+    { key: 'all', label: 'All' },
+    { key: 'open', label: 'Open', count: counts?.openCount ?? 0 },
+    { key: 'closed', label: 'Closed', count: counts?.closedCount ?? 0 },
   ]
 
   const handleIssueClick = (issueId: string) => {
@@ -253,13 +258,29 @@ const MenteeProfilePage = () => {
               </div>
             </div>
 
-            <IssuesTable
-              issues={paginatedIssues}
-              showAssignee={false}
-              showDeadline={true}
-              onIssueClick={handleIssueClick}
-              emptyMessage="No issues found for the selected filter."
-            />
+            {error ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <p role="alert">Could not load assigned issues.</p>
+                <Button
+                  onPress={() => {
+                    // Apollo reports retry failures through the query's error state.
+                    void refetch().catch(() => undefined)
+                  }}
+                >
+                  Retry
+                </Button>
+              </div>
+            ) : (
+              <IssuesTable
+                issues={menteeIssues}
+                showAssignee={false}
+                showDeadline={true}
+                onIssueClick={handleIssueClick}
+                emptyMessage={
+                  isLoading ? 'Loading issues...' : 'No issues found for the selected filter.'
+                }
+              />
+            )}
 
             {/* Pagination Controls */}
             <Pagination
@@ -273,6 +294,13 @@ const MenteeProfilePage = () => {
       </div>
     </div>
   )
+}
+
+const MenteeProfilePage = () => {
+  const params = useParams<MenteeProfileKeys>()
+  const { programKey, moduleKey, menteeKey } = params
+
+  return <MenteeProfile key={JSON.stringify([programKey, moduleKey, menteeKey])} {...params} />
 }
 
 export default MenteeProfilePage
