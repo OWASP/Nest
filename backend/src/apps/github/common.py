@@ -122,9 +122,10 @@ def sync_repository(
             else timezone.now() - td(days=30)
         )
 
-        for gh_milestone, listing_updated_at in _collect_items_since(
-            gh_repository.get_milestones(**kwargs), until
-        ):
+        gh_milestones = _collect_items_since(gh_repository.get_milestones(**kwargs), until)
+        milestone_watermark = gh_milestones[-1][1] if gh_milestones else until
+
+        for gh_milestone, listing_updated_at in gh_milestones:
             with transaction.atomic():
                 milestone = Milestone.update_data(
                     gh_milestone,
@@ -174,6 +175,7 @@ def sync_repository(
                             author=User.update_data(gh_issue.milestone.creator),
                             repository=repository,
                         )
+                        _cap_updated_at(milestone, milestone_watermark)
                     issue = Issue.update_data(
                         gh_issue,
                         author=author,
@@ -223,6 +225,7 @@ def sync_repository(
                         author=User.update_data(gh_pull_request.milestone.creator),
                         repository=repository,
                     )
+                    _cap_updated_at(milestone, milestone_watermark)
                 pull_request = PullRequest.update_data(
                     gh_pull_request,
                     author=author,

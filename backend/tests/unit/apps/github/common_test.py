@@ -548,6 +548,24 @@ class TestSyncRepository:
         assert pr_instance.updated_at == listing_time
         pr_instance.save.assert_called_once_with(update_fields=("updated_at",))
 
+    def test_issue_linked_milestone_caps_updated_at_at_milestone_watermark(
+        self, mock_common_deps, mock_gh_repository, mock_repo, gh_item_factory
+    ):
+        """Tests that inline milestone writes do not advance latest_updated_milestone."""
+        now = timezone.now()
+        milestone_watermark = now - td(days=2)
+        concurrent_time = now - td(hours=1)
+        mock_repo.latest_updated_milestone = MagicMock(updated_at=milestone_watermark)
+        gh_issue = gh_item_factory(milestone=gh_item_factory())
+        mock_gh_repository.get_issues.return_value = [gh_issue]
+        milestone_instance = mock_common_deps["Milestone"].update_data.return_value
+        milestone_instance.updated_at = concurrent_time
+
+        sync_repository(mock_gh_repository)
+
+        assert milestone_instance.updated_at == milestone_watermark
+        milestone_instance.save.assert_called_once_with(update_fields=("updated_at",))
+
     def test_sync_repository_full_scenario(
         self, mock_common_deps, mock_gh_repository, mock_repo, gh_item_factory
     ):
