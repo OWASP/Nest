@@ -27,6 +27,30 @@ from apps.github.utils import check_owasp_site_repository
 logger: logging.Logger = logging.getLogger(__name__)
 
 
+def _collect_items_since(gh_items, until, *, skip_pull_requests=False):
+    """Collect GitHub items updated at or after ``until`` in oldest-first order.
+
+    Args:
+        gh_items (Iterable): Paginated GitHub items ordered newest-first.
+        until (datetime): Inclusive lower-bound timestamp.
+        skip_pull_requests (bool, optional): Whether to skip items with a ``pull_request``
+            attribute.
+
+    Returns:
+        list: GitHub items updated at or after ``until``, ordered oldest-first.
+
+    """
+    collected = []
+    for gh_item in gh_items:
+        if skip_pull_requests and gh_item.pull_request:
+            continue
+        if gh_item.updated_at < until:
+            break
+        collected.append(gh_item)
+    collected.reverse()
+    return collected
+
+
 def sync_repository(
     gh_repository, organization=None, user=None
 ) -> tuple[Organization, Repository]:
@@ -82,10 +106,7 @@ def sync_repository(
             else timezone.now() - td(days=30)
         )
 
-        for gh_milestone in gh_repository.get_milestones(**kwargs):
-            if gh_milestone.updated_at < until:
-                break
-
+        for gh_milestone in _collect_items_since(gh_repository.get_milestones(**kwargs), until):
             milestone = Milestone.update_data(
                 gh_milestone,
                 author=User.update_data(gh_milestone.creator),
@@ -105,23 +126,22 @@ def sync_repository(
         month_ago = timezone.now() - td(days=30)
 
         if repository.track_issues and project_track_issues:
-            kwargs = {
-                "direction": "desc",
-                "sort": "updated",
-                "state": "all",
-            }
             until = (
                 latest_updated_issue.updated_at
                 if (latest_updated_issue := repository.latest_updated_issue)
                 else month_ago
             )
-            for gh_issue in gh_repository.get_issues(**kwargs):
-                if gh_issue.pull_request:  # Skip pull requests.
-                    continue
-
-                if gh_issue.updated_at < until:
-                    break
-
+            kwargs = {
+                "direction": "desc",
+                "since": until,
+                "sort": "updated",
+                "state": "all",
+            }
+            for gh_issue in _collect_items_since(
+                gh_repository.get_issues(**kwargs),
+                until,
+                skip_pull_requests=True,
+            ):
                 author = User.update_data(gh_issue.user)
 
                 # Milestone
@@ -166,10 +186,7 @@ def sync_repository(
             if (latest_updated_pull_request := repository.latest_updated_pull_request)
             else month_ago
         )
-        for gh_pull_request in gh_repository.get_pulls(**kwargs):
-            if gh_pull_request.updated_at < until:
-                break
-
+        for gh_pull_request in _collect_items_since(gh_repository.get_pulls(**kwargs), until):
             author = User.update_data(gh_pull_request.user)
 
             # Milestone
@@ -204,18 +221,16 @@ def sync_repository(
     # GitHub repository releases.
     releases = []
     if not is_owasp_site_repository:
-        existing_release_node_ids = set(
-            Release.objects.filter(repository=repository).values_list("node_id", flat=True)
-            if repository.id
-            else ()
-        )
         for gh_release in gh_repository.get_releases():
-            release_node_id = Release.get_node_id(gh_release)
-            if release_node_id in existing_release_node_ids:
-                break
-
             author = User.update_data(gh_release.author)
-            releases.append(Release.update_data(gh_release, author=author, repository=repository))
+            releases.append(
+                Release.update_data(
+                    gh_release,
+                    author=author,
+                    repository=repository,
+                    save=False,
+                )
+            )
     Release.bulk_save(releases)
 
     # GitHub repository contributors.
