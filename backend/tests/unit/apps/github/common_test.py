@@ -24,6 +24,7 @@ def mock_common_deps(mocker):
         "check_owasp": mocker.patch(
             "apps.github.common.check_owasp_site_repository", return_value=False
         ),
+        "transaction": mocker.patch("apps.github.common.transaction"),
         "logger": mocker.patch("apps.github.common.logger"),
     }
 
@@ -478,6 +479,7 @@ class TestSyncRepository:
 
         calls = mock_common_deps["Issue"].update_data.call_args_list
         assert [c[0][0] for c in calls] == [gh_issue_older, gh_issue_newest]
+        mock_common_deps["transaction"].atomic.assert_called_once_with()
 
     def test_issue_sync_api_failure_writes_nothing(
         self, mock_common_deps, mock_gh_repository, mock_repo, gh_item_factory
