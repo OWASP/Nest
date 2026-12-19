@@ -44,5 +44,8 @@ No modules.
 
 ## Outputs
 
-No outputs.
+| Name | Description |
+| ---- | ----------- |
+| <a name="output_backend_secret_arns"></a> [backend\_secret\_arns](#output\_backend\_secret\_arns) | Map of backend credential names to Secrets Manager ARNs. |
+| <a name="output_frontend_secret_arns"></a> [frontend\_secret\_arns](#output\_frontend\_secret\_arns) | Map of frontend credential names to Secrets Manager ARNs. |
 <!-- END_TF_DOCS -->
