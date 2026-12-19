@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from datetime import timedelta as td
 from typing import TYPE_CHECKING
 
@@ -28,6 +29,19 @@ from apps.github.utils import check_owasp_site_repository
 logger: logging.Logger = logging.getLogger(__name__)
 
 
+def _cap_updated_at(instance, listing_updated_at) -> None:
+    """Cap ``instance.updated_at`` at ``listing_updated_at`` to keep watermarks monotonic.
+
+    Args:
+        instance (Model): Saved milestone, issue, or pull request instance.
+        listing_updated_at (datetime): Timestamp observed when collecting the listing page.
+
+    """
+    if isinstance(instance.updated_at, datetime) and instance.updated_at > listing_updated_at:
+        instance.updated_at = listing_updated_at
+        instance.save(update_fields=("updated_at",))
+
+
 def _collect_items_since(gh_items, until, *, skip_pull_requests=False):
     """Collect GitHub items updated at or after ``until`` in oldest-first order.
 
@@ -38,7 +52,8 @@ def _collect_items_since(gh_items, until, *, skip_pull_requests=False):
             attribute.
 
     Returns:
-        list: GitHub items updated at or after ``until``, ordered oldest-first.
+        list[tuple]: ``(gh_item, listing_updated_at)`` pairs updated at or after ``until``,
+            ordered oldest-first.
 
     """
     collected = []
@@ -47,7 +62,7 @@ def _collect_items_since(gh_items, until, *, skip_pull_requests=False):
             continue
         if gh_item.updated_at < until:
             break
-        collected.append(gh_item)
+        collected.append((gh_item, gh_item.updated_at))
     collected.reverse()
     return collected
 
@@ -107,24 +122,24 @@ def sync_repository(
             else timezone.now() - td(days=30)
         )
 
-        if gh_milestones := _collect_items_since(gh_repository.get_milestones(**kwargs), until):
+        for gh_milestone, listing_updated_at in _collect_items_since(
+            gh_repository.get_milestones(**kwargs), until
+        ):
             with transaction.atomic():
-                for gh_milestone in gh_milestones:
-                    milestone = Milestone.update_data(
-                        gh_milestone,
-                        author=User.update_data(gh_milestone.creator),
-                        repository=repository,
-                    )
+                milestone = Milestone.update_data(
+                    gh_milestone,
+                    author=User.update_data(gh_milestone.creator),
+                    repository=repository,
+                )
+                _cap_updated_at(milestone, listing_updated_at)
 
-                    # Labels.
-                    milestone.labels.clear()
-                    for gh_milestone_label in gh_milestone.get_labels():
-                        try:
-                            milestone.labels.add(Label.update_data(gh_milestone_label))
-                        except UnknownObjectException:
-                            logger.exception(
-                                "Couldn't get GitHub milestone label %s", milestone.url
-                            )
+                # Labels.
+                milestone.labels.clear()
+                for gh_milestone_label in gh_milestone.get_labels():
+                    try:
+                        milestone.labels.add(Label.update_data(gh_milestone_label))
+                    except UnknownObjectException:
+                        logger.exception("Couldn't get GitHub milestone label %s", milestone.url)
 
         # GitHub repository issues.
         project_track_issues = repository.project.track_issues if repository.project else True
@@ -143,43 +158,43 @@ def sync_repository(
                 "sort": "updated",
                 "state": "all",
             }
-            if gh_issues := _collect_items_since(
+            for gh_issue, listing_updated_at in _collect_items_since(
                 gh_repository.get_issues(**kwargs),
                 until,
                 skip_pull_requests=True,
             ):
                 with transaction.atomic():
-                    for gh_issue in gh_issues:
-                        author = User.update_data(gh_issue.user)
+                    author = User.update_data(gh_issue.user)
 
-                        # Milestone
-                        milestone = None
-                        if gh_issue.milestone:
-                            milestone = Milestone.update_data(
-                                gh_issue.milestone,
-                                author=User.update_data(gh_issue.milestone.creator),
-                                repository=repository,
-                            )
-                        issue = Issue.update_data(
-                            gh_issue,
-                            author=author,
-                            milestone=milestone,
+                    # Milestone
+                    milestone = None
+                    if gh_issue.milestone:
+                        milestone = Milestone.update_data(
+                            gh_issue.milestone,
+                            author=User.update_data(gh_issue.milestone.creator),
                             repository=repository,
                         )
+                    issue = Issue.update_data(
+                        gh_issue,
+                        author=author,
+                        milestone=milestone,
+                        repository=repository,
+                    )
+                    _cap_updated_at(issue, listing_updated_at)
 
-                        # Assignees.
-                        issue.assignees.clear()
-                        for gh_issue_assignee in gh_issue.assignees:
-                            if issue_assignee := User.update_data(gh_issue_assignee):
-                                issue.assignees.add(issue_assignee)
+                    # Assignees.
+                    issue.assignees.clear()
+                    for gh_issue_assignee in gh_issue.assignees:
+                        if issue_assignee := User.update_data(gh_issue_assignee):
+                            issue.assignees.add(issue_assignee)
 
-                        # Labels.
-                        issue.labels.clear()
-                        for gh_issue_label in gh_issue.labels:
-                            try:
-                                issue.labels.add(Label.update_data(gh_issue_label))
-                            except UnknownObjectException:
-                                logger.exception("Couldn't get GitHub issue label %s", issue.url)
+                    # Labels.
+                    issue.labels.clear()
+                    for gh_issue_label in gh_issue.labels:
+                        try:
+                            issue.labels.add(Label.update_data(gh_issue_label))
+                        except UnknownObjectException:
+                            logger.exception("Couldn't get GitHub issue label %s", issue.url)
         else:
             logger.info("Skipping issues sync for %s", repository.name)
 
@@ -194,41 +209,43 @@ def sync_repository(
             if (latest_updated_pull_request := repository.latest_updated_pull_request)
             else month_ago
         )
-        if gh_pull_requests := _collect_items_since(gh_repository.get_pulls(**kwargs), until):
+        for gh_pull_request, listing_updated_at in _collect_items_since(
+            gh_repository.get_pulls(**kwargs), until
+        ):
             with transaction.atomic():
-                for gh_pull_request in gh_pull_requests:
-                    author = User.update_data(gh_pull_request.user)
+                author = User.update_data(gh_pull_request.user)
 
-                    # Milestone
-                    milestone = None
-                    if gh_pull_request.milestone:
-                        milestone = Milestone.update_data(
-                            gh_pull_request.milestone,
-                            author=User.update_data(gh_pull_request.milestone.creator),
-                            repository=repository,
-                        )
-                    pull_request = PullRequest.update_data(
-                        gh_pull_request,
-                        author=author,
-                        milestone=milestone,
+                # Milestone
+                milestone = None
+                if gh_pull_request.milestone:
+                    milestone = Milestone.update_data(
+                        gh_pull_request.milestone,
+                        author=User.update_data(gh_pull_request.milestone.creator),
                         repository=repository,
                     )
+                pull_request = PullRequest.update_data(
+                    gh_pull_request,
+                    author=author,
+                    milestone=milestone,
+                    repository=repository,
+                )
+                _cap_updated_at(pull_request, listing_updated_at)
 
-                    # Assignees.
-                    pull_request.assignees.clear()
-                    for gh_pull_request_assignee in gh_pull_request.assignees:
-                        if pull_request_assignee := User.update_data(gh_pull_request_assignee):
-                            pull_request.assignees.add(pull_request_assignee)
+                # Assignees.
+                pull_request.assignees.clear()
+                for gh_pull_request_assignee in gh_pull_request.assignees:
+                    if pull_request_assignee := User.update_data(gh_pull_request_assignee):
+                        pull_request.assignees.add(pull_request_assignee)
 
-                    # Labels.
-                    pull_request.labels.clear()
-                    for gh_pull_request_label in gh_pull_request.labels:
-                        try:
-                            pull_request.labels.add(Label.update_data(gh_pull_request_label))
-                        except UnknownObjectException:
-                            logger.exception(
-                                "Couldn't get GitHub pull request label %s", pull_request.url
-                            )
+                # Labels.
+                pull_request.labels.clear()
+                for gh_pull_request_label in gh_pull_request.labels:
+                    try:
+                        pull_request.labels.add(Label.update_data(gh_pull_request_label))
+                    except UnknownObjectException:
+                        logger.exception(
+                            "Couldn't get GitHub pull request label %s", pull_request.url
+                        )
 
     # GitHub repository releases.
     releases = []

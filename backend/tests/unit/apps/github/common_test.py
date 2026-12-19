@@ -479,7 +479,7 @@ class TestSyncRepository:
 
         calls = mock_common_deps["Issue"].update_data.call_args_list
         assert [c[0][0] for c in calls] == [gh_issue_older, gh_issue_newest]
-        mock_common_deps["transaction"].atomic.assert_called_once_with()
+        assert mock_common_deps["transaction"].atomic.call_count == 2
 
     def test_issue_sync_api_failure_writes_nothing(
         self, mock_common_deps, mock_gh_repository, mock_repo, gh_item_factory
@@ -529,6 +529,24 @@ class TestSyncRepository:
 
         calls = mock_common_deps["PullRequest"].update_data.call_args_list
         assert [c[0][0] for c in calls] == [gh_pr_older, gh_pr_newest]
+
+    def test_pull_request_sync_caps_refreshed_updated_at(
+        self, mock_common_deps, mock_gh_repository, mock_repo, gh_item_factory
+    ):
+        """Tests that updated_at is capped at listing time if detail fetch advances it."""
+        now = timezone.now()
+        listing_time = now - td(days=2)
+        refreshed_time = now - td(hours=1)
+        mock_repo.latest_updated_pull_request = MagicMock(updated_at=now - td(days=10))
+        gh_pr = gh_item_factory(updated_at=listing_time)
+        mock_gh_repository.get_pulls.return_value = [gh_pr]
+        pr_instance = mock_common_deps["PullRequest"].update_data.return_value
+        pr_instance.updated_at = refreshed_time
+
+        sync_repository(mock_gh_repository)
+
+        assert pr_instance.updated_at == listing_time
+        pr_instance.save.assert_called_once_with(update_fields=("updated_at",))
 
     def test_sync_repository_full_scenario(
         self, mock_common_deps, mock_gh_repository, mock_repo, gh_item_factory
