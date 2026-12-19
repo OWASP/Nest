@@ -142,20 +142,44 @@ def _save_repository_commits(gh_commits, repository, users):
         )
 
 
-def _repository_commit_history(gh_repository, state, branch, head, start_at, *, force):
-    """Use a verified ancestor checkpoint, falling back when it cannot cover the request."""
+def _merge_contribution_coverage(
+    state: RepositoryContributionSyncState, start_at: datetime, end_at: datetime
+) -> tuple[datetime, datetime]:
+    """Keep prior coverage when both verified periods form a continuous range."""
+    if (
+        state.covered_from is not None
+        and state.covered_until is not None
+        and start_at <= state.covered_until
+        and state.covered_from <= end_at
+    ):
+        return min(state.covered_from, start_at), max(state.covered_until, end_at)
+    return start_at, end_at
+
+
+def _collect_commit_history(
+    gh_repository, repository, state, branch, head, *, start_at, end_at, force
+):
+    """Collect pinned commits and return the coverage verified for the new head."""
+    users: dict[str | None, User | None] = {}
+
+    def save_page(page, cutoff):
+        eligible = [commit for commit in page if commit.commit.author.date >= cutoff]
+        if eligible:
+            _save_repository_commits(eligible, repository, users)
+
+    covered_from, covered_until = _merge_contribution_coverage(state, start_at, end_at)
     incremental = (
         not force
         and state.covered_from is not None
         and state.covered_until is not None
-        and state.covered_from <= start_at
+        and state.covered_from <= start_at <= state.covered_until
         and state.default_branch == branch
         and bool(state.last_head_sha)
         and bool(head)
     )
     if incremental:
         if state.last_head_sha == head:
-            return
+            return covered_from, covered_until
         try:
             comparison = gh_repository.compare(state.last_head_sha, head)
             # The comparison endpoint cannot retrieve more than 10,000 commits.
@@ -164,22 +188,40 @@ def _repository_commit_history(gh_repository, state, branch, head, start_at, *, 
                 and comparison.total_commits <= GITHUB_COMPARISON_COMMIT_LIMIT
             ):
                 expected = comparison.total_commits
-                received = 0
-                for commit in comparison.get_commits(
-                    comparison_commits_per_page=GITHUB_ITEMS_PER_PAGE
-                ):
-                    received += 1
-                    yield commit
-                if received != expected:
-                    message = "GitHub commit comparison returned incomplete history"
-                    raise RuntimeError(message)
-                return
+                pages = batched(
+                    comparison.get_commits(comparison_commits_per_page=GITHUB_ITEMS_PER_PAGE),
+                    GITHUB_ITEMS_PER_PAGE,
+                    strict=False,
+                )
+            else:
+                pages = None
         except GithubException as error:
-            # A deleted checkpoint or unrelated histories require a fresh traversal.
             if error.status not in (HTTPStatus.NOT_FOUND, HTTPStatus.CONFLICT):
                 raise
+            pages = None
+        if pages is not None:
+            received = 0
+            while True:
+                try:
+                    page = next(pages, ())
+                except GithubException as error:
+                    if error.status not in (HTTPStatus.NOT_FOUND, HTTPStatus.CONFLICT):
+                        raise
+                    break
+                if not page:
+                    if received != expected:
+                        message = "GitHub commit comparison returned incomplete history"
+                        raise RuntimeError(message)
+                    return covered_from, covered_until
+                received += len(page)
+                save_page(page, covered_from)
+
     if head:
-        yield from gh_repository.get_commits(sha=head)
+        for page in batched(
+            gh_repository.get_commits(sha=head), GITHUB_ITEMS_PER_PAGE, strict=False
+        ):
+            save_page(page, start_at)
+    return start_at, end_at
 
 
 def sync_repository_commits(
@@ -213,17 +255,16 @@ def sync_repository_commits(
         try:
             branch = gh_repository.default_branch or ""
             head = _repository_commit_head(gh_repository, branch)
-            users: dict[str | None, User | None] = {}
-            history = _repository_commit_history(
-                gh_repository, state, branch, head, start_at, force=force
+            state.covered_from, state.covered_until = _collect_commit_history(
+                gh_repository,
+                repository,
+                state,
+                branch,
+                head,
+                start_at=start_at,
+                end_at=end_at,
+                force=force,
             )
-            for page in batched(history, GITHUB_ITEMS_PER_PAGE, strict=False):
-                eligible = [commit for commit in page if commit.commit.author.date >= start_at]
-                if eligible:
-                    _save_repository_commits(eligible, repository, users)
-            # Successful collection verifies this window; do not infer older coverage.
-            state.covered_from = start_at
-            state.covered_until = end_at
             state.default_branch = branch
             state.last_head_sha = head
             state.last_error = ""
@@ -278,8 +319,11 @@ def _repository_activity_sync(
             finally:
                 # Always finalize the context; only successful imports publish coverage.
                 if completed:
-                    state.covered_from = start_at
-                    state.covered_until = end_at
+                    state.covered_from, state.covered_until = (
+                        (start_at, end_at)
+                        if force
+                        else _merge_contribution_coverage(state, start_at, end_at)
+                    )
                     state.last_error = ""
                     state.save(
                         update_fields=(

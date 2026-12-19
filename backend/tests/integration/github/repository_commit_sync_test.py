@@ -514,10 +514,14 @@ def test_incremental_comparison_imports_more_than_250_commits(source):
     assert remote.compare.call_count == 1
 
 
-@pytest.mark.parametrize("reason", ["branch", "older_period", "force", "missing_head"])
+@pytest.mark.parametrize("reason", ["branch", "older_period", "force", "missing_head", "gap"])
 def test_incompatible_checkpoint_uses_full_history(source, reason):
     remote, repository = source
-    state = checkpoint(repository)
+    state = checkpoint(
+        repository,
+        covered_from=START - timedelta(days=365) if reason != "older_period" else START,
+        covered_until=START - timedelta(seconds=1) if reason == "gap" else END - timedelta(days=1),
+    )
     kwargs = {}
     if reason == "branch":
         remote.default_branch = "renamed"
@@ -525,7 +529,7 @@ def test_incompatible_checkpoint_uses_full_history(source, reason):
         kwargs["start_at"] = START - timedelta(days=1)
     elif reason == "force":
         kwargs["force"] = True
-    else:
+    elif reason == "missing_head":
         state.last_head_sha = ""
         state.save()
     remote.get_commits.return_value = [github_commit("a")]
@@ -540,7 +544,7 @@ def test_incompatible_checkpoint_uses_full_history(source, reason):
 @pytest.mark.parametrize("status", ["diverged", "behind", "identical", "oversized", 404, 409])
 def test_unusable_comparison_falls_back_without_deleting_history(source, status):
     remote, repository = source
-    checkpoint(repository)
+    state = checkpoint(repository, covered_from=START - timedelta(days=365))
     original = Commit.objects.create(
         node_id="previous-history",
         repository=repository,
@@ -558,6 +562,8 @@ def test_unusable_comparison_falls_back_without_deleting_history(source, status)
     remote.get_commits.assert_called_once_with(sha="f" * 40)
     assert repository.commits.filter(pk=original.pk).exists()
     assert repository.commits.count() == 2
+    state.refresh_from_db()
+    assert state.covered_from == START
 
 
 @pytest.mark.parametrize("status", [403, 429, 500])
@@ -1618,3 +1624,46 @@ def test_interrupted_activity_preserves_coverage_and_releases_lock(source, activ
     assert state.covered_until == END
     assert state.last_error == ""
     assert activity.model.objects.filter(repository=repository).count() == 1
+
+
+@pytest.mark.parametrize("advance_head", [False, True])
+def test_daily_commit_sync_preserves_backfill_coverage(source, advance_head):
+    remote, repository = source
+    historical_start = START - timedelta(days=365)
+    remote.get_commits.return_value = [github_commit("a", date=historical_start)]
+    common.sync_repository_commits(
+        remote, repository, start_at=historical_start, end_at=END - timedelta(days=1)
+    )
+    remote.get_commits.reset_mock()
+    if advance_head:
+        remote.get_branch.return_value.commit.sha = "e" * 40
+        comparison = remote.compare.return_value
+        comparison.status = "ahead"
+        comparison.total_commits = 1
+        comparison.get_commits.return_value = [github_commit("b", date=historical_start)]
+
+    common.sync_repository_commits(remote, repository)
+    common.sync_repository_commits(remote, repository, start_at=historical_start)
+    state = activity_state(repository, "commits")
+    assert (state.covered_from, state.covered_until) == (historical_start, END)
+    remote.get_commits.assert_not_called()
+    assert repository.commits.count() == (2 if advance_head else 1)
+
+
+def test_daily_activity_sync_preserves_backfill_coverage(source, activity):
+    remote, repository = source
+    historical_start = START - timedelta(days=365)
+    historical = github_activity("historical", updated_at=historical_start)
+    recent = github_activity("recent", updated_at=END)
+    fetch = getattr(remote, activity.fetch)
+    fetch.return_value = [historical]
+    activity.sync(remote, repository, start_at=historical_start, end_at=END - timedelta(days=1))
+    historical.title = "Should be outside the incremental update scan"
+    fetch.return_value = [recent, historical]
+
+    activity.sync(remote, repository)
+    activity.sync(remote, repository, start_at=historical_start)
+    state = activity_state(repository, activity.kind)
+    assert (state.covered_from, state.covered_until) == (historical_start, END)
+    stored = activity.model.objects.get(node_id="activity-historical")
+    assert stored.title == "Activity historical"
