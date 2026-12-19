@@ -174,6 +174,10 @@ class TestFormatLinksForSlack:
                 "[a](https://e.test/x\\\\)[b](https://b.test)",
                 "<https://e.test/x\\\\|a><https://b.test|b>",
             ),
+            (
+                "[x](https://e.test/\\\\(foo))",
+                "<https://e.test/\\\\(foo)|x>",
+            ),
             ("[space](https://example.com/a b)", "[space](https://example.com/a b)"),
             (
                 "[space](https://example.com/a(b) c) and [ok](https://example.com/d)",
