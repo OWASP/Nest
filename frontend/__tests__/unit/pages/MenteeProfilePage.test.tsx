@@ -370,6 +370,60 @@ describe('MenteeProfilePage', () => {
     expect(screen.queryByText('No issues found for the selected filter.')).not.toBeInTheDocument()
   })
 
+  it('keeps the profile and allows retrying when a filter request fails', () => {
+    const refetch = jest.fn().mockResolvedValue({})
+    const previousData = {
+      getMenteeDetails: mockMenteeData.getMenteeDetails,
+      getMenteeModuleIssuesPage: { items: [], matchingCount: 3, openCount: 2, closedCount: 1 },
+    }
+    const error = new Error('Filter request failed')
+    mockUseQuery.mockImplementation((_query, { variables }) =>
+      variables.status
+        ? { error, previousData, loading: false, refetch }
+        : { data: previousData, loading: false }
+    )
+    render(<MenteeProfilePage />)
+    fireEvent.click(screen.getByLabelText('Filter by status'))
+    fireEvent.click(screen.getByText('Open (2)'))
+
+    expect(screen.getByText('Test Mentee')).toBeInTheDocument()
+    expect(screen.getByLabelText('Filter by deadline')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load assigned issues.')
+    expect(screen.queryByText('Error loading mentee')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(refetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('returns to the last valid page after the assignment count shrinks', () => {
+    const issue = mockMenteeData.assignments[0]
+    let matchingCount = 21
+    const getData = (offset: number) => ({
+      getMenteeDetails: mockMenteeData.getMenteeDetails,
+      getMenteeModuleIssuesPage: {
+        items: offset < matchingCount ? [{ issue, taskDeadline: null }] : [],
+        matchingCount,
+        openCount: matchingCount,
+        closedCount: 0,
+      },
+    })
+    let secondPageLoading = true
+    mockUseQuery.mockImplementation((_query, { variables: { offset } }) =>
+      offset === 20 && secondPageLoading
+        ? { previousData: getData(0), loading: true }
+        : { data: getData(offset), loading: false }
+    )
+    const { rerender } = render(<MenteeProfilePage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Go to next page' }))
+    expect(mockUseQuery.mock.lastCall?.[1].variables.offset).toBe(20)
+    expect(screen.getAllByText('Loading issues...').length).toBeGreaterThan(0)
+
+    matchingCount = 20
+    secondPageLoading = false
+    rerender(<MenteeProfilePage />)
+    expect(mockUseQuery.mock.lastCall?.[1].variables.offset).toBe(0)
+    expect(screen.getAllByText('Open Issue 1').length).toBeGreaterThan(0)
+  })
+
   it('shows a message when no issues are assigned', () => {
     const noIssuesData = {
       ...mockMenteeData,

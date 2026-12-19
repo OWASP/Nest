@@ -1,6 +1,7 @@
 'use client'
 
 import { useQuery } from '@apollo/client/react'
+import { Button } from '@heroui/button'
 import { Select, SelectItem } from '@heroui/select'
 import Image from 'next/image'
 import { useParams } from 'next/navigation'
@@ -43,6 +44,7 @@ const MenteeProfile = ({ programKey, moduleKey, menteeKey }: MenteeProfileKeys) 
     error,
     loading: isLoading,
     previousData,
+    refetch,
   } = useQuery(GetModuleMenteeDetailsDocument, {
     variables: {
       programKey,
@@ -64,10 +66,16 @@ const MenteeProfile = ({ programKey, moduleKey, menteeKey }: MenteeProfileKeys) 
     }
   }, [error])
 
-  const menteeDetails =
-    data?.getMenteeDetails ?? (isLoading ? previousData?.getMenteeDetails : null)
+  const fallbackData = isLoading || error ? previousData : undefined
+  const menteeDetails = data ? data.getMenteeDetails : fallbackData?.getMenteeDetails
   const issuePage = data?.getMenteeModuleIssuesPage
-  const counts = issuePage ?? (isLoading ? previousData?.getMenteeModuleIssuesPage : null)
+  const counts = issuePage ?? fallbackData?.getMenteeModuleIssuesPage
+  const totalPages = Math.ceil((counts?.matchingCount ?? 0) / ITEMS_PER_PAGE)
+  const lastPage = Math.max(1, totalPages)
+
+  if (!isLoading && !error && issuePage && currentPage > lastPage) {
+    setCurrentPage(lastPage)
+  }
 
   const menteeIssues: IssueRow[] = useMemo(() => {
     return (issuePage?.items ?? []).map(({ issue, taskDeadline }) => ({
@@ -85,7 +93,7 @@ const MenteeProfile = ({ programKey, moduleKey, menteeKey }: MenteeProfileKeys) 
 
   if (isLoading && !menteeDetails) return <LoadingSpinner />
 
-  if (error) {
+  if (error && !menteeDetails) {
     return (
       <ErrorDisplay
         statusCode={500}
@@ -105,7 +113,6 @@ const MenteeProfile = ({ programKey, moduleKey, menteeKey }: MenteeProfileKeys) 
     )
   }
 
-  const totalPages = Math.ceil((issuePage?.matchingCount ?? 0) / ITEMS_PER_PAGE)
   const statusFilterOptions = [
     { key: 'all', label: 'All' },
     { key: 'open', label: 'Open', count: counts?.openCount ?? 0 },
@@ -251,15 +258,29 @@ const MenteeProfile = ({ programKey, moduleKey, menteeKey }: MenteeProfileKeys) 
               </div>
             </div>
 
-            <IssuesTable
-              issues={menteeIssues}
-              showAssignee={false}
-              showDeadline={true}
-              onIssueClick={handleIssueClick}
-              emptyMessage={
-                isLoading ? 'Loading issues...' : 'No issues found for the selected filter.'
-              }
-            />
+            {error ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <p role="alert">Could not load assigned issues.</p>
+                <Button
+                  onPress={() => {
+                    // Apollo reports retry failures through the query's error state.
+                    void refetch().catch(() => undefined)
+                  }}
+                >
+                  Retry
+                </Button>
+              </div>
+            ) : (
+              <IssuesTable
+                issues={menteeIssues}
+                showAssignee={false}
+                showDeadline={true}
+                onIssueClick={handleIssueClick}
+                emptyMessage={
+                  isLoading ? 'Loading issues...' : 'No issues found for the selected filter.'
+                }
+              />
+            )}
 
             {/* Pagination Controls */}
             <Pagination

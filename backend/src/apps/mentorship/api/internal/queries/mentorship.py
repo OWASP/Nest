@@ -231,7 +231,7 @@ class MentorshipQuery:
 
         module, github_user = scope
         issues = _prefetch_issue_rows(module.issues.filter(assignees=github_user)).order_by(
-            "-created_at"
+            "-created_at", "-pk"
         )
         return cast("list[IssueNode]", list(issues[offset : offset + normalized_limit]))
 
