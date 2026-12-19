@@ -5,8 +5,9 @@ can sort chapters by distance, which Algolia does itself for `aroundLatLngViaIP`
 
 Meilisearch has no geo ranking rule, so the backend reads a MaxMind GeoLite2 City
 database and turns the location into a `_geoPoint` sort at query time. The database
-file is not in the repository because MaxMind's licence does not allow redistributing
-it.
+file is not in the repository because MaxMind's licence requires attribution and the
+same terms for anyone who receives the data, and asks for old copies to be destroyed
+within 30 days of a new release, which a public repository cannot do.
 
 ## Getting the file
 
@@ -38,7 +39,7 @@ skipped. Set it to a real public IP to see the sort work.
 ## Licence
 
 The database is MaxMind's GeoLite2 City data, and the GeoLite End User License
-Agreement asks for two things beyond keeping the data private:
+Agreement asks for two things:
 
 - Attribution. The agreement's example wording is "This product includes GeoLite Data
   created by MaxMind, available from https://www.maxmind.com." A deployment needs it
