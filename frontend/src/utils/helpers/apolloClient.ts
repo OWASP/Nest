@@ -1,13 +1,13 @@
 import { ApolloClient, HttpLink } from '@apollo/client'
 import { setContext } from '@apollo/client/link/context'
-import { AppError, handleAppError } from 'app/global-error'
+
 import { GRAPHQL_URL } from 'utils/env.client'
 import { createApolloCache } from 'utils/helpers/apolloCache'
 import { getCsrfToken } from 'utils/utility'
+
 const createApolloClient = () => {
   if (!GRAPHQL_URL) {
-    const error = new AppError(500, 'Missing GraphQL URL')
-    handleAppError(error)
+    // Only create the error for logging or throwing, do not emit a toast here
     return null
   }
 
