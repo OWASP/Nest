@@ -1,4 +1,28 @@
-mock_provider "aws" {}
+mock_provider "aws" {
+  mock_resource "aws_ecs_cluster" {
+    defaults = {
+      arn = "arn:aws:ecs:us-east-2:123456789012:cluster/nest-test-tasks-cluster"
+    }
+  }
+
+  mock_resource "aws_ecs_task_definition" {
+    defaults = {
+      arn = "arn:aws:ecs:us-east-2:123456789012:task-definition/nest-test-task:1"
+    }
+  }
+
+  mock_resource "aws_iam_policy" {
+    defaults = {
+      arn = "arn:aws:iam::123456789012:policy/nest-test-tasks-policy"
+    }
+  }
+
+  mock_resource "aws_iam_role" {
+    defaults = {
+      arn = "arn:aws:iam::123456789012:role/nest-test-tasks-role"
+    }
+  }
+}
 
 variables {
   aws_region                    = "us-east-2"

@@ -79,8 +79,7 @@ run "test_bucket_policy_includes_public_read_and_https_deny" {
 
   # Policy JSON embeds the bucket ARN; override ARN so the policy string is known during plan.
   override_resource {
-    target          = aws_s3_bucket.nest_shared_data
-    override_during = plan
+    target = aws_s3_bucket.nest_shared_data
     values = {
       arn = "arn:aws:s3:::test-owasp-nest-shared-data"
       id  = "test-owasp-nest-shared-data"

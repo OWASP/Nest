@@ -59,7 +59,7 @@ output "frontend_ssm_parameter_arns" {
 }
 
 output "nextauth_secret" {
-  description = "The Terraform-generated secret key for NextAuth."
+  description = "The OpenTofu-generated secret key for NextAuth."
   sensitive   = true
   value       = random_password.nextauth_secret.result
 }
