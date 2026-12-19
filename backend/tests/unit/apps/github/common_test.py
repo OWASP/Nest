@@ -395,7 +395,7 @@ class TestSyncRepository:
     def test_release_sync_updates_existing_and_subsequent_releases(
         self, mock_common_deps, mock_gh_repository, mock_repo
     ):
-        """Tests that release syncing updates existing releases and continues to later ones."""
+        """Tests that release syncing batch-loads existing releases and continues to later ones."""
         gh_release_new = MagicMock(name="gh_release_new")
         gh_release_existing = MagicMock(name="gh_release_existing")
         gh_release_backport = MagicMock(name="gh_release_backport")
@@ -404,25 +404,47 @@ class TestSyncRepository:
             gh_release_existing,
             gh_release_backport,
         ]
-        updated_releases = [MagicMock(), MagicMock(), MagicMock()]
-        mock_common_deps["Release"].update_data.side_effect = updated_releases
+        mock_common_deps["Release"].get_node_id.side_effect = [
+            "new_id",
+            "existing_id",
+            "backport_id",
+            "new_id",
+            "existing_id",
+            "backport_id",
+        ]
+        existing_release = MagicMock(node_id="existing_id", nest_updated_at=None)
+        mock_common_deps["Release"].objects.filter.return_value = [existing_release]
+        new_release = MagicMock()
+        backport_release = MagicMock()
+        mock_common_deps["Release"].update_data.side_effect = [new_release, backport_release]
 
         sync_repository(mock_gh_repository)
 
-        assert mock_common_deps["Release"].update_data.call_count == 3
-        for gh_release in (gh_release_new, gh_release_existing, gh_release_backport):
+        mock_common_deps["Release"].objects.filter.assert_called_once_with(
+            node_id__in=["new_id", "existing_id", "backport_id"]
+        )
+        existing_release.from_github.assert_called_once_with(
+            gh_release_existing,
+            author=mock_common_deps["User"].update_data.return_value,
+            repository=mock_repo,
+        )
+        assert existing_release.nest_updated_at is not None
+        assert mock_common_deps["Release"].update_data.call_count == 2
+        for gh_release in (gh_release_new, gh_release_backport):
             mock_common_deps["Release"].update_data.assert_any_call(
                 gh_release,
                 author=mock_common_deps["User"].update_data.return_value,
                 repository=mock_repo,
                 save=False,
             )
-        mock_common_deps["Release"].bulk_save.assert_called_once_with(updated_releases)
+        mock_common_deps["Release"].bulk_save.assert_called_once_with(
+            [new_release, existing_release, backport_release]
+        )
 
     def test_issue_sync_passes_since_parameter(
         self, mock_common_deps, mock_gh_repository, mock_repo
     ):
-        """Tests that get_issues receives since=until from latest_updated_issue."""
+        """Tests that get_issues receives an inclusive 1s-offset since=until."""
         until = timezone.now() - td(days=3)
         mock_repo.latest_updated_issue = MagicMock(updated_at=until)
 
@@ -430,7 +452,7 @@ class TestSyncRepository:
 
         mock_gh_repository.get_issues.assert_called_once_with(
             direction="desc",
-            since=until,
+            since=until - td(seconds=1),
             sort="updated",
             state="all",
         )

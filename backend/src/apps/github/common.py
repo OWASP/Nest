@@ -133,7 +133,8 @@ def sync_repository(
             )
             kwargs = {
                 "direction": "desc",
-                "since": until,
+                # Offset by 1s so GitHub's > since filter stays inclusive at 1s resolution.
+                "since": until - td(seconds=1),
                 "sort": "updated",
                 "state": "all",
             }
@@ -221,16 +222,29 @@ def sync_repository(
     # GitHub repository releases.
     releases = []
     if not is_owasp_site_repository:
-        for gh_release in gh_repository.get_releases():
-            author = User.update_data(gh_release.author)
-            releases.append(
-                Release.update_data(
-                    gh_release,
-                    author=author,
-                    repository=repository,
-                    save=False,
+        gh_releases = list(gh_repository.get_releases())
+        if gh_releases:
+            existing_releases = {
+                release.node_id: release
+                for release in Release.objects.filter(
+                    node_id__in=[Release.get_node_id(r) for r in gh_releases]
                 )
-            )
+            }
+            now = timezone.now()
+            for gh_release in gh_releases:
+                author = User.update_data(gh_release.author)
+                release_node_id = Release.get_node_id(gh_release)
+                if release := existing_releases.get(release_node_id):
+                    release.from_github(gh_release, author=author, repository=repository)
+                    release.nest_updated_at = now
+                else:
+                    release = Release.update_data(
+                        gh_release,
+                        author=author,
+                        repository=repository,
+                        save=False,
+                    )
+                releases.append(release)
     Release.bulk_save(releases)
 
     # GitHub repository contributors.
