@@ -3,6 +3,8 @@ export const fetchCsrfTokenServer = async (): Promise<string> => {
     throw new Error('NEXT_SERVER_CSRF_URL is not configured')
   }
   const response = await fetch(process.env.NEXT_SERVER_CSRF_URL, {
+    // A CSRF token must never be served from the Next.js fetch cache.
+    cache: 'no-store',
     credentials: 'include',
     method: 'GET',
   })
