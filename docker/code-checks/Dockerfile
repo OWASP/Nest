@@ -5,7 +5,7 @@ FROM ghcr.io/terraform-linters/tflint:v0.66.0@sha256:65b9944a9274c4989492c1d7999
 FROM node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f AS node
 
 # Node 26 images no longer bundle corepack.
-RUN npm install -g corepack@0.36.0
+RUN npm install -g --ignore-scripts corepack@0.36.0
 
 FROM node AS node-deps
 
