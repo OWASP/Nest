@@ -19,7 +19,7 @@ jobs:
     name: Run staging CI/CD
     if: github.event.repository.fork == false
     permissions:
-      actions: write
+      actions: read
       attestations: write
       contents: write
       id-token: write
@@ -46,6 +46,8 @@ jobs:
       VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
     uses: ./.github/workflows/run-ci-cd.yaml
     with:
+      availability_zones: '["us-east-2a", "us-east-2b", "us-east-2c"]'
+      aws_region: us-east-2
       backend_gid: '1001'
       backend_uid: '1001'
       auto_scaling_cpu_target: 75
@@ -60,6 +62,7 @@ jobs:
       create_shared_data_bucket: false
       django_configuration: Staging
       django_settings_module: settings.staging
+      domain_name: nest.owasp.dev
       enable_cron_tasks: false
       enable_rds_proxy: false
       environment: staging

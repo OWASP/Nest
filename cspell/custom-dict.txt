@@ -24,6 +24,7 @@ Emay
 FOSS
 GBP
 GFKs
+GHSA
 GPG
 GRC
 GSOC
@@ -32,9 +33,11 @@ Ghsas
 Golovanova
 Hackbright
 Héllo
+ICN
 Illia
 Ime
 Iyonsi
+Juicet
 Kateryna
 Kerlyn
 Keshav
@@ -88,6 +91,7 @@ acodec
 agentic
 ahmedxgouda
 algoliasearch
+anb
 ansa
 apexcharts
 apk
@@ -96,9 +100,11 @@ aquasecurity
 arithmatex
 arkid15r
 askowasp
+asvs
 atheris
 attisdropped
 bangbang
+binsh
 boardofdirectors
 bsky
 carryforward
@@ -109,6 +115,7 @@ collectstatic
 coraza
 corsheaders
 credentialless
+crp
 csrfguard
 csrfprotector
 csrftoken
@@ -118,6 +125,7 @@ defectdojo
 demojize
 dismissable
 dkr
+docksec
 dsn
 dvo
 eddsa
@@ -155,6 +163,7 @@ jaraco
 jumpstart
 kasya
 langgraph
+ldd
 lhci
 libexpat
 libfuzzer
@@ -162,6 +171,7 @@ libgobject
 libharfbuzz
 libpango
 libpangoft
+librsvg
 libx
 lighthouseci
 lighthouserc
@@ -181,9 +191,9 @@ mentees
 mern
 millify
 misconfig
-mkdocstrings
 mkv
 mpim
+mso
 navlink
 nestbot
 ngx
@@ -193,11 +203,13 @@ nosniff
 notab
 nspname
 numfmt
+ojo
 openblas
 opencre
 openstreetmap
 owasppcitoolkit
 owtf
+pango
 pdfgen
 pdfium
 pentest
@@ -216,12 +228,15 @@ pypa
 pypoetry
 pyyaml
 quasis
+rahul
 realip
 rediss
 relativedelta
 replicationgroup
 repositorycontributor
 requirepass
+rhysd
+rootfs
 rqworker
 rsc
 rudransh
@@ -236,6 +251,7 @@ shrivastava
 skillstruck
 slackbot
 slideshare
+smol
 someid
 speakerdeck
 subgrp
@@ -254,6 +270,7 @@ unhover
 unrs
 usefixtures
 vcodec
+vml
 webgoat
 winsrdf
 wrk
@@ -267,5 +284,7 @@ xsser
 xzf
 zapconfig
 zaproxy
+zensical
+zizmor
 zsc
 éàëîôû

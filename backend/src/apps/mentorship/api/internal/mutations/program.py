@@ -6,6 +6,7 @@ import strawberry
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 from graphql import GraphQLError
 
 from apps.github.models import User as GithubUser
@@ -45,7 +46,10 @@ def resolve_admins_from_logins(logins: list[str]) -> set:
         except GithubUser.DoesNotExist as e:
             msg = f"GitHub user '{login}' not found."
             logger.warning(msg, exc_info=True)
-            raise ValueError(msg) from e
+            raise GraphQLError(
+                msg,
+                extensions={"code": "VALIDATION_ERROR", "field": "adminLogins"},
+            ) from e
 
     return admins
 
@@ -158,21 +162,31 @@ class ProgramMutation:
             )
             raise PermissionDenied(msg)
 
-        if (
-            input_data.ended_at is not None
-            and input_data.started_at is not None
-            and input_data.ended_at <= input_data.started_at
-        ):
-            msg = "End date must be after start date."
-            logger.warning("Validation error updating program '%s': %s", program.key, msg)
-            raise ValidationError(msg)
+        started_at = input_data.started_at
+        if started_at is not None and timezone.is_naive(started_at):
+            started_at = timezone.make_aware(started_at)
+        ended_at = input_data.ended_at
+        if ended_at is not None and timezone.is_naive(ended_at):
+            ended_at = timezone.make_aware(ended_at)
+
+        if started_at is not None or ended_at is not None:
+            effective_started_at = started_at if started_at is not None else program.started_at
+            effective_ended_at = ended_at if ended_at is not None else program.ended_at
+            if (
+                effective_started_at is not None
+                and effective_ended_at is not None
+                and effective_ended_at <= effective_started_at
+            ):
+                msg = "End date must be after start date."
+                logger.warning("Validation error updating program '%s': %s", program.key, msg)
+                raise ValidationError(msg)
 
         field_mapping = {
             "name": input_data.name,
             "description": input_data.description,
             "mentees_limit": input_data.mentees_limit,
-            "started_at": input_data.started_at,
-            "ended_at": input_data.ended_at,
+            "started_at": started_at,
+            "ended_at": ended_at,
             "domains": input_data.domains,
             "tags": input_data.tags,
         }
@@ -184,13 +198,24 @@ class ProgramMutation:
         if input_data.status is not None:
             program.status = input_data.status.value
 
+        resolved_admins = None
+        if input_data.admin_logins is not None:
+            resolved_admins = resolve_admins_from_logins(input_data.admin_logins)
+            if not resolved_admins:
+                msg = "A mentorship program must retain at least one administrator."
+                logger.warning("Validation error updating program '%s': %s", program.key, msg)
+                raise GraphQLError(
+                    msg,
+                    extensions={"code": "VALIDATION_ERROR", "field": "adminLogins"},
+                )
+
         try:
             program.save()
         except IntegrityError as e:
             _handle_program_save_integrity_error(e)
 
-        if input_data.admin_logins is not None:
-            program.admins.set(resolve_admins_from_logins(input_data.admin_logins))
+        if resolved_admins is not None:
+            program.admins.set(resolved_admins)
 
         return program
 

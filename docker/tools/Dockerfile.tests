@@ -1,7 +1,7 @@
 ARG OWASP_GID=1000
 ARG OWASP_UID=1000
 
-FROM python:3.13.15-alpine3.23@sha256:75f27d686432419c9d42420b2b9ef605868c7a0682a6be10a6601fad46c2df01 AS builder
+FROM python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e AS builder
 
 ARG OWASP_GID
 ARG OWASP_UID
@@ -27,10 +27,10 @@ RUN --mount=type=cache,target="${APK_CACHE_DIR}" \
 
 COPY --chmod=444 --chown=root:root tools/requirements/test.txt /tmp/test.txt
 RUN --mount=type=cache,target="${PIP_CACHE_DIR}" \
-    python -m pip install --require-hashes --requirement /tmp/test.txt && \
+    python -m pip install --only-binary :all: --require-hashes --requirement /tmp/test.txt && \
     rm -f /tmp/test.txt
 
-FROM python:3.13.15-alpine3.23@sha256:75f27d686432419c9d42420b2b9ef605868c7a0682a6be10a6601fad46c2df01
+FROM python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e
 
 ARG OWASP_GID
 ARG OWASP_UID

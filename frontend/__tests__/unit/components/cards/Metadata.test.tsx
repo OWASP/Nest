@@ -9,6 +9,8 @@ import Metadata from 'components/cards/Metadata'
 jest.mock('react-icons/fa6', () => ({
   FaChartPie: () => <span data-testid="chart-pie-icon">ChartIcon</span>,
   FaRectangleList: () => <span data-testid="rectangle-list-icon">ListIcon</span>,
+  FaChartLine: () => <span data-testid="chart-line-icon">LineIcon</span>,
+  FaStar: () => <span data-testid="star-icon">StarIcon</span>,
 }))
 
 jest.mock('components/AnchorTitle', () => ({
@@ -165,6 +167,18 @@ describe('Metadata', () => {
     expect(screen.getByText('2 locations')).toBeInTheDocument()
   })
 
+  it('puts the details and the map in one row when there are no statistics', () => {
+    render(<Metadata geolocationData={mockGeoData} showGeolocation={true} />)
+    expect(screen.getByTestId('secondary-card')).toHaveClass('md:col-span-3')
+    expect(screen.getByTestId('chapter-map').closest('.md\\:col-span-4')).toBeInTheDocument()
+  })
+
+  it('keeps the full-width details column when the map has no locations', () => {
+    render(<Metadata geolocationData={[]} showGeolocation={true} />)
+    expect(screen.getByTestId('secondary-card')).toHaveClass('md:col-span-7')
+    expect(screen.queryByTestId('chapter-map')).not.toBeInTheDocument()
+  })
+
   it('renders social links when showSocialLinks is true', () => {
     const details = [{ label: 'Organization', value: 'Org Name' }]
     const socialLinks = ['https://github.com/test', 'https://twitter.com/test']
@@ -182,5 +196,41 @@ describe('Metadata', () => {
     render(<Metadata details={details} socialLinks={[]} showSocialLinks={true} />)
 
     expect(screen.queryByText('Social Links')).not.toBeInTheDocument()
+  })
+
+  it('renders contribution score and tier level when both are provided', () => {
+    const details = [{ label: 'Name', value: 'Test User' }]
+    render(<Metadata details={details} contributionScore={1234} tierLevel="level 1" />)
+
+    expect(screen.getByText('Contribution Score')).toBeInTheDocument()
+    expect(screen.getByText((1234).toLocaleString())).toBeInTheDocument()
+    expect(screen.getByText('Tier Level')).toBeInTheDocument()
+    expect(screen.getByText('level 1')).toBeInTheDocument()
+  })
+
+  it('renders only contribution score when tier level is not provided', () => {
+    const details = [{ label: 'Name', value: 'Test User' }]
+    render(<Metadata details={details} contributionScore={5678} />)
+
+    expect(screen.getByText('Contribution Score')).toBeInTheDocument()
+    expect(screen.getByText((5678).toLocaleString())).toBeInTheDocument()
+    expect(screen.queryByText('Tier Level')).not.toBeInTheDocument()
+  })
+
+  it('renders only tier level when contribution score is not provided', () => {
+    const details = [{ label: 'Name', value: 'Test User' }]
+    render(<Metadata details={details} tierLevel="level 2" />)
+
+    expect(screen.queryByText('Contribution Score')).not.toBeInTheDocument()
+    expect(screen.getByText('Tier Level')).toBeInTheDocument()
+    expect(screen.getByText('level 2')).toBeInTheDocument()
+  })
+
+  it('renders neither contribution score nor tier level when neither is provided', () => {
+    const details = [{ label: 'Name', value: 'Test User' }]
+    render(<Metadata details={details} />)
+
+    expect(screen.queryByText('Contribution Score')).not.toBeInTheDocument()
+    expect(screen.queryByText('Tier Level')).not.toBeInTheDocument()
   })
 })

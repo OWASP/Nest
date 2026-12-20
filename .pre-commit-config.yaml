@@ -8,7 +8,7 @@ repos:
         name: hadolint
 
   - repo: https://github.com/EbodShojaei/bake
-    rev: a39df91c8e2c8ee584f81ff8d7d00f137a5fc160  # v1.4.6
+    rev: 2ae29f68f2e198cd9c6bc8e1d71ca0679060aa4f  # v1.5.0
     hooks:
       - id: mbake-format
         args:
@@ -18,9 +18,9 @@ repos:
         args:
           - --config
           - .bake.toml
-        # Component Makefiles use root-relative includes and call shared targets; mbake
+        # Component makefiles use root-relative includes and call shared targets; mbake
         # validates each file in isolation from its own directory, so only the root
-        # Makefile can be checked.
+        # makefile can be checked.
         exclude: ^(backend|cspell|docs|e2e|frontend|infrastructure|make|tools)/
 
   - repo: https://github.com/adrienverge/yamllint.git
@@ -34,7 +34,7 @@ repos:
         exclude: pnpm-lock.yaml
 
   - repo: https://github.com/antonbabenko/pre-commit-terraform
-    rev: bf9dd9c695ddaf238af36f179049202358ec22b7  # v1.108.1
+    rev: b9e409b0fee34ee0eee7e6f6a407061f15032926  # v1.109.5
     hooks:
       - id: terraform_providers_lock
         args:
@@ -42,17 +42,21 @@ repos:
           - --args=-platform=linux_amd64
           - --args=-platform=linux_arm64
           - --hook-config=--mode=regenerate-lockfile-if-some-platform-missed
+          - --hook-config=--tf-path=tofu
         files: .terraform.lock.hcl
-        name: Lock Terraform providers
+        name: Lock OpenTofu providers
       - id: terraform_fmt
+        args:
+          - --hook-config=--tf-path=tofu
         files: ^infrastructure/.*\.(tf|tftest\.hcl)$
+        name: OpenTofu fmt
       - id: terraform_tflint
         files: ^infrastructure/.*\.tf$
         args:
           - --args=--config=__GIT_WORKING_DIR__/infrastructure/.tflint.hcl
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: 65dbdb59d2f2d9c3bdc343c566821ad3319ddaa3  # v0.16.3
+    rev: 9026c9127e153371d7a78dfcb0c45ae2046a3d10  # v0.17.6
     hooks:
       - id: ruff-check
         args:
@@ -65,16 +69,17 @@ repos:
           - ruff.toml
 
   - repo: https://github.com/djlint/djLint
-    rev: 76675b68608b5643655650bf461b7d2abb2e2a52  # v1.44.2
+    rev: 766077ded5dfe6fd2b72aae500df37e233aaf1d2  # v1.54.2
     hooks:
       - id: djlint-reformat-django
         files: templates/.*.html
+        exclude: backend/src/apps/owasp/templates/emails/snapshot_digest.html
         entry: djlint --reformat
         types:
           - html
 
   - repo: https://github.com/igorshubovych/markdownlint-cli
-    rev: 5b5dddc4fb0f83c3ea1fc5616fa63e115dce83e0  # v0.49.1
+    rev: bf6d1792b8bc7f6cc93f10cc27735a4cb0c38e47  # v0.50.1
     hooks:
       - id: markdownlint
         args:
@@ -93,16 +98,16 @@ repos:
         exclude: (pnpm-lock.yaml|\.yamllint)
 
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: 41e691678310dfd3833f7ab4e180ddb014310356  # v2.3.0
+    rev: ad26ebfa797fcb9b8f83275937c1c1d6e126719c  # v2.4.1
     hooks:
       - id: mypy
         additional_dependencies:
-          - strawberry-graphql==0.324.0
-          - strawberry-graphql-django==0.87.0
+          - strawberry-graphql==0.341.3
+          - strawberry-graphql-django==0.97.0
           - types-lxml==2026.2.16
-          - types-python-dateutil==2.9.0.20260807
-          - types-PyYAML==6.0.12.20260724
-          - types-requests==2.33.0.20260712
+          - types-python-dateutil==2.9.0.20261122
+          - types-PyYAML==6.0.12.20261122
+          - types-requests==2.33.0.20261030
         entry: bash -c 'cd backend && mypy --config-file pyproject.toml src tests'
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -149,7 +154,7 @@ repos:
       - id: actionlint-docker
 
   - repo: https://github.com/terraform-docs/terraform-docs
-    rev: 9d4455198941806aa02ec14369de030cda2c2b59  # v0.24.0
+    rev: d73141fa37317d84d924366385fb2a8552c0812b  # v0.25.1
     hooks:
       - id: terraform-docs-go
         args:
@@ -157,14 +162,14 @@ repos:
         files: ^infrastructure/.*\.tf$|^infrastructure/\.terraform-docs\.ya?ml$
 
   - repo: https://github.com/tox-dev/pyproject-fmt
-    rev: 807836a33bb2d3f17df12e8a6d10e4e24cd80564  # v2.27.1
+    rev: 02ef6d1c28994054a843e58604e1a343faa42987  # v2.31.2
     hooks:
       - id: pyproject-fmt
         additional_dependencies:
           - toml-fmt-common<1.3.3
 
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
-    rev: 451b56af716f9f0d0c2b816503a3fd0cf8b036fa  # v1.29.0
+    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8  # v1.33.1
     hooks:
       - id: zizmor
         args:

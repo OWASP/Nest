@@ -19,7 +19,7 @@ jobs:
     name: Run production CI/CD
     if: github.event.repository.fork == false
     permissions:
-      actions: write
+      actions: read
       attestations: write
       contents: write
       id-token: write
@@ -46,6 +46,8 @@ jobs:
       VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
     uses: ./.github/workflows/run-ci-cd.yaml
     with:
+      availability_zones: '["us-east-2a", "us-east-2b", "us-east-2c"]'
+      aws_region: us-east-2
       backend_gid: '1002'
       backend_uid: '1002'
       auto_scaling_cpu_target: 70
@@ -60,6 +62,7 @@ jobs:
       create_shared_data_bucket: true
       django_configuration: Production
       django_settings_module: settings.production
+      domain_name: nest.owasp.org
       enable_additional_parameters: true
       enable_cron_tasks: true
       enable_rds_proxy: true

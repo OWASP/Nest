@@ -1,8 +1,8 @@
-# Keep hashicorp/terraform digest in sync with docker/infrastructure/Dockerfile.tests.
-FROM hashicorp/terraform:1.16.1@sha256:f4d9594d2c8010c03f0149352682166410c58c21d46344cf256fd5a4b721a011 AS terraform
-FROM ghcr.io/astral-sh/uv:0.12.9@sha256:8b940d3a9d65bed080436972241af2e21c84b5e8c9193f7014ed71479ee795ff AS uv
-FROM ghcr.io/terraform-linters/tflint:v0.64.0@sha256:1c595f42d794c32c45a6ea8b58655fd66433d4ca3b1bc631c574a48d120bd19f AS tflint
-FROM node:24.20-alpine3.23@sha256:0388af2af070cd4736a1567cfed02469ba117848845b4165d87a333edb53d2ca AS node
+# Keep ghcr.io/opentofu/opentofu digest in sync with docker/infrastructure/Dockerfile.tests.
+FROM ghcr.io/opentofu/opentofu:1.13.12-minimal@sha256:7fdf6e0597409a68306ea86a5d7866c38b63331007f75d44d5b50325790cf0a3 AS opentofu
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
+FROM ghcr.io/terraform-linters/tflint:v0.66.0@sha256:65b9944a9274c4989492c1d79998c2801664bf8a55fddb4bd3a9e6d73a006ddc AS tflint
+FROM node:24.22-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS node
 
 FROM node AS node-deps
 
@@ -75,14 +75,14 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 COPY package.json /tmp/package.json
 WORKDIR /tmp
-RUN corepack install && corepack enable pnpm && rm -f package.json
+RUN corepack install && corepack enable pnpm && pnpm --version && rm -f package.json
 WORKDIR /
 
 COPY --from=node-deps /opt/code-checks/node_modules /nest/node_modules
 COPY --from=node-deps /opt/code-checks/frontend/node_modules /nest/frontend/node_modules
 COPY --from=node-deps /opt/code-checks/cspell/node_modules /nest/cspell/node_modules
 COPY --from=node-deps /opt/code-checks/e2e/node_modules /nest/e2e/node_modules
-COPY --from=terraform --chmod=555 /bin/terraform /usr/local/bin/terraform
+COPY --from=opentofu --chmod=555 /usr/local/bin/tofu /usr/local/bin/tofu
 COPY --from=tflint --chmod=555 /usr/local/bin/tflint /usr/local/bin/tflint
 
 COPY --chmod=444 backend/requirements/build.txt /tmp/build.txt
@@ -90,7 +90,7 @@ COPY --chmod=444 tools/requirements/pre-commit.txt /tmp/pre-commit.txt
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=cache,target=/root/.cache/pip \
     uv pip install --python /opt/pre-commit --require-hashes --requirement /tmp/pre-commit.txt && \
-    /opt/dependency-audit/bin/pip install --require-hashes --requirement /tmp/build.txt && \
+    /opt/dependency-audit/bin/pip install --only-binary :all: --require-hashes --requirement /tmp/build.txt && \
     rm -f /tmp/pre-commit.txt /tmp/build.txt /usr/local/bin/uv
 
 COPY --chmod=555 docker/code-checks/entrypoint.sh /entrypoint.sh
