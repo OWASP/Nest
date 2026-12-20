@@ -1,7 +1,7 @@
 # Infrastructure Make Targets
 
-The infrastructure `make/` directory contains Terraform tooling targets. Every
-target runs inside Docker so no host Terraform, Poetry, or Python is required.
+The infrastructure `make/` directory contains OpenTofu tooling targets. Every
+target runs inside Docker so no host OpenTofu, Poetry, or Python is required.
 
 ## Shared Target Naming
 

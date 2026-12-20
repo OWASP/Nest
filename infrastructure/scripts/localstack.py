@@ -1,4 +1,4 @@
-"""LocalStack and Terraform override utilities."""
+"""LocalStack and OpenTofu override utilities."""
 
 from __future__ import annotations
 
@@ -252,9 +252,9 @@ class LocalStack:
 
 
 class OverrideManager:
-    """Terraform override manager."""
+    """OpenTofu override manager."""
 
-    # Temporary Terraform overrides that disable prevent_destroy during integration tests.
+    # Temporary OpenTofu overrides that disable prevent_destroy during integration tests.
     OVERRIDES: list[tuple[str, str]] = [
         (
             "infrastructure/modules/storage/modules/s3-bucket/test_override.tf",
@@ -288,7 +288,7 @@ class OverrideManager:
                 raise OverrideExistsError(filepath)
 
     def write(self) -> None:
-        """Write temporary Terraform override files.
+        """Write temporary OpenTofu override files.
 
         Raises:
             TestRunnerError: If an override file cannot be written.

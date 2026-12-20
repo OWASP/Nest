@@ -3,6 +3,14 @@ name: Deploy
 on:
   workflow_call:
     inputs:
+      availability_zones:
+        description: JSON list of AWS availability zones (e.g., ["us-east-2a", "us-east-2b"])
+        required: true
+        type: string
+      aws_region:
+        description: AWS region of the environment (e.g., us-east-2)
+        required: true
+        type: string
       aws_role_name:
         description: AWS role name to assume
         required: true
@@ -54,6 +62,10 @@ on:
         type: string
       django_settings_module:
         description: Django settings module
+        required: true
+        type: string
+      domain_name:
+        description: Domain name of the environment (e.g., nest.owasp.dev)
         required: true
         type: string
       enable_additional_parameters:
@@ -110,7 +122,7 @@ on:
         required: true
         type: boolean
       tf_state_key:
-        description: Terraform state key
+        description: OpenTofu state key
         required: true
         type: string
     secrets:
@@ -137,9 +149,9 @@ jobs:
     name: Deploy
     environment: ${{ inputs.environment }}
     env:
-      BACKEND_IMAGE: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com/nest-${{ inputs.environment }}-backend:${{ inputs.release_version
+      BACKEND_IMAGE: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/nest-${{ inputs.environment }}-backend:${{ inputs.release_version
         }}
-      FRONTEND_IMAGE: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com/nest-${{ inputs.environment }}-frontend:${{ inputs.release_version
+      FRONTEND_IMAGE: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/nest-${{ inputs.environment }}-frontend:${{ inputs.release_version
         }}
       TF_IN_AUTOMATION: true
       TF_INPUT: false
@@ -153,10 +165,10 @@ jobs:
           persist-credentials: false
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd  # v6.3.0
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5  # v6.3.1
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-region: ${{ vars.AWS_REGION }}
+          aws-region: ${{ inputs.aws_region }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           role-duration-seconds: 3600
           role-external-id: ${{ secrets.AWS_ROLE_EXTERNAL_ID }}
@@ -171,7 +183,7 @@ jobs:
         uses: docker/setup-buildx-action@594f3bf4285d9ea8dc53c9a0c9c4092420091003  # v4.4.0
 
       - name: Install Cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532  # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
 
       - name: Verify release image signatures
         run: |
@@ -186,20 +198,20 @@ jobs:
       - name: Apply infrastructure changes
         uses: ./.github/actions/apply-infrastructure-changes
         with:
-          summary-title: Terraform Plan Output
+          summary-title: OpenTofu Plan Output
           tfbackend-path: infrastructure/live/terraform.tfbackend
           tfbackend-content: |
             bucket="${{ secrets.TF_STATE_BUCKET_NAME }}"
             key="${{ inputs.tf_state_key }}"
             kms_key_id="alias/nest-${{ inputs.environment }}-state"
-            region="${{ vars.AWS_REGION }}"
+            region="${{ inputs.aws_region }}"
           tfvars-path: infrastructure/live/terraform.tfvars
           tfvars-content: |
-            availability_zones=${{ vars.AWS_AVAILABILITY_ZONES }}
+            availability_zones=${{ inputs.availability_zones }}
             auto_scaling_cpu_target=${{ inputs.auto_scaling_cpu_target }}
             auto_scaling_scale_in_cooldown=${{ inputs.auto_scaling_scale_in_cooldown }}
             auto_scaling_scale_out_cooldown=${{ inputs.auto_scaling_scale_out_cooldown }}
-            aws_region="${{ vars.AWS_REGION }}"
+            aws_region="${{ inputs.aws_region }}"
             backend_desired_count=${{ inputs.backend_desired_count }}
             backend_enable_auto_scaling=${{ inputs.backend_enable_auto_scaling }}
             backend_image_tag="${{ inputs.release_version }}"
@@ -207,10 +219,10 @@ jobs:
             backend_min_count=${{ inputs.backend_min_count }}
             backend_use_fargate_spot=${{ inputs.backend_use_fargate_spot }}
             create_shared_data_bucket=${{ inputs.create_shared_data_bucket }}
-            domain_name="${{ vars.DOMAIN_NAME }}"
             django_configuration="${{ inputs.django_configuration }}"
             django_release_version="${{ inputs.release_version }}"
             django_settings_module="${{ inputs.django_settings_module }}"
+            domain_name="${{ inputs.domain_name }}"
             enable_additional_parameters=${{ inputs.enable_additional_parameters }}
             enable_cron_tasks=${{ inputs.enable_cron_tasks }}
             enable_rds_proxy=${{ inputs.enable_rds_proxy }}
@@ -225,17 +237,17 @@ jobs:
             tasks_use_fargate_spot=${{ inputs.tasks_use_fargate_spot }}
           working-directory: infrastructure/live
 
-      - name: Capture terraform outputs
+      - name: Capture OpenTofu outputs
         id: tf-outputs
         run: |
           {
-            echo "backend_cluster_name=$(terraform output -raw backend_cluster_name)"
-            echo "backend_service_name=$(terraform output -raw backend_service_name)"
-            echo "frontend_cluster_name=$(terraform output -raw frontend_cluster_name)"
-            echo "frontend_service_name=$(terraform output -raw frontend_service_name)"
-            echo "tasks_cluster_name=$(terraform output -raw tasks_cluster_name)"
-            echo "tasks_security_group_id=$(terraform output -raw tasks_security_group_id)"
-            echo "tasks_subnet_ids=$(terraform output -json tasks_subnet_ids | jq -r 'join(",")')"
+            echo "backend_cluster_name=$(tofu output -raw backend_cluster_name)"
+            echo "backend_service_name=$(tofu output -raw backend_service_name)"
+            echo "frontend_cluster_name=$(tofu output -raw frontend_cluster_name)"
+            echo "frontend_service_name=$(tofu output -raw frontend_service_name)"
+            echo "tasks_cluster_name=$(tofu output -raw tasks_cluster_name)"
+            echo "tasks_security_group_id=$(tofu output -raw tasks_security_group_id)"
+            echo "tasks_subnet_ids=$(tofu output -json tasks_subnet_ids | jq -r 'join(",")')"
           } >> "$GITHUB_OUTPUT"
         working-directory: infrastructure/live
 
@@ -327,4 +339,41 @@ jobs:
           aws ecs wait services-stable \
             --cluster "$CLUSTER_NAME" \
             --services "$SERVICE_NAME"
+
+      # The deployment circuit breaker rolls a failed deployment back, after which the
+      # service is stable again. Fail unless each service runs its latest task definition.
+      - name: Verify service rollouts
+        env:
+          BACKEND_CLUSTER_NAME: ${{ steps.tf-outputs.outputs.backend_cluster_name }}
+          BACKEND_SERVICE_NAME: ${{ steps.tf-outputs.outputs.backend_service_name }}
+          FRONTEND_CLUSTER_NAME: ${{ steps.tf-outputs.outputs.frontend_cluster_name }}
+          FRONTEND_SERVICE_NAME: ${{ steps.tf-outputs.outputs.frontend_service_name }}
+        run: |
+          verify_rollout() {
+            local cluster_name="$1" service_name="$2"
+            local running_arn family latest_arn
+
+            running_arn=$(aws ecs describe-services \
+              --cluster "$cluster_name" \
+              --services "$service_name" \
+              --query 'services[0].taskDefinition' \
+              --output text)
+            family="${running_arn##*/}"
+            family="${family%:*}"
+            latest_arn=$(aws ecs describe-task-definition \
+              --task-definition "$family" \
+              --query 'taskDefinition.taskDefinitionArn' \
+              --output text)
+
+            if [ "$running_arn" != "$latest_arn" ]; then
+              echo "::error::$service_name runs $running_arn instead of $latest_arn; the deployment was rolled back"
+              return 1
+            fi
+            echo "$service_name runs $latest_arn"
+          }
+
+          status=0
+          verify_rollout "$BACKEND_CLUSTER_NAME" "$BACKEND_SERVICE_NAME" || status=1
+          verify_rollout "$FRONTEND_CLUSTER_NAME" "$FRONTEND_SERVICE_NAME" || status=1
+          exit "$status"
     timeout-minutes: 60
