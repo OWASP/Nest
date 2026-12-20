@@ -60,7 +60,10 @@ const IssuesTable: React.FC<IssuesTableProps> = ({
 
     const normalizedState = state.toLowerCase()
     // An open issue can have a merged pull request linked; its own state wins.
-    const statusKey = normalizedState === 'open' ? 'open' : isMerged ? 'merged' : normalizedState
+    let statusKey = isMerged ? 'merged' : normalizedState
+    if (normalizedState === 'open') {
+      statusKey = 'open'
+    }
     const status = statusMap[statusKey] || statusMap.closed
 
     return (
