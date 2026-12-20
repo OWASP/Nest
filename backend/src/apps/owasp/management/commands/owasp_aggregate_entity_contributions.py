@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from django.core.management.base import BaseCommand
+from django.db import transaction
 from django.db.models import Count, QuerySet
 from django.db.models.functions import TruncDate
 from django.utils import timezone
@@ -117,6 +118,20 @@ class Command(BaseCommand):
             "end_at": end_at.isoformat(),
         }
 
+    def refresh_contributions(
+        self, entity: Chapter | Project, start_at: datetime, end_at: datetime
+    ) -> None:
+        """Serialize summary calculation and publication on the entity row."""
+        model = type(entity)
+        with transaction.atomic():
+            locked = model.objects.select_for_update().filter(pk=entity.pk).first()
+            if locked is None:
+                return
+            data, stats = self.aggregate_contributions(locked, start_at, end_at)
+            model.objects.filter(pk=locked.pk).update(
+                contribution_data=data, contribution_stats=stats
+            )
+
     def handle(self, *args: Any, **options: Any) -> None:
         """Execute the command."""
         entity_type = options["entity_type"]
@@ -191,14 +206,7 @@ class Command(BaseCommand):
         self.stdout.write(f"Processing {total_count} {label}...")
 
         for entity in entities:
-            entity.contribution_data, entity.contribution_stats = self.aggregate_contributions(
-                entity, start_at, end_at
-            )
+            self.refresh_contributions(entity, start_at, end_at)
 
         if entities:
-            fields = ("contribution_data", "contribution_stats")
-            if model_class is Chapter:
-                Chapter.bulk_save(entities, fields=fields)
-            else:
-                Project.bulk_save(entities, fields=list(fields))
             self.stdout.write(self.style.SUCCESS(f"Updated {total_count} {label}"))

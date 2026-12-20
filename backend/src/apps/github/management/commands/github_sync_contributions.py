@@ -157,11 +157,8 @@ class Command(BaseCommand):
         aggregator = AggregateCommand()
         with disable_indexing(), transaction.atomic():
             for entities in (projects, chapters):
-                for entity in entities:
-                    data, stats = aggregator.aggregate_contributions(entity, start_at, end_at)
-                    type(entity).objects.filter(pk=entity.pk).update(
-                        contribution_data=data, contribution_stats=stats
-                    )
+                for entity in entities.order_by("pk"):
+                    aggregator.refresh_contributions(entity, start_at, end_at)
         self.stdout.write(
             "Affected project and chapter activity recalculated from stored data. "
             "Only selected repositories were synchronized; other linked repositories "

@@ -1224,9 +1224,7 @@ def test_snapshot_repair_preserves_dates_and_slack_fields(source, owner_present)
     snapshot.refresh_from_db()
     assert snapshot.commits.get().pk == commit.pk
     assert snapshot.contribution_heatmap_data[END.date().isoformat()] == 1
-    assert snapshot.repository_contributions == (
-        {repository.path: 1} if owner_present else {}
-    )
+    assert snapshot.repository_contributions == ({repository.path: 1} if owner_present else {})
     assert (snapshot.start_at, snapshot.end_at) == (START, END)
     assert snapshot.communication_heatmap_data == {"slack": 3}
     assert snapshot.channel_communications == {"channel": 3}
@@ -1679,6 +1677,7 @@ def test_daily_activity_sync_preserves_backfill_coverage(source, activity):
     stored = activity.model.objects.get(node_id="activity-historical")
     assert stored.title == "Activity historical"
 
+
 @pytest.mark.parametrize("also_linked", [False, True])
 def test_repaired_snapshot_counts_primary_project_repository(source, also_linked):
     _, repository = source
@@ -1707,3 +1706,55 @@ def test_repaired_snapshot_counts_primary_project_repository(source, also_linked
 
     snapshot.refresh_from_db()
     assert snapshot.project_contributions == {project.nest_key: 1}
+
+
+@pytest.mark.django_db(transaction=True)
+def test_backfill_refresh_waits_for_scheduled_summary_writer(source, mocker):
+    remote, repository = source
+    project = Project.objects.create(
+        key="www-project-refresh-race", name="Refresh race", owasp_repository=repository
+    )
+    old_counts_read = Event()
+    allow_scheduled_write = Event()
+    refresh_started = Event()
+    scheduled = Command()
+    aggregate = scheduled.aggregate_contributions
+
+    def pause_after_read(entity, start_at, end_at):
+        result = aggregate(entity, start_at, end_at)
+        old_counts_read.set()
+        assert allow_scheduled_write.wait(timeout=10)
+        return result
+
+    mocker.patch.object(scheduled, "aggregate_contributions", side_effect=pause_after_read)
+
+    def run_scheduled():
+        try:
+            call_command(scheduled, entity_type="project", key=project.key)
+        finally:
+            connection.close()
+
+    def run_refresh():
+        try:
+            refresh_started.set()
+            RepairCommand().refresh_activity([repository], START, END)
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        scheduled_run = pool.submit(run_scheduled)
+        try:
+            assert old_counts_read.wait(timeout=5)
+            remote.get_commits.return_value = [github_commit("a")]
+            common.sync_repository_commits(remote, repository)
+            refresh_run = pool.submit(run_refresh)
+            assert refresh_started.wait(timeout=5)
+            with pytest.raises(TimeoutError):
+                refresh_run.result(timeout=0.2)
+        finally:
+            allow_scheduled_write.set()
+        scheduled_run.result(timeout=10)
+        refresh_run.result(timeout=10)
+
+    project.refresh_from_db()
+    assert project.contribution_stats["commits"] == 1
