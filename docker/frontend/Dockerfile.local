@@ -26,7 +26,7 @@ WORKDIR /home/owasp
 COPY --chmod=444 --chown=root:root package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
 # Node 26 images no longer bundle corepack.
-RUN npm install -g corepack@0.36.0
+RUN npm install -g --ignore-scripts corepack@0.36.0
 
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     corepack install && corepack enable pnpm && \
@@ -56,8 +56,8 @@ RUN --mount=type=cache,target=${APK_CACHE_DIR} \
 WORKDIR /home/owasp
 
 COPY --chmod=444 --chown=root:root package.json ./
-RUN npm install -g corepack@0.36.0
-RUN corepack install && corepack enable pnpm
+RUN npm install -g --ignore-scripts corepack@0.36.0 && \
+    corepack install && corepack enable pnpm
 
 COPY --from=builder --chmod=755 --chown=root:root /home/owasp/node_modules /home/owasp/node_modules
 
