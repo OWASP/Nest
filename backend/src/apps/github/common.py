@@ -278,7 +278,7 @@ def sync_repository_commits(
                     "nest_updated_at",
                 )
             )
-        except Exception as error:
+        except BaseException as error:
             # Exception messages/response bodies can contain secrets; store only the type.
             state.last_error = f"Commit import failed: {type(error).__name__}"
             with suppress(DatabaseError):

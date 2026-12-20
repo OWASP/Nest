@@ -250,7 +250,8 @@ def test_account_lookup_distinguishes_missing_from_forbidden(source, mocker, sta
     assert repository.commits.filter(author__isnull=True, committer__isnull=True).count() == 2
 
 
-def test_partial_history_failure_keeps_checkpoint_and_retries_safely(source, mocker):
+@pytest.mark.parametrize("failure", [RuntimeError, KeyboardInterrupt])
+def test_partial_history_failure_keeps_checkpoint_and_retries_safely(source, mocker, failure):
     remote, repository = source
     mocker.patch("apps.github.common.GITHUB_ITEMS_PER_PAGE", 2)
     state = RepositoryContributionSyncState.objects.create(
@@ -266,16 +267,16 @@ def test_partial_history_failure_keeps_checkpoint_and_retries_safely(source, moc
         yield github_commit("a")
         yield github_commit("b")
         message = "sensitive-response-body"
-        raise RuntimeError(message)
+        raise failure(message)
 
     remote.get_commits.side_effect = lambda **kwargs: interrupted() if kwargs else []
-    with pytest.raises(RuntimeError, match="sensitive-response-body"):
+    with pytest.raises(failure, match="sensitive-response-body"):
         run_sync(remote, repository)
     state.refresh_from_db()
     assert repository.commits.count() == 2
     assert state.covered_until == END - timedelta(days=1)
     assert state.last_head_sha == "e" * 40
-    assert state.last_error == "Commit import failed: RuntimeError"
+    assert state.last_error == f"Commit import failed: {failure.__name__}"
     # A separate connection can acquire the lock after failure: no leaked session lock.
     with (
         closing(connection.Database.connect(**connection.get_connection_params())) as other,
