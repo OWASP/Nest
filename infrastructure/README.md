@@ -157,15 +157,16 @@ To do this locally:
 
 1. **Populate Secrets**
 
+- Visit the AWS Console > Secrets Manager.
+- Set a value for every secret under `/nest/<environment>/` that has none (API keys, tokens, and the GitHub OAuth client secret).
+  OpenTofu creates these secrets empty and never manages their values.
 - Visit the AWS Console > Systems Manager > Parameter Store.
-- Populate all `DJANGO_*` secrets that have `to-be-set-in-aws-console` value.
-- Run `tofu apply` again to copy the values into Secrets Manager, which is where ECS reads credentials from.
+- Populate all parameters that have `to-be-set-in-aws-console` value.
 
 > [!IMPORTANT]
-> Parameter Store is the source of truth for externally managed credentials.
-> ECS reads them from Secrets Manager, and they are copied there only by `tofu apply`.
-> After changing a credential in Parameter Store, run `tofu apply` and then force a new deployment.
-> A value edited directly in Secrets Manager is overwritten by the next `tofu apply`.
+> Secrets Manager is the source of truth for runtime credentials, and Parameter Store holds non-secret configuration only.
+> ECS reads both when a task starts, and a task cannot start while one of its secrets has no value.
+> After changing a secret or a parameter, force a new deployment.
 
 ## Populate ECR Repositories
 
@@ -353,7 +354,6 @@ aws ecs run-task \
 
 - Update the frontend server (`NEXT_SERVER_*`) parameters using the backend ALB URL from OpenTofu outputs.
 - Populate all `DJANGO_*` parameters that have `to-be-set-in-aws-console` value.
-- Run `tofu apply` to copy changed credentials from Parameter Store into Secrets Manager.
 
 1. **Restart Backend ECS Tasks**:
 

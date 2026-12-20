@@ -3,6 +3,14 @@ name: CI/CD
 on:
   workflow_call:
     inputs:
+      availability_zones:
+        description: JSON list of AWS availability zones (e.g., ["us-east-2a", "us-east-2b"])
+        required: true
+        type: string
+      aws_region:
+        description: AWS region of the environment (e.g., us-east-2)
+        required: true
+        type: string
       backend_gid:
         description: Backend GID for Docker build
         required: true
@@ -58,6 +66,10 @@ on:
         type: string
       django_settings_module:
         description: Django settings module
+        required: true
+        type: string
+      domain_name:
+        description: Domain name of the environment (e.g., nest.owasp.dev)
         required: true
         type: string
       enable_additional_parameters:
@@ -203,6 +215,7 @@ jobs:
       VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
     uses: ./.github/workflows/run-image-build.yaml
     with:
+      aws_region: ${{ inputs.aws_region }}
       aws_role_name: nest-${{ inputs.environment }}-terraform
       aws_role_session_name: github-actions-${{ inputs.environment }}-image-build
       backend_ecr_cache_repo: nest-${{ inputs.environment }}-backend-cache
@@ -228,6 +241,7 @@ jobs:
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
     uses: ./.github/workflows/run-image-scan.yaml
     with:
+      aws_region: ${{ inputs.aws_region }}
       aws_role_name: nest-${{ inputs.environment }}-terraform
       aws_role_session_name: github-actions-${{ inputs.environment }}-image-scan
       backend_ecr_repo: nest-${{ inputs.environment }}-backend
@@ -252,6 +266,7 @@ jobs:
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
     uses: ./.github/workflows/run-image-sign.yaml
     with:
+      aws_region: ${{ inputs.aws_region }}
       aws_role_name: nest-${{ inputs.environment }}-terraform
       aws_role_session_name: github-actions-${{ inputs.environment }}-image-sign
       backend_ecr_repo: nest-${{ inputs.environment }}-backend
@@ -273,6 +288,7 @@ jobs:
       BOOTSTRAP_TF_STATE_BUCKET_NAME: ${{ secrets.BOOTSTRAP_TF_STATE_BUCKET_NAME }}
     uses: ./.github/workflows/run-infrastructure-bootstrap.yaml
     with:
+      aws_region: ${{ inputs.aws_region }}
       environment: ${{ inputs.environment }}
 
   run-deploy:
@@ -290,6 +306,8 @@ jobs:
       TF_STATE_BUCKET_NAME: ${{ secrets.TF_STATE_BUCKET_NAME }}
     uses: ./.github/workflows/run-deploy.yaml
     with:
+      availability_zones: ${{ inputs.availability_zones }}
+      aws_region: ${{ inputs.aws_region }}
       aws_role_name: nest-${{ inputs.environment }}-terraform
       aws_role_session_name: github-actions-${{ inputs.environment }}-deploy
       auto_scaling_cpu_target: ${{ inputs.auto_scaling_cpu_target }}
@@ -303,6 +321,7 @@ jobs:
       create_shared_data_bucket: ${{ inputs.create_shared_data_bucket }}
       django_configuration: ${{ inputs.django_configuration }}
       django_settings_module: ${{ inputs.django_settings_module }}
+      domain_name: ${{ inputs.domain_name }}
       enable_additional_parameters: ${{ inputs.enable_additional_parameters }}
       enable_cron_tasks: ${{ inputs.enable_cron_tasks }}
       enable_rds_proxy: ${{ inputs.enable_rds_proxy }}

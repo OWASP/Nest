@@ -3,6 +3,14 @@ name: Deploy
 on:
   workflow_call:
     inputs:
+      availability_zones:
+        description: JSON list of AWS availability zones (e.g., ["us-east-2a", "us-east-2b"])
+        required: true
+        type: string
+      aws_region:
+        description: AWS region of the environment (e.g., us-east-2)
+        required: true
+        type: string
       aws_role_name:
         description: AWS role name to assume
         required: true
@@ -54,6 +62,10 @@ on:
         type: string
       django_settings_module:
         description: Django settings module
+        required: true
+        type: string
+      domain_name:
+        description: Domain name of the environment (e.g., nest.owasp.dev)
         required: true
         type: string
       enable_additional_parameters:
@@ -137,9 +149,9 @@ jobs:
     name: Deploy
     environment: ${{ inputs.environment }}
     env:
-      BACKEND_IMAGE: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com/nest-${{ inputs.environment }}-backend:${{ inputs.release_version
+      BACKEND_IMAGE: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/nest-${{ inputs.environment }}-backend:${{ inputs.release_version
         }}
-      FRONTEND_IMAGE: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com/nest-${{ inputs.environment }}-frontend:${{ inputs.release_version
+      FRONTEND_IMAGE: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/nest-${{ inputs.environment }}-frontend:${{ inputs.release_version
         }}
       TF_IN_AUTOMATION: true
       TF_INPUT: false
@@ -156,7 +168,7 @@ jobs:
         uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5  # v6.3.1
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-region: ${{ vars.AWS_REGION }}
+          aws-region: ${{ inputs.aws_region }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           role-duration-seconds: 3600
           role-external-id: ${{ secrets.AWS_ROLE_EXTERNAL_ID }}
@@ -192,14 +204,14 @@ jobs:
             bucket="${{ secrets.TF_STATE_BUCKET_NAME }}"
             key="${{ inputs.tf_state_key }}"
             kms_key_id="alias/nest-${{ inputs.environment }}-state"
-            region="${{ vars.AWS_REGION }}"
+            region="${{ inputs.aws_region }}"
           tfvars-path: infrastructure/live/terraform.tfvars
           tfvars-content: |
-            availability_zones=${{ vars.AWS_AVAILABILITY_ZONES }}
+            availability_zones=${{ inputs.availability_zones }}
             auto_scaling_cpu_target=${{ inputs.auto_scaling_cpu_target }}
             auto_scaling_scale_in_cooldown=${{ inputs.auto_scaling_scale_in_cooldown }}
             auto_scaling_scale_out_cooldown=${{ inputs.auto_scaling_scale_out_cooldown }}
-            aws_region="${{ vars.AWS_REGION }}"
+            aws_region="${{ inputs.aws_region }}"
             backend_desired_count=${{ inputs.backend_desired_count }}
             backend_enable_auto_scaling=${{ inputs.backend_enable_auto_scaling }}
             backend_image_tag="${{ inputs.release_version }}"
@@ -207,10 +219,10 @@ jobs:
             backend_min_count=${{ inputs.backend_min_count }}
             backend_use_fargate_spot=${{ inputs.backend_use_fargate_spot }}
             create_shared_data_bucket=${{ inputs.create_shared_data_bucket }}
-            domain_name="${{ vars.DOMAIN_NAME }}"
             django_configuration="${{ inputs.django_configuration }}"
             django_release_version="${{ inputs.release_version }}"
             django_settings_module="${{ inputs.django_settings_module }}"
+            domain_name="${{ inputs.domain_name }}"
             enable_additional_parameters=${{ inputs.enable_additional_parameters }}
             enable_cron_tasks=${{ inputs.enable_cron_tasks }}
             enable_rds_proxy=${{ inputs.enable_rds_proxy }}

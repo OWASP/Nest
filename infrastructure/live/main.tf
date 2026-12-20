@@ -40,6 +40,18 @@ locals {
   )
 }
 
+# The generated credentials moved from the parameters module to the secrets module.
+# TODO: remove these blocks once they have been applied to staging and production.
+moved {
+  from = module.parameters.random_password.django_secret_key
+  to   = module.secrets.random_password.django_secret_key
+}
+
+moved {
+  from = module.parameters.random_password.nextauth_secret
+  to   = module.secrets.random_password.nextauth_secret
+}
+
 module "alb" {
   source = "../modules/alb"
 
@@ -216,19 +228,15 @@ module "parameters" {
   next_server_graphql_url       = "https://${var.domain_name}/graphql/"
   nextauth_url                  = "https://${var.domain_name}"
   project_name                  = var.project_name
-  slack_bot_token_suffix        = var.slack_bot_token_suffix
 }
 
 module "secrets" {
   source = "../modules/secrets"
 
   common_tags                    = local.common_tags
-  django_secret_key              = module.parameters.django_secret_key
   enable_additional_secrets      = var.enable_additional_parameters
   environment                    = var.environment
-  external_secret_values         = module.parameters.external_secret_values
   kms_key_arn                    = module.kms.key_arn
-  nextauth_secret                = module.parameters.nextauth_secret
   project_name                   = var.project_name
   secret_recovery_window_in_days = var.secret_recovery_window_in_days
   slack_bot_token_suffix         = var.slack_bot_token_suffix
