@@ -73,11 +73,25 @@ class TestUtils:
     def test_get_repository_file_content(self, mocker):
         url = "https://example.com/file.txt"
         content = "Hello, World!"
-        response = MagicMock()
-        response.text = content
+        response = MagicMock(status_code=200, text=content)
         mocker.patch("requests.get", return_value=response)
         result = get_repository_file_content(url)
         assert result == content
+
+    @pytest.mark.parametrize(
+        ("status_code", "body"),
+        [
+            (302, "Found"),
+            (403, "Forbidden"),
+            (404, "404: Not Found"),
+            (500, "Internal Server Error"),
+        ],
+    )
+    def test_get_repository_file_content_non_2xx(self, mocker, status_code, body):
+        response = MagicMock(status_code=status_code, text=body)
+        mocker.patch("requests.get", return_value=response)
+
+        assert get_repository_file_content("https://example.com/file.txt") == ""
 
     def test_get_repository_file_content_exception(self, mocker):
         url = "https://example.com/file.txt"
