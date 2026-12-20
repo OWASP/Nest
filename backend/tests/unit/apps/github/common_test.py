@@ -11,6 +11,9 @@ from apps.github.common import sync_issue_comments, sync_repository
 @pytest.fixture
 def mock_common_deps(mocker):
     """Mock all dependencies for the sync_repository function."""
+    mocker.patch(
+        "apps.github.common.Project.objects.filter"
+    ).return_value.first.return_value = None
     mocks = {
         "Organization": mocker.patch("apps.github.common.Organization"),
         "User": mocker.patch("apps.github.common.User"),

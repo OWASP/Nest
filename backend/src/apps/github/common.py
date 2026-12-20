@@ -345,9 +345,9 @@ def should_sync_repository_issues(repository: Repository) -> bool:
     """Respect issue tracking on the repository and its linked project."""
     if not repository.track_issues:
         return False
-    project = repository.project
+    project = Project.objects.filter(owasp_repository=repository).first()
     if project is None:
-        project = Project.objects.filter(owasp_repository=repository).first()
+        project = repository.project
     return project is None or project.track_issues
 
 

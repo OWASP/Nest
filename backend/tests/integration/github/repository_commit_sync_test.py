@@ -908,6 +908,27 @@ def test_project_issue_tracking_setting_is_preserved(source, also_linked):
     assert not repository.contribution_sync_states.exists()
 
 
+@pytest.mark.parametrize("primary_tracks_issues", [False, True])
+def test_primary_project_issue_tracking_takes_precedence(source, primary_tracks_issues):
+    remote, repository = source
+    Project.objects.create(
+        key="www-project-primary-issues",
+        name="Primary",
+        owasp_repository=repository,
+        track_issues=primary_tracks_issues,
+    )
+    related = Project.objects.create(
+        key="www-project-related-issues",
+        name="Related",
+        track_issues=not primary_tracks_issues,
+    )
+    related.repositories.add(repository)
+
+    common.sync_repository_issues(remote, repository)
+
+    assert remote.get_issues.called is primary_tracks_issues
+
+
 def test_normal_sync_activity_reaches_project_aggregation(source, mocker):
     remote, repository = source
     # Preserve the existing model save behavior without invoking AI in a synthetic test.
