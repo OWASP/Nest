@@ -110,9 +110,7 @@ class TestIssueModel:
         assert issue.summary == "Test Body"
 
     @patch("apps.github.models.issue.Prompt.get_github_issue_project_summary")
-    def test_generate_summary_stays_empty_when_body_is_empty(
-        self, mock_get_prompt, issue
-    ):
+    def test_generate_summary_stays_empty_when_body_is_empty(self, mock_get_prompt, issue):
         """Leave the summary empty when neither AI nor the issue body provides one."""
         issue.body = ""
         mock_get_prompt.return_value = None
