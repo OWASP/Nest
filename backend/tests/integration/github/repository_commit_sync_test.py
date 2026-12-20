@@ -888,7 +888,8 @@ def test_activity_lock_rejects_concurrent_collection(source, activity):
     assert activity_state(repository, activity.kind).covered_until == END
 
 
-def test_project_issue_tracking_setting_is_preserved(source):
+@pytest.mark.parametrize("also_linked", [False, True])
+def test_project_issue_tracking_setting_is_preserved(source, also_linked):
     remote, repository = source
     project = Project.objects.create(
         key="www-project-disabled-issues",
@@ -897,7 +898,8 @@ def test_project_issue_tracking_setting_is_preserved(source):
         owasp_repository=repository,
         track_issues=False,
     )
-    project.repositories.add(repository)
+    if also_linked:
+        project.repositories.add(repository)
     common.sync_repository_issues(remote, repository)
     remote.get_issues.assert_not_called()
     assert not repository.contribution_sync_states.exists()

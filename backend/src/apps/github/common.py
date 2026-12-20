@@ -341,10 +341,19 @@ def _repository_activity_sync(
             raise
 
 
+def should_sync_repository_issues(repository: Repository) -> bool:
+    """Respect issue tracking on the repository and its linked project."""
+    if not repository.track_issues:
+        return False
+    project = repository.project
+    if project is None:
+        project = Project.objects.filter(owasp_repository=repository).first()
+    return project is None or project.track_issues
+
+
 def sync_repository_issues(gh_repository, repository, *, start_at=None, end_at=None, force=False):
     """Backfill issues independently of any recently saved individual issue."""
-    project_track_issues = repository.project.track_issues if repository.project else True
-    if not repository.track_issues or not project_track_issues:
+    if not should_sync_repository_issues(repository):
         logger.info("Skipping issues sync for %s", repository.name)
         return
     with _repository_activity_sync(

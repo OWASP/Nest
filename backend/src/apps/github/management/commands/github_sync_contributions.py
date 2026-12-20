@@ -11,6 +11,7 @@ from apps.core.utils.index import disable_indexing
 from apps.github.auth import get_github_client
 from apps.github.common import (
     get_contribution_repositories,
+    should_sync_repository_issues,
     sync_repository_commits,
     sync_repository_issues,
     sync_repository_pull_requests,
@@ -117,10 +118,7 @@ class Command(BaseCommand):
                         )
                         continue
                     for kind in dict.fromkeys(options["types"]):
-                        if kind == "issues" and (
-                            not repository.track_issues
-                            or (repository.project and not repository.project.track_issues)
-                        ):
+                        if kind == "issues" and not should_sync_repository_issues(repository):
                             self.stdout.write(
                                 f"{repository.path}: issues skipped (tracking disabled)"
                             )
