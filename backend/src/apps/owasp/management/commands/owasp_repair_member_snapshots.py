@@ -23,7 +23,7 @@ class Command(BaseCommand):
         """Lock each snapshot and replace its GitHub fields atomically."""
         generator = SnapshotCommand()
         with transaction.atomic():
-            for snapshot_id in dict.fromkeys(options["snapshot_ids"]):
+            for snapshot_id in sorted(dict.fromkeys(options["snapshot_ids"])):
                 snapshot = (
                     MemberSnapshot.objects.select_for_update().filter(pk=snapshot_id).first()
                 )
@@ -70,4 +70,8 @@ class Command(BaseCommand):
                         "nest_updated_at",
                     ]
                 )
-                self.stdout.write(f"Repaired GitHub activity for snapshot {snapshot.pk}")
+                transaction.on_commit(
+                    lambda repaired_id=snapshot.pk: self.stdout.write(
+                        f"Repaired GitHub activity for snapshot {repaired_id}"
+                    )
+                )

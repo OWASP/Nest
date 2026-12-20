@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
+from io import StringIO
 from threading import Barrier, Event
 from types import SimpleNamespace
 from unittest.mock import Mock, PropertyMock
@@ -1806,6 +1807,73 @@ def test_repaired_snapshot_counts_shared_repository_for_all_led_projects(source,
         primary.nest_key: 3,
         related.nest_key: 3,
     }
+
+
+def test_snapshot_repair_defers_output_until_commit_and_sorts_ids(
+    source, django_capture_on_commit_callbacks
+):
+    del source
+    user = User.objects.create(
+        node_id="ordered-snapshot-user",
+        login="ordered-snapshot-user",
+        created_at=START,
+        updated_at=END,
+    )
+    first = MemberSnapshot.objects.create(github_user=user, start_at=START, end_at=END)
+    second = MemberSnapshot.objects.create(
+        github_user=user, start_at=START - timedelta(days=1), end_at=END
+    )
+
+    failed_out = StringIO()
+    with (
+        django_capture_on_commit_callbacks(execute=True),
+        pytest.raises(CommandError),
+    ):
+        call_command("owasp_repair_member_snapshots", first.pk, 999999999, stdout=failed_out)
+    assert failed_out.getvalue() == ""
+
+    ok_out = StringIO()
+    with django_capture_on_commit_callbacks(execute=True):
+        call_command("owasp_repair_member_snapshots", second.pk, first.pk, stdout=ok_out)
+    assert ok_out.getvalue().splitlines() == [
+        f"Repaired GitHub activity for snapshot {first.pk}",
+        f"Repaired GitHub activity for snapshot {second.pk}",
+    ]
+
+
+def test_staged_user_bulk_save_tolerates_concurrent_insert(source):
+    del source
+    winner = User.objects.create(
+        node_id="staged-conflict-user",
+        login="staged-winner",
+        name="Winner",
+        created_at=START,
+        updated_at=END,
+    )
+    conflicting = User(
+        node_id="staged-conflict-user",
+        login="staged-loser",
+        name="Loser",
+        created_at=START,
+        updated_at=END,
+    )
+    fresh = User(
+        node_id="staged-fresh-user",
+        login="staged-fresh",
+        name="Fresh",
+        created_at=START,
+        updated_at=END,
+    )
+    staged = [conflicting, fresh]
+    node_ids = [user.node_id for user in staged]
+
+    User.bulk_save(staged, ignore_conflicts=True)
+
+    reloaded = {user.node_id: user for user in User.objects.filter(node_id__in=node_ids)}
+    assert staged == []
+    assert reloaded["staged-conflict-user"].pk == winner.pk
+    assert reloaded["staged-conflict-user"].name == "Winner"
+    assert reloaded["staged-fresh-user"].login == "staged-fresh"
 
 
 @pytest.mark.django_db(transaction=True)
