@@ -16,7 +16,7 @@ runs:
       with:
         cache: pnpm
         cache-dependency-path: frontend/pnpm-lock.yaml
-        node-version: 24
+        node-version: 26
 
     - name: Install frontend runtime dependencies
       run: pnpm install --frozen-lockfile --ignore-scripts --prefer-offline --prod
