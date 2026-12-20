@@ -157,8 +157,16 @@ To do this locally:
 
 1. **Populate Secrets**
 
+- Visit the AWS Console > Secrets Manager.
+- Set a value for every secret under `/nest/<environment>/` that has none (API keys, tokens, and the GitHub OAuth client secret).
+  OpenTofu creates these secrets empty and never manages their values.
 - Visit the AWS Console > Systems Manager > Parameter Store.
-- Populate all `DJANGO_*` secrets that have `to-be-set-in-aws-console` value.
+- Populate all parameters that have `to-be-set-in-aws-console` value.
+
+> [!IMPORTANT]
+> Secrets Manager is the source of truth for runtime credentials, and Parameter Store holds non-secret configuration only.
+> ECS reads both when a task starts, and a task cannot start while one of its secrets has no value.
+> After changing a secret or a parameter, force a new deployment.
 
 ## Populate ECR Repositories
 
