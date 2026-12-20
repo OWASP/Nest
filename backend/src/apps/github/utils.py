@@ -83,7 +83,8 @@ def get_repository_file_content(url: str, *, timeout: float | None = 30) -> str:
         return ""
 
     if not HTTPStatus.OK <= response.status_code < HTTPStatus.MULTIPLE_CHOICES:
-        logger.warning("Failed to fetch file (HTTP %s)", response.status_code, extra={"URL": url})
+        file_url = requests.utils.urldefragauth(url).partition("?")[0]
+        logger.warning("Failed to fetch file %s (HTTP %s)", file_url, response.status_code)
         return ""
 
     return response.text

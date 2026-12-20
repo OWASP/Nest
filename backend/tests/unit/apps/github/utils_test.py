@@ -87,11 +87,13 @@ class TestUtils:
             (500, "Internal Server Error"),
         ],
     )
-    def test_get_repository_file_content_non_2xx(self, mocker, status_code, body):
+    def test_get_repository_file_content_non_2xx(self, mocker, caplog, status_code, body):
+        url = "https://example.com/file.txt"
         response = MagicMock(status_code=status_code, text=body)
         mocker.patch("requests.get", return_value=response)
 
-        assert get_repository_file_content("https://example.com/file.txt") == ""
+        assert get_repository_file_content(f"{url}?token=secret") == ""
+        assert f"Failed to fetch file {url} (HTTP {status_code})" in caplog.messages
 
     def test_get_repository_file_content_exception(self, mocker):
         url = "https://example.com/file.txt"
