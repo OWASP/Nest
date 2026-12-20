@@ -12,7 +12,7 @@ import {
   FaBars,
   FaTimes,
 } from 'react-icons/fa'
-import { desktopViewMinWidth, headerLinks } from 'utils/constants'
+import { desktopNavMinWidth, headerLinks } from 'utils/constants'
 import { cn } from 'utils/utility'
 import GlobalSearch from 'components/GlobalSearch'
 import ModeToggle from 'components/ModeToggle'
@@ -32,7 +32,7 @@ export default function Header({ isGitHubAuthEnabled }: { readonly isGitHubAuthE
 
   useEffect(() => {
     const handleResize = () => {
-      if (globalThis.innerWidth >= desktopViewMinWidth) {
+      if (globalThis.innerWidth >= desktopNavMinWidth) {
         setMobileMenuOpen(false)
       }
     }
@@ -62,12 +62,15 @@ export default function Header({ isGitHubAuthEnabled }: { readonly isGitHubAuthE
 
   return (
     <header className="bg-owasp-blue fixed inset-x-0 top-0 z-50 w-full shadow-md dark:bg-slate-800">
-      <div className="flex h-16 w-full items-center px-4 max-lg:justify-between" id="navbar-sticky">
+      <div
+        className="flex h-16 w-full min-w-0 items-center gap-2 px-4 max-lg:justify-between"
+        id="navbar-sticky"
+      >
         {/* Logo */}
         <Link
           href="/"
           onClick={() => setMobileMenuOpen(false)}
-          className="rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          className="shrink-0 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
           <div className="flex h-full items-center">
             <div className="flex h-16 w-16 items-center justify-center py-2">
@@ -86,8 +89,8 @@ export default function Header({ isGitHubAuthEnabled }: { readonly isGitHubAuthE
           </div>
         </Link>
         {/* Desktop Header Links */}
-        <div className="hidden flex-1 justify-between rounded-lg pl-6 font-medium lg:block">
-          <div className="flex justify-start pl-6">
+        <div className="hidden min-w-0 flex-1 items-center rounded-lg pl-2 font-medium lg:flex">
+          <div className="flex justify-start">
             {headerLinks
               .filter((link) => {
                 if (link.requiresGitHubAuth) {
@@ -103,7 +106,7 @@ export default function Header({ isGitHubAuthEnabled }: { readonly isGitHubAuthE
                     key={link.text}
                     href={link.href || '/'}
                     className={cn(
-                      'navlink px-3 py-2 text-slate-700 transition-colors duration-200 hover:text-white dark:text-slate-300 dark:hover:text-blue-400',
+                      'navlink px-2 py-2 text-sm whitespace-nowrap text-slate-700 transition-colors duration-200 hover:text-white xl:px-3 xl:text-base dark:text-slate-300 dark:hover:text-blue-400',
                       pathname === link.href && 'font-bold text-blue-800 dark:text-white'
                     )}
                     aria-current={pathname === link.href ? 'page' : undefined}
@@ -115,7 +118,7 @@ export default function Header({ isGitHubAuthEnabled }: { readonly isGitHubAuthE
           </div>
         </div>
 
-        <div className="ml-auto flex items-center justify-normal gap-1.5 md:gap-2 md:pl-2 lg:gap-4 lg:pl-4">
+        <div className="ml-auto flex shrink-0 items-center justify-normal gap-1.5 md:gap-2 md:pl-2 2xl:gap-4 2xl:pl-4">
           <GlobalSearch />
           <div className="hidden md:flex">
             <NavButton
@@ -125,6 +128,7 @@ export default function Header({ isGitHubAuthEnabled }: { readonly isGitHubAuthE
               defaultIconColor="#FDCE2D"
               hoverIconColor="#FDCE2D"
               text="Star"
+              className="px-2 2xl:px-4"
             />
           </div>
           <div className="hidden md:flex">
@@ -135,6 +139,7 @@ export default function Header({ isGitHubAuthEnabled }: { readonly isGitHubAuthE
               defaultIconColor="#b55f95"
               hoverIconColor="#d9156c"
               text="Sponsor"
+              className="px-2 2xl:px-4"
             />
           </div>
           <div className="hidden items-center gap-2 md:flex">

@@ -73,7 +73,7 @@ export default function UserMenu({
         <div className="flex h-8 w-8 items-center justify-center">
           <div className="h-8 w-8 animate-pulse rounded-full bg-gray-300 dark:bg-slate-700" />
         </div>
-        <div className="hidden flex-col items-start gap-1.5 sm:flex">
+        <div className="hidden flex-col items-start gap-1.5 xl:flex">
           <div className="h-3.5 w-24 animate-pulse rounded-md bg-gray-300 dark:bg-slate-700" />
           <div className="h-3 w-16 animate-pulse rounded-md bg-gray-300 dark:bg-slate-700" />
         </div>
@@ -88,7 +88,7 @@ export default function UserMenu({
         onClick={() => signIn('github', { callbackUrl: '/', prompt: 'login' })}
         className={cn(
           'group relative flex h-10 cursor-pointer items-center justify-center gap-2 rounded-md bg-[#87a1bc] p-4 text-sm font-medium text-black hover:ring-1 hover:ring-[#b0c7de] dark:bg-slate-900 dark:text-white dark:hover:bg-slate-900/90 dark:hover:ring-[#46576b]',
-          isDrawer && 'w-full'
+          isDrawer ? 'w-full' : 'px-2 2xl:px-4'
         )}
       >
         <FaGithub className="h-4 w-4" aria-hidden="true" />
@@ -147,7 +147,7 @@ export default function UserMenu({
         <div
           className={cn(
             'flex-col items-start leading-tight',
-            isDrawer ? 'flex min-w-0 flex-1' : 'hidden sm:flex'
+            isDrawer ? 'flex min-w-0 flex-1' : 'hidden xl:flex'
           )}
         >
           <span
