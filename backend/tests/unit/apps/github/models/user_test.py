@@ -204,6 +204,14 @@ class TestUserModel:
         User.bulk_save(users, fields=fields)
         mock_bulk_save.assert_called_once_with(User, users, fields=fields)
 
+    @patch("apps.github.models.user.BulkSaveModel.bulk_save")
+    def test_bulk_save_ignore_conflicts(self, mock_bulk_save):
+        """Test the bulk_save method forwards ignore_conflicts when enabled."""
+        users = [Mock(spec=User), Mock(spec=User)]
+        fields = ["name", "login"]
+        User.bulk_save(users, fields=fields, ignore_conflicts=True)
+        mock_bulk_save.assert_called_once_with(User, users, fields=fields, ignore_conflicts=True)
+
     @patch("apps.github.models.user.Organization.get_logins")
     def test_get_non_indexable_logins(self, mock_get_logins):
         """Test the get_non_indexable_logins method."""

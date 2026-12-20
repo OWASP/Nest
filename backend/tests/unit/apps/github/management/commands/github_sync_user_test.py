@@ -828,6 +828,8 @@ class TestGithubSyncUserCommand:
         mock_user.bulk_save.assert_called_once()
         saved_committers = mock_user.bulk_save.call_args[0][0]
         assert len(saved_committers) == 1
+        assert mock_user.bulk_save.call_args.kwargs == {"ignore_conflicts": True}
+        mock_user.objects.filter.assert_called_once_with(node_id__in=["committer_node_123"])
         mock_commit.bulk_save.assert_called_once()
         assert mock_commit_obj_1.committer == mock_saved_committer
         assert mock_commit_obj_2.committer == mock_saved_committer

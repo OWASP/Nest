@@ -186,8 +186,11 @@ class User(NodeModel, GenericUserModel, TimestampedModel, UserIndexMixin):
         return f"/members/{self.nest_key}"
 
     @staticmethod
-    def bulk_save(users, fields=None) -> None:
+    def bulk_save(users, fields=None, *, ignore_conflicts=False) -> None:
         """Bulk save users."""
+        if ignore_conflicts:
+            BulkSaveModel.bulk_save(User, users, fields=fields, ignore_conflicts=True)
+            return
         BulkSaveModel.bulk_save(User, users, fields=fields)
 
     @staticmethod
