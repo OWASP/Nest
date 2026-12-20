@@ -39,6 +39,18 @@ describe('fetchCsrfTokenServer', () => {
     expect(mockFetch).toHaveBeenCalledTimes(2)
   })
 
+  it('passes a new abort signal on every call to opt out of Next.js request deduplication', async () => {
+    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ csrftoken: 'token' }) })
+
+    await fetchCsrfTokenServer()
+    await fetchCsrfTokenServer()
+
+    const [firstSignal, secondSignal] = mockFetch.mock.calls.map(([, options]) => options.signal)
+    expect(firstSignal).toBeInstanceOf(AbortSignal)
+    expect(secondSignal).toBeInstanceOf(AbortSignal)
+    expect(firstSignal).not.toBe(secondSignal)
+  })
+
   it('throws when the CSRF URL is not configured', async () => {
     delete process.env.NEXT_SERVER_CSRF_URL
 

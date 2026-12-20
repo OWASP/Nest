@@ -7,6 +7,8 @@ export const fetchCsrfTokenServer = async (): Promise<string> => {
     cache: 'no-store',
     credentials: 'include',
     method: 'GET',
+    // Next.js dedupes GET fetches within a render regardless of `cache`; a signal opts out.
+    signal: new AbortController().signal,
   })
 
   if (!response.ok) {
