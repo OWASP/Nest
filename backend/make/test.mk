@@ -97,7 +97,7 @@ backend-test-contributions: ## Run contribution regression tests against isolate
 	docker run -d --name "$$name" -e POSTGRES_USER=nest_test -e POSTGRES_PASSWORD=integration-test -e POSTGRES_DB=nest_test pgvector/pgvector:pg16@sha256:ccc6e83d6e35e931dc7c5def2022729d5a6c370318d099181995567ff1fb4d6b >/dev/null; \
 	ready=false; attempt=0; \
 	while [ "$$attempt" -lt 30 ]; do \
-		if docker exec "$$name" pg_isready -U nest_test >/dev/null 2>&1; then ready=true; break; fi; \
+		if docker exec "$$name" pg_isready -h 127.0.0.1 -U nest_test >/dev/null 2>&1; then ready=true; break; fi; \
 			attempt=$$((attempt + 1)); sleep 1; \
 		done; \
 	if [ "$$ready" != true ]; then echo "PostgreSQL did not become ready" >&2; exit 1; fi; \

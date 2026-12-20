@@ -51,7 +51,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U nest_test"
+          --health-cmd "pg_isready -h 127.0.0.1 -U nest_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
