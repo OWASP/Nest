@@ -124,7 +124,14 @@ class Command(BaseCommand):
         """Serialize summary calculation and publication on the entity row."""
         model = type(entity)
         with transaction.atomic():
-            locked = model.objects.select_for_update().filter(pk=entity.pk).first()
+            queryset = (
+                model.objects.select_for_update(of=("self",))
+                .filter(pk=entity.pk)
+                .select_related("owasp_repository")
+            )
+            if isinstance(entity, Project):
+                queryset = queryset.prefetch_related("repositories")
+            locked = queryset.first()
             if locked is None:
                 return
             data, stats = self.aggregate_contributions(locked, start_at, end_at)
@@ -165,8 +172,6 @@ class Command(BaseCommand):
         if key:
             queryset = queryset.filter(key=key)
 
-        queryset = queryset.select_related("owasp_repository")
-
         if offset:
             queryset = queryset[offset:]
 
@@ -176,12 +181,7 @@ class Command(BaseCommand):
         self, start_at: datetime, end_at: datetime, key: str | None, offset: int
     ) -> None:
         """Process projects for contribution aggregation."""
-        queryset = (
-            Project.objects.filter(is_active=True)
-            .order_by("id")
-            .select_related("owasp_repository")
-            .prefetch_related("repositories")
-        )
+        queryset = Project.objects.filter(is_active=True).order_by("id")
 
         if key:
             queryset = queryset.filter(key=key)

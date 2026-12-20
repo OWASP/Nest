@@ -1083,7 +1083,7 @@ def test_organization_command_syncs_only_linked_active_website_repositories(
     client.close.assert_called_once()
 
 
-def test_repair_refresh_updates_only_affected_entities_and_exact_period(source):
+def test_repair_refresh_updates_only_affected_entities_and_exact_period(source, mocker):
     remote, repository = source
     remote.get_commits.return_value = [github_commit("a")]
     common.sync_repository_commits(remote, repository)
@@ -1100,6 +1100,16 @@ def test_repair_refresh_updates_only_affected_entities_and_exact_period(source):
         summary="Test",
         contribution_stats={"total": 123},
     )
+    get_ids = Command._get_repository_ids
+
+    def check_repository_selection(command, entity):
+        with CaptureQueriesContext(connection) as captured:
+            ids = get_ids(command, entity)
+        assert len(captured) == 0
+        return ids
+
+    mocker.patch.object(Command, "_get_repository_ids", new=check_repository_selection)
+
     RepairCommand().refresh_activity([repository], START, END)
     project.refresh_from_db()
     unrelated.refresh_from_db()
