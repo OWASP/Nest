@@ -67,6 +67,7 @@ RUF
 SARIF
 SEO
 SLF
+SQLG
 SRE
 Sivagangai
 SnowFROC
@@ -84,6 +85,7 @@ WSL
 Wandji
 Whistleblower
 Wörld
+XEEHQ
 Xmark
 ZYXW
 a2eeef
@@ -228,6 +230,7 @@ pypa
 pypoetry
 pyyaml
 quasis
+rahul
 realip
 rediss
 relativedelta
