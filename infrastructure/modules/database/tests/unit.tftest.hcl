@@ -156,25 +156,7 @@ run "test_proxy_requires_tls" {
   }
 }
 
-run "test_ssm_parameter_is_secure_string" {
-  command = plan
-
-  assert {
-    condition     = aws_ssm_parameter.django_db_password.type == "SecureString"
-    error_message = "Database password must be stored as SecureString."
-  }
-}
-
-run "test_ssm_parameter_path_format" {
-  command = plan
-
-  assert {
-    condition     = aws_ssm_parameter.django_db_password.name == "/${var.project_name}/${var.environment}/DJANGO_DB_PASSWORD"
-    error_message = "SSM parameter must follow path: /{project}/{environment}/DJANGO_DB_PASSWORD."
-  }
-}
-
-run "test_database_secret_preserves_password_and_ssm_reference" {
+run "test_database_secret_preserves_password" {
   command = apply
 
   variables {
@@ -182,8 +164,8 @@ run "test_database_secret_preserves_password_and_ssm_reference" {
   }
 
   assert {
-    condition     = aws_secretsmanager_secret.django_db_password.name == aws_ssm_parameter.django_db_password.name
-    error_message = "The Django database secret must use the existing SSM parameter name."
+    condition     = aws_secretsmanager_secret.django_db_password.name == "/${var.project_name}/${var.environment}/DJANGO_DB_PASSWORD"
+    error_message = "The secret must keep the environment namespace and variable name."
   }
 
   assert {
@@ -202,13 +184,8 @@ run "test_database_secret_preserves_password_and_ssm_reference" {
   }
 
   assert {
-    condition     = aws_secretsmanager_secret_version.django_db_password.secret_string == aws_ssm_parameter.django_db_password.value
-    error_message = "The Django database secret must match the existing SSM parameter value."
-  }
-
-  assert {
-    condition     = output.db_password_arn == aws_ssm_parameter.django_db_password.arn
-    error_message = "The database password output must continue to reference SSM."
+    condition     = output.db_password_secret_arn == aws_secretsmanager_secret.django_db_password.arn
+    error_message = "The database password output must reference the Django database secret."
   }
 }
 
