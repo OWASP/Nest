@@ -1,12 +1,20 @@
+from datetime import UTC, datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
 import strawberry
+from django.db.models import OuterRef, Q
 
 from apps.github.models import User as GithubUser
 from apps.mentorship.api.internal.nodes.mentee import MenteeNode
-from apps.mentorship.api.internal.queries.mentorship import MentorshipQuery
-from apps.mentorship.models import Mentee, Module, Program
+from apps.mentorship.api.internal.queries import mentorship
+from apps.mentorship.api.internal.queries.mentorship import (
+    MenteeIssueDeadlineCategory,
+    MenteeIssuePage,
+    MenteeIssueStatus,
+    MentorshipQuery,
+)
+from apps.mentorship.models import Mentee, Module, Program, Task
 
 
 @pytest.fixture
@@ -795,3 +803,150 @@ class TestGetMenteeModuleIssues:
             limit=0,
         )
         assert result == []
+
+
+class TestGetMenteeModuleIssuesPage:
+    """Unit coverage for the paginated mentee assignment resolver."""
+
+    @pytest.mark.parametrize("limit", [0, -1])
+    def test_invalid_limit_skips_module_lookup(self, api_mentorship_queries, mock_info, limit):
+        """Return an empty page for a nonpositive limit without looking up the module."""
+        with patch.object(Module.objects, "select_related") as select_module:
+            result = api_mentorship_queries.get_mentee_module_issues_page(
+                mock_info, "program", "module", "mentee", limit=limit
+            )
+
+        assert result == MenteeIssuePage()
+        select_module.assert_not_called()
+
+    @pytest.mark.parametrize("missing", [True, False])
+    def test_unavailable_module_returns_empty_page(
+        self, api_mentorship_queries, mock_info, missing
+    ):
+        """Return no assignments or counts for missing or inaccessible modules."""
+        module = build_mock_module(is_accessible=False)
+        with patch.object(Module.objects, "select_related") as select_module:
+            get_module = select_module.return_value.only.return_value.get
+            get_module.return_value = module
+            if missing:
+                get_module.side_effect = Module.DoesNotExist
+            result = api_mentorship_queries.get_mentee_module_issues_page(
+                mock_info, "program", "module", "mentee"
+            )
+
+        assert result == MenteeIssuePage()
+        module.issues.filter.assert_not_called()
+        if not missing:
+            module.program.is_accessible_by.assert_called_once_with(mock_info.context.request.user)
+
+    @pytest.mark.parametrize(
+        ("status", "deadline_category", "offset", "expected_slice", "matching_count"),
+        [
+            (None, None, 20, slice(20, 40), 51),
+            (MenteeIssueStatus.OPEN, None, -5, slice(0, 20), 3),
+            (
+                MenteeIssueStatus.OPEN,
+                MenteeIssueDeadlineCategory.OVERDUE,
+                0,
+                slice(0, 20),
+                1,
+            ),
+        ],
+    )
+    def test_page_uses_filtered_rows_and_separate_counts(
+        self,
+        api_mentorship_queries,
+        mock_info,
+        status,
+        deadline_category,
+        offset,
+        expected_slice,
+        matching_count,
+    ):
+        """Keep full counts while filtering and ordering rows before slicing."""
+        module = build_mock_module()
+        github_user = GithubUser(pk=1)
+        assignments = module.issues.filter.return_value
+        assignments.aggregate.return_value = {
+            "total_count": 51,
+            "open_count": 3,
+            "closed_count": 48,
+        }
+        matching = assignments.annotate.return_value
+        page_query = matching
+        if status:
+            page_query = page_query.filter.return_value
+        if deadline_category:
+            page_query = page_query.filter.return_value
+
+        page_query.count.return_value = 1
+        deadline = datetime(2026, 12, 18, tzinfo=UTC)
+        issue = MagicMock(profile_deadline=deadline)
+        ordered = page_query.only.return_value.prefetch_related.return_value.order_by
+        ordered.return_value.__getitem__.return_value = [issue]
+
+        with (
+            patch.object(mentorship, "_get_mentee_module", return_value=(module, github_user)),
+            patch.object(Task.objects, "filter", return_value=Task.objects.none()) as task_filter,
+            patch.object(
+                mentorship.timezone, "now", return_value=datetime(2026, 12, 20, tzinfo=UTC)
+            ),
+        ):
+            result = api_mentorship_queries.get_mentee_module_issues_page(
+                mock_info,
+                "program",
+                "module",
+                "mentee",
+                offset=offset,
+                status=status,
+                deadline_category=deadline_category,
+            )
+
+        module.issues.filter.assert_called_once_with(assignees=github_user)
+        task_filter.assert_called_once_with(
+            issue_id=OuterRef("pk"), module=module, assignee=github_user
+        )
+        if status:
+            matching.filter.assert_called_once_with(state="open")
+        if deadline_category:
+            matching.filter.return_value.filter.assert_called_once_with(
+                Q(profile_deadline__lt=datetime(2026, 12, 20, tzinfo=UTC))
+            )
+            page_query.count.assert_called_once_with()
+        else:
+            page_query.count.assert_not_called()
+        ordered.assert_called_once_with("-created_at", "-pk")
+        ordered.return_value.__getitem__.assert_called_once_with(expected_slice)
+        assert (result.total_count, result.open_count, result.closed_count) == (51, 3, 48)
+        assert result.matching_count == matching_count
+        assert len(result.items) == 1
+        assert result.items[0].issue is issue
+        assert result.items[0].task_deadline == deadline
+
+
+@pytest.mark.parametrize(
+    ("category", "expected"),
+    [
+        (
+            MenteeIssueDeadlineCategory.OVERDUE,
+            Q(profile_deadline__lt=datetime(2026, 12, 20, tzinfo=UTC)),
+        ),
+        (
+            MenteeIssueDeadlineCategory.DUE_SOON,
+            Q(
+                profile_deadline__gte=datetime(2026, 12, 20, tzinfo=UTC),
+                profile_deadline__lt=datetime(2026, 12, 28, tzinfo=UTC),
+            ),
+        ),
+        (
+            MenteeIssueDeadlineCategory.UPCOMING,
+            Q(profile_deadline__gte=datetime(2026, 12, 28, tzinfo=UTC)),
+        ),
+        (MenteeIssueDeadlineCategory.NO_DEADLINE, Q(profile_deadline__isnull=True)),
+    ],
+)
+def test_deadline_filter_uses_utc_calendar_days(category, expected):
+    """Use UTC midnight even when the local date is already the next day."""
+    local_now = datetime(2026, 12, 21, 2, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+    with patch.object(mentorship.timezone, "now", return_value=local_now):
+        assert mentorship._deadline_filter(category) == expected
