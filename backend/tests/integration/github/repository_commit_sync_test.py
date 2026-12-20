@@ -1739,6 +1739,75 @@ def test_repaired_snapshot_counts_primary_project_repository(source, also_linked
     assert snapshot.project_contributions == {project.nest_key: 1}
 
 
+@pytest.mark.parametrize("primary_first", [False, True])
+def test_repaired_snapshot_counts_shared_repository_for_all_led_projects(source, primary_first):
+    _, repository = source
+    user = User.objects.create(
+        node_id="shared-project-leader",
+        login="shared-project-leader",
+        created_at=START,
+        updated_at=END,
+    )
+    repository.owner = user
+    repository.save()
+
+    def create_primary():
+        project = Project.objects.create(
+            key="www-project-shared-primary",
+            name="Primary",
+            owasp_repository=repository,
+        )
+        project.repositories.add(repository)
+        return project
+
+    def create_related():
+        project = Project.objects.create(
+            key="www-project-shared-related",
+            name="Related",
+        )
+        project.repositories.add(repository)
+        return project
+
+    if primary_first:
+        primary = create_primary()
+        related = create_related()
+    else:
+        related = create_related()
+        primary = create_primary()
+
+    project_content_type = ContentType.objects.get_for_model(Project)
+    for project in (primary, related):
+        EntityMember.objects.create(
+            entity_type=project_content_type,
+            entity_id=project.pk,
+            member=user,
+            role=EntityMember.Role.LEADER,
+            is_active=True,
+            is_reviewed=True,
+        )
+
+    snapshot = MemberSnapshot.objects.create(github_user=user, start_at=START, end_at=END)
+    Commit.update_data(github_commit("s"), repository=repository, author=user)
+    PullRequest.update_data(
+        github_activity("shared-pr", created_at=END, updated_at=END),
+        author=user,
+        repository=repository,
+    )
+    Issue.update_data(
+        github_activity("shared-issue", created_at=END, updated_at=END),
+        author=user,
+        repository=repository,
+    )
+
+    call_command("owasp_repair_member_snapshots", snapshot.pk)
+
+    snapshot.refresh_from_db()
+    assert snapshot.project_contributions == {
+        primary.nest_key: 3,
+        related.nest_key: 3,
+    }
+
+
 @pytest.mark.django_db(transaction=True)
 def test_backfill_refresh_waits_for_scheduled_summary_writer(source, mocker):
     remote, repository = source

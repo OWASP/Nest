@@ -170,9 +170,9 @@ class Command(BaseCommand):
         for issue in issues.select_related("repository"):
             repository_ids.add(issue.repository_id)
 
-        # Build a mapping of repository_id -> entity key (only for led entities)
+        # Build a mapping of repository_id -> entity keys (only for led entities)
         # Use nest_key (without www- prefix) to match GraphQL API format
-        repo_to_entity: dict[int, str] = {}
+        repo_to_entity: dict[int, set[str]] = defaultdict(set)
         if entity_type == "project":
             # Projects have a M2M 'repositories' field
             projects = Project.objects.filter(
@@ -181,9 +181,9 @@ class Command(BaseCommand):
             ).prefetch_related("repositories")
             for project in projects:
                 for repo in project.repositories.all():
-                    repo_to_entity[repo.id] = project.nest_key
+                    repo_to_entity[repo.id].add(project.nest_key)
                 if project.owasp_repository_id:
-                    repo_to_entity[project.owasp_repository_id] = project.nest_key
+                    repo_to_entity[project.owasp_repository_id].add(project.nest_key)
         else:  # chapter
             # Chapters have a single FK 'owasp_repository' field
             chapters = Chapter.objects.filter(
@@ -192,27 +192,24 @@ class Command(BaseCommand):
             ).select_related("owasp_repository")
             for chapter in chapters:
                 if chapter.owasp_repository_id:
-                    repo_to_entity[chapter.owasp_repository_id] = chapter.nest_key
+                    repo_to_entity[chapter.owasp_repository_id].add(chapter.nest_key)
 
         # Count commits (only within date range)
         for commit in commits:
             if commit.created_at and start_at <= commit.created_at <= end_at:
-                entity_key = repo_to_entity.get(commit.repository_id)
-                if entity_key:
+                for entity_key in repo_to_entity.get(commit.repository_id, ()):
                     entity_contributions[entity_key] += 1
 
         # Count pull requests (only within date range)
         for pr in pull_requests:
             if pr.created_at and start_at <= pr.created_at <= end_at:
-                entity_key = repo_to_entity.get(pr.repository_id)
-                if entity_key:
+                for entity_key in repo_to_entity.get(pr.repository_id, ()):
                     entity_contributions[entity_key] += 1
 
         # Count issues (only within date range)
         for issue in issues:
             if issue.created_at and start_at <= issue.created_at <= end_at:
-                entity_key = repo_to_entity.get(issue.repository_id)
-                if entity_key:
+                for entity_key in repo_to_entity.get(issue.repository_id, ()):
                     entity_contributions[entity_key] += 1
 
         return dict(entity_contributions)
