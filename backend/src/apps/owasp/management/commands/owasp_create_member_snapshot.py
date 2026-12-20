@@ -182,6 +182,8 @@ class Command(BaseCommand):
             for project in projects:
                 for repo in project.repositories.all():
                     repo_to_entity[repo.id] = project.nest_key
+                if project.owasp_repository_id:
+                    repo_to_entity[project.owasp_repository_id] = project.nest_key
         else:  # chapter
             # Chapters have a single FK 'owasp_repository' field
             chapters = Chapter.objects.filter(

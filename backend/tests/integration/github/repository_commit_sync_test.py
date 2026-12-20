@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, PropertyMock
 
 import pytest
+from django.contrib.contenttypes.models import ContentType
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import DatabaseError, IntegrityError, close_old_connections, connection
@@ -32,6 +33,7 @@ from apps.owasp.management.commands.owasp_aggregate_member_contributions import 
     Command as MemberCommand,
 )
 from apps.owasp.models.chapter import Chapter
+from apps.owasp.models.entity_member import EntityMember
 from apps.owasp.models.member_snapshot import MemberSnapshot
 from apps.owasp.models.project import Project
 from apps.slack.models.conversation import Conversation
@@ -1675,3 +1677,32 @@ def test_daily_activity_sync_preserves_backfill_coverage(source, activity):
     assert (state.covered_from, state.covered_until) == (historical_start, END)
     stored = activity.model.objects.get(node_id="activity-historical")
     assert stored.title == "Activity historical"
+
+@pytest.mark.parametrize("also_linked", [False, True])
+def test_repaired_snapshot_counts_primary_project_repository(source, also_linked):
+    _, repository = source
+    user = User.objects.create(
+        node_id="project-leader", login="project-leader", created_at=START, updated_at=END
+    )
+    repository.owner = user
+    repository.save()
+    project = Project.objects.create(
+        key="www-project-primary-snapshot", name="Primary", owasp_repository=repository
+    )
+    if also_linked:
+        project.repositories.add(repository)
+    EntityMember.objects.create(
+        entity_type=ContentType.objects.get_for_model(Project),
+        entity_id=project.pk,
+        member=user,
+        role=EntityMember.Role.LEADER,
+        is_active=True,
+        is_reviewed=True,
+    )
+    snapshot = MemberSnapshot.objects.create(github_user=user, start_at=START, end_at=END)
+    Commit.update_data(github_commit("a"), repository=repository, author=user)
+
+    call_command("owasp_repair_member_snapshots", snapshot.pk)
+
+    snapshot.refresh_from_db()
+    assert snapshot.project_contributions == {project.nest_key: 1}
