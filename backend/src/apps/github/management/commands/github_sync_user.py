@@ -424,12 +424,24 @@ class Command(BaseCommand):
             committer_count = len(committers_list)
             logger.info("Bulk saving %s unique committers", committer_count)
             User.bulk_save(committers_list, ignore_conflicts=True)
-            self.stdout.write(f"\nSaved {committer_count} unique committer(s)")
 
             # Reload saved committers and update commit references
             saved_committers = {
                 c.node_id: c for c in User.objects.filter(node_id__in=committer_node_ids)
             }
+            if missing_node_ids := [
+                node_id for node_id in committer_node_ids if node_id not in saved_committers
+            ]:
+                logger.error(
+                    "Failed to save committers due to non-node_id conflict: %s",
+                    ", ".join(missing_node_ids),
+                )
+                message = (
+                    "Could not persist committer(s) due to a non-node_id conflict: "
+                    f"{', '.join(missing_node_ids)}"
+                )
+                raise ValueError(message)
+            self.stdout.write(f"\nSaved {committer_count} unique committer(s)")
             for commit in commits_data:
                 if commit.committer and commit.committer.node_id in saved_committers:
                     commit.committer = saved_committers[commit.committer.node_id]
