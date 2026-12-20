@@ -207,6 +207,23 @@ class TestFormatLinksForSlack:
     @pytest.mark.parametrize(
         "text",
         [
+            "[" * 8000,
+            "[" * 16000,
+            "[" * 8000 + "](",
+            "[" * 8000 + "]" + "(" * 8000,
+            "[x](" * 8000,
+        ],
+    )
+    def test_format_links_for_slack_scans_open_brackets_once(self, text, monkeypatch):
+        """Test many open brackets do not make the label scan reread the text."""
+        monkeypatch.setattr(_CountingText, "reads", 0)
+        format_links_for_slack(_CountingText(text))
+
+        assert _CountingText.reads <= len(text)
+
+    @pytest.mark.parametrize(
+        "text",
+        [
             "[x](" * 200 + ")",
             "[x](" * 200 + ")" * 200,
             "[x](" * 200 + ") " + "[x](" * 200 + ")",
