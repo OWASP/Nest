@@ -18,7 +18,6 @@ SLACK_SECTION_TEXT_LIMIT = 3000
 ALERT_SECTION_HEADROOM = 100
 ALERT_SECTION_BUDGET = SLACK_SECTION_TEXT_LIMIT - ALERT_SECTION_HEADROOM
 SLACK_LINK_PATTERN = re.compile(r"<(https?://[^|]+)\|([^>]+)>")
-MARKDOWN_LINK_START_PATTERN = re.compile(r"\[([^\]]+)\]\(")
 MARKDOWN_LINK_SCHEMES = ("http://", "https://")
 
 
@@ -38,7 +37,8 @@ def escape(content: str) -> str:
 def format_links_for_slack(text: str) -> str:
     """Convert Markdown links to Slack markdown link format.
 
-    Link destinations may contain balanced parentheses.
+    Link destinations may contain balanced parentheses. A label ends at the first
+    closing bracket after it, which is found by walking the text once.
 
     Args:
         text (str): The input text that may include Markdown links.
@@ -55,9 +55,19 @@ def format_links_for_slack(text: str) -> str:
     position = 0
     no_close_until = 0
     cursor = 0
+    close = text.find("]")
 
-    while match := MARKDOWN_LINK_START_PATTERN.search(text, cursor):
-        destination_start = match.end()
+    while (start := text.find("[", cursor)) != -1:
+        if close <= start:
+            close = text.find("]", start + 1)
+        if close == -1:
+            break
+
+        destination_start = close + 2
+        if close == start + 1 or not text.startswith("(", close + 1):
+            cursor = start + 1
+            continue
+
         cursor = destination_start
         if destination_start < no_close_until:
             continue
@@ -73,8 +83,8 @@ def format_links_for_slack(text: str) -> str:
         if not destination.partition("://")[2]:
             continue
 
-        formatted.append(text[position : match.start()])
-        formatted.append(f"<{destination}|{match.group(1)}>")
+        formatted.append(text[position:start])
+        formatted.append(f"<{destination}|{text[start + 1 : close]}>")
         position = destination_end + 1
         cursor = position
 
