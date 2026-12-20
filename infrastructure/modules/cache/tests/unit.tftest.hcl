@@ -104,24 +104,6 @@ run "test_replication_group_id_format" {
   }
 }
 
-run "test_ssm_parameter_is_secure_string" {
-  command = plan
-
-  assert {
-    condition     = aws_ssm_parameter.django_redis_password.type == "SecureString"
-    error_message = "Redis password must be stored as SecureString."
-  }
-}
-
-run "test_ssm_parameter_path_format" {
-  command = plan
-
-  assert {
-    condition     = aws_ssm_parameter.django_redis_password.name == "/${var.project_name}/${var.environment}/DJANGO_REDIS_PASSWORD"
-    error_message = "SSM parameter must follow path: /{project}/{environment}/DJANGO_REDIS_PASSWORD."
-  }
-}
-
 run "test_subnet_group_uses_provided_subnets" {
   command = plan
 
@@ -131,7 +113,7 @@ run "test_subnet_group_uses_provided_subnets" {
   }
 }
 
-run "test_redis_secret_preserves_auth_token_and_ssm_reference" {
+run "test_redis_secret_preserves_auth_token" {
   command = apply
 
   variables {
@@ -139,8 +121,8 @@ run "test_redis_secret_preserves_auth_token_and_ssm_reference" {
   }
 
   assert {
-    condition     = aws_secretsmanager_secret.django_redis_password.name == aws_ssm_parameter.django_redis_password.name
-    error_message = "The Redis secret must use the existing SSM parameter name."
+    condition     = aws_secretsmanager_secret.django_redis_password.name == "/${var.project_name}/${var.environment}/DJANGO_REDIS_PASSWORD"
+    error_message = "The secret must keep the environment namespace and variable name."
   }
 
   assert {
@@ -159,12 +141,7 @@ run "test_redis_secret_preserves_auth_token_and_ssm_reference" {
   }
 
   assert {
-    condition     = aws_secretsmanager_secret_version.django_redis_password.secret_string == aws_ssm_parameter.django_redis_password.value
-    error_message = "The Redis secret must match the existing SSM parameter value."
-  }
-
-  assert {
-    condition     = output.redis_password_arn == aws_ssm_parameter.django_redis_password.arn
-    error_message = "The Redis password output must continue to reference SSM."
+    condition     = output.redis_password_secret_arn == aws_secretsmanager_secret.django_redis_password.arn
+    error_message = "The Redis password output must reference the existing Secrets Manager secret."
   }
 }

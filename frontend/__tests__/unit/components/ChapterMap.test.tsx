@@ -66,9 +66,8 @@ jest.mock('leaflet', () => ({
 
 // Mock CSS imports
 jest.mock('leaflet/dist/leaflet.css', () => ({}))
-jest.mock('leaflet.markercluster/dist/MarkerCluster.css', () => ({}))
-jest.mock('leaflet.markercluster/dist/MarkerCluster.Default.css', () => ({}))
-jest.mock('leaflet.markercluster', () => ({}))
+jest.mock('react-leaflet-cluster/dist/assets/MarkerCluster.css', () => ({}))
+jest.mock('react-leaflet-cluster/dist/assets/MarkerCluster.Default.css', () => ({}))
 
 // Mock react-leaflet
 jest.mock('react-leaflet', () => ({

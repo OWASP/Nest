@@ -1,30 +1,37 @@
 terraform {
-  required_version = "~> 1.17.0"
+  required_version = "~> 1.13.0"
 
   required_providers {
     aws = {
       source  = "hashicorp/aws"
       version = "~> 6.73.0"
     }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.9.0"
+    }
   }
 }
 
 locals {
-  external_runtime_secrets = merge(
+  backend_external_secrets = merge(
     {
-      DJANGO_ALGOLIA_WRITE_API_KEY     = "Algolia write API key."
-      DJANGO_OPEN_AI_SECRET_KEY        = "OpenAI API key."
-      DJANGO_SENTRY_DSN                = "Django Sentry DSN."
-      DJANGO_SLACK_BOT_TOKEN           = "Slack bot token."
-      DJANGO_SLACK_SIGNING_SECRET      = "Slack signing secret."
-      GITHUB_TOKEN                     = "GitHub API token."
-      NEXT_SERVER_GITHUB_CLIENT_SECRET = "GitHub OAuth client secret."
+      DJANGO_ALGOLIA_WRITE_API_KEY = "Algolia write API key."
+      DJANGO_OPEN_AI_SECRET_KEY    = "OpenAI API key."
+      DJANGO_SENTRY_DSN            = "Django Sentry DSN."
+      DJANGO_SLACK_BOT_TOKEN       = "Slack bot token."
+      DJANGO_SLACK_SIGNING_SECRET  = "Slack signing secret."
+      GITHUB_TOKEN                 = "GitHub API token."
     },
     var.enable_additional_secrets ? {
       NEST_GITHUB_APP_PRIVATE_KEY                     = "GitHub App private key."
       "SLACK_BOT_TOKEN_${var.slack_bot_token_suffix}" = "Slack workspace bot token."
     } : {}
   )
+  external_runtime_secrets = merge(local.backend_external_secrets, local.frontend_external_secrets)
+  frontend_external_secrets = {
+    NEXT_SERVER_GITHUB_CLIENT_SECRET = "GitHub OAuth client secret."
+  }
 }
 
 resource "aws_secretsmanager_secret" "external_runtime" {
@@ -37,11 +44,15 @@ resource "aws_secretsmanager_secret" "external_runtime" {
   tags                    = var.common_tags
 }
 
-resource "aws_secretsmanager_secret_version" "external_runtime" {
-  for_each = local.external_runtime_secrets
+# Externally managed credentials are set and rotated directly in Secrets Manager,
+# so OpenTofu owns the secret containers but not their values.
+# TODO: remove this block once it has been applied to staging and production.
+removed {
+  from = aws_secretsmanager_secret_version.external_runtime
 
-  secret_id     = aws_secretsmanager_secret.external_runtime[each.key].id
-  secret_string = var.external_secret_values[each.key]
+  lifecycle {
+    destroy = false
+  }
 }
 
 resource "aws_secretsmanager_secret" "django_secret_key" {
@@ -54,7 +65,7 @@ resource "aws_secretsmanager_secret" "django_secret_key" {
 
 resource "aws_secretsmanager_secret_version" "django_secret_key" {
   secret_id     = aws_secretsmanager_secret.django_secret_key.id
-  secret_string = var.django_secret_key
+  secret_string = random_password.django_secret_key.result
 }
 
 resource "aws_secretsmanager_secret" "nextauth_secret" {
@@ -67,5 +78,15 @@ resource "aws_secretsmanager_secret" "nextauth_secret" {
 
 resource "aws_secretsmanager_secret_version" "nextauth_secret" {
   secret_id     = aws_secretsmanager_secret.nextauth_secret.id
-  secret_string = var.nextauth_secret
+  secret_string = random_password.nextauth_secret.result
+}
+
+resource "random_password" "django_secret_key" {
+  length  = 50
+  special = true
+}
+
+resource "random_password" "nextauth_secret" {
+  length  = 32
+  special = true
 }
