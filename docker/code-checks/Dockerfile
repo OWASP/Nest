@@ -2,7 +2,10 @@
 FROM ghcr.io/opentofu/opentofu:1.13.12-minimal@sha256:7fdf6e0597409a68306ea86a5d7866c38b63331007f75d44d5b50325790cf0a3 AS opentofu
 FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 FROM ghcr.io/terraform-linters/tflint:v0.66.0@sha256:65b9944a9274c4989492c1d79998c2801664bf8a55fddb4bd3a9e6d73a006ddc AS tflint
-FROM node:24.22-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS node
+FROM node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f AS node
+
+# Node 26 images no longer bundle corepack.
+RUN npm install -g corepack@0.36.0
 
 FROM node AS node-deps
 
