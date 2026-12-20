@@ -109,6 +109,44 @@ on:
         description: Minimum number of frontend tasks for auto scaling
         required: true
         type: number
+      next_public_api_url:
+        description: Public API URL (e.g., https://nest.owasp.dev/)
+        required: true
+        type: string
+      next_public_csrf_url:
+        description: Public CSRF URL (e.g., https://nest.owasp.dev/csrf/)
+        required: true
+        type: string
+      next_public_graphql_url:
+        description: Public GraphQL URL (e.g., https://nest.owasp.dev/graphql/)
+        required: true
+        type: string
+      next_public_gtm_id:
+        description: Public Google Analytics measurement ID (e.g., G-XXXXXXXXXX)
+        required: true
+        type: string
+      next_public_idx_url:
+        description: Public search index URL (e.g., https://nest.owasp.dev/idx/)
+        required: true
+        type: string
+      next_public_is_project_health_enabled:
+        description: Enable project health features in the frontend
+        required: true
+        type: boolean
+      next_public_posthog_host:
+        description: Public PostHog host; leave empty to disable PostHog
+        required: false
+        default: ''
+        type: string
+      next_public_posthog_key:
+        description: Public PostHog project API key; leave empty to disable PostHog
+        required: false
+        default: ''
+        type: string
+      next_public_sentry_dsn:
+        description: Public Sentry DSN of the frontend
+        required: true
+        type: string
       release_tag:
         description: Release tag for uploading SBOM (Production only)
         required: false
@@ -135,29 +173,9 @@ on:
         required: true
       LOCALSTACK_AUTH_TOKEN:
         required: false
-      NEXT_PUBLIC_GTM_ID:
-        required: true
-      NEXT_PUBLIC_IS_PROJECT_HEALTH_ENABLED:
-        required: true
-      NEXT_PUBLIC_POSTHOG_HOST:
-        required: true
-      NEXT_PUBLIC_POSTHOG_KEY:
-        required: true
       SENTRY_AUTH_TOKEN:
         required: true
       TF_STATE_BUCKET_NAME:
-        required: true
-      VITE_API_URL:
-        required: true
-      VITE_CSRF_URL:
-        required: true
-      VITE_ENVIRONMENT:
-        required: true
-      VITE_GRAPHQL_URL:
-        required: true
-      VITE_IDX_URL:
-        required: true
-      VITE_SENTRY_DSN:
         required: true
 
 permissions: {}
@@ -202,17 +220,7 @@ jobs:
       AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
       AWS_ROLE_EXTERNAL_ID: ${{ secrets.AWS_ROLE_EXTERNAL_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      NEXT_PUBLIC_GTM_ID: ${{ secrets.NEXT_PUBLIC_GTM_ID }}
-      NEXT_PUBLIC_IS_PROJECT_HEALTH_ENABLED: ${{ secrets.NEXT_PUBLIC_IS_PROJECT_HEALTH_ENABLED }}
-      NEXT_PUBLIC_POSTHOG_HOST: ${{ secrets.NEXT_PUBLIC_POSTHOG_HOST }}
-      NEXT_PUBLIC_POSTHOG_KEY: ${{ secrets.NEXT_PUBLIC_POSTHOG_KEY }}
       SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-      VITE_API_URL: ${{ secrets.VITE_API_URL }}
-      VITE_CSRF_URL: ${{ secrets.VITE_CSRF_URL }}
-      VITE_ENVIRONMENT: ${{ secrets.VITE_ENVIRONMENT }}
-      VITE_GRAPHQL_URL: ${{ secrets.VITE_GRAPHQL_URL }}
-      VITE_IDX_URL: ${{ secrets.VITE_IDX_URL }}
-      VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
     uses: ./.github/workflows/run-image-build.yaml
     with:
       aws_region: ${{ inputs.aws_region }}
@@ -225,6 +233,16 @@ jobs:
       environment: ${{ inputs.environment }}
       frontend_ecr_cache_repo: nest-${{ inputs.environment }}-frontend-cache
       frontend_ecr_repo: nest-${{ inputs.environment }}-frontend
+      next_public_api_url: ${{ inputs.next_public_api_url }}
+      next_public_csrf_url: ${{ inputs.next_public_csrf_url }}
+      next_public_environment: ${{ inputs.environment }}
+      next_public_graphql_url: ${{ inputs.next_public_graphql_url }}
+      next_public_gtm_id: ${{ inputs.next_public_gtm_id }}
+      next_public_idx_url: ${{ inputs.next_public_idx_url }}
+      next_public_is_project_health_enabled: ${{ inputs.next_public_is_project_health_enabled }}
+      next_public_posthog_host: ${{ inputs.next_public_posthog_host }}
+      next_public_posthog_key: ${{ inputs.next_public_posthog_key }}
+      next_public_sentry_dsn: ${{ inputs.next_public_sentry_dsn }}
       release_version: ${{ needs.run-release-version-resolution.outputs.release_version }}
 
   run-image-scan:
