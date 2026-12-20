@@ -231,7 +231,12 @@ class Command(BaseCommand):
 
         # Count commits per repository (only within date range)
         for commit in commits:
-            if commit.created_at and start_at <= commit.created_at <= end_at and commit.repository:
+            if (
+                commit.created_at
+                and start_at <= commit.created_at <= end_at
+                and commit.repository
+                and commit.repository.owner_id is not None
+            ):
                 repo_full_name = f"{commit.repository.owner.login}/{commit.repository.name}"
                 repository_counts[repo_full_name] += 1
 

@@ -1190,13 +1190,15 @@ def test_member_selection_excludes_only_future_activity(source, kind):
     assert user.contribution_data == {}
 
 
-def test_snapshot_repair_preserves_dates_and_slack_fields(source):
+@pytest.mark.parametrize("owner_present", [True, False])
+def test_snapshot_repair_preserves_dates_and_slack_fields(source, owner_present):
     _, repository = source
     user = User.objects.create(
         node_id="repair-user", login="repair-user", created_at=START, updated_at=END
     )
-    repository.owner = user
-    repository.save()
+    if owner_present:
+        repository.owner = user
+        repository.save()
     snapshot = MemberSnapshot.objects.create(
         github_user=user,
         start_at=START,
@@ -1216,6 +1218,10 @@ def test_snapshot_repair_preserves_dates_and_slack_fields(source):
     call_command("owasp_repair_member_snapshots", snapshot.pk)
     snapshot.refresh_from_db()
     assert snapshot.commits.get().pk == commit.pk
+    assert snapshot.contribution_heatmap_data[END.date().isoformat()] == 1
+    assert snapshot.repository_contributions == (
+        {repository.path: 1} if owner_present else {}
+    )
     assert (snapshot.start_at, snapshot.end_at) == (START, END)
     assert snapshot.communication_heatmap_data == {"slack": 3}
     assert snapshot.channel_communications == {"channel": 3}
