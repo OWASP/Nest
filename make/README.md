@@ -25,16 +25,23 @@ belong in their component's `make/` directory.
 
 Use one singular, goal-based filename for each target group:
 
-- `check.mk` — quality checks and `check-test*` compositions
+- `check.mk`
+- `compliance.mk`
 - `help.mk`
 - `maintenance.mk`
+- `opentofu.mk`
 - `run.mk`
 - `security.mk`
 - `shell.mk`
-- `terraform.mk`
 - `test.mk`
 
 Keep the root `makefile` as a thin aggregator that includes these files.
+
+## Common
+
+Put variables and helpers that several target files use in `make/common/`, one file per tool,
+for example `common/trivy.mk`. Common files define no targets, and the root `makefile` includes
+them like the other files.
 
 ## Help
 

@@ -1,10 +1,10 @@
 terraform {
-  required_version = "~> 1.16.0"
+  required_version = "~> 1.13.0"
 
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "~> 6.67.0"
+      version = "~> 6.73.0"
     }
   }
 }
@@ -39,7 +39,7 @@ resource "aws_ecs_task_definition" "task" {
         }
       }
       name = "backend"
-      secrets = [for name, valueFrom in var.container_parameters_arns : {
+      secrets = [for name, valueFrom in var.container_secrets_refs : {
         name      = name
         valueFrom = valueFrom
       }]

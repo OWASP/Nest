@@ -1,4 +1,4 @@
-FROM gcr.io/oss-fuzz-base/base-builder-python:v1@sha256:53a670f691b0bd348aa9f97a512918611ed960132c0fc124a12c2bc49ddec20a
+FROM gcr.io/oss-fuzz-base/base-builder-python:v1@sha256:0a8320abad554f96ef9101c8bb4d084c64ce65102309a873567ce19a4bc2675f
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 

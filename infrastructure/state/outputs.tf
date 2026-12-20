@@ -1,14 +1,19 @@
+output "github_oidc_provider_arn" {
+  description = "The ARN of the account's GitHub Actions OIDC provider."
+  value       = aws_iam_openid_connect_provider.github.arn
+}
+
 output "kms_key_aliases" {
-  description = "The aliases of the per-environment KMS keys for Terraform state encryption."
+  description = "The aliases of the per-environment KMS keys for OpenTofu state encryption."
   value       = { for env, kms in module.kms : env => kms.key_alias }
 }
 
 output "kms_key_arns" {
-  description = "The ARNs of the per-environment KMS keys for Terraform state encryption."
+  description = "The ARNs of the per-environment KMS keys for OpenTofu state encryption."
   value       = { for env, kms in module.kms : env => kms.key_arn }
 }
 
 output "state_bucket_names" {
-  description = "The names of the per-environment S3 buckets for Terraform state."
+  description = "The names of the per-environment S3 buckets for OpenTofu state."
   value       = { for env, bucket in aws_s3_bucket.state : env => bucket.bucket }
 }

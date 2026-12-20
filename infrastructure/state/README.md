@@ -5,7 +5,7 @@
 
 Use the following inline permissions for the `nest-state` IAM User
 *Note*: replace the placeholders with appropriate values.
-*Note*: use "*" instead of `AWS_BACKEND_KMS_KEY_ARN` on first `terraform apply`.
+*Note*: use "*" instead of `AWS_BACKEND_KMS_KEY_ARN` on first `tofu apply`.
 
 ```json
 {
@@ -80,25 +80,45 @@ Use the following inline permissions for the `nest-state` IAM User
     "kms:UpdateKeyDescription"
    ],
    "Resource": "AWS_BACKEND_KMS_KEY_ARN"
+  },
+  {
+   "Sid": "GitHubOIDCProviderManagement",
+   "Effect": "Allow",
+   "Action": [
+    "iam:AddClientIDToOpenIDConnectProvider",
+    "iam:CreateOpenIDConnectProvider",
+    "iam:DeleteOpenIDConnectProvider",
+    "iam:GetOpenIDConnectProvider",
+    "iam:RemoveClientIDFromOpenIDConnectProvider",
+    "iam:TagOpenIDConnectProvider",
+    "iam:UntagOpenIDConnectProvider",
+    "iam:UpdateOpenIDConnectProviderThumbprint"
+   ],
+   "Resource": "arn:aws:iam::AWS_ACCOUNT_ID:oidc-provider/token.actions.githubusercontent.com"
   }
  ]
 }
 ```
+
+> [!NOTE]
+> The GitHub OIDC provider is account-wide, and an account can hold only one for `token.actions.githubusercontent.com`.
+> If the account already has it, import it before applying:
+> `tofu import aws_iam_openid_connect_provider.github arn:aws:iam::AWS_ACCOUNT_ID:oidc-provider/token.actions.githubusercontent.com`
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
 
 | Name | Version |
 | ---- | ------- |
-| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | ~> 1.16.0 |
-| <a name="requirement_aws"></a> [aws](#requirement\_aws) | ~> 6.67.0 |
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | ~> 1.13.0 |
+| <a name="requirement_aws"></a> [aws](#requirement\_aws) | ~> 6.73.0 |
 | <a name="requirement_random"></a> [random](#requirement\_random) | ~> 3.9.0 |
 
 ## Providers
 
 | Name | Version |
 | ---- | ------- |
-| <a name="provider_aws"></a> [aws](#provider\_aws) | 6.67.0 |
+| <a name="provider_aws"></a> [aws](#provider\_aws) | 6.73.0 |
 | <a name="provider_random"></a> [random](#provider\_random) | 3.9.1 |
 
 ## Modules
@@ -111,6 +131,7 @@ Use the following inline permissions for the `nest-state` IAM User
 
 | Name | Type |
 | ---- | ---- |
+| [aws_iam_openid_connect_provider.github](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_openid_connect_provider) | resource |
 | [aws_s3_bucket.logs](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket) | resource |
 | [aws_s3_bucket.state](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket) | resource |
 | [aws_s3_bucket_lifecycle_configuration.logs](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_lifecycle_configuration) | resource |
@@ -145,7 +166,8 @@ Use the following inline permissions for the `nest-state` IAM User
 
 | Name | Description |
 | ---- | ----------- |
-| <a name="output_kms_key_aliases"></a> [kms\_key\_aliases](#output\_kms\_key\_aliases) | The aliases of the per-environment KMS keys for Terraform state encryption. |
-| <a name="output_kms_key_arns"></a> [kms\_key\_arns](#output\_kms\_key\_arns) | The ARNs of the per-environment KMS keys for Terraform state encryption. |
-| <a name="output_state_bucket_names"></a> [state\_bucket\_names](#output\_state\_bucket\_names) | The names of the per-environment S3 buckets for Terraform state. |
+| <a name="output_github_oidc_provider_arn"></a> [github\_oidc\_provider\_arn](#output\_github\_oidc\_provider\_arn) | The ARN of the account's GitHub Actions OIDC provider. |
+| <a name="output_kms_key_aliases"></a> [kms\_key\_aliases](#output\_kms\_key\_aliases) | The aliases of the per-environment KMS keys for OpenTofu state encryption. |
+| <a name="output_kms_key_arns"></a> [kms\_key\_arns](#output\_kms\_key\_arns) | The ARNs of the per-environment KMS keys for OpenTofu state encryption. |
+| <a name="output_state_bucket_names"></a> [state\_bucket\_names](#output\_state\_bucket\_names) | The names of the per-environment S3 buckets for OpenTofu state. |
 <!-- END_TF_DOCS -->

@@ -1,9 +1,9 @@
 terraform {
-  required_version = "~> 1.16.0"
+  required_version = "~> 1.13.0"
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "~> 6.67.0"
+      version = "~> 6.73.0"
     }
     random = {
       source  = "hashicorp/random"
@@ -19,6 +19,15 @@ locals {
     Project     = var.project_name
   }
   state_environments = toset(var.state_environments)
+}
+
+# Account-wide identity provider that lets GitHub Actions assume IAM roles without access keys.
+resource "aws_iam_openid_connect_provider" "github" {
+  client_id_list = ["sts.amazonaws.com"]
+  tags = merge(local.common_tags, {
+    Name = "github-actions"
+  })
+  url = "https://token.actions.githubusercontent.com"
 }
 
 module "kms" {

@@ -33,9 +33,11 @@ Ghsas
 Golovanova
 Hackbright
 Héllo
+ICN
 Illia
 Ime
 Iyonsi
+Juicet
 Kateryna
 Kerlyn
 Keshav
@@ -65,6 +67,7 @@ RUF
 SARIF
 SEO
 SLF
+SQLG
 SRE
 Sivagangai
 SnowFROC
@@ -82,6 +85,7 @@ WSL
 Wandji
 Whistleblower
 Wörld
+XEEHQ
 Xmark
 ZYXW
 a2eeef
@@ -89,6 +93,7 @@ acodec
 agentic
 ahmedxgouda
 algoliasearch
+anb
 ansa
 apexcharts
 apk
@@ -97,9 +102,11 @@ aquasecurity
 arithmatex
 arkid15r
 askowasp
+asvs
 atheris
 attisdropped
 bangbang
+binsh
 boardofdirectors
 bsky
 carryforward
@@ -110,6 +117,7 @@ collectstatic
 coraza
 corsheaders
 credentialless
+crp
 csrfguard
 csrfprotector
 csrftoken
@@ -187,6 +195,7 @@ millify
 misconfig
 mkv
 mpim
+mso
 navlink
 nestbot
 ngx
@@ -196,11 +205,13 @@ nosniff
 notab
 nspname
 numfmt
+ojo
 openblas
 opencre
 openstreetmap
 owasppcitoolkit
 owtf
+pango
 pdfgen
 pdfium
 pentest
@@ -219,6 +230,7 @@ pypa
 pypoetry
 pyyaml
 quasis
+rahul
 realip
 rediss
 relativedelta
@@ -226,6 +238,7 @@ replicationgroup
 repositorycontributor
 requirepass
 rhysd
+rootfs
 rqworker
 rsc
 rudransh
@@ -259,6 +272,7 @@ unhover
 unrs
 usefixtures
 vcodec
+vml
 webgoat
 winsrdf
 wrk
