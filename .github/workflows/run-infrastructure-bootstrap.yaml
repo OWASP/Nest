@@ -3,6 +3,11 @@ name: Infrastructure bootstrap
 on:
   workflow_call:
     inputs:
+      aws_oidc_trust_enabled:
+        description: Allow GitHub OIDC to assume the environment's OpenTofu role
+        required: false
+        default: false
+        type: boolean
       aws_region:
         description: AWS region of the environment (e.g., us-east-2)
         required: true
@@ -66,6 +71,7 @@ jobs:
             aws_region="${{ inputs.aws_region }}"
             aws_role_external_id="${{ secrets.AWS_ROLE_EXTERNAL_ID }}"
             environment="${{ inputs.environment }}"
+            github_oidc_enabled=${{ inputs.aws_oidc_trust_enabled }}
             project_name="nest"
           working-directory: infrastructure/bootstrap
     timeout-minutes: 10
