@@ -37,7 +37,7 @@ jobs:
         with:
           cache: pnpm
           cache-dependency-path: cspell/pnpm-lock.yaml
-          node-version: 24
+          node-version: 26
 
       - name: Install CSpell dependencies
         run: pnpm install --frozen-lockfile --prefer-offline
