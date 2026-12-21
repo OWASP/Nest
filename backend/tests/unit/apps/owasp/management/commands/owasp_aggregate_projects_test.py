@@ -137,6 +137,7 @@ class TestOwaspAggregateProjects:
             command.handle(offset=0)
 
         assert not mock_project.is_active
+        assert mock_project.created_at == mock_project.owasp_repository.created_at
         mock_bulk_save.assert_called()
 
     @mock.patch.dict("os.environ", {"GITHUB_TOKEN": "test-token"})
@@ -182,12 +183,22 @@ class TestOwaspAggregateProjects:
         assert mock_project.released_at == "2024-01-01T00:00:00Z"
         assert mock_project.updated_at == mock_project.pushed_at
 
+    @pytest.mark.parametrize(
+        ("has_owasp_repository", "expected_created_at"),
+        [(True, "2024-01-01T00:00:00Z"), (False, "2023-01-01T00:00:00Z")],
+        ids=["with-owasp-repository", "without-owasp-repository"],
+    )
     @mock.patch.dict("os.environ", {"GITHUB_TOKEN": "test-token"})
     @mock.patch.object(Project, "bulk_save", autospec=True)
-    def test_handle_uses_max_for_stars_forks_contributors(
-        self, mock_bulk_save, command, mock_project
+    def test_handle_aggregates_linked_repositories(
+        self, mock_bulk_save, command, mock_project, has_owasp_repository, expected_created_at
     ):
-        """Test that stars, forks, contributors, and timestamps use max instead of sum."""
+        """Aggregate linked repositories even when the OWASP repository is missing."""
+        mock_project.is_active = True
+        mock_project.created_at = "2023-01-01T00:00:00Z"
+        if not has_owasp_repository:
+            mock_project.owasp_repository = None
+
         mock_repo1 = mock.Mock(
             commits_count=10,
             contributors_count=5,
@@ -240,6 +251,9 @@ class TestOwaspAggregateProjects:
             command.stdout = mock.MagicMock()
             command.handle(offset=0)
 
+        mock_bulk_save.assert_called_once_with([mock_project])
+        assert mock_project.is_active is True
+        assert mock_project.created_at == expected_created_at
         assert mock_project.commits_count == 30
         assert mock_project.contributors_count == 8
         assert mock_project.forks_count == 20
