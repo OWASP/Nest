@@ -20,6 +20,18 @@ variable "environment" {
   }
 }
 
+variable "github_oidc_enabled" {
+  description = "Whether GitHub Actions may assume the OpenTofu role through OIDC. Requires the account's GitHub OIDC provider."
+  type        = bool
+  default     = false
+}
+
+variable "github_repository" {
+  description = "The GitHub repository (owner/name) whose workflows may assume the OpenTofu role through OIDC."
+  type        = string
+  default     = "OWASP/Nest"
+}
+
 variable "project_name" {
   description = "The name of the project."
   type        = string
