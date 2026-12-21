@@ -101,7 +101,7 @@ class Command(BaseCommand):
     ):
         """Process a single module to link issues and create tasks."""
         project_repositories = module.project.repositories.all()
-        linked_label_names = module.labels
+        linked_label_names = module.labels or []
         num_tasks_created = 0
 
         matched_issue_ids = set()
@@ -133,14 +133,13 @@ class Command(BaseCommand):
 
                     status = self._get_status(issue, assignee)
                     task, created = Task.objects.get_or_create(
+                        module=module,
                         issue=issue,
                         assignee=assignee,
-                        defaults={"module": module, "status": status},
+                        defaults={"status": status},
                     )
 
                     updates = {}
-                    if task.module != module:
-                        updates["module"] = module
                     if task.status != status:
                         updates["status"] = status
 
@@ -214,12 +213,7 @@ class Command(BaseCommand):
         total_modules_updated = 0
 
         self.stdout.write("Processing modules and linking issues...")
-        modules_to_process = (
-            Module.objects.prefetch_related("project__repositories")
-            .exclude(project__repositories__isnull=True)
-            .exclude(labels__isnull=True)
-            .exclude(labels=[])
-        )
+        modules_to_process = Module.objects.prefetch_related("project__repositories")
 
         for module in modules_to_process:
             links_created = self._process_module(

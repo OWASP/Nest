@@ -222,6 +222,9 @@ class TestProcessModule:
         called_statuses = {c.kwargs["defaults"]["status"] for c in calls}
 
         assert called_issues == {issue1, issue2}
+        assert all(c.kwargs["module"] is mock_module for c in calls)
+        assert all(c.kwargs["assignee"] is assignee for c in calls)
+        assert all(set(c.kwargs["defaults"].keys()) == {"status"} for c in calls)
 
         assert Task.Status.IN_PROGRESS in called_statuses
         assert Task.Status.COMPLETED in called_statuses
@@ -279,7 +282,7 @@ class TestProcessModule:
     @patch("apps.mentorship.management.commands.mentorship_sync_module_issues.Task")
     @patch("apps.mentorship.management.commands.mentorship_sync_module_issues.Issue")
     def test_process_module_existing_task_with_updates(self, mock_issue, mock_task, command):
-        """Test _process_module with an existing task that needs module/status updates."""
+        """Test _process_module with an existing task that needs a status update."""
         mock_task.Status = Task.Status
 
         mock_repo = MagicMock()
@@ -303,7 +306,7 @@ class TestProcessModule:
         mock_issue_chain.prefetch_related.return_value.distinct.return_value = issues_qs
 
         existing_task = MagicMock(
-            module=MagicMock(),
+            module=mock_module,
             status=Task.Status.TODO,
             assigned_at=datetime(2023, 1, 1, tzinfo=dt.UTC),
         )
@@ -324,7 +327,137 @@ class TestProcessModule:
             )
 
         assert num_linked == 1
-        existing_task.save.assert_called_once()
+        mock_task.objects.get_or_create.assert_called_once_with(
+            module=mock_module,
+            issue=issue,
+            assignee=assignee,
+            defaults={"status": Task.Status.IN_PROGRESS},
+        )
+        assert existing_task.module is mock_module
+        assert existing_task.status == Task.Status.IN_PROGRESS
+        existing_task.save.assert_called_once_with(update_fields=["status"])
+
+    @patch("apps.mentorship.management.commands.mentorship_sync_module_issues.Task")
+    @patch("apps.mentorship.management.commands.mentorship_sync_module_issues.Issue")
+    def test_process_module_overlapping_modules_preserve_tasks(
+        self, mock_issue, mock_task, command
+    ):
+        """Test overlapping modules create independent module-scoped Tasks without hijacking."""
+        mock_task.Status = Task.Status
+
+        mock_repo = MagicMock(id=10, path="owner/repo")
+        mock_repo.name = "repo"
+        module_a = MagicMock(id=1, labels=["bug"])
+        module_a.name = "Module A"
+        module_a.project.repositories.all.return_value = [mock_repo]
+        module_b = MagicMock(id=2, labels=["mentorship"])
+        module_b.name = "Module B"
+        module_b.project.repositories.all.return_value = [mock_repo]
+
+        repo_label_map = {(10, "bug"): {1}, (10, "mentorship"): {1}}
+
+        assignee = MagicMock(login="user1")
+        issue = MagicMock(id=1, number=1, state="open", repository=mock_repo)
+        issue.assignees.first.return_value = assignee
+
+        mock_issue_chain = mock_issue.objects.filter.return_value.select_related.return_value
+        mock_issue_chain.prefetch_related.return_value.distinct.side_effect = [
+            make_qs([issue], exist=True),
+            make_qs([issue], exist=True),
+        ]
+
+        assigned_at = datetime(2023, 1, 1, tzinfo=dt.UTC)
+        task_a = MagicMock(
+            module=module_a,
+            status=Task.Status.IN_PROGRESS,
+            assigned_at=assigned_at,
+        )
+        task_b = MagicMock(
+            module=module_b,
+            status=Task.Status.IN_PROGRESS,
+            assigned_at=assigned_at,
+        )
+        mock_task.objects.get_or_create.side_effect = [(task_a, True), (task_b, True)]
+
+        with (
+            patch(
+                "apps.mentorship.management.commands.mentorship_sync_module_issues.transaction.atomic"
+            ) as mock_atomic,
+            patch.object(command, "_get_last_assigned_date", return_value=assigned_at),
+        ):
+            mock_atomic.return_value.__enter__.return_value = None
+            mock_atomic.return_value.__exit__.return_value = None
+
+            command._process_module(
+                module=module_a,
+                repo_label_to_issue_ids=repo_label_map,
+                gh_client=MagicMock(),
+                repo_cache={"owner/repo": MagicMock()},
+                verbosity=1,
+            )
+            command._process_module(
+                module=module_b,
+                repo_label_to_issue_ids=repo_label_map,
+                gh_client=MagicMock(),
+                repo_cache={"owner/repo": MagicMock()},
+                verbosity=1,
+            )
+
+        assert mock_task.objects.get_or_create.call_count == 2
+        first_call, second_call = mock_task.objects.get_or_create.call_args_list
+        assert first_call.kwargs == {
+            "module": module_a,
+            "issue": issue,
+            "assignee": assignee,
+            "defaults": {"status": Task.Status.IN_PROGRESS},
+        }
+        assert second_call.kwargs == {
+            "module": module_b,
+            "issue": issue,
+            "assignee": assignee,
+            "defaults": {"status": Task.Status.IN_PROGRESS},
+        }
+        assert task_a.module is module_a
+        assert task_b.module is module_b
+
+    @pytest.mark.parametrize(
+        ("labels", "has_repos"),
+        [
+            ([], True),
+            (None, True),
+            (["bug"], False),
+        ],
+    )
+    def test_process_module_clears_stale_issues_when_unmatched(self, command, labels, has_repos):
+        """Test _process_module clears linked issues when labels or repositories are empty."""
+        mock_module = MagicMock()
+        mock_module.labels = labels
+        mock_repo = MagicMock(id=7)
+        mock_repo.name = "repo"
+        mock_module.project.repositories.all.return_value = [mock_repo] if has_repos else []
+
+        with (
+            patch(
+                "apps.mentorship.management.commands.mentorship_sync_module_issues.Task"
+            ) as mock_task,
+            patch(
+                "apps.mentorship.management.commands.mentorship_sync_module_issues.transaction.atomic"
+            ) as mock_atomic,
+        ):
+            mock_atomic.return_value.__enter__.return_value = None
+            mock_atomic.return_value.__exit__.return_value = None
+
+            num_linked = command._process_module(
+                module=mock_module,
+                repo_label_to_issue_ids={(7, "bug"): {1}},
+                gh_client=MagicMock(),
+                repo_cache={},
+                verbosity=1,
+            )
+
+        assert num_linked == 0
+        mock_module.issues.set.assert_called_once_with(set())
+        mock_task.objects.get_or_create.assert_not_called()
 
     @patch("apps.mentorship.management.commands.mentorship_sync_module_issues.Task")
     @patch("apps.mentorship.management.commands.mentorship_sync_module_issues.Issue")
@@ -640,8 +773,7 @@ class TestHandleCommand:
         mock_module.project.repositories.all.return_value = [mock_repo_obj]
         mock_module.issues = MagicMock()
 
-        mod_chain = mock_module_cls.objects.prefetch_related.return_value
-        mod_chain.exclude.return_value.exclude.return_value.exclude.return_value = [mock_module]
+        mock_module_cls.objects.prefetch_related.return_value = [mock_module]
 
         # No assigned issues
         mock_issue_filter = mock_issue.objects.filter.return_value.select_related.return_value
@@ -669,8 +801,7 @@ class TestHandleCommand:
             rows
         )
 
-        mod_chain = mock_module_cls.objects.prefetch_related.return_value
-        mod_chain.exclude.return_value.exclude.return_value.exclude.return_value = []
+        mock_module_cls.objects.prefetch_related.return_value = []
 
         command.handle(verbosity=1)
 
@@ -697,8 +828,7 @@ class TestHandleCommand:
         mock_module.project.repositories.all.return_value = [MagicMock(id=99, name="repo")]
         mock_module.issues = MagicMock()
 
-        mod_chain = mock_module_cls.objects.prefetch_related.return_value
-        mod_chain.exclude.return_value.exclude.return_value.exclude.return_value = [mock_module]
+        mock_module_cls.objects.prefetch_related.return_value = [mock_module]
 
         with patch(
             "apps.mentorship.management.commands.mentorship_sync_module_issues.transaction.atomic"
@@ -709,3 +839,51 @@ class TestHandleCommand:
             command.handle(verbosity=1)
 
         command.stdout.write.assert_any_call("starting...")
+
+    @patch("apps.mentorship.management.commands.mentorship_sync_module_issues.get_github_client")
+    @patch("apps.mentorship.management.commands.mentorship_sync_module_issues.Module")
+    @patch("apps.mentorship.management.commands.mentorship_sync_module_issues.Issue")
+    def test_handle_processes_modules_with_cleared_labels_or_repositories(
+        self, mock_issue, mock_module_cls, mock_get_gh, command
+    ):
+        """Test handle processes modules without labels or repositories to clear stale issues."""
+        mock_get_gh.return_value = MagicMock()
+        mock_issue.objects.filter.return_value.values_list.return_value.iterator.return_value = (
+            iter([(1, 10, "bug")])
+        )
+
+        repo = MagicMock(id=10)
+        repo.name = "repo"
+        mod_empty_labels = MagicMock(id=1, labels=[], issues=MagicMock())
+        mod_empty_labels.name = "Cleared Labels"
+        mod_empty_labels.project.repositories.all.return_value = [repo]
+
+        mod_none_labels = MagicMock(id=2, labels=None, issues=MagicMock())
+        mod_none_labels.name = "Null Labels"
+        mod_none_labels.project.repositories.all.return_value = [repo]
+
+        mod_no_repos = MagicMock(id=3, labels=["bug"], issues=MagicMock())
+        mod_no_repos.name = "No Repos"
+        mod_no_repos.project.repositories.all.return_value = []
+
+        mock_module_cls.objects.prefetch_related.return_value = [
+            mod_empty_labels,
+            mod_none_labels,
+            mod_no_repos,
+        ]
+
+        with patch(
+            "apps.mentorship.management.commands.mentorship_sync_module_issues.transaction.atomic"
+        ) as mock_atomic:
+            mock_atomic.return_value.__enter__.return_value = None
+            mock_atomic.return_value.__exit__.return_value = None
+
+            command.handle(verbosity=1)
+
+        mod_empty_labels.issues.set.assert_called_once_with(set())
+        mod_none_labels.issues.set.assert_called_once_with(set())
+        mod_no_repos.issues.set.assert_called_once_with(set())
+        mock_module_cls.objects.prefetch_related.assert_called_once_with("project__repositories")
+        command.stdout.write.assert_any_call(
+            command.style.SUCCESS("Completed. 0 issue links set across 0 modules.")
+        )
