@@ -40,11 +40,13 @@ skipped. Set it to a real public IP to see the sort work.
 ## Licence
 
 The database is MaxMind's GeoLite2 City data, and the GeoLite End User License
-Agreement asks for two things:
+Agreement asks for three things:
 
 - Attribution. The agreement's example wording is "This product includes GeoLite Data
   created by MaxMind, available from https://www.maxmind.com." A deployment needs it
   wherever the data is used, not only in this file.
+- Passing the same terms on. The agreement puts the data under a share-alike licence, so
+  anyone who receives it from a deployment gets it on the same terms.
 - A reasonably current database. MaxMind releases updated versions regularly, and the
   agreement asks for the new version to be used promptly, with the old one destroyed
   within 30 days of the release.
