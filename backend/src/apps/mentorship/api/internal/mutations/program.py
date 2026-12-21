@@ -60,7 +60,7 @@ def _handle_program_save_integrity_error(exc: IntegrityError) -> None:
     Program ``key`` is derived from ``name`` on save, so name and key uniqueness
     violations both map to validation on the ``name`` input.
 
-    Re-raises the original exception for unrecognized integrity failures.
+    Maps unrecognized integrity failures to a generic validation error.
     """
     db_exc = exc.__cause__ or exc
     error_message = str(db_exc)
@@ -70,9 +70,11 @@ def _handle_program_save_integrity_error(exc: IntegrityError) -> None:
         or "mentorship_programs_key_key" in error_message
     ):
         msg = "A program with this name already exists."
-        field = "name"
+        field: str | None = "name"
     else:
-        raise exc
+        logger.error("Unhandled integrity error while saving program.", exc_info=exc)
+        msg = "Invalid input."
+        field = None
 
     raise MentorshipValidationError(msg, field=field) from exc
 
@@ -105,6 +107,16 @@ class ProgramMutation:
                 msg,
             )
             raise MentorshipValidationError(msg, field="endedAt")
+
+        if input_data.mentees_limit < 0:
+            msg = "Mentees limit cannot be negative."
+            logger.warning(
+                "Validation error for user '%s' creating program '%s': %s",
+                user.username,
+                input_data.name,
+                msg,
+            )
+            raise MentorshipValidationError(msg, field="menteesLimit")
 
         try:
             program = Program.objects.create(
@@ -177,6 +189,11 @@ class ProgramMutation:
                 msg = "End date must be after start date."
                 logger.warning("Validation error updating program '%s': %s", program.key, msg)
                 raise MentorshipValidationError(msg, field="endedAt")
+
+        if input_data.mentees_limit is not None and input_data.mentees_limit < 0:
+            msg = "Mentees limit cannot be negative."
+            logger.warning("Validation error updating program '%s': %s", program.key, msg)
+            raise MentorshipValidationError(msg, field="menteesLimit")
 
         field_mapping = {
             "name": input_data.name,

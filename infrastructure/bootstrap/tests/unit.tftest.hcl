@@ -43,6 +43,34 @@ run "test_resource_names" {
   }
 }
 
+run "test_oidc_trust_disabled_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(jsondecode(aws_iam_role.terraform.assume_role_policy).Statement) == 1
+    error_message = "The role must trust only the environment IAM user unless GitHub OIDC is enabled."
+  }
+}
+
+run "test_oidc_trust_is_scoped_to_environment" {
+  command = plan
+
+  variables {
+    github_oidc_enabled = true
+  }
+
+  assert {
+    condition = alltrue([
+      length(jsondecode(aws_iam_role.terraform.assume_role_policy).Statement) == 2,
+      jsondecode(aws_iam_role.terraform.assume_role_policy).Statement[1].Action == ["sts:AssumeRoleWithWebIdentity"],
+      jsondecode(aws_iam_role.terraform.assume_role_policy).Statement[1].Principal.Federated == "arn:aws:iam::160885282306:oidc-provider/token.actions.githubusercontent.com",
+      jsondecode(aws_iam_role.terraform.assume_role_policy).Statement[1].Condition.StringEquals["token.actions.githubusercontent.com:aud"] == "sts.amazonaws.com",
+      jsondecode(aws_iam_role.terraform.assume_role_policy).Statement[1].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:OWASP/Nest:environment:${var.environment}",
+    ])
+    error_message = "The OIDC trust must be limited to this repository's matching GitHub environment and the STS audience."
+  }
+}
+
 run "test_part_one_policy_size" {
   command = plan
 
