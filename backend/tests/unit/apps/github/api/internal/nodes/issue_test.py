@@ -3,6 +3,8 @@
 from datetime import UTC, datetime
 from unittest.mock import Mock, patch
 
+import pytest
+
 from apps.github.api.internal.nodes.issue import IssueNode
 from tests.unit.apps.common.graphql_node_base_test import GraphQLNodeBaseTest
 
@@ -219,3 +221,24 @@ class TestIssueNode(GraphQLNodeBaseTest):
             mock_task_objects.filter.assert_called_once_with(
                 issue=mock_issue, deadline_at__isnull=False
             )
+
+    @pytest.mark.parametrize(
+        "mentee_deadline",
+        [datetime(2025, 11, 1, tzinfo=UTC), None],
+    )
+    def test_task_deadline_prefers_issue_mentee_task_deadline(self, mentee_deadline):
+        """Test task_deadline returns mentee_task_deadline attached to the issue."""
+        mock_issue = Mock()
+        mock_issue.pk = 123
+        mock_issue.mentee_task_deadline = mentee_deadline
+
+        mock_info = Mock()
+        mock_info.context = Mock()
+        mock_info.context.task_deadlines_by_issue = {123: datetime(2025, 10, 26, tzinfo=UTC)}
+
+        with patch("apps.mentorship.models.task.Task.objects") as mock_task_objects:
+            field = self._get_field_by_name("task_deadline", IssueNode)
+            result = field.base_resolver.wrapped_func(None, mock_issue, mock_info)
+
+        assert result == mentee_deadline
+        mock_task_objects.filter.assert_not_called()

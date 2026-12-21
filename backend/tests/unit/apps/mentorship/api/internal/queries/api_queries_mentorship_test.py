@@ -789,7 +789,6 @@ class TestGetMenteeModuleIssues:
         )
 
         assert result == []
-        assert mock_info.context.task_deadlines_by_issue == {}
 
     @patch("apps.mentorship.api.internal.queries.mentorship.Task.objects.filter")
     @patch("apps.mentorship.api.internal.queries.mentorship.Prefetch")
@@ -808,7 +807,7 @@ class TestGetMenteeModuleIssues:
         mock_info: MagicMock,
         api_mentorship_queries,
     ) -> None:
-        """Test get_mentee_module_issues populates module-scoped deadline map."""
+        """Test get_mentee_module_issues attaches module-scoped deadlines to issues."""
         mock_prefetch.return_value = MagicMock()
         mock_module = build_mock_module()
         mock_module_select_related.return_value.only.return_value.get.return_value = mock_module
@@ -820,8 +819,9 @@ class TestGetMenteeModuleIssues:
 
         mock_issue1 = MagicMock(id=10, number=1, title="Issue 1", state="open")
         mock_issue2 = MagicMock(id=20, number=2, title="Issue 2", state="open")
+        mock_issue3 = MagicMock(id=30, number=3, title="Issue 3", state="open")
         mock_issues_qs = MagicMock()
-        mock_issues_qs.__getitem__.return_value = [mock_issue1, mock_issue2]
+        mock_issues_qs.__getitem__.return_value = [mock_issue1, mock_issue2, mock_issue3]
         mock_module_filter = (
             mock_module.issues.filter.return_value.only.return_value.prefetch_related
         )
@@ -840,17 +840,17 @@ class TestGetMenteeModuleIssues:
             mentee_key="test_mentee",
         )
 
-        assert result == [mock_issue1, mock_issue2]
+        assert result == [mock_issue1, mock_issue2, mock_issue3]
         mock_task_filter.assert_called_once_with(
             module=mock_module,
             assignee=mock_github_user,
-            issue_id__in=[10, 20],
+            issue_id__in=[10, 20, 30],
             deadline_at__isnull=False,
         )
-        assert mock_info.context.task_deadlines_by_issue == {
-            10: "2025-11-01",
-            20: "2025-11-15",
-        }
+        assert mock_issue1.mentee_task_deadline == "2025-11-01"
+        assert mock_issue2.mentee_task_deadline == "2025-11-15"
+        assert mock_issue3.mentee_task_deadline is None
+        assert "task_deadlines_by_issue" not in mock_info.context.__dict__
 
     def test_get_mentee_module_issues_invalid_limit(
         self, mock_info: MagicMock, api_mentorship_queries

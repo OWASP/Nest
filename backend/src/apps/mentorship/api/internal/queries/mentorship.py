@@ -189,7 +189,8 @@ class MentorshipQuery:
                     issue_pk = row["issue_id"]
                     if issue_pk not in deadline_map:
                         deadline_map[issue_pk] = row["deadline_at"]
-            info.context.task_deadlines_by_issue = deadline_map
+                for issue in issues:
+                    issue.__dict__["mentee_task_deadline"] = deadline_map.get(issue.id)
 
         except (Module.DoesNotExist, GithubUser.DoesNotExist, Mentee.DoesNotExist) as e:
             message = f"Mentee issues not found: {e}"

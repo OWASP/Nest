@@ -97,6 +97,9 @@ class IssueNode(strawberry.relay.Node):
     @strawberry.field
     def task_deadline(self, root: Issue, info: Info) -> datetime | None:
         """Return the deadline for the latest assigned task linked to this issue."""
+        if "mentee_task_deadline" in root.__dict__:
+            return root.__dict__["mentee_task_deadline"]
+
         mapping = getattr(info.context, "task_deadlines_by_issue", None)
         if mapping is not None:
             return mapping.get(root.pk)
