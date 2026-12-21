@@ -105,13 +105,22 @@ class ModuleNode:
         info.context.current_module = self
 
         # BULK load data
+        linked_issues = self.issues.all()
         deadline_rows = (
-            Task.objects.filter(module=self, deadline_at__isnull=False)
+            Task.objects.filter(
+                module=self,
+                issue__in=linked_issues,
+                deadline_at__isnull=False,
+            )
             .order_by("issue_id", "-assigned_at")
             .values("issue_id", "deadline_at")
         )
         assigned_rows = (
-            Task.objects.filter(module=self, assigned_at__isnull=False)
+            Task.objects.filter(
+                module=self,
+                issue__in=linked_issues,
+                assigned_at__isnull=False,
+            )
             .order_by("issue_id", "-assigned_at")
             .values("issue_id", "assigned_at")
         )
@@ -243,6 +252,7 @@ class ModuleNode:
             Task.objects.filter(
                 module=self,
                 issue_id=get_issue_pk(issue_id),
+                issue__in=self.issues.all(),
                 deadline_at__isnull=False,
             )
             .order_by("-assigned_at")
@@ -261,6 +271,7 @@ class ModuleNode:
             Task.objects.filter(
                 module=self,
                 issue_id=get_issue_pk(issue_id),
+                issue__in=self.issues.all(),
                 assigned_at__isnull=False,
             )
             .order_by("-assigned_at")

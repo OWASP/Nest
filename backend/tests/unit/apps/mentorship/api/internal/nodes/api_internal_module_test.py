@@ -313,7 +313,10 @@ class TestModuleNodeResolvers:
             deadline = mock_module_node.mock_task_deadline(issue_id=GlobalID("IssueNode", "101"))
             assert deadline == datetime(2025, 10, 26, tzinfo=UTC)
             mock_task_objects.filter.assert_called_once_with(
-                module=mock_module_node, issue_id=101, deadline_at__isnull=False
+                module=mock_module_node,
+                issue_id=101,
+                issue__in=mock_module_node.issues.all.return_value,
+                deadline_at__isnull=False,
             )
 
     def test_module_node_task_deadline_none(self, mock_module_node):
@@ -360,7 +363,10 @@ class TestModuleNodeResolvers:
             )
             assert assigned_at == datetime(2025, 9, 15, tzinfo=UTC)
             mock_task_objects.filter.assert_called_once_with(
-                module=mock_module_node, issue_id=202, assigned_at__isnull=False
+                module=mock_module_node,
+                issue_id=202,
+                issue__in=mock_module_node.issues.all.return_value,
+                assigned_at__isnull=False,
             )
 
     def test_module_node_task_assigned_at_none(self, mock_module_node):
@@ -477,6 +483,16 @@ class TestModuleNodeResolvers:
             assert len(issues_list) == 2
 
             assert info.context.task_deadlines_by_issue[101] == datetime(2025, 10, 26, tzinfo=UTC)
+            filter_mock.assert_any_call(
+                module=mock_module_node,
+                issue__in=mock_module_node.issues.all.return_value,
+                deadline_at__isnull=False,
+            )
+            filter_mock.assert_any_call(
+                module=mock_module_node,
+                issue__in=mock_module_node.issues.all.return_value,
+                assigned_at__isnull=False,
+            )
             assert info.context.task_deadlines_by_issue[102] == datetime(2025, 10, 28, tzinfo=UTC)
             assert info.context.task_assigned_at_by_issue[101] == datetime(2025, 9, 15, tzinfo=UTC)
             assert info.context.task_assigned_at_by_issue[102] == datetime(2025, 9, 17, tzinfo=UTC)

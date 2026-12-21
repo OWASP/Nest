@@ -432,6 +432,7 @@ class TestGetMenteeDetails:
 class TestGetMenteeModuleIssues:
     """Tests for the get_mentee_module_issues query."""
 
+    @patch("apps.mentorship.api.internal.queries.mentorship.Task.objects.filter")
     @patch("apps.mentorship.api.internal.queries.mentorship.Prefetch")
     @patch("apps.mentorship.api.internal.queries.mentorship.Module.objects.select_related")
     @patch("apps.mentorship.api.internal.queries.mentorship.GithubUser.objects.only")
@@ -444,6 +445,7 @@ class TestGetMenteeModuleIssues:
         mock_github_user_only: MagicMock,
         mock_module_select_related: MagicMock,
         mock_prefetch: MagicMock,
+        mock_task_filter: MagicMock,
         mock_info: MagicMock,
         api_mentorship_queries,
     ) -> None:
@@ -475,6 +477,7 @@ class TestGetMenteeModuleIssues:
             mock_module.issues.filter.return_value.only.return_value.prefetch_related
         )
         mock_module_filter.return_value.order_by.return_value = mock_issues_qs
+        mock_task_filter.return_value.order_by.return_value.values.return_value = []
 
         get_mentee_module_issues = api_mentorship_queries.get_mentee_module_issues
         result = get_mentee_module_issues(
@@ -526,6 +529,7 @@ class TestGetMenteeModuleIssues:
         )
         mock_github_user_only.assert_not_called()
 
+    @patch("apps.mentorship.api.internal.queries.mentorship.Task.objects.filter")
     @patch("apps.mentorship.api.internal.queries.mentorship.Prefetch")
     @patch("apps.mentorship.api.internal.queries.mentorship.Module.objects.select_related")
     @patch("apps.mentorship.api.internal.queries.mentorship.GithubUser.objects.only")
@@ -538,6 +542,7 @@ class TestGetMenteeModuleIssues:
         mock_github_user_only: MagicMock,
         mock_module_select_related: MagicMock,
         mock_prefetch: MagicMock,
+        mock_task_filter: MagicMock,
         mock_info: MagicMock,
         api_mentorship_queries,
     ) -> None:
@@ -560,6 +565,7 @@ class TestGetMenteeModuleIssues:
             mock_module.issues.filter.return_value.only.return_value.prefetch_related
         )
         mock_module_filter.return_value.order_by.return_value = mock_issues_qs
+        mock_task_filter.return_value.order_by.return_value.values.return_value = []
 
         result = api_mentorship_queries.get_mentee_module_issues(
             info=mock_info,
@@ -676,6 +682,7 @@ class TestGetMenteeModuleIssues:
         )
         assert result == []
 
+    @patch("apps.mentorship.api.internal.queries.mentorship.Task.objects.filter")
     @patch("apps.mentorship.api.internal.queries.mentorship.Prefetch")
     @patch("apps.mentorship.api.internal.queries.mentorship.Module.objects.select_related")
     @patch("apps.mentorship.api.internal.queries.mentorship.GithubUser.objects.only")
@@ -688,6 +695,7 @@ class TestGetMenteeModuleIssues:
         mock_github_user_only: MagicMock,
         mock_module_select_related: MagicMock,
         mock_prefetch: MagicMock,
+        mock_task_filter: MagicMock,
         mock_info: MagicMock,
         api_mentorship_queries,
     ) -> None:
@@ -717,6 +725,7 @@ class TestGetMenteeModuleIssues:
             mock_module.issues.filter.return_value.only.return_value.prefetch_related
         )
         mock_module_filter.return_value.order_by.return_value = mock_issues_qs
+        mock_task_filter.return_value.order_by.return_value.values.return_value = []
 
         get_mentee_module_issues = api_mentorship_queries.get_mentee_module_issues
         result = get_mentee_module_issues(
@@ -780,6 +789,68 @@ class TestGetMenteeModuleIssues:
         )
 
         assert result == []
+        assert mock_info.context.task_deadlines_by_issue == {}
+
+    @patch("apps.mentorship.api.internal.queries.mentorship.Task.objects.filter")
+    @patch("apps.mentorship.api.internal.queries.mentorship.Prefetch")
+    @patch("apps.mentorship.api.internal.queries.mentorship.Module.objects.select_related")
+    @patch("apps.mentorship.api.internal.queries.mentorship.GithubUser.objects.only")
+    @patch("apps.mentorship.api.internal.queries.mentorship.Mentee.objects.only")
+    @patch("apps.mentorship.api.internal.queries.mentorship.MenteeModule.objects.filter")
+    def test_get_mentee_module_issues_sets_module_scoped_deadlines(
+        self,
+        mock_mentee_module_filter: MagicMock,
+        mock_mentee_only: MagicMock,
+        mock_github_user_only: MagicMock,
+        mock_module_select_related: MagicMock,
+        mock_prefetch: MagicMock,
+        mock_task_filter: MagicMock,
+        mock_info: MagicMock,
+        api_mentorship_queries,
+    ) -> None:
+        """Test get_mentee_module_issues populates module-scoped deadline map."""
+        mock_prefetch.return_value = MagicMock()
+        mock_module = build_mock_module()
+        mock_module_select_related.return_value.only.return_value.get.return_value = mock_module
+
+        mock_github_user = MagicMock(spec=GithubUser, id=1, login="test_mentee")
+        mock_github_user_only.return_value.get.return_value = mock_github_user
+        mock_mentee_only.return_value.get.return_value = MagicMock(spec=Mentee, id=2)
+        mock_mentee_module_filter.return_value.exists.return_value = True
+
+        mock_issue1 = MagicMock(id=10, number=1, title="Issue 1", state="open")
+        mock_issue2 = MagicMock(id=20, number=2, title="Issue 2", state="open")
+        mock_issues_qs = MagicMock()
+        mock_issues_qs.__getitem__.return_value = [mock_issue1, mock_issue2]
+        mock_module_filter = (
+            mock_module.issues.filter.return_value.only.return_value.prefetch_related
+        )
+        mock_module_filter.return_value.order_by.return_value = mock_issues_qs
+
+        mock_task_filter.return_value.order_by.return_value.values.return_value = [
+            {"issue_id": 10, "deadline_at": "2025-11-01"},
+            {"issue_id": 10, "deadline_at": "2025-10-01"},
+            {"issue_id": 20, "deadline_at": "2025-11-15"},
+        ]
+
+        result = api_mentorship_queries.get_mentee_module_issues(
+            info=mock_info,
+            program_key="program",
+            module_key="module",
+            mentee_key="test_mentee",
+        )
+
+        assert result == [mock_issue1, mock_issue2]
+        mock_task_filter.assert_called_once_with(
+            module=mock_module,
+            assignee=mock_github_user,
+            issue_id__in=[10, 20],
+            deadline_at__isnull=False,
+        )
+        assert mock_info.context.task_deadlines_by_issue == {
+            10: "2025-11-01",
+            20: "2025-11-15",
+        }
 
     def test_get_mentee_module_issues_invalid_limit(
         self, mock_info: MagicMock, api_mentorship_queries
