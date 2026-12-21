@@ -33,23 +33,30 @@ def _open_database(database_path: str) -> Any:
     return maxminddb.open_database(database_path)
 
 
-def _database_errors() -> tuple[type[Exception], ...]:
-    """Return maxminddb's own database errors.
+def _database_errors(*base: type[Exception]) -> tuple[type[Exception], ...]:
+    """Return the exception classes that mean the database file is unusable.
 
     A file that is not a valid MaxMind database raises ``InvalidDatabaseError``, which
     is a ``RuntimeError`` and so is caught by neither ``OSError`` nor ``ValueError``.
 
+    Args:
+        *base (type[Exception]): The errors the caller already catches.
+
     Returns:
-        tuple: The exception classes that mean the database file is unusable, empty
-            when maxminddb is not installed.
+        tuple: ``base`` plus maxminddb's own database error, unchanged when maxminddb
+            is not installed.
 
     """
+    errors: tuple[type[Exception], ...] = base
+
     try:
         import maxminddb  # noqa: PLC0415
     except ImportError:
-        return ()
+        pass
+    else:
+        errors = (*errors, maxminddb.InvalidDatabaseError)
 
-    return (maxminddb.InvalidDatabaseError,)
+    return errors
 
 
 def _reader(database_path: str) -> Any | None:
@@ -57,7 +64,7 @@ def _reader(database_path: str) -> Any | None:
     if database_path in _broken_paths:
         return None
 
-    database_errors: tuple[type[Exception], ...] = (OSError, ValueError, *_database_errors())
+    database_errors = _database_errors(OSError, ValueError)
 
     try:
         return _open_database(database_path)
@@ -98,7 +105,7 @@ def resolve_coordinates(ip_address: str | None) -> tuple[float, float] | None:
     if reader is None:
         return None
 
-    lookup_errors: tuple[type[Exception], ...] = (ValueError, *_database_errors())
+    lookup_errors = _database_errors(ValueError)
 
     try:
         record = reader.get(ip_address) or {}
