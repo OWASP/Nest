@@ -7,6 +7,10 @@ import { ExtendedSession } from 'types/auth'
 
 const SYNC_STATUS_KEY = 'django_session_synced'
 
+let activeToken: string | null = null
+let inFlightSync: Promise<void> | null = null
+let syncedToken: string | null = null
+
 export const useDjangoSession: () => {
   isSyncing: boolean
   session?: ExtendedSession
@@ -15,9 +19,8 @@ export const useDjangoSession: () => {
   const { data: session, status, update } = useSession()
   const [syncSession, { loading }] = useMutation(SyncDjangoSessionDocument)
   const [isSyncing, setIsSyncing] = useState(false)
+  const [syncCycle, setSyncCycle] = useState(0)
   const isMountedRef = useRef(true)
-  const activeTokenRef = useRef<string | null>(null)
-  const syncingTokenRef = useRef<string | null>(null)
 
   useEffect(() => {
     isMountedRef.current = true
@@ -28,23 +31,48 @@ export const useDjangoSession: () => {
 
   useEffect(() => {
     const accessToken = (session as ExtendedSession)?.accessToken ?? null
-    activeTokenRef.current = status === 'authenticated' ? accessToken : null
 
     if (status === 'unauthenticated') {
+      activeToken = null
+      syncedToken = null
       sessionStorage.removeItem(SYNC_STATUS_KEY)
       return
     }
 
-    if (
-      status !== 'authenticated' ||
-      !accessToken ||
-      sessionStorage.getItem(SYNC_STATUS_KEY) ||
-      syncingTokenRef.current === accessToken
-    ) {
+    if (status !== 'authenticated' || !accessToken) {
       return
     }
 
-    syncingTokenRef.current = accessToken
+    activeToken = accessToken
+
+    const isAlreadySynced =
+      Boolean(sessionStorage.getItem(SYNC_STATUS_KEY)) &&
+      (syncedToken === null || syncedToken === accessToken)
+
+    if (isAlreadySynced) {
+      return
+    }
+
+    if (inFlightSync) {
+      setIsSyncing(true)
+      const pendingSync = inFlightSync
+      void pendingSync.finally(() => {
+        if (!isMountedRef.current) {
+          return
+        }
+        const needsFollowUp =
+          Boolean(activeToken) &&
+          (!sessionStorage.getItem(SYNC_STATUS_KEY) ||
+            (syncedToken !== null && syncedToken !== activeToken))
+        if (needsFollowUp && !inFlightSync) {
+          setSyncCycle((cycle) => cycle + 1)
+        } else {
+          setIsSyncing(false)
+        }
+      })
+      return
+    }
+
     setIsSyncing(true)
 
     const performSync = async (token: string) => {
@@ -57,7 +85,7 @@ export const useDjangoSession: () => {
           },
         })
 
-        if (activeTokenRef.current !== token) {
+        if (activeToken !== token) {
           return
         }
 
@@ -69,7 +97,8 @@ export const useDjangoSession: () => {
               isOwaspStaff: githubAuth.user?.isOwaspStaff,
             },
           })
-          if (activeTokenRef.current === token) {
+          if (activeToken === token) {
+            syncedToken = token
             sessionStorage.setItem(SYNC_STATUS_KEY, 'true')
           }
         } else {
@@ -88,7 +117,7 @@ export const useDjangoSession: () => {
           }
         }
       } catch {
-        if (activeTokenRef.current !== token) {
+        if (activeToken !== token) {
           return
         }
         addToast({
@@ -100,17 +129,22 @@ export const useDjangoSession: () => {
           variant: 'bordered',
         })
       } finally {
-        if (syncingTokenRef.current === token) {
-          syncingTokenRef.current = null
-          if (isMountedRef.current) {
+        if (inFlightSync === syncPromise) {
+          inFlightSync = null
+        }
+        if (isMountedRef.current) {
+          if (activeToken && activeToken !== token) {
+            setSyncCycle((cycle) => cycle + 1)
+          } else {
             setIsSyncing(false)
           }
         }
       }
     }
 
-    void performSync(accessToken)
-  }, [status, session, syncSession, update])
+    const syncPromise = performSync(accessToken)
+    inFlightSync = syncPromise
+  }, [status, session, syncSession, update, syncCycle])
 
   return {
     isSyncing: loading || isSyncing || status === 'loading',
