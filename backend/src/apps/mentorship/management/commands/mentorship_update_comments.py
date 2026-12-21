@@ -58,7 +58,11 @@ class Command(BaseCommand):
             module (Module): The module instance to process.
 
         """
-        relevant_issues = module.issues.filter(state=Issue.IssueState.OPEN).distinct()
+        relevant_issues = (
+            module.issues.filter(state=Issue.IssueState.OPEN)
+            .prefetch_related("assignees")
+            .distinct()
+        )
 
         if not relevant_issues.exists():
             self.stdout.write(
@@ -87,7 +91,7 @@ class Command(BaseCommand):
         """
         existing_interests = IssueUserInterest.objects.filter(module=module, issue=issue)
         existing_user_ids = set(existing_interests.values_list("user_id", flat=True))
-        assigned_user_ids = set(issue.assignees.values_list("id", flat=True))
+        assigned_user_ids = {user.id for user in issue.assignees.all()}
 
         all_comments = (
             issue.comments.select_related("author")
@@ -128,6 +132,14 @@ class Command(BaseCommand):
             elif not is_interested and user_id in existing_user_ids:
                 interests_to_remove.append(user_id)
                 removed_user_logins.append(user_login)
+
+        stale_assigned_ids = (existing_user_ids & assigned_user_ids) - user_interest_status.keys()
+        if stale_assigned_ids:
+            for interest in existing_interests.filter(
+                user_id__in=stale_assigned_ids
+            ).select_related("user"):
+                interests_to_remove.append(interest.user_id)
+                removed_user_logins.append(interest.user.login)
 
         if interests_to_create:
             IssueUserInterest.objects.bulk_create(interests_to_create)
