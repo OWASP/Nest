@@ -285,6 +285,59 @@ class TestCreateProgram:
         with pytest.raises(ValidationError, match="End date must be after start date"):
             mutation.create_program(info, input_data)
 
+    def test_create_program_negative_mentees_limit(self, mutation):
+        """Test ValidationError when mentees limit is negative."""
+        user = MagicMock()
+        user.username = "testuser"
+        user.github_user = MagicMock()
+        user.github_user.is_project_leader = True
+        info = _make_info(user)
+
+        input_data = MagicMock()
+        input_data.name = "Program"
+        input_data.started_at = datetime(2025, 1, 1, tzinfo=UTC)
+        input_data.ended_at = datetime(2025, 12, 31, tzinfo=UTC)
+        input_data.mentees_limit = -5
+
+        with pytest.raises(ValidationError, match="Mentees limit cannot be negative"):
+            mutation.create_program(info, input_data)
+
+    @patch("apps.mentorship.api.internal.mutations.program.logger")
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_create_program_unrecognized_integrity_error(
+        self, mock_program, mock_logger, mutation
+    ):
+        """Test that unrecognized integrity errors return a generic GraphQLError."""
+        user = MagicMock()
+        user.username = "testuser"
+        user.github_user = MagicMock()
+        user.github_user.is_project_leader = True
+        info = _make_info(user)
+
+        input_data = MagicMock()
+        input_data.name = "Program"
+        input_data.description = "desc"
+        input_data.mentees_limit = 5
+        input_data.started_at = datetime(2025, 1, 1, tzinfo=UTC)
+        input_data.ended_at = datetime(2025, 12, 31, tzinfo=UTC)
+        input_data.domains = []
+        input_data.tags = []
+
+        integrity_error = IntegrityError(
+            'new row violates check constraint "mentorship_programs_mentees_limit_check"'
+        )
+        mock_program.objects.create.side_effect = integrity_error
+
+        with pytest.raises(GraphQLError) as raised:
+            mutation.create_program(info, input_data)
+
+        assert str(raised.value.message) == "Invalid input."
+        assert raised.value.extensions.get("code") == "VALIDATION_ERROR"
+        assert "mentees_limit_check" not in str(raised.value)
+        mock_logger.error.assert_called_once_with(
+            "Unhandled integrity error while saving program.", exc_info=integrity_error
+        )
+
 
 class TestUpdateProgram:
     """Tests for ProgramMutation.update_program."""
@@ -568,7 +621,9 @@ class TestUpdateProgram:
         """GraphQLError when update_program leaves program without admins."""
         user = MagicMock()
         info = _make_info(user)
-        input_data = MagicMock(key="prog-1", admin_logins=[], ended_at=None, started_at=None)
+        input_data = MagicMock(
+            key="prog-1", admin_logins=[], ended_at=None, started_at=None, mentees_limit=None
+        )
 
         mock_prog = MagicMock()
         mock_prog.has_admin.return_value = True
@@ -611,6 +666,60 @@ class TestUpdateProgram:
 
         assert result == mock_prog
         assert mock_prog.status == ProgramStatusEnum.COMPLETED.value
+
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_update_program_negative_mentees_limit(self, mock_program, mutation):
+        """Test ValidationError when mentees limit is negative."""
+        user = MagicMock()
+        user.username = "testuser"
+        info = _make_info(user)
+
+        input_data = MagicMock()
+        input_data.key = "prog-1"
+        input_data.started_at = None
+        input_data.ended_at = None
+        input_data.mentees_limit = -5
+
+        mock_prog = MagicMock()
+        mock_prog.has_admin.return_value = True
+        mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
+
+        with pytest.raises(ValidationError, match="Mentees limit cannot be negative"):
+            mutation.update_program(info, input_data)
+
+        mock_prog.save.assert_not_called()
+
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_update_program_unrecognized_integrity_error(self, mock_program, mutation):
+        """Test that unrecognized integrity errors return a generic GraphQLError."""
+        user = MagicMock()
+        info = _make_info(user)
+
+        input_data = MagicMock()
+        input_data.key = "prog-1"
+        input_data.name = "Program"
+        input_data.description = "desc"
+        input_data.mentees_limit = 10
+        input_data.started_at = None
+        input_data.ended_at = None
+        input_data.domains = None
+        input_data.tags = None
+        input_data.status = None
+        input_data.admin_logins = None
+
+        mock_prog = MagicMock()
+        mock_prog.has_admin.return_value = True
+        mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
+        mock_prog.save.side_effect = IntegrityError(
+            'new row violates check constraint "mentorship_programs_mentees_limit_check"'
+        )
+
+        with pytest.raises(GraphQLError) as raised:
+            mutation.update_program(info, input_data)
+
+        assert str(raised.value.message) == "Invalid input."
+        assert raised.value.extensions.get("code") == "VALIDATION_ERROR"
+        assert "mentees_limit_check" not in str(raised.value)
 
 
 class TestUpdateProgramStatus:

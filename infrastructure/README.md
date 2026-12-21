@@ -89,6 +89,19 @@ Follow these steps to set up the infrastructure:
     tofu apply
     ```
 
+1. **GitHub OIDC for CI/CD**:
+
+The CI/CD image and deploy jobs assume the `nest-<environment>-terraform` role with short-lived GitHub OIDC tokens, so no AWS access keys for it are stored in GitHub.
+
+- The state step above creates the account's GitHub OIDC provider.
+- Set `github_oidc_enabled = true` in the bootstrap `terraform.tfvars` (in CI: `aws_oidc_trust_enabled: true` in the environment's `ci-cd-*.yaml`) and apply.
+  The role then also trusts workflow jobs of this repository that run in the matching GitHub environment.
+
+> [!IMPORTANT]
+> For a new environment, apply the bootstrap step with the trust enabled before the first CI/CD run.
+> The image build runs before the bootstrap job and cannot authenticate until the trust exists.
+> Restrict which branches and tags may deploy to the GitHub environment: anything allowed to run there can assume the role.
+
 1. **Setup Main Infrastructure (staging)**:
 
 > [!NOTE]
@@ -157,8 +170,16 @@ To do this locally:
 
 1. **Populate Secrets**
 
+- Visit the AWS Console > Secrets Manager.
+- Set a value for every secret under `/nest/<environment>/` that has none (API keys, tokens, and the GitHub OAuth client secret).
+  OpenTofu creates these secrets empty and never manages their values.
 - Visit the AWS Console > Systems Manager > Parameter Store.
-- Populate all `DJANGO_*` secrets that have `to-be-set-in-aws-console` value.
+- Populate all parameters that have `to-be-set-in-aws-console` value.
+
+> [!IMPORTANT]
+> Secrets Manager is the source of truth for runtime credentials, and Parameter Store holds non-secret configuration only.
+> ECS reads both when a task starts, and a task cannot start while one of its secrets has no value.
+> After changing a secret or a parameter, force a new deployment.
 
 ## Populate ECR Repositories
 
