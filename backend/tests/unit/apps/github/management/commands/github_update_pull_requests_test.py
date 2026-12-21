@@ -1,3 +1,5 @@
+import pytest
+
 from apps.github.management.commands.github_update_pull_requests import Command
 
 
@@ -12,9 +14,11 @@ class TestGithubUpdatePullRequests:
         body,
         issues=None,
         existing_ids=None,
+        previously_linked_ids=None,
         cross_repository=False,
         target_repository=None,
         issue_query_results=None,
+        additional_pull_requests=None,
     ):
         """Set up mocks and execute the command."""
         pr = mocker.Mock(name="PullRequest", id=100, number=456)
@@ -23,8 +27,14 @@ class TestGithubUpdatePullRequests:
         pr.related_issues = mocker.Mock()
         pr.related_issues.values_list.return_value = existing_ids or []
 
+        pr.closing_keyword_issues = mocker.Mock()
+        pr.closing_keyword_issues.values_list.return_value = previously_linked_ids or []
+
         pr_objects = mocker.Mock()
-        pr_objects.select_related.return_value.all.return_value = [pr]
+        pr_objects.select_related.return_value.all.return_value = [
+            pr,
+            *(additional_pull_requests or []),
+        ]
         mocker.patch(f"{self.command_path}.PullRequest.objects", pr_objects)
 
         repository_filter = None
@@ -47,6 +57,19 @@ class TestGithubUpdatePullRequests:
         command.handle()
 
         return pr, issue_queryset, repository_filter
+
+    def _assert_cross_repository_issue_linked(
+        self, pr, issue_queryset, repository_filter, target_repo
+    ):
+        repository_filter.assert_called_once_with(
+            owner__login__iexact="OWASP",
+            name__iexact="other-repo",
+        )
+        issue_queryset.filter.assert_called_once_with(
+            repository=target_repo,
+            number__in={123},
+        )
+        pr.related_issues.add.assert_called_once_with(20)
 
     def test_handle_links_issues(self, mocker):
         repository = mocker.Mock(name="Repository", id=1)
@@ -87,7 +110,6 @@ class TestGithubUpdatePullRequests:
         issue_queryset.filter.assert_not_called()
 
     def test_handle_no_new_issues_to_link(self, mocker):
-        """Test that PRs with all issues already linked don't get updated."""
         repository = mocker.Mock(name="Repository", id=1)
         issue = mocker.Mock(name="Issue", id=10, number=123)
 
@@ -105,43 +127,95 @@ class TestGithubUpdatePullRequests:
         )
         pr.related_issues.add.assert_not_called()
 
-    def test_handle_links_issue_from_another_repository(self, mocker):
-        source_repo = mocker.Mock(name="SourceRepository", id=1)
-        target_repo = mocker.Mock(name="TargetRepository", id=2)
-        issue = mocker.Mock(name="Issue", id=20, number=123)
+    def test_handle_removes_stale_closing_keyword_issue(self, mocker):
+        repository = mocker.Mock(name="Repository", id=1)
 
-        pr, issue_queryset, repository_filter = self._setup(
+        pr, _, _ = self._setup(
             mocker,
-            repository=source_repo,
-            body="This fixes OWASP/other-repo#123",
-            issues=[issue],
-            cross_repository=True,
-            target_repository=target_repo,
+            repository=repository,
+            body="Updated PR description without closing references.",
+            existing_ids=[10],
+            previously_linked_ids=[10],
         )
 
-        repository_filter.assert_called_once_with(
-            owner__login__iexact="OWASP",
-            name__iexact="other-repo",
+        pr.related_issues.remove.assert_called_once_with(10)
+        pr.closing_keyword_issues.set.assert_called_once_with(set())
+
+    @pytest.mark.parametrize(
+        ("body", "expected_issue_numbers"),
+        [
+            ("Closes #123", {123}),
+            (f"Closes #{'9' * 20}", set()),
+        ],
+    )
+    def test_handle_preserves_tracked_issue_when_reference_is_unresolved(
+        self, mocker, body, expected_issue_numbers
+    ):
+        repository = mocker.Mock(name="Repository", id=1)
+
+        pr, issue_queryset, _ = self._setup(
+            mocker,
+            repository=repository,
+            body=body,
+            existing_ids=[10],
+            previously_linked_ids=[10],
+            issues=[],
         )
+
+        if expected_issue_numbers:
+            issue_queryset.filter.assert_called_once_with(
+                repository=repository,
+                number__in=expected_issue_numbers,
+            )
+        else:
+            issue_queryset.filter.assert_not_called()
+
+        pr.related_issues.remove.assert_not_called()
+        pr.related_issues.add.assert_not_called()
+        pr.closing_keyword_issues.set.assert_not_called()
+
+    def test_handle_skips_oversized_issue_number_and_processes_next_pr(self, mocker):
+        repository = mocker.Mock(name="Repository", id=1)
+        issue = mocker.Mock(name="Issue", id=10, number=123)
+
+        valid_pr = mocker.Mock(
+            name="ValidPullRequest",
+            id=101,
+            number=457,
+            repository=repository,
+            body="Closes #123",
+        )
+        valid_pr.related_issues.values_list.return_value = []
+        valid_pr.closing_keyword_issues.values_list.return_value = []
+
+        pr, issue_queryset, _ = self._setup(
+            mocker,
+            repository=repository,
+            body=f"Closes #{'9' * 4301}",
+            issues=[issue],
+            additional_pull_requests=[valid_pr],
+        )
+
         issue_queryset.filter.assert_called_once_with(
-            repository=target_repo,
+            repository=repository,
             number__in={123},
         )
-        pr.related_issues.add.assert_called_once_with(20)
+        pr.related_issues.add.assert_not_called()
+        valid_pr.related_issues.add.assert_called_once_with(10)
 
     def test_handle_links_local_and_cross_repository_issues(self, mocker):
         source_repo = mocker.Mock(name="SourceRepository", id=1)
         target_repo = mocker.Mock(name="TargetRepository", id=2)
         local_issue = mocker.Mock(name="LocalIssue", id=10, number=123)
-        cross_issue = mocker.Mock(name="CrossRepoIssue", id=20, number=123)
+        cross_repository_issue = mocker.Mock(name="CrossRepositoryIssue", id=20, number=123)
 
         pr, issue_queryset, _ = self._setup(
             mocker,
             repository=source_repo,
-            body="Fixes #123\nCloses OWASP/other-repo#123",
+            body="Closes #123 and fixes OWASP/other-repo#123",
             cross_repository=True,
             target_repository=target_repo,
-            issue_query_results=[[local_issue], [cross_issue]],
+            issue_query_results=[[local_issue], [cross_repository_issue]],
         )
 
         assert issue_queryset.filter.call_args_list == [
@@ -167,7 +241,7 @@ class TestGithubUpdatePullRequests:
         issue_queryset.filter.assert_not_called()
         pr.related_issues.add.assert_not_called()
 
-    def test_handle_does_not_link_duplicate_issue_references(self, mocker):
+    def test_handle_links_cross_repository_issue_reference_only_once(self, mocker):
         repository = mocker.Mock(name="Repository", id=1)
         target_repo = mocker.Mock(name="TargetRepository", id=2)
         issue = mocker.Mock(name="Issue", id=20, number=123)
@@ -175,18 +249,15 @@ class TestGithubUpdatePullRequests:
         pr, issue_queryset, repository_filter = self._setup(
             mocker,
             repository=repository,
-            body=("Fixes OWASP/other-repo#123\nCloses OWASP/other-repo#123"),
+            body="Fixes OWASP/other-repo#123\nCloses OWASP/other-repo#123",
             issues=[issue],
             cross_repository=True,
             target_repository=target_repo,
         )
 
-        repository_filter.assert_called_once()
-        issue_queryset.filter.assert_called_once_with(
-            repository=target_repo,
-            number__in={123},
+        self._assert_cross_repository_issue_linked(
+            pr, issue_queryset, repository_filter, target_repo
         )
-        pr.related_issues.add.assert_called_once_with(20)
 
     def test_pattern_matches_closing_keyword_with_colon(self):
         match = Command.pattern.search("Closes: #123")
@@ -223,6 +294,23 @@ class TestGithubUpdatePullRequests:
         )
 
         pr.related_issues.add.assert_not_called()
+
+    def test_handle_does_not_track_preexisting_manual_issue(self, mocker):
+        repository = mocker.Mock(name="Repository", id=1)
+        issue = mocker.Mock(name="Issue", id=10, number=123)
+
+        pr, _, _ = self._setup(
+            mocker,
+            repository=repository,
+            body="Closes #123",
+            issues=[issue],
+            existing_ids=[10],
+            previously_linked_ids=[],
+        )
+
+        pr.related_issues.add.assert_not_called()
+        pr.related_issues.remove.assert_not_called()
+        pr.closing_keyword_issues.set.assert_not_called()
 
     def test_handle_links_issue_when_repository_has_no_owner(self, mocker):
         repository = mocker.Mock(name="Repository", id=1)
