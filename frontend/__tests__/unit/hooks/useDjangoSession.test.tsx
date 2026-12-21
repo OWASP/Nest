@@ -3,6 +3,7 @@ import { addToast } from '@heroui/toast'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { useDjangoSession } from 'hooks/useDjangoSession'
 import { signOut, useSession } from 'next-auth/react'
+import React from 'react'
 
 jest.mock('@apollo/client/react', () => ({
   useMutation: jest.fn(),
@@ -282,7 +283,92 @@ describe('useDjangoSession', () => {
     expect(mockSyncSession).toHaveBeenCalledTimes(1)
   })
 
-  it('syncs a newer accessToken if it changes while an earlier sync is in flight', async () => {
+  it('preserves active token across loading status during update() without re-syncing', async () => {
+    const updateDeferred = createDeferred<void>()
+    mockUpdate.mockReturnValueOnce(updateDeferred.promise)
+    mockSyncSession.mockResolvedValueOnce({
+      data: {
+        githubAuth: {
+          ok: true,
+          user: { isOwaspStaff: true },
+        },
+      },
+    })
+
+    const { rerender, result } = renderHook(() => useDjangoSession())
+
+    await waitFor(() => {
+      expect(mockUpdate).toHaveBeenCalledTimes(1)
+    })
+
+    // NextAuth transitions useSession to 'loading' while update() is in flight.
+    mockUseSession.mockReturnValue({
+      data: null,
+      status: 'loading',
+      update: mockUpdate,
+    })
+    rerender()
+    expect(result.current.isSyncing).toBe(true)
+
+    await act(async () => {
+      updateDeferred.resolve()
+      await updateDeferred.promise
+    })
+
+    expect(sessionStorage.getItem(SYNC_STATUS_KEY)).toBe('true')
+
+    // NextAuth returns to 'authenticated' with the updated session.
+    mockUseSession.mockReturnValue({
+      data: {
+        accessToken: 'gh-token-123',
+        expires: '2099-01-01T00:00:00.000Z',
+        user: {
+          name: 'Test User',
+          email: 'test@example.com',
+          login: 'testuser',
+          isOwaspStaff: true,
+        },
+      },
+      status: 'authenticated',
+      update: mockUpdate,
+    })
+    rerender()
+
+    await waitFor(() => {
+      expect(result.current.isSyncing).toBe(false)
+    })
+    expect(mockSyncSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('deduplicates concurrent syncs across multiple mounted useDjangoSession instances', async () => {
+    const syncDeferred = createDeferred<{
+      data: { githubAuth: { ok: boolean; user: { isOwaspStaff: boolean } } }
+    }>()
+    mockSyncSession.mockReturnValue(syncDeferred.promise)
+
+    const first = renderHook(() => useDjangoSession())
+    const second = renderHook(() => useDjangoSession())
+
+    expect(mockSyncSession).toHaveBeenCalledTimes(1)
+    expect(first.result.current.isSyncing).toBe(true)
+    expect(second.result.current.isSyncing).toBe(true)
+
+    await act(async () => {
+      syncDeferred.resolve({
+        data: { githubAuth: { ok: true, user: { isOwaspStaff: false } } },
+      })
+      await syncDeferred.promise
+    })
+
+    await waitFor(() => {
+      expect(first.result.current.isSyncing).toBe(false)
+      expect(second.result.current.isSyncing).toBe(false)
+    })
+    expect(mockSyncSession).toHaveBeenCalledTimes(1)
+    expect(sessionStorage.getItem(SYNC_STATUS_KEY)).toBe('true')
+  })
+
+  it('serializes sync when accessToken changes while an earlier sync is in flight', async () => {
     const firstSync = createDeferred<{
       data: { githubAuth: { ok: boolean; user: { isOwaspStaff: boolean } } }
     }>()
@@ -298,7 +384,7 @@ describe('useDjangoSession', () => {
       variables: { accessToken: 'gh-token-123' },
     })
 
-    // Access token rotates before the first sync finishes.
+    // Access token rotates before the first sync finishes: must wait until first sync settles.
     mockUseSession.mockReturnValue({
       data: {
         accessToken: 'gh-token-456',
@@ -311,12 +397,9 @@ describe('useDjangoSession', () => {
 
     rerender()
 
-    expect(mockSyncSession).toHaveBeenCalledTimes(2)
-    expect(mockSyncSession).toHaveBeenLastCalledWith({
-      variables: { accessToken: 'gh-token-456' },
-    })
+    expect(mockSyncSession).toHaveBeenCalledTimes(1)
 
-    // Stale first sync resolves — must be ignored and must not clear isSyncing for the second sync.
+    // Stale first sync resolves — must be ignored and then trigger serialized sync for new token.
     await act(async () => {
       firstSync.resolve({
         data: { githubAuth: { ok: true, user: { isOwaspStaff: false } } },
@@ -324,6 +407,12 @@ describe('useDjangoSession', () => {
       await firstSync.promise
     })
 
+    await waitFor(() => {
+      expect(mockSyncSession).toHaveBeenCalledTimes(2)
+    })
+    expect(mockSyncSession).toHaveBeenLastCalledWith({
+      variables: { accessToken: 'gh-token-456' },
+    })
     expect(mockUpdate).not.toHaveBeenCalled()
     expect(sessionStorage.getItem(SYNC_STATUS_KEY)).toBeNull()
     expect(result.current.isSyncing).toBe(true)
@@ -351,24 +440,42 @@ describe('useDjangoSession', () => {
     expect(sessionStorage.getItem(SYNC_STATUS_KEY)).toBe('true')
   })
 
-  it('does not update state if unmounted while syncSession is in flight', async () => {
+  it('does not call local setIsSyncing after unmount while syncSession is in flight', async () => {
     const syncDeferred = createDeferred<{
       data: { githubAuth: { ok: boolean; user: { isOwaspStaff: boolean } } }
     }>()
     mockSyncSession.mockReturnValueOnce(syncDeferred.promise)
 
-    const { unmount } = renderHook(() => useDjangoSession())
+    const realUseState = React.useState
+    let setIsSyncingSpy: jest.Mock | undefined
+    const useStateSpy = jest.spyOn(React, 'useState').mockImplementation(((initial: unknown) => {
+      const [state, setState] = realUseState(initial)
+      if (initial === false && !setIsSyncingSpy) {
+        setIsSyncingSpy = jest.fn(setState)
+        return [state, setIsSyncingSpy]
+      }
+      return [state, setState]
+    }) as typeof React.useState)
 
-    expect(mockSyncSession).toHaveBeenCalledTimes(1)
-    unmount()
+    try {
+      const { unmount } = renderHook(() => useDjangoSession())
 
-    await act(async () => {
-      syncDeferred.resolve({
-        data: { githubAuth: { ok: true, user: { isOwaspStaff: false } } },
+      expect(mockSyncSession).toHaveBeenCalledTimes(1)
+      expect(setIsSyncingSpy).toHaveBeenCalledWith(true)
+      setIsSyncingSpy?.mockClear()
+
+      unmount()
+
+      await act(async () => {
+        syncDeferred.resolve({
+          data: { githubAuth: { ok: true, user: { isOwaspStaff: false } } },
+        })
+        await syncDeferred.promise
       })
-      await syncDeferred.promise
-    })
 
-    expect(mockUpdate).toHaveBeenCalledTimes(1)
+      expect(setIsSyncingSpy).not.toHaveBeenCalled()
+    } finally {
+      useStateSpy.mockRestore()
+    }
   })
 })
