@@ -3,11 +3,6 @@ name: Image scan
 on:
   workflow_call:
     inputs:
-      aws_oidc_enabled:
-        description: Authenticate to AWS with GitHub OIDC instead of access keys
-        required: false
-        default: false
-        type: boolean
       aws_region:
         description: AWS region of the environment (e.g., us-east-2)
         required: true
@@ -37,13 +32,7 @@ on:
         required: true
         type: string
     secrets:
-      AWS_ACCESS_KEY_ID:
-        required: true
       AWS_ACCOUNT_ID:
-        required: true
-      AWS_ROLE_EXTERNAL_ID:
-        required: true
-      AWS_SECRET_ACCESS_KEY:
         required: true
 
 env:
@@ -74,11 +63,8 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5  # v6.3.1
         with:
-          aws-access-key-id: ${{ !inputs.aws_oidc_enabled && secrets.AWS_ACCESS_KEY_ID || '' }}
           aws-region: ${{ inputs.aws_region }}
-          aws-secret-access-key: ${{ !inputs.aws_oidc_enabled && secrets.AWS_SECRET_ACCESS_KEY || '' }}
           role-duration-seconds: 3600
-          role-external-id: ${{ !inputs.aws_oidc_enabled && secrets.AWS_ROLE_EXTERNAL_ID || '' }}
           role-session-name: ${{ inputs.aws_role_session_name }}
           role-skip-session-tagging: true
           role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/${{ inputs.aws_role_name }}

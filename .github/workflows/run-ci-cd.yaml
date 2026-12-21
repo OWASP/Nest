@@ -7,11 +7,6 @@ on:
         description: JSON list of AWS availability zones (e.g., ["us-east-2a", "us-east-2b"])
         required: true
         type: string
-      aws_oidc_enabled:
-        description: Authenticate to AWS with GitHub OIDC instead of access keys
-        required: false
-        default: false
-        type: boolean
       aws_oidc_trust_enabled:
         description: Allow GitHub OIDC to assume the environment's OpenTofu role
         required: false
@@ -167,13 +162,9 @@ on:
         required: true
         type: boolean
     secrets:
-      AWS_ACCESS_KEY_ID:
-        required: true
       AWS_ACCOUNT_ID:
         required: true
       AWS_ROLE_EXTERNAL_ID:
-        required: true
-      AWS_SECRET_ACCESS_KEY:
         required: true
       BOOTSTRAP_AWS_ACCESS_KEY_ID:
         required: true
@@ -227,14 +218,10 @@ jobs:
       contents: read
       id-token: write
     secrets:
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
-      AWS_ROLE_EXTERNAL_ID: ${{ secrets.AWS_ROLE_EXTERNAL_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
     uses: ./.github/workflows/run-image-build.yaml
     with:
-      aws_oidc_enabled: ${{ inputs.aws_oidc_enabled }}
       aws_region: ${{ inputs.aws_region }}
       aws_role_name: nest-${{ inputs.environment }}-terraform
       aws_role_session_name: github-actions-${{ inputs.environment }}-image-build
@@ -266,13 +253,9 @@ jobs:
       contents: read
       id-token: write
     secrets:
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
-      AWS_ROLE_EXTERNAL_ID: ${{ secrets.AWS_ROLE_EXTERNAL_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
     uses: ./.github/workflows/run-image-scan.yaml
     with:
-      aws_oidc_enabled: ${{ inputs.aws_oidc_enabled }}
       aws_region: ${{ inputs.aws_region }}
       aws_role_name: nest-${{ inputs.environment }}-terraform
       aws_role_session_name: github-actions-${{ inputs.environment }}-image-scan
@@ -292,13 +275,9 @@ jobs:
       contents: write
       id-token: write
     secrets:
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
-      AWS_ROLE_EXTERNAL_ID: ${{ secrets.AWS_ROLE_EXTERNAL_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
     uses: ./.github/workflows/run-image-sign.yaml
     with:
-      aws_oidc_enabled: ${{ inputs.aws_oidc_enabled }}
       aws_region: ${{ inputs.aws_region }}
       aws_role_name: nest-${{ inputs.environment }}-terraform
       aws_role_session_name: github-actions-${{ inputs.environment }}-image-sign
@@ -334,15 +313,11 @@ jobs:
       contents: read
       id-token: write
     secrets:
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
-      AWS_ROLE_EXTERNAL_ID: ${{ secrets.AWS_ROLE_EXTERNAL_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       TF_STATE_BUCKET_NAME: ${{ secrets.TF_STATE_BUCKET_NAME }}
     uses: ./.github/workflows/run-deploy.yaml
     with:
       availability_zones: ${{ inputs.availability_zones }}
-      aws_oidc_enabled: ${{ inputs.aws_oidc_enabled }}
       aws_region: ${{ inputs.aws_region }}
       aws_role_name: nest-${{ inputs.environment }}-terraform
       aws_role_session_name: github-actions-${{ inputs.environment }}-deploy
