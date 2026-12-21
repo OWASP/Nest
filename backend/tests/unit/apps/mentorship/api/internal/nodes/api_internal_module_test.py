@@ -271,6 +271,19 @@ class TestModuleNodeResolvers:
 
         assert selected is issues[selected_pk]
 
+    def test_issue_by_id_clears_task_deadlines_by_issue(self, mock_module_node):
+        """Test issue_by_id clears prior module task_deadlines_by_issue cache."""
+        info = MagicMock()
+        info.context.task_deadlines_by_issue = {456: datetime(2025, 10, 26, tzinfo=UTC)}
+        info.context.task_assigned_at_by_issue = None
+
+        _call_module_resolver(
+            mock_module_node, "issue_by_id", info, issue_id=GlobalID("IssueNode", "456")
+        )
+
+        assert info.context.current_module is mock_module_node
+        assert info.context.task_deadlines_by_issue is None
+
     def test_module_node_interested_users(self, mock_module_node):
         """Test the interested_users resolver."""
         with patch(

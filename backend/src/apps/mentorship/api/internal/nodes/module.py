@@ -206,6 +206,7 @@ class ModuleNode:
             return None
 
         info.context.current_module = self
+        info.context.task_deadlines_by_issue = None
 
         issues = (
             self.issues.select_related("repository", "author")
