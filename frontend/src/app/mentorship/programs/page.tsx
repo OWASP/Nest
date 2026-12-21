@@ -5,6 +5,8 @@ import { ProgramStatusEnum } from 'types/__generated__/graphql'
 import { Program } from 'types/mentorship'
 import ProgramCard from 'components/ProgramCard'
 import SearchPageLayout from 'components/SearchPageLayout'
+import SortBy from 'components/SortBy'
+import { sortOptionsProgram } from 'utils/sortingOptions'
 
 const ProgramsPage = () => {
   const {
@@ -15,10 +17,16 @@ const ProgramsPage = () => {
     searchQuery,
     handleSearch,
     handlePageChange,
+    sortBy,
+    order,
+    handleSortChange,
+    handleOrderChange,
   } = useSearchPage<Program>({
     indexName: 'programs',
     pageTitle: 'OWASP Programs',
     hitsPerPage: 24,
+    defaultSortBy: 'default',
+    defaultOrder: 'desc',
   })
 
   const renderProgramCard = (program: Program) => {
@@ -35,6 +43,7 @@ const ProgramsPage = () => {
 
   return (
     <SearchPageLayout
+      showSortWhenEmpty
       currentPage={currentPage}
       empty="No programs found"
       indexName="programs"
@@ -43,6 +52,15 @@ const ProgramsPage = () => {
       onSearch={handleSearch}
       searchPlaceholder="Search for programs..."
       searchQuery={searchQuery}
+      sortChildren={
+        <SortBy
+          onOrderChange={handleOrderChange}
+          onSortChange={handleSortChange}
+          selectedOrder={order}
+          selectedSortOption={sortBy}
+          sortOptions={sortOptionsProgram}
+        />
+      }
       totalPages={totalPages}
     >
       <div className="mt-16 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
