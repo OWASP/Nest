@@ -58,25 +58,17 @@ class Command(BaseCommand):
             module (Module): The module instance to process.
 
         """
-        gh = get_github_client()
+        relevant_issues = module.issues.filter(state=Issue.IssueState.OPEN).distinct()
 
-        module_repos = (
-            module.project.repositories.filter(id__isnull=False)
-            .values_list("id", flat=True)
-            .distinct()
-        )
-
-        if not module_repos.exists():
+        if not relevant_issues.exists():
             self.stdout.write(
-                self.style.WARNING(f"Skipping. Module '{module.name}' has no repositories.")
+                self.style.WARNING(f"Skipping. Module '{module.name}' has no open issues.")
             )
             return
 
-        relevant_issues = Issue.objects.filter(
-            repository_id__in=module_repos, state=Issue.IssueState.OPEN
-        ).distinct()
+        self.stdout.write(f"Found {relevant_issues.count()} open issues for module")
 
-        self.stdout.write(f"Found {relevant_issues.count()} open issues across repositories")
+        gh = get_github_client()
 
         for issue in relevant_issues:
             self.stdout.write(
@@ -95,6 +87,7 @@ class Command(BaseCommand):
         """
         existing_interests = IssueUserInterest.objects.filter(module=module, issue=issue)
         existing_user_ids = set(existing_interests.values_list("user_id", flat=True))
+        assigned_user_ids = set(issue.assignees.values_list("id", flat=True))
 
         all_comments = (
             issue.comments.select_related("author")
@@ -123,7 +116,7 @@ class Command(BaseCommand):
                 }
 
         for user_id, status in user_interest_status.items():
-            is_interested = status["is_interested"]
+            is_interested = status["is_interested"] and user_id not in assigned_user_ids
             user_login = status["login"]
             author = status["author"]
 

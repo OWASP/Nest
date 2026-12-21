@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from apps.github.models.issue import Issue
 from apps.mentorship.management.commands.mentorship_update_comments import (
     Command,
 )
@@ -58,10 +59,7 @@ class TestHandleCommand:
 def mock_module():
     m = MagicMock()
     m.name = "Test Module"
-    vlist_qs = make_qs([1, 2], exist=True)
-    m.project.repositories.filter.return_value.values_list.return_value.distinct.return_value = (
-        vlist_qs
-    )
+    m.issues.filter.return_value.distinct.return_value = make_qs([], exist=False)
     return m
 
 
@@ -74,6 +72,7 @@ def mock_issue():
     issue.comments.select_related.return_value.filter.return_value.order_by.return_value = (
         empty_comments_qs
     )
+    issue.assignees.values_list.return_value = []
     return issue
 
 
@@ -115,13 +114,18 @@ class TestProcessMentorshipModules:
 
 
 class TestProcessModule:
+    @patch("apps.mentorship.management.commands.mentorship_update_comments.sync_issue_comments")
     @patch("apps.mentorship.management.commands.mentorship_update_comments.get_github_client")
-    def test_process_module_no_repos(self, mock_get_gh, command, mock_module):
-        """Test process_module when module has no repositories."""
-        repo_chain = mock_module.project.repositories.filter.return_value
-        repo_chain.values_list.return_value.distinct.return_value.exists.return_value = False
+    def test_process_module_no_open_issues(
+        self, mock_get_gh, mock_sync_issue_comments, command, mock_module
+    ):
+        """Test process_module when module has no linked open issues."""
+        mock_module.issues.filter.return_value.distinct.return_value = make_qs([], exist=False)
         command.process_module(mock_module)
-        command.stdout.write.assert_any_call("Skipping. Module 'Test Module' has no repositories.")
+        mock_module.issues.filter.assert_called_once_with(state=Issue.IssueState.OPEN)
+        mock_get_gh.assert_not_called()
+        mock_sync_issue_comments.assert_not_called()
+        command.stdout.write.assert_any_call("Skipping. Module 'Test Module' has no open issues.")
 
     @patch("apps.mentorship.management.commands.mentorship_update_comments.get_github_client")
     @patch("apps.mentorship.management.commands.mentorship_update_comments.sync_issue_comments")
@@ -129,7 +133,7 @@ class TestProcessModule:
     @patch("apps.mentorship.management.commands.mentorship_update_comments.Issue")
     def test_process_module(
         self,
-        mock_issue_1,
+        mock_issue_cls,
         mock_process_issue_interests,
         mock_sync_issue_comments,
         mock_get_github_client,
@@ -137,22 +141,20 @@ class TestProcessModule:
         mock_module,
         mock_issue,
     ):
-        """Test process_module orchestrates issue syncing and interest processing."""
+        """Test process_module scopes to module.issues and orchestrates syncing."""
+        mock_issue_cls.IssueState = Issue.IssueState
         mock_issue.id = 1
         mock_issue.title = "Test Issue 1"
         mock_issue.number = 123
 
         issues_qs = make_qs([mock_issue], exist=True)
-        mock_issue_1.objects.filter.return_value.distinct.return_value = issues_qs
-
-        author = make_user(1, "login")
-        comment = make_comment("body", author, created_at="now")
-        comments_qs = make_qs([comment], exist=True)
-        comments_chain = mock_issue.comments.select_related.return_value.filter.return_value
-        comments_chain.order_by.return_value = comments_qs
+        mock_module.issues.filter.return_value.distinct.return_value = issues_qs
 
         command.process_module(mock_module)
 
+        mock_module.issues.filter.assert_called_once_with(state=Issue.IssueState.OPEN)
+        mock_module.issues.filter.return_value.distinct.assert_called_once()
+        mock_issue_cls.objects.filter.assert_not_called()
         mock_sync_issue_comments.assert_called_once_with(
             mock_get_github_client.return_value, mock_issue
         )
@@ -364,3 +366,58 @@ class TestProcessIssueInterests:
         command.process_issue_interests(mock_issue, mock_module)
 
         mock_issue_user_interest.objects.bulk_create.assert_not_called()
+
+    @patch("apps.mentorship.management.commands.mentorship_update_comments.IssueUserInterest")
+    def test_process_issue_interests_skips_assigned_user(
+        self, mock_issue_user_interest, command, mock_issue, mock_module
+    ):
+        """Test assigned user is skipped while unassigned interested user is registered."""
+        user1 = make_user(1, "user1")
+        user2 = make_user(2, "user2")
+        comments_qs = make_qs(
+            [
+                make_comment(body="/interested", author=user1, created_at="2023-01-01"),
+                make_comment(body="/interested", author=user2, created_at="2023-01-02"),
+            ],
+            exist=True,
+        )
+        comments_chain = mock_issue.comments.select_related.return_value.filter.return_value
+        comments_chain.order_by.return_value = comments_qs
+
+        mock_issue.assignees.values_list.return_value = [1]
+        mock_issue_user_interest.objects.filter.return_value.values_list.return_value = []
+        mock_issue_user_interest.side_effect = SimpleNamespace
+        mock_issue_user_interest.objects.bulk_create = MagicMock()
+
+        command.process_issue_interests(mock_issue, mock_module)
+
+        mock_issue.assignees.values_list.assert_called_once_with("id", flat=True)
+        created_interests = mock_issue_user_interest.objects.bulk_create.call_args[0][0]
+        assert [interest.user for interest in created_interests] == [user2]
+        mock_issue_user_interest.objects.filter.return_value.delete.assert_not_called()
+
+    @patch("apps.mentorship.management.commands.mentorship_update_comments.IssueUserInterest")
+    def test_process_issue_interests_removes_existing_interest_for_assigned_user(
+        self, mock_issue_user_interest, command, mock_issue, mock_module
+    ):
+        """Test stale interest is removed for an already-assigned user."""
+        user1 = make_user(1, "user1")
+        comments_qs = make_qs(
+            [make_comment(body="/interested", author=user1, created_at="2023-01-01")],
+            exist=True,
+        )
+        comments_chain = mock_issue.comments.select_related.return_value.filter.return_value
+        comments_chain.order_by.return_value = comments_qs
+
+        mock_issue.assignees.values_list.return_value = [1]
+        mock_issue_user_interest.objects.filter.return_value.values_list.return_value = [1]
+        mock_issue_user_interest.objects.filter.return_value.delete.return_value = (1, {})
+        mock_issue_user_interest.objects.bulk_create = MagicMock()
+
+        command.process_issue_interests(mock_issue, mock_module)
+
+        mock_issue_user_interest.objects.bulk_create.assert_not_called()
+        mock_issue_user_interest.objects.filter.assert_any_call(
+            module=mock_module, issue=mock_issue, user_id__in=[1]
+        )
+        mock_issue_user_interest.objects.filter.return_value.delete.assert_called_once()
