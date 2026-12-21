@@ -1,6 +1,6 @@
-# Keep hashicorp/terraform digest in sync with docker/infrastructure/Dockerfile.tests.
-FROM hashicorp/terraform:1.17.2@sha256:6e9c1e647c31a960dc9b59e13272f9111d90010c10b717f77ffb324767660475 AS terraform
-FROM ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb AS uv
+# Keep ghcr.io/opentofu/opentofu digest in sync with docker/infrastructure/Dockerfile.tests.
+FROM ghcr.io/opentofu/opentofu:1.13.12-minimal@sha256:7fdf6e0597409a68306ea86a5d7866c38b63331007f75d44d5b50325790cf0a3 AS opentofu
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 FROM ghcr.io/terraform-linters/tflint:v0.66.0@sha256:65b9944a9274c4989492c1d79998c2801664bf8a55fddb4bd3a9e6d73a006ddc AS tflint
 FROM node:24.22-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS node
 
@@ -75,14 +75,14 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 COPY package.json /tmp/package.json
 WORKDIR /tmp
-RUN corepack install && corepack enable pnpm && rm -f package.json
+RUN corepack install && corepack enable pnpm && pnpm --version && rm -f package.json
 WORKDIR /
 
 COPY --from=node-deps /opt/code-checks/node_modules /nest/node_modules
 COPY --from=node-deps /opt/code-checks/frontend/node_modules /nest/frontend/node_modules
 COPY --from=node-deps /opt/code-checks/cspell/node_modules /nest/cspell/node_modules
 COPY --from=node-deps /opt/code-checks/e2e/node_modules /nest/e2e/node_modules
-COPY --from=terraform --chmod=555 /bin/terraform /usr/local/bin/terraform
+COPY --from=opentofu --chmod=555 /usr/local/bin/tofu /usr/local/bin/tofu
 COPY --from=tflint --chmod=555 /usr/local/bin/tflint /usr/local/bin/tflint
 
 COPY --chmod=444 backend/requirements/build.txt /tmp/build.txt
