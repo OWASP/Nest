@@ -70,6 +70,13 @@ class PullRequest(GenericIssueModel):
         blank=True,
     )
 
+    closing_keyword_issues = models.ManyToManyField(
+        "github.Issue",
+        verbose_name="Issues linked by closing keywords",
+        related_name="closing_keyword_pull_requests",
+        blank=True,
+    )
+
     def from_github(self, gh_pull_request, *, author=None, milestone=None, repository=None):
         """Update the instance based on GitHub pull request data.
 
