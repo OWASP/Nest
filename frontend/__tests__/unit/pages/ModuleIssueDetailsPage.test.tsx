@@ -1466,4 +1466,33 @@ describe('Mentee issue status badges', () => {
     expect(screen.queryByRole('button', { name: /Unassign/i })).not.toBeInTheDocument()
     expect(screen.queryByText('Interested Users')).not.toBeInTheDocument()
   })
+
+  it('keeps mentor view and omits shared-deadline lock for dual-role mentor and mentee', async () => {
+    setupQueryMock(
+      menteeIssueView(
+        {
+          title: 'Dual Role Mentor Mentee Issue',
+          assignees: [
+            { id: '1', login: 'mentee1', name: 'Mentee', avatarUrl: '' },
+            { id: '2', login: 'mentee2', name: 'Other Mentee', avatarUrl: '' },
+          ],
+        },
+        {
+          isMentee: true,
+          isMentor: true,
+          userRole: 'mentor',
+          menteeCanManageDeadlines: true,
+          interestedUsers: [{ id: 'user2', login: 'user2', avatarUrl: '' }],
+        }
+      )
+    )
+    render(<ModuleIssueDetailsPage />)
+    await waitFor(() =>
+      expect(screen.getByText('Dual Role Mentor Mentee Issue')).toBeInTheDocument()
+    )
+    expect(screen.getByRole('button', { name: /No deadline set/i })).toBeEnabled()
+    expect(screen.queryByText(/only a mentor can change its deadline/i)).not.toBeInTheDocument()
+    expect(screen.getByText('Pull Requests')).toBeInTheDocument()
+    expect(screen.getByText('Interested Users')).toBeInTheDocument()
+  })
 })

@@ -141,7 +141,8 @@ const ModuleIssueDetailsPage = () => {
   }
 
   const mentorshipModule = data?.managementModule
-  const isMentee = Boolean(mentorshipModule?.isMentee ?? mentorshipModule?.userRole === 'mentee')
+  const isMentee = mentorshipModule?.userRole === 'mentee'
+  const isEnrolledMentee = Boolean(mentorshipModule?.isMentee ?? isMentee)
   const isMentor = Boolean(mentorshipModule?.isMentor ?? mentorshipModule?.userRole === 'mentor')
   const issue = mentorshipModule?.issueById
   const taskDeadline = (mentorshipModule?.taskDeadline as string | undefined) ?? null
@@ -190,9 +191,9 @@ const ModuleIssueDetailsPage = () => {
   // On shared issues the deadline stays visible but read-only for mentees.
   const canEditDeadline = isMentor
     ? assignees.length > 0
-    : Boolean(isMentee && menteeCanManageDeadlines && isAssignee && assignees.length === 1)
+    : Boolean(isEnrolledMentee && menteeCanManageDeadlines && isAssignee && assignees.length === 1)
   const isSharedDeadlineLocked = Boolean(
-    isMentee && menteeCanManageDeadlines && isAssignee && assignees.length > 1
+    !isMentor && isEnrolledMentee && menteeCanManageDeadlines && isAssignee && assignees.length > 1
   )
 
   let issueStatusClass: string
