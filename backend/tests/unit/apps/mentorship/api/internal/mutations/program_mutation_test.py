@@ -767,7 +767,7 @@ class TestUpdateProgram:
     def test_update_program_unchanged_name_skips_name_validation(
         self, mock_program, mock_validate, mutation
     ):
-        """Legacy programs with an empty key can still be edited when the name is unchanged."""
+        """Verify unchanged-name edits succeed for legacy programs with an empty key."""
         info = _make_info(MagicMock())
         input_data = self._make_update_input("日本")
 

@@ -1754,7 +1754,7 @@ class TestModuleMutationUpdateModule:
     def test_update_module_unchanged_name_skips_name_validation(
         self, mock_name_validate, mock_validate, mock_module, mock_project
     ):
-        """Legacy modules with an empty key can still be edited when the name is unchanged."""
+        """Test unchanged-name updates for legacy modules with an empty key."""
         info = self._make_info(MagicMock())
         input_data = self._make_input_data(name="日本")
         mock_mod = self._setup_update(mock_validate, mock_module, mock_project, input_data)

@@ -278,7 +278,7 @@ class ProgramMutation:
         if program.name != original_name:
             program_key = _validate_program_name_uniqueness(program.name, exclude_pk=program.pk)
         else:
-            program_key = program.key
+            program_key = slugify(program.name)
 
         resolved_admins = None
         if input_data.admin_logins is not None:

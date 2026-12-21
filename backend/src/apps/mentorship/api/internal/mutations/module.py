@@ -483,7 +483,7 @@ class ModuleMutation:
                 module.program, input_data.name, exclude_pk=module.pk
             )
         else:
-            module_key = module.key
+            module_key = slugify(module.name)
 
         if input_data.mentor_logins is not None:
             mentors_to_set = resolve_mentors_from_logins(input_data.mentor_logins)
