@@ -1,0 +1,374 @@
+import { useMutation } from '@apollo/client/react'
+import { addToast } from '@heroui/toast'
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { useDjangoSession } from 'hooks/useDjangoSession'
+import { signOut, useSession } from 'next-auth/react'
+
+jest.mock('@apollo/client/react', () => ({
+  useMutation: jest.fn(),
+}))
+
+jest.mock('@heroui/toast', () => ({
+  addToast: jest.fn(),
+}))
+
+jest.mock('next-auth/react', () => ({
+  signOut: jest.fn(),
+  useSession: jest.fn(),
+}))
+
+const SYNC_STATUS_KEY = 'django_session_synced'
+
+const createDeferred = <T,>() => {
+  let resolve!: (value: T | PromiseLike<T>) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+describe('useDjangoSession', () => {
+  const mockUseMutation = useMutation as jest.Mock
+  const mockUseSession = useSession as jest.Mock
+  const mockSignOut = signOut as jest.Mock
+  const mockAddToast = addToast as jest.Mock
+  let mockSyncSession: jest.Mock
+  let mockUpdate: jest.Mock
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    sessionStorage.clear()
+    mockSyncSession = jest.fn()
+    mockUpdate = jest.fn().mockResolvedValue(undefined)
+    mockSignOut.mockResolvedValue(undefined)
+    mockUseMutation.mockReturnValue([mockSyncSession, { loading: false }])
+    mockUseSession.mockReturnValue({
+      data: {
+        accessToken: 'gh-token-123',
+        expires: '2099-01-01T00:00:00.000Z',
+        user: { name: 'Test User', email: 'test@example.com', login: 'testuser' },
+      },
+      status: 'authenticated',
+      update: mockUpdate,
+    })
+  })
+
+  it('clears sync status from sessionStorage when unauthenticated', () => {
+    sessionStorage.setItem(SYNC_STATUS_KEY, 'true')
+    mockUseSession.mockReturnValue({
+      data: null,
+      status: 'unauthenticated',
+      update: mockUpdate,
+    })
+
+    const { result } = renderHook(() => useDjangoSession())
+
+    expect(sessionStorage.getItem(SYNC_STATUS_KEY)).toBeNull()
+    expect(mockSyncSession).not.toHaveBeenCalled()
+    expect(result.current.isSyncing).toBe(false)
+  })
+
+  it('reports isSyncing while NextAuth session is loading', () => {
+    mockUseSession.mockReturnValue({
+      data: null,
+      status: 'loading',
+      update: mockUpdate,
+    })
+
+    const { result } = renderHook(() => useDjangoSession())
+
+    expect(result.current.isSyncing).toBe(true)
+    expect(mockSyncSession).not.toHaveBeenCalled()
+  })
+
+  it('skips sync when already synced or accessToken is missing', () => {
+    sessionStorage.setItem(SYNC_STATUS_KEY, 'true')
+    renderHook(() => useDjangoSession())
+    expect(mockSyncSession).not.toHaveBeenCalled()
+
+    sessionStorage.clear()
+    mockUseSession.mockReturnValue({
+      data: { expires: '2099-01-01T00:00:00.000Z', user: { name: 'Test User' } },
+      status: 'authenticated',
+      update: mockUpdate,
+    })
+    renderHook(() => useDjangoSession())
+    expect(mockSyncSession).not.toHaveBeenCalled()
+  })
+
+  it('syncs Django session, awaits update before finishing, and stores sync status', async () => {
+    const updateDeferred = createDeferred<void>()
+    mockUpdate.mockReturnValueOnce(updateDeferred.promise)
+    mockSyncSession.mockResolvedValueOnce({
+      data: {
+        githubAuth: {
+          ok: true,
+          user: { isOwaspStaff: true },
+        },
+      },
+    })
+
+    const { result } = renderHook(() => useDjangoSession())
+
+    await waitFor(() => {
+      expect(mockUpdate).toHaveBeenCalledWith({
+        user: {
+          name: 'Test User',
+          email: 'test@example.com',
+          login: 'testuser',
+          isOwaspStaff: true,
+        },
+      })
+    })
+
+    expect(result.current.isSyncing).toBe(true)
+    expect(sessionStorage.getItem(SYNC_STATUS_KEY)).toBeNull()
+
+    await act(async () => {
+      updateDeferred.resolve()
+      await updateDeferred.promise
+    })
+
+    await waitFor(() => {
+      expect(result.current.isSyncing).toBe(false)
+    })
+    expect(sessionStorage.getItem(SYNC_STATUS_KEY)).toBe('true')
+    expect(mockSyncSession).toHaveBeenCalledWith({
+      variables: { accessToken: 'gh-token-123' },
+    })
+  })
+
+  it('catches update() rejection without unhandled rejection and shows failure toast', async () => {
+    mockSyncSession.mockResolvedValueOnce({
+      data: {
+        githubAuth: {
+          ok: true,
+          user: { isOwaspStaff: false },
+        },
+      },
+    })
+    mockUpdate.mockRejectedValueOnce(new Error('NextAuth session update failed'))
+
+    const { result } = renderHook(() => useDjangoSession())
+
+    await waitFor(() => {
+      expect(mockAddToast).toHaveBeenCalledWith({
+        color: 'danger',
+        description: 'Failed to sign in with GitHub',
+        shouldShowTimeoutProgress: true,
+        timeout: 4000,
+        title: 'Authentication Failed',
+        variant: 'bordered',
+      })
+    })
+
+    expect(sessionStorage.getItem(SYNC_STATUS_KEY)).toBeNull()
+    expect(result.current.isSyncing).toBe(false)
+  })
+
+  it('shows failure toast and calls signOut when githubAuth is not ok', async () => {
+    mockSyncSession.mockResolvedValueOnce({
+      data: {
+        githubAuth: {
+          ok: false,
+          message: 'Verified primary email is required',
+        },
+      },
+    })
+
+    const { result } = renderHook(() => useDjangoSession())
+
+    await waitFor(() => {
+      expect(mockSignOut).toHaveBeenCalledTimes(1)
+    })
+
+    expect(mockAddToast).toHaveBeenCalledTimes(1)
+    expect(mockAddToast).toHaveBeenCalledWith({
+      color: 'danger',
+      description: 'Verified primary email is required',
+      shouldShowTimeoutProgress: true,
+      timeout: 4000,
+      title: 'Authentication Failed',
+      variant: 'bordered',
+    })
+    expect(sessionStorage.getItem(SYNC_STATUS_KEY)).toBeNull()
+    expect(result.current.isSyncing).toBe(false)
+  })
+
+  it('catches signOut() rejection cleanly without duplicate toasts', async () => {
+    mockSyncSession.mockResolvedValueOnce({
+      data: {
+        githubAuth: {
+          ok: false,
+          message: 'Invalid token',
+        },
+      },
+    })
+    mockSignOut.mockRejectedValueOnce(new Error('Network error during signOut'))
+
+    const { result } = renderHook(() => useDjangoSession())
+
+    await waitFor(() => {
+      expect(result.current.isSyncing).toBe(false)
+    })
+
+    expect(mockSignOut).toHaveBeenCalledTimes(1)
+    expect(mockAddToast).toHaveBeenCalledTimes(1)
+    expect(mockAddToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        description: 'Invalid token',
+        title: 'Authentication Failed',
+      })
+    )
+  })
+
+  it('handles syncSession rejection gracefully', async () => {
+    mockSyncSession.mockRejectedValueOnce(new Error('GraphQL error'))
+
+    const { result } = renderHook(() => useDjangoSession())
+
+    await waitFor(() => {
+      expect(result.current.isSyncing).toBe(false)
+    })
+
+    expect(mockAddToast).toHaveBeenCalledWith({
+      color: 'danger',
+      description: 'Failed to sign in with GitHub',
+      shouldShowTimeoutProgress: true,
+      timeout: 4000,
+      title: 'Authentication Failed',
+      variant: 'bordered',
+    })
+  })
+
+  it('prevents duplicate concurrent syncSession calls across re-renders', async () => {
+    const syncDeferred = createDeferred<{
+      data: { githubAuth: { ok: boolean; user: { isOwaspStaff: boolean } } }
+    }>()
+    mockSyncSession.mockReturnValue(syncDeferred.promise)
+
+    const { rerender, result } = renderHook(() => useDjangoSession())
+
+    expect(mockSyncSession).toHaveBeenCalledTimes(1)
+
+    // Simulate dependency changes (new session and update references) while sync is still in flight.
+    const nextUpdate = jest.fn().mockResolvedValue(undefined)
+    mockUseSession.mockReturnValue({
+      data: {
+        accessToken: 'gh-token-123',
+        expires: '2099-01-01T00:00:00.000Z',
+        user: { name: 'Test User', email: 'test@example.com', login: 'testuser' },
+      },
+      status: 'authenticated',
+      update: nextUpdate,
+    })
+
+    rerender()
+
+    expect(mockSyncSession).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      syncDeferred.resolve({
+        data: { githubAuth: { ok: true, user: { isOwaspStaff: false } } },
+      })
+      await syncDeferred.promise
+    })
+
+    await waitFor(() => {
+      expect(result.current.isSyncing).toBe(false)
+    })
+    expect(mockSyncSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('syncs a newer accessToken if it changes while an earlier sync is in flight', async () => {
+    const firstSync = createDeferred<{
+      data: { githubAuth: { ok: boolean; user: { isOwaspStaff: boolean } } }
+    }>()
+    const secondSync = createDeferred<{
+      data: { githubAuth: { ok: boolean; user: { isOwaspStaff: boolean } } }
+    }>()
+    mockSyncSession.mockReturnValueOnce(firstSync.promise).mockReturnValueOnce(secondSync.promise)
+
+    const { rerender, result } = renderHook(() => useDjangoSession())
+
+    expect(mockSyncSession).toHaveBeenCalledTimes(1)
+    expect(mockSyncSession).toHaveBeenLastCalledWith({
+      variables: { accessToken: 'gh-token-123' },
+    })
+
+    // Access token rotates before the first sync finishes.
+    mockUseSession.mockReturnValue({
+      data: {
+        accessToken: 'gh-token-456',
+        expires: '2099-01-01T00:00:00.000Z',
+        user: { name: 'Test User', email: 'test@example.com', login: 'testuser' },
+      },
+      status: 'authenticated',
+      update: mockUpdate,
+    })
+
+    rerender()
+
+    expect(mockSyncSession).toHaveBeenCalledTimes(2)
+    expect(mockSyncSession).toHaveBeenLastCalledWith({
+      variables: { accessToken: 'gh-token-456' },
+    })
+
+    // Stale first sync resolves — must be ignored and must not clear isSyncing for the second sync.
+    await act(async () => {
+      firstSync.resolve({
+        data: { githubAuth: { ok: true, user: { isOwaspStaff: false } } },
+      })
+      await firstSync.promise
+    })
+
+    expect(mockUpdate).not.toHaveBeenCalled()
+    expect(sessionStorage.getItem(SYNC_STATUS_KEY)).toBeNull()
+    expect(result.current.isSyncing).toBe(true)
+
+    // Second sync resolves — updates session and marks synced.
+    await act(async () => {
+      secondSync.resolve({
+        data: { githubAuth: { ok: true, user: { isOwaspStaff: true } } },
+      })
+      await secondSync.promise
+    })
+
+    await waitFor(() => {
+      expect(result.current.isSyncing).toBe(false)
+    })
+    expect(mockUpdate).toHaveBeenCalledTimes(1)
+    expect(mockUpdate).toHaveBeenCalledWith({
+      user: {
+        name: 'Test User',
+        email: 'test@example.com',
+        login: 'testuser',
+        isOwaspStaff: true,
+      },
+    })
+    expect(sessionStorage.getItem(SYNC_STATUS_KEY)).toBe('true')
+  })
+
+  it('does not update state if unmounted while syncSession is in flight', async () => {
+    const syncDeferred = createDeferred<{
+      data: { githubAuth: { ok: boolean; user: { isOwaspStaff: boolean } } }
+    }>()
+    mockSyncSession.mockReturnValueOnce(syncDeferred.promise)
+
+    const { unmount } = renderHook(() => useDjangoSession())
+
+    expect(mockSyncSession).toHaveBeenCalledTimes(1)
+    unmount()
+
+    await act(async () => {
+      syncDeferred.resolve({
+        data: { githubAuth: { ok: true, user: { isOwaspStaff: false } } },
+      })
+      await syncDeferred.promise
+    })
+
+    expect(mockUpdate).toHaveBeenCalledTimes(1)
+  })
+})
