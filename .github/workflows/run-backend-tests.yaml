@@ -14,6 +14,19 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-26.04-arm
+    services:
+      db:
+        image: pgvector/pgvector:pg16@sha256:00ba258a66dac104fd5171074a0084462a64a1369d8513f3d0a634e2f24d15bc
+        env:
+          POSTGRES_DB: nest_unit
+          POSTGRES_PASSWORD: unit-test
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -U postgres -d nest_unit"
+          --health-interval=5s
+          --health-retries=5
+          --health-timeout=5s
+        ports:
+          - 5432/tcp
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -24,7 +37,14 @@ jobs:
         uses: ./.github/actions/install-backend-dependencies
 
       - name: Run backend tests
-        run: set -a && source .env.unit-tests && set +a && poetry run pytest tests/unit
+        env:
+          TEST_DATABASE_PORT: ${{ job.services.db.ports['5432'] }}
+        run: |
+          set -a
+          source .env.unit-tests
+          set +a
+          DJANGO_DB_HOST=127.0.0.1 DJANGO_DB_PORT="$TEST_DATABASE_PORT" \
+            DJANGO_DB_NAME=nest_unit DJANGO_DB_USER=postgres poetry run pytest tests/unit
         working-directory: backend
 
       - name: Upload coverage artifact

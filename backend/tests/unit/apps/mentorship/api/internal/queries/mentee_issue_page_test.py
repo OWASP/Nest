@@ -118,6 +118,9 @@ def test_profile_can_reach_the_oldest_overdue_assignment() -> None:
     assert [row["issue"]["number"] for row in second["items"]] == list(range(31, 11, -1))
     third, _ = fetch(offset=40)
     assert [row["issue"]["number"] for row in third["items"]] == list(range(11, 0, -1))
+    open_page, _ = fetch(status="OPEN")
+    assert open_page["matchingCount"] == 1
+    assert [row["issue"]["number"] for row in open_page["items"]] == [1]
     overdue, _ = fetch(status="OPEN", deadline="OVERDUE")
     assert overdue["matchingCount"] == 1
     assert [row["issue"]["number"] for row in overdue["items"]] == [1]
