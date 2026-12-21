@@ -5,6 +5,7 @@ import upperFirst from 'lodash/upperFirst'
 import millify from 'millify'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
+import { handleAppError } from 'app/global-error'
 import type { IconType } from 'react-icons'
 import { FaCalendarAlt, FaMapMarkerAlt } from 'react-icons/fa'
 import {
@@ -88,7 +89,7 @@ export default function Home() {
       )
       setGeoLocData(data.hits)
     }
-    fetchData()
+    fetchData().catch(handleAppError)
   }, [])
 
   if (isLoading || !graphQLData || !geoLocData) {
