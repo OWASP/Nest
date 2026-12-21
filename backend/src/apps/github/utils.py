@@ -68,6 +68,8 @@ def check_funding_policy_compliance(platform: str, target: str | None) -> bool:
 def get_repository_file_content(url: str, *, timeout: float | None = 30) -> str:
     """Get the content of a file from a repository.
 
+    Follow redirects and return content only if the final response is 2xx.
+
     Args:
         url (str): The URL of the file.
         timeout (float, optional): The request timeout in seconds.
