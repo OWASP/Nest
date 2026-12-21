@@ -29,7 +29,8 @@ export default function CalendarButton(props: Readonly<CalendarButtonProps>) {
       url = await getIcsFileUrl(event)
       link = document.createElement('a')
       link.href = url
-      link.setAttribute('download', `${slugify(safeTitle)}.ics`)
+      const filename = slugify(safeTitle) || 'event'
+      link.setAttribute('download', `${filename}.ics`)
       document.body.appendChild(link)
       link.click()
       addToast({

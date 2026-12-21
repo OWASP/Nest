@@ -120,6 +120,31 @@ describe('CalendarButton', () => {
       expect(addToast).toHaveBeenCalledTimes(1)
     })
 
+    it.each(['東京ミートアップ', '🔒', '!!!', '   '])(
+      'falls back to event.ics when slugified title is empty (%j)',
+      async (title) => {
+        render(<CalendarButton event={{ ...mockEvent, title }} />)
+        const button = screen.getByRole('button')
+
+        fireEvent.click(button)
+
+        await waitFor(() => {
+          expect(getIcsFileUrl).toHaveBeenCalledWith({ ...mockEvent, title })
+        })
+
+        const createdLink = createSpy.mock.results.find(
+          (call) => call.value instanceof HTMLAnchorElement && call.value.href === mockUrl
+        )?.value
+
+        expect(createdLink).toBeDefined()
+        expect(createdLink.download).toBe('event.ics')
+
+        await waitFor(() => {
+          expect(button).not.toBeDisabled()
+        })
+      }
+    )
+
     it('handles errors gracefully when generation fails', async () => {
       const consoleSpy = jest.spyOn(console, 'warn').mockImplementation(() => {})
       const errorMock = new Error('Failed to generate')
