@@ -13,3 +13,10 @@ export const sortOptionsProject = [
   { label: 'Name', key: 'name' },
   { label: 'Stars', key: 'stars_count' },
 ]
+
+export const sortOptionsProgram = [
+  { label: 'Relevancy', key: 'default' },
+  { label: 'End Date', key: 'ended_at' },
+  { label: 'Name', key: 'name' },
+  { label: 'Start Date', key: 'started_at' },
+]
