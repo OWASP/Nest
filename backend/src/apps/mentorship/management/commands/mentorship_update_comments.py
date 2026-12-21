@@ -58,11 +58,7 @@ class Command(BaseCommand):
             module (Module): The module instance to process.
 
         """
-        relevant_issues = (
-            module.issues.filter(state=Issue.IssueState.OPEN)
-            .prefetch_related("assignees")
-            .distinct()
-        )
+        relevant_issues = module.issues.filter(state=Issue.IssueState.OPEN).distinct()
 
         if not relevant_issues.exists():
             self.stdout.write(
@@ -91,7 +87,7 @@ class Command(BaseCommand):
         """
         existing_interests = IssueUserInterest.objects.filter(module=module, issue=issue)
         existing_user_ids = set(existing_interests.values_list("user_id", flat=True))
-        assigned_user_ids = {user.id for user in issue.assignees.all()}
+        assigned_user_ids = set(issue.assignees.values_list("id", flat=True))
 
         all_comments = (
             issue.comments.select_related("author")

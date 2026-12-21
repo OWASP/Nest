@@ -59,9 +59,7 @@ class TestHandleCommand:
 def mock_module():
     m = MagicMock()
     m.name = "Test Module"
-    m.issues.filter.return_value.prefetch_related.return_value.distinct.return_value = make_qs(
-        [], exist=False
-    )
+    m.issues.filter.return_value.distinct.return_value = make_qs([], exist=False)
     return m
 
 
@@ -74,7 +72,7 @@ def mock_issue():
     issue.comments.select_related.return_value.filter.return_value.order_by.return_value = (
         empty_comments_qs
     )
-    issue.assignees.all.return_value = []
+    issue.assignees.values_list.return_value = []
     return issue
 
 
@@ -122,13 +120,9 @@ class TestProcessModule:
         self, mock_get_gh, mock_sync_issue_comments, command, mock_module
     ):
         """Test process_module when module has no linked open issues."""
-        prefetched = mock_module.issues.filter.return_value.prefetch_related.return_value
-        prefetched.distinct.return_value = make_qs([], exist=False)
+        mock_module.issues.filter.return_value.distinct.return_value = make_qs([], exist=False)
         command.process_module(mock_module)
         mock_module.issues.filter.assert_called_once_with(state=Issue.IssueState.OPEN)
-        mock_module.issues.filter.return_value.prefetch_related.assert_called_once_with(
-            "assignees"
-        )
         mock_get_gh.assert_not_called()
         mock_sync_issue_comments.assert_not_called()
         command.stdout.write.assert_any_call("Skipping. Module 'Test Module' has no open issues.")
@@ -154,16 +148,12 @@ class TestProcessModule:
         mock_issue.number = 123
 
         issues_qs = make_qs([mock_issue], exist=True)
-        prefetched = mock_module.issues.filter.return_value.prefetch_related.return_value
-        prefetched.distinct.return_value = issues_qs
+        mock_module.issues.filter.return_value.distinct.return_value = issues_qs
 
         command.process_module(mock_module)
 
         mock_module.issues.filter.assert_called_once_with(state=Issue.IssueState.OPEN)
-        mock_module.issues.filter.return_value.prefetch_related.assert_called_once_with(
-            "assignees"
-        )
-        prefetched.distinct.assert_called_once()
+        mock_module.issues.filter.return_value.distinct.assert_called_once()
         mock_issue_cls.objects.filter.assert_not_called()
         mock_sync_issue_comments.assert_called_once_with(
             mock_get_github_client.return_value, mock_issue
@@ -394,14 +384,14 @@ class TestProcessIssueInterests:
         comments_chain = mock_issue.comments.select_related.return_value.filter.return_value
         comments_chain.order_by.return_value = comments_qs
 
-        mock_issue.assignees.all.return_value = [user1]
+        mock_issue.assignees.values_list.return_value = [1]
         mock_issue_user_interest.objects.filter.return_value.values_list.return_value = []
         mock_issue_user_interest.side_effect = SimpleNamespace
         mock_issue_user_interest.objects.bulk_create = MagicMock()
 
         command.process_issue_interests(mock_issue, mock_module)
 
-        mock_issue.assignees.all.assert_called_once()
+        mock_issue.assignees.values_list.assert_called_once_with("id", flat=True)
         created_interests = mock_issue_user_interest.objects.bulk_create.call_args[0][0]
         assert [interest.user for interest in created_interests] == [user2]
         mock_issue_user_interest.objects.filter.return_value.delete.assert_not_called()
@@ -419,7 +409,7 @@ class TestProcessIssueInterests:
         comments_chain = mock_issue.comments.select_related.return_value.filter.return_value
         comments_chain.order_by.return_value = comments_qs
 
-        mock_issue.assignees.all.return_value = [user1]
+        mock_issue.assignees.values_list.return_value = [1]
         mock_issue_user_interest.objects.filter.return_value.values_list.return_value = [1]
         mock_issue_user_interest.objects.filter.return_value.delete.return_value = (1, {})
         mock_issue_user_interest.objects.bulk_create = MagicMock()
@@ -443,7 +433,7 @@ class TestProcessIssueInterests:
         existing_qs.values_list.return_value = [1]
         existing_qs.filter.return_value.select_related.return_value = [stale_interest]
         existing_qs.delete.return_value = (1, {})
-        mock_issue.assignees.all.return_value = [user1]
+        mock_issue.assignees.values_list.return_value = [1]
         mock_issue_user_interest.objects.bulk_create = MagicMock()
 
         command.process_issue_interests(mock_issue, mock_module)
