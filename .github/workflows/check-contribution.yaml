@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-26.04-arm
     steps:
       - name: Check contribution requirements
-        uses: arkid15r/check-contribution-action@ca02746b16165c953f10a0de1d76561a973c8df5  # v0.1.10
+        uses: arkid15r/check-contribution-action@ddb1c69c216514e1bbc365303d104142b7bc6197  # v0.1.11
         with:
           check_for: commit_sign_off, commit_signature, issue_assignee, issue_reference
           close_on: commit_sign_off, commit_signature, issue_assignee, issue_reference

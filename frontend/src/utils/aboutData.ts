@@ -233,9 +233,9 @@ export const technologies = [
   {
     section: 'Tools',
     tools: {
-      terraform: {
-        icon: '/images/icons/terraform.svg',
-        url: 'https://www.terraform.io/',
+      openTofu: {
+        icon: '/images/icons/opentofu.svg',
+        url: 'https://opentofu.org/',
       },
       gitHub: {
         icon: '/images/icons/github.svg',

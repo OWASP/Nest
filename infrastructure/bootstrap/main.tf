@@ -1,5 +1,5 @@
 terraform {
-  required_version = "~> 1.17.0"
+  required_version = "~> 1.13.0"
 
   required_providers {
     aws = {
@@ -15,6 +15,8 @@ locals {
     ManagedBy   = "Terraform"
     Project     = var.project_name
   }
+
+  github_oidc_host = "token.actions.githubusercontent.com"
 
   # IAM managed policy size limit in characters
   iam_policy_size_limit = 6144
@@ -637,20 +639,37 @@ resource "aws_iam_role" "terraform" {
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
-      {
-        Action = ["sts:AssumeRole"]
-        Condition = {
-          StringEquals = {
-            "sts:ExternalId" = var.aws_role_external_id
+    Statement = concat(
+      [
+        {
+          Action = ["sts:AssumeRole"]
+          Condition = {
+            StringEquals = {
+              "sts:ExternalId" = var.aws_role_external_id
+            }
           }
-        }
-        Effect = "Allow"
-        Principal = {
-          AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:user/${var.project_name}-${var.environment}"
-        }
-      },
-    ]
+          Effect = "Allow"
+          Principal = {
+            AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:user/${var.project_name}-${var.environment}"
+          }
+        },
+      ],
+      var.github_oidc_enabled ? [
+        {
+          Action = ["sts:AssumeRoleWithWebIdentity"]
+          Condition = {
+            StringEquals = {
+              "${local.github_oidc_host}:aud" = "sts.amazonaws.com"
+              "${local.github_oidc_host}:sub" = "repo:${var.github_repository}:environment:${var.environment}"
+            }
+          }
+          Effect = "Allow"
+          Principal = {
+            Federated = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/${local.github_oidc_host}"
+          }
+        },
+      ] : []
+    )
   })
 }
 

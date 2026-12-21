@@ -87,7 +87,7 @@ Use the following inline permissions for the `nest-bootstrap` IAM User:
 
 | Name | Version |
 | ---- | ------- |
-| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | ~> 1.17.0 |
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | ~> 1.13.0 |
 | <a name="requirement_aws"></a> [aws](#requirement\_aws) | ~> 6.73.0 |
 
 ## Providers
@@ -122,7 +122,9 @@ No modules.
 | ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_aws_region"></a> [aws\_region](#input\_aws\_region) | The AWS region to deploy resources in. | `string` | `"us-east-2"` | no |
 | <a name="input_aws_role_external_id"></a> [aws\_role\_external\_id](#input\_aws\_role\_external\_id) | The external ID for role assumption. | `string` | n/a | yes |
-| <a name="input_environment"></a> [environment](#input\_environment) | The environment to create Terraform roles for. | `string` | n/a | yes |
+| <a name="input_environment"></a> [environment](#input\_environment) | The environment to create OpenTofu roles for. | `string` | n/a | yes |
+| <a name="input_github_oidc_enabled"></a> [github\_oidc\_enabled](#input\_github\_oidc\_enabled) | Whether GitHub Actions may assume the OpenTofu role through OIDC. Requires the account's GitHub OIDC provider. | `bool` | `false` | no |
+| <a name="input_github_repository"></a> [github\_repository](#input\_github\_repository) | The GitHub repository (owner/name) whose workflows may assume the OpenTofu role through OIDC. | `string` | `"OWASP/Nest"` | no |
 | <a name="input_project_name"></a> [project\_name](#input\_project\_name) | The name of the project. | `string` | `"nest"` | no |
 | <a name="input_shared_data_bucket_name"></a> [shared\_data\_bucket\_name](#input\_shared\_data\_bucket\_name) | Global S3 bucket for shared public data (e.g. nest.dump) | `string` | `"owasp-nest-shared-data"` | no |
 
@@ -130,5 +132,5 @@ No modules.
 
 | Name | Description |
 | ---- | ----------- |
-| <a name="output_terraform_role_arn"></a> [terraform\_role\_arn](#output\_terraform\_role\_arn) | The ARN of the Terraform IAM role. |
+| <a name="output_terraform_role_arn"></a> [terraform\_role\_arn](#output\_terraform\_role\_arn) | The ARN of the OpenTofu IAM role. |
 <!-- END_TF_DOCS -->
