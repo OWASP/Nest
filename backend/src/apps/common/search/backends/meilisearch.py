@@ -119,14 +119,14 @@ class MeilisearchSearchBackend(SearchBackend):
                 # or an index that does not exist yet, is the caller's problem. It keeps
                 # the engine's status code so the view can answer 4xx instead of 500.
                 try:
-                    error = response.json()
+                    body = response.json()
                 except ValueError:
-                    error = {}
+                    body = {}
 
                 raise SearchBackendRequestError(
                     message,
                     status_code=response.status_code,
-                    code=error.get("code") if isinstance(error, dict) else None,
+                    code=body.get("code") if isinstance(body, dict) else None,
                 )
 
             raise SearchBackendError(message)
