@@ -127,6 +127,7 @@ jobs:
                 return;
               }
 
+              let snapshot = current;
               const label = findStaleLabel(current);
               if (label) {
                 const events = await github.paginate(github.rest.issues.listEvents, {
@@ -158,6 +159,7 @@ jobs:
                 if (latest.state !== 'open' || latest.locked || !findStaleLabel(latest)) {
                   return;
                 }
+                snapshot = latest;
                 if (newComment || Date.parse(latest.updated_at) > lastBotUpdate) {
                   try {
                     await write(github.rest.issues.removeLabel, { ...issue, name: label });
@@ -188,8 +190,13 @@ jobs:
 
               let warning;
               if (pull) {
+                const recipients = await pullRequestRecipients(current);
+                const { data: fresh } = await getItem();
+                if (fresh.state !== 'open' || fresh.locked || fresh.updated_at !== snapshot.updated_at) {
+                  return;
+                }
                 warning = [
-                  await pullRequestRecipients(current),
+                  recipients,
                   `This pull request has had no activity for ${staleAfterDays} days.`,
                   'Please share an update or let us know what is needed to move it forward. The stale label will be removed when activity resumes.',
                 ];
