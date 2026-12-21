@@ -104,8 +104,13 @@ class IssueNode(strawberry.relay.Node):
         if mapping is not None:
             return mapping.get(root.pk)
 
+        current_module = getattr(info.context, "current_module", None)
+        if current_module is None:
+            return None
+
         return (
             Task.objects.filter(
+                module=current_module,
                 issue=root,
                 deadline_at__isnull=False,
             )
