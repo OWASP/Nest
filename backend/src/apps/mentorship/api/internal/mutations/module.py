@@ -251,15 +251,10 @@ class ModuleMutation:
         if module is None:
             raise ObjectDoesNotExist(MODULE_NOT_FOUND_MSG)
 
-        is_admin = module.program and module.program.has_admin(user)
         is_mentor = module.has_mentor(user)
         is_mentee = module.has_mentee(user)
 
-        if (
-            not is_admin
-            and not is_mentor
-            and not (is_mentee and module.mentee_can_manage_deadlines)
-        ):
+        if not is_mentor and not (is_mentee and module.mentee_can_manage_deadlines):
             raise PermissionDenied(NOT_MENTOR_SET_DEADLINE_MSG)
 
         issue = (
@@ -275,7 +270,7 @@ class ModuleMutation:
         if not assignees.exists():
             raise ValidationError(message="Cannot set deadline: issue has no assignees.")
 
-        if is_mentee and not is_mentor and not is_admin:
+        if is_mentee and not is_mentor:
             github_user = getattr(user, "github_user", None)
             # Check membership and count against the same loaded assignee list that the
             # loop below updates, so a concurrent assignment can't split the two reads.

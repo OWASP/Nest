@@ -783,6 +783,29 @@ class TestModuleMutationSetTaskDeadline:
                 deadline_at=datetime(2025, 12, 1, tzinfo=UTC),
             )
 
+    @patch("apps.mentorship.api.internal.mutations.module.Module")
+    def test_set_deadline_admin_not_mentor_denied(self, mock_module):
+        """Test PermissionDenied when program admin is not a module mentor."""
+        user = MagicMock()
+        info = self._make_info(user)
+        mock_mod = MagicMock()
+        mock_module.objects.select_related.return_value.filter.return_value.first.return_value = (
+            mock_mod
+        )
+        mock_mod.has_mentor.return_value = False
+        mock_mod.has_mentee.return_value = False
+        mock_mod.program.has_admin.return_value = True
+
+        mutation = ModuleMutation()
+        with pytest.raises(PermissionDenied, match="Only mentors of this module can set"):
+            mutation.set_task_deadline(
+                info,
+                module_key="mod-1",
+                program_key="prog-1",
+                issue_id=GlobalID("IssueNode", "1"),
+                deadline_at=datetime(2025, 12, 1, tzinfo=UTC),
+            )
+
     @patch("apps.mentorship.api.internal.mutations.module.Mentor")
     @patch("apps.mentorship.api.internal.mutations.module.Module")
     def test_set_deadline_issue_not_found(self, mock_module, mock_mentor):

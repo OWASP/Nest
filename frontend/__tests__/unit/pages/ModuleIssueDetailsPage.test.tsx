@@ -1065,7 +1065,7 @@ describe('Mentee deadline management', () => {
     })
     expect(screen.getByRole('button', { name: /No deadline set/i })).toBeDisabled()
     expect(
-      screen.getByText(/only a mentor or program admin can change its deadline/i)
+      screen.getByText(/only a mentor can change its deadline/i)
     ).toBeInTheDocument()
   })
 
@@ -1078,7 +1078,7 @@ describe('Mentee deadline management', () => {
       expect(screen.getByText('Solo Deadline Issue')).toBeInTheDocument()
     })
     expect(
-      screen.queryByText(/only a mentor or program admin can change its deadline/i)
+      screen.queryByText(/only a mentor can change its deadline/i)
     ).not.toBeInTheDocument()
   })
 
@@ -1412,5 +1412,22 @@ describe('Mentee issue status badges', () => {
     render(<ModuleIssueDetailsPage />)
     await waitFor(() => expect(screen.getByText('Status Issue')).toBeInTheDocument())
     expect(screen.getAllByText('Closed')[0]).toBeInTheDocument()
+  })
+
+  it('disables issue management actions for non-mentor program admins', async () => {
+    setupQueryMock(
+      menteeIssueView(
+        { title: 'Admin Read Only Issue' },
+        {
+          userRole: 'admin',
+          interestedUsers: [{ id: 'user2', login: 'user2', avatarUrl: '' }],
+        }
+      )
+    )
+    render(<ModuleIssueDetailsPage />)
+    await waitFor(() => expect(screen.getByText('Admin Read Only Issue')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /No deadline set/i })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /Unassign/i })).not.toBeInTheDocument()
+    expect(screen.queryByText('Interested Users')).not.toBeInTheDocument()
   })
 })
