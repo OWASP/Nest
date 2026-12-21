@@ -141,7 +141,7 @@ const ModuleIssueDetailsPage = () => {
   }
 
   const mentorshipModule = data?.managementModule
-  const isMentee = mentorshipModule?.userRole === 'mentee'
+  const isMentee = Boolean(mentorshipModule?.isMentee ?? mentorshipModule?.userRole === 'mentee')
   const isMentor = Boolean(mentorshipModule?.isMentor ?? mentorshipModule?.userRole === 'mentor')
   const issue = mentorshipModule?.issueById
   const taskDeadline = (mentorshipModule?.taskDeadline as string | undefined) ?? null

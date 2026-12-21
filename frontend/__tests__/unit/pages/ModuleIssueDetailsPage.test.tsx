@@ -1446,4 +1446,24 @@ describe('Mentee issue status badges', () => {
     expect(screen.getByRole('button', { name: /Unassign @mentee1/i })).toBeInTheDocument()
     expect(screen.getByText('Interested Users')).toBeInTheDocument()
   })
+
+  it('preserves mentee deadline editing for dual-role admin and sole-assignee mentee', async () => {
+    setupQueryMock(
+      menteeIssueView(
+        { title: 'Dual Role Admin Mentee Issue' },
+        {
+          isMentee: true,
+          isMentor: false,
+          userRole: 'admin',
+          menteeCanManageDeadlines: true,
+          interestedUsers: [{ id: 'user2', login: 'user2', avatarUrl: '' }],
+        }
+      )
+    )
+    render(<ModuleIssueDetailsPage />)
+    await waitFor(() => expect(screen.getByText('Dual Role Admin Mentee Issue')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /No deadline set/i })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: /Unassign/i })).not.toBeInTheDocument()
+    expect(screen.queryByText('Interested Users')).not.toBeInTheDocument()
+  })
 })

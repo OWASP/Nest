@@ -150,6 +150,12 @@ class TestModuleNodeResolvers:
         assert _call_module_resolver(mock_module_node, "is_mentor", info) is True
         mock_module_node.has_mentor.assert_called_once_with(info.context.request.user)
 
+    def test_module_node_is_mentee(self, mock_module_node):
+        """Test the is_mentee resolver delegates to has_mentee."""
+        info = MagicMock()
+        assert _call_module_resolver(mock_module_node, "is_mentee", info) is False
+        mock_module_node.has_mentee.assert_called_once_with(info.context.request.user)
+
     def test_module_node_mentees(self, mock_module_node):
         """Test the mentees resolver."""
         with patch("apps.github.models.user.User.objects") as mock_user_objects:

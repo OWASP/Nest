@@ -294,6 +294,7 @@ export type IssueNode = Node & {
   /** The Globally Unique ID of this object */
   id: Scalars['ID']['output'];
   interestedUsers: Array<UserNode>;
+  isMentee: Scalars['Boolean']['output'];
   isMentor: Scalars['Boolean']['output'];
   isMerged: Scalars['Boolean']['output'];
   labels: Array<Scalars['String']['output']>;
@@ -391,6 +392,7 @@ export type ModuleNode = {
   experienceLevel: ExperienceLevelEnum;
   id: Scalars['ID']['output'];
   interestedUsers: Array<UserNode>;
+  isMentee: Scalars['Boolean']['output'];
   isMentor: Scalars['Boolean']['output'];
   issueById?: Maybe<IssueNode>;
   issueMentees: Array<UserNode>;
