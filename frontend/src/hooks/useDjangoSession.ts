@@ -9,7 +9,12 @@ const SYNC_STATUS_KEY = 'django_session_synced'
 
 let activeToken: string | null = null
 let inFlightSync: Promise<void> | null = null
+let inFlightToken: string | null = null
 let syncedToken: string | null = null
+
+const isTokenSynced = (token: string): boolean =>
+  Boolean(sessionStorage.getItem(SYNC_STATUS_KEY)) &&
+  (syncedToken === null || syncedToken === token)
 
 export const useDjangoSession: () => {
   isSyncing: boolean
@@ -45,28 +50,26 @@ export const useDjangoSession: () => {
 
     activeToken = accessToken
 
-    const isAlreadySynced =
-      Boolean(sessionStorage.getItem(SYNC_STATUS_KEY)) &&
-      (syncedToken === null || syncedToken === accessToken)
-
-    if (isAlreadySynced) {
+    if (isTokenSynced(accessToken)) {
       return
     }
 
     if (inFlightSync !== null) {
       setIsSyncing(true)
       const pendingSync = inFlightSync
+      const pendingToken = inFlightToken
       void pendingSync.finally(() => {
         if (!isMountedRef.current) {
           return
         }
-        const needsFollowUp =
-          Boolean(activeToken) &&
-          (!sessionStorage.getItem(SYNC_STATUS_KEY) ||
-            (syncedToken !== null && syncedToken !== activeToken))
-        if (needsFollowUp && inFlightSync === null) {
+        const shouldFollowUp =
+          activeToken !== null &&
+          activeToken !== pendingToken &&
+          !isTokenSynced(activeToken) &&
+          inFlightSync === null
+        if (shouldFollowUp) {
           setSyncCycle((cycle) => cycle + 1)
-        } else {
+        } else if (inFlightSync === null) {
           setIsSyncing(false)
         }
       })
@@ -91,13 +94,13 @@ export const useDjangoSession: () => {
 
         const githubAuth = response?.data?.githubAuth
         if (githubAuth?.ok) {
-          await update({
+          const updatedSession = await update({
             user: {
               ...session.user,
               isOwaspStaff: githubAuth.user?.isOwaspStaff,
             },
           })
-          if (activeToken === token) {
+          if (updatedSession && activeToken === token) {
             syncedToken = token
             sessionStorage.setItem(SYNC_STATUS_KEY, 'true')
           }
@@ -131,9 +134,12 @@ export const useDjangoSession: () => {
       } finally {
         if (inFlightSync === syncPromise) {
           inFlightSync = null
+          inFlightToken = null
         }
         if (isMountedRef.current) {
-          if (activeToken && activeToken !== token) {
+          const shouldFollowUp =
+            activeToken !== null && activeToken !== token && !isTokenSynced(activeToken)
+          if (shouldFollowUp) {
             setSyncCycle((cycle) => cycle + 1)
           } else {
             setIsSyncing(false)
@@ -142,7 +148,8 @@ export const useDjangoSession: () => {
       }
     }
 
-    const syncPromise = performSync(accessToken)
+    inFlightToken = accessToken
+    const syncPromise = Promise.resolve().then(() => performSync(accessToken))
     inFlightSync = syncPromise
   }, [status, session, syncSession, update, syncCycle])
 

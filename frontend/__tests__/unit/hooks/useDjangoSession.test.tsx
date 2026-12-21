@@ -42,7 +42,7 @@ describe('useDjangoSession', () => {
     jest.clearAllMocks()
     sessionStorage.clear()
     mockSyncSession = jest.fn()
-    mockUpdate = jest.fn().mockResolvedValue(undefined)
+    mockUpdate = jest.fn().mockResolvedValue({ user: { name: 'Test User' } })
     mockSignOut.mockResolvedValue(undefined)
     mockUseMutation.mockReturnValue([mockSyncSession, { loading: false }])
     mockUseSession.mockReturnValue({
@@ -100,7 +100,7 @@ describe('useDjangoSession', () => {
   })
 
   it('syncs Django session, awaits update before finishing, and stores sync status', async () => {
-    const updateDeferred = createDeferred<void>()
+    const updateDeferred = createDeferred<{ user: { name: string } }>()
     mockUpdate.mockReturnValueOnce(updateDeferred.promise)
     mockSyncSession.mockResolvedValueOnce({
       data: {
@@ -128,7 +128,7 @@ describe('useDjangoSession', () => {
     expect(sessionStorage.getItem(SYNC_STATUS_KEY)).toBeNull()
 
     await act(async () => {
-      updateDeferred.resolve()
+      updateDeferred.resolve({ user: { name: 'Test User' } })
       await updateDeferred.promise
     })
 
@@ -252,10 +252,12 @@ describe('useDjangoSession', () => {
 
     const { rerender, result } = renderHook(() => useDjangoSession())
 
-    expect(mockSyncSession).toHaveBeenCalledTimes(1)
+    await waitFor(() => {
+      expect(mockSyncSession).toHaveBeenCalledTimes(1)
+    })
 
     // Simulate dependency changes (new session and update references) while sync is still in flight.
-    const nextUpdate = jest.fn().mockResolvedValue(undefined)
+    const nextUpdate = jest.fn().mockResolvedValue({ user: { name: 'Test User' } })
     mockUseSession.mockReturnValue({
       data: {
         accessToken: 'gh-token-123',
@@ -283,8 +285,58 @@ describe('useDjangoSession', () => {
     expect(mockSyncSession).toHaveBeenCalledTimes(1)
   })
 
+  it('does not mark session synced when update() resolves to null', async () => {
+    mockSyncSession.mockResolvedValueOnce({
+      data: {
+        githubAuth: {
+          ok: true,
+          user: { isOwaspStaff: true },
+        },
+      },
+    })
+    mockUpdate.mockResolvedValueOnce(null)
+
+    const { result } = renderHook(() => useDjangoSession())
+
+    await waitFor(() => {
+      expect(mockUpdate).toHaveBeenCalledTimes(1)
+    })
+    await waitFor(() => {
+      expect(result.current.isSyncing).toBe(false)
+    })
+
+    expect(sessionStorage.getItem(SYNC_STATUS_KEY)).toBeNull()
+  })
+
+  it('does not retry a failed shared sync from follower instances for the same token', async () => {
+    const syncDeferred = createDeferred<{
+      data: { githubAuth: { ok: boolean; user: { isOwaspStaff: boolean } } }
+    }>()
+    mockSyncSession.mockReturnValueOnce(syncDeferred.promise)
+
+    const first = renderHook(() => useDjangoSession())
+    const second = renderHook(() => useDjangoSession())
+
+    await waitFor(() => {
+      expect(mockSyncSession).toHaveBeenCalledTimes(1)
+    })
+
+    await act(async () => {
+      syncDeferred.reject(new Error('Network error'))
+      await Promise.resolve()
+    })
+
+    await waitFor(() => {
+      expect(first.result.current.isSyncing).toBe(false)
+      expect(second.result.current.isSyncing).toBe(false)
+    })
+
+    expect(mockSyncSession).toHaveBeenCalledTimes(1)
+    expect(mockAddToast).toHaveBeenCalledTimes(1)
+  })
+
   it('preserves active token across loading status during update() without re-syncing', async () => {
-    const updateDeferred = createDeferred<void>()
+    const updateDeferred = createDeferred<{ user: { name: string } }>()
     mockUpdate.mockReturnValueOnce(updateDeferred.promise)
     mockSyncSession.mockResolvedValueOnce({
       data: {
@@ -311,7 +363,7 @@ describe('useDjangoSession', () => {
     expect(result.current.isSyncing).toBe(true)
 
     await act(async () => {
-      updateDeferred.resolve()
+      updateDeferred.resolve({ user: { name: 'Test User' } })
       await updateDeferred.promise
     })
 
@@ -349,7 +401,9 @@ describe('useDjangoSession', () => {
     const first = renderHook(() => useDjangoSession())
     const second = renderHook(() => useDjangoSession())
 
-    expect(mockSyncSession).toHaveBeenCalledTimes(1)
+    await waitFor(() => {
+      expect(mockSyncSession).toHaveBeenCalledTimes(1)
+    })
     expect(first.result.current.isSyncing).toBe(true)
     expect(second.result.current.isSyncing).toBe(true)
 
@@ -379,7 +433,9 @@ describe('useDjangoSession', () => {
 
     const { rerender, result } = renderHook(() => useDjangoSession())
 
-    expect(mockSyncSession).toHaveBeenCalledTimes(1)
+    await waitFor(() => {
+      expect(mockSyncSession).toHaveBeenCalledTimes(1)
+    })
     expect(mockSyncSession).toHaveBeenLastCalledWith({
       variables: { accessToken: 'gh-token-123' },
     })
@@ -460,7 +516,9 @@ describe('useDjangoSession', () => {
     try {
       const { unmount } = renderHook(() => useDjangoSession())
 
-      expect(mockSyncSession).toHaveBeenCalledTimes(1)
+      await waitFor(() => {
+        expect(mockSyncSession).toHaveBeenCalledTimes(1)
+      })
       expect(setIsSyncingSpy).toHaveBeenCalledWith(true)
       setIsSyncingSpy?.mockClear()
 
