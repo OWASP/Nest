@@ -496,6 +496,84 @@ describe('useDjangoSession', () => {
     expect(sessionStorage.getItem(SYNC_STATUS_KEY)).toBe('true')
   })
 
+  it('invalidates previous sync marker when replacement sync starts so returning to A re-syncs A', async () => {
+    const syncB = createDeferred<{
+      data: { githubAuth: { ok: boolean; user: { isOwaspStaff: boolean } } }
+    }>()
+    const resyncA = createDeferred<{
+      data: { githubAuth: { ok: boolean; user: { isOwaspStaff: boolean } } }
+    }>()
+    mockSyncSession
+      .mockResolvedValueOnce({
+        data: { githubAuth: { ok: true, user: { isOwaspStaff: false } } },
+      })
+      .mockReturnValueOnce(syncB.promise)
+      .mockReturnValueOnce(resyncA.promise)
+
+    const { rerender, result } = renderHook(() => useDjangoSession())
+
+    // Token A completes sync and stores marker.
+    await waitFor(() => {
+      expect(sessionStorage.getItem(SYNC_STATUS_KEY)).toBe('true')
+    })
+
+    // Token B starts replacement sync — must invalidate A's old marker immediately.
+    mockUseSession.mockReturnValue({
+      data: {
+        accessToken: 'gh-token-456',
+        expires: '2099-01-01T00:00:00.000Z',
+        user: { name: 'User B', email: 'b@example.com', login: 'second-user' },
+      },
+      status: 'authenticated',
+      update: mockUpdate,
+    })
+    rerender()
+
+    await waitFor(() => {
+      expect(mockSyncSession).toHaveBeenCalledTimes(2)
+    })
+    expect(sessionStorage.getItem(SYNC_STATUS_KEY)).toBeNull()
+
+    // Token A returns before B settles.
+    mockUseSession.mockReturnValue({
+      data: {
+        accessToken: 'gh-token-123',
+        expires: '2099-01-01T00:00:00.000Z',
+        user: { name: 'Test User', email: 'test@example.com', login: 'testuser' },
+      },
+      status: 'authenticated',
+      update: mockUpdate,
+    })
+    rerender()
+
+    // B settles — A must be re-synced rather than trusting the invalidated marker.
+    await act(async () => {
+      syncB.resolve({
+        data: { githubAuth: { ok: true, user: { isOwaspStaff: true } } },
+      })
+      await syncB.promise
+    })
+
+    await waitFor(() => {
+      expect(mockSyncSession).toHaveBeenCalledTimes(3)
+    })
+    expect(mockSyncSession).toHaveBeenLastCalledWith({
+      variables: { accessToken: 'gh-token-123' },
+    })
+
+    await act(async () => {
+      resyncA.resolve({
+        data: { githubAuth: { ok: true, user: { isOwaspStaff: false } } },
+      })
+      await resyncA.promise
+    })
+
+    await waitFor(() => {
+      expect(result.current.isSyncing).toBe(false)
+    })
+    expect(sessionStorage.getItem(SYNC_STATUS_KEY)).toBe('true')
+  })
+
   it('does not call local setIsSyncing after unmount while syncSession is in flight', async () => {
     const syncDeferred = createDeferred<{
       data: { githubAuth: { ok: boolean; user: { isOwaspStaff: boolean } } }

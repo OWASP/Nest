@@ -148,6 +148,8 @@ export const useDjangoSession: () => {
       }
     }
 
+    syncedToken = null
+    sessionStorage.removeItem(SYNC_STATUS_KEY)
     inFlightToken = accessToken
     const syncPromise = Promise.resolve().then(() => performSync(accessToken))
     inFlightSync = syncPromise
