@@ -53,7 +53,7 @@ export const useDjangoSession: () => {
       return
     }
 
-    if (inFlightSync) {
+    if (inFlightSync !== null) {
       setIsSyncing(true)
       const pendingSync = inFlightSync
       void pendingSync.finally(() => {
@@ -64,7 +64,7 @@ export const useDjangoSession: () => {
           Boolean(activeToken) &&
           (!sessionStorage.getItem(SYNC_STATUS_KEY) ||
             (syncedToken !== null && syncedToken !== activeToken))
-        if (needsFollowUp && !inFlightSync) {
+        if (needsFollowUp && inFlightSync === null) {
           setSyncCycle((cycle) => cycle + 1)
         } else {
           setIsSyncing(false)
