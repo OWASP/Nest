@@ -19,7 +19,7 @@ class Command(BaseCommand):
 
     pattern = re.compile(
         r"\b(?:close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)\b:?\s+"
-        r"(?:(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+))?#(?P<number>\d+)",
+        r"(?:(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+))?#(?P<number>\d+)\b",
         re.IGNORECASE,
     )
 
@@ -70,7 +70,7 @@ class Command(BaseCommand):
             new_issues = []
 
             for repository, issue_numbers in issues_by_repository.items():
-                issues = Issue.objects.filter(
+                issues = Issue.objects.select_related("repository__owner").filter(
                     repository=repository,
                     number__in=issue_numbers,
                 )
@@ -87,7 +87,8 @@ class Command(BaseCommand):
                 self.stdout.write(
                     f"Linked PR #{pr.number} ({pr.repository.name}) -> Issues "
                     + ", ".join(
-                        f"{issue.repository.owner.login}/{issue.repository.name}#{issue.number}"
+                        (f"{issue.repository.owner.login}/" if issue.repository.owner else "")
+                        + f"{issue.repository.name}#{issue.number}"
                         for issue in new_issues
                     )
                 )
