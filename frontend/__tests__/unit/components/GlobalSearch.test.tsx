@@ -443,7 +443,10 @@ describe('GlobalSearch', () => {
     jest.useFakeTimers()
     jest.mocked(debounce).mockImplementation(realDebounce as typeof debounce)
     let resolveFirst: (value: { hits: { key: string; name: string }[]; totalPages: number }) => void
-    let resolveSecond: (value: { hits: { key: string; name: string }[]; totalPages: number }) => void
+    let resolveSecond: (value: {
+      hits: { key: string; name: string }[]
+      totalPages: number
+    }) => void
     const firstPromise = new Promise<{ hits: { key: string; name: string }[]; totalPages: number }>(
       (resolve) => {
         resolveFirst = resolve
