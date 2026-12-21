@@ -20,6 +20,7 @@ interface SearchPageLayoutProps {
   filterChildren?: React.ReactNode
   sortChildren?: React.ReactNode
   inlineSort?: boolean
+  showSortWhenEmpty?: boolean
 }
 
 const SearchPageLayout = ({
@@ -36,6 +37,7 @@ const SearchPageLayout = ({
   filterChildren,
   sortChildren,
   inlineSort = false,
+  showSortWhenEmpty = false,
   children,
 }: SearchPageLayoutProps) => {
   const [isFirstLoad, setIsFirstLoad] = useState<boolean>(true)
@@ -129,7 +131,7 @@ const SearchPageLayout = ({
       {isLoaded ? (
         <>
           <div>
-            {!inlineSort && sortChildren && totalPages !== 0 && (
+            {!inlineSort && sortChildren && (totalPages !== 0 || showSortWhenEmpty) && (
               // SearchBar has no vertical padding below md, so the sort row adds its own gap
               <div className="mt-4 flex justify-end md:mt-0" data-testid="sort-below">
                 {sortChildren}
@@ -149,7 +151,7 @@ const SearchPageLayout = ({
         </>
       ) : (
         <>
-          {!inlineSort && sortChildren && (
+          {!inlineSort && sortChildren && (totalPages !== 0 || showSortWhenEmpty) && (
             // Placeholder for the sort row: full width on mobile, left-aligned with the cards on md+
             <div
               className="mt-4 flex w-full md:mt-0 md:max-w-6xl"
