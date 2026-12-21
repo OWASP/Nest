@@ -89,6 +89,19 @@ Follow these steps to set up the infrastructure:
     tofu apply
     ```
 
+1. **GitHub OIDC for CI/CD**:
+
+The CI/CD image and deploy jobs assume the `nest-<environment>-terraform` role with short-lived GitHub OIDC tokens, so no AWS access keys for it are stored in GitHub.
+
+- The state step above creates the account's GitHub OIDC provider.
+- Set `github_oidc_enabled = true` in the bootstrap `terraform.tfvars` (in CI: `aws_oidc_trust_enabled: true` in the environment's `ci-cd-*.yaml`) and apply.
+  The role then also trusts workflow jobs of this repository that run in the matching GitHub environment.
+
+> [!IMPORTANT]
+> For a new environment, apply the bootstrap step with the trust enabled before the first CI/CD run.
+> The image build runs before the bootstrap job and cannot authenticate until the trust exists.
+> Restrict which branches and tags may deploy to the GitHub environment: anything allowed to run there can assume the role.
+
 1. **Setup Main Infrastructure (staging)**:
 
 > [!NOTE]
