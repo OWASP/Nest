@@ -16,9 +16,8 @@ override_data {
 }
 
 variables {
-  aws_role_external_id = "test-external-id"
-  environment          = "staging"
-  project_name         = "nest"
+  environment  = "staging"
+  project_name = "nest"
 }
 
 run "test_resource_names" {
@@ -36,10 +35,31 @@ run "test_resource_names" {
 
   assert {
     condition = alltrue([
-      jsondecode(aws_iam_role.terraform.assume_role_policy).Statement[0].Condition.StringEquals["sts:ExternalId"] == var.aws_role_external_id,
-      strcontains(jsondecode(aws_iam_role.terraform.assume_role_policy).Statement[0].Principal.AWS, "/${var.project_name}-${var.environment}"),
+      length(jsondecode(aws_iam_role.terraform.assume_role_policy).Statement) == 1,
+      jsondecode(aws_iam_role.terraform.assume_role_policy).Statement[0].Action == ["sts:AssumeRoleWithWebIdentity"],
+      jsondecode(aws_iam_role.terraform.assume_role_policy).Statement[0].Principal == { Federated = "arn:aws:iam::160885282306:oidc-provider/token.actions.githubusercontent.com" },
+      jsondecode(aws_iam_role.terraform.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:aud"] == "sts.amazonaws.com",
+      jsondecode(aws_iam_role.terraform.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:OWASP/Nest:environment:${var.environment}",
     ])
-    error_message = "IAM role assume role policy must verify the trusted principal is scoped to the environment and the external ID is correct."
+    error_message = "The role must trust only GitHub OIDC, limited to this repository's matching GitHub environment and the STS audience."
+  }
+}
+
+run "test_role_cannot_change_its_own_identity" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      length(jsondecode(aws_iam_role_policy.self_protection.policy).Statement) == 1,
+      jsondecode(aws_iam_role_policy.self_protection.policy).Statement[0].Effect == "Deny",
+      toset(jsondecode(aws_iam_role_policy.self_protection.policy).Statement[0].NotAction) == toset(["iam:Get*", "iam:List*"]),
+      toset(jsondecode(aws_iam_role_policy.self_protection.policy).Statement[0].Resource) == toset([
+        "arn:aws:iam::160885282306:policy/${var.project_name}-${var.environment}-*-terraform",
+        "arn:aws:iam::160885282306:role/${var.project_name}-${var.environment}-bootstrap",
+        "arn:aws:iam::160885282306:role/${var.project_name}-${var.environment}-terraform",
+      ]),
+    ])
+    error_message = "The OpenTofu role must be denied every non-read IAM action on itself, its policies and the bootstrap role."
   }
 }
 
