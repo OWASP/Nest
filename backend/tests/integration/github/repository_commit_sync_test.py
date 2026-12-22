@@ -64,6 +64,7 @@ def source(mocker):
     mocker.patch("apps.github.common.timezone.now", return_value=END)
     with disable_indexing():
         repository = Repository.objects.create(
+            is_public=True,
             node_id="commit-sync-repository",
             key="commit-sync-test",
             name="commit-sync-test",
@@ -74,6 +75,7 @@ def source(mocker):
         )
         mocker.patch("apps.github.common.Repository.update_data", return_value=repository)
         remote = Mock()
+        remote.visibility = "public"
         remote.name = repository.name
         remote.default_branch = "main"
         remote.compare.return_value.status = "diverged"
@@ -437,6 +439,7 @@ def test_same_sha_in_different_repositories_has_independent_identity(source):
     remote.get_commits.return_value = [commit]
     run_sync(remote, repository)
     fork = Repository.objects.create(
+        is_public=True,
         node_id="fork-repository",
         key="fork",
         name="fork",
@@ -458,6 +461,7 @@ def test_conflicting_repository_identity_does_not_move_existing_commit(source):
     remote.get_commits.return_value = [github_commit("a")]
     run_sync(remote, repository)
     other = Repository.objects.create(
+        is_public=True,
         node_id="other-repository",
         key="other",
         name="other",
@@ -962,6 +966,7 @@ def test_contribution_repository_selection_matches_active_entity_views(
 
     def make_repository(key):
         return Repository.objects.create(
+            is_public=True,
             node_id=f"selection-{key}",
             name=key,
             key=key,
@@ -1229,6 +1234,37 @@ def test_member_selection_excludes_only_future_activity(source, kind):
     assert user.contribution_data == {}
 
 
+def test_snapshot_repair_excludes_stored_contributions_from_non_public_repository(source):
+    _, repository = source
+    user = User.objects.create(
+        node_id="repair-visibility-user",
+        login="repair-visibility-user",
+        created_at=START,
+        updated_at=END,
+    )
+    repository.owner = user
+    repository.is_public = False
+    repository.save(update_fields=("owner", "is_public"))
+    snapshot = MemberSnapshot.objects.create(github_user=user, start_at=START, end_at=END)
+    commit = Commit.objects.create(
+        node_id="repair-non-public-commit",
+        repository=repository,
+        author=user,
+        sha="a" * 40,
+        message="Test",
+        created_at=END,
+    )
+    snapshot.commits.add(commit)
+
+    call_command("owasp_repair_member_snapshots", snapshot.pk)
+
+    snapshot.refresh_from_db()
+    assert not snapshot.commits.exists()
+    assert not snapshot.repository_contributions
+    assert not any(snapshot.contribution_heatmap_data.values())
+    assert Commit.objects.filter(pk=commit.pk).exists()
+
+
 @pytest.mark.parametrize("owner_present", [True, False])
 def test_snapshot_repair_preserves_dates_and_slack_fields(source, owner_present):
     _, repository = source
@@ -1387,6 +1423,7 @@ def test_repair_command_database_selection_batching_and_partial_failure(source, 
     repository.owner = owner
     repository.save()
     second = Repository.objects.create(
+        is_public=True,
         node_id="operator-second",
         name="second",
         key="second",
@@ -1400,7 +1437,8 @@ def test_repair_command_database_selection_batching_and_partial_failure(source, 
     module = "apps.github.management.commands.github_sync_contributions"
     client = mocker.patch(f"{module}.get_github_client").return_value
     client.get_repo.side_effect = lambda path: SimpleNamespace(
-        node_id=repository.node_id if path == repository.path else second.node_id
+        node_id=repository.node_id if path == repository.path else second.node_id,
+        visibility="public",
     )
     commits = mocker.patch(f"{module}.sync_repository_commits")
     issues = mocker.patch(f"{module}.sync_repository_issues")
@@ -1577,6 +1615,7 @@ def test_backfill_continues_after_repository_without_owner(source, mocker):
         updated_at=END,
     )
     healthy = Repository.objects.create(
+        is_public=True,
         node_id="healthy-repository",
         name="healthy-repository",
         owner=user,
@@ -1591,6 +1630,7 @@ def test_backfill_continues_after_repository_without_owner(source, mocker):
         "apps.github.management.commands.github_sync_contributions.get_github_client"
     ).return_value
     client.get_repo.return_value.node_id = healthy.node_id
+    client.get_repo.return_value.visibility = "public"
     collector = mocker.patch(
         "apps.github.management.commands.github_sync_contributions.sync_repository_commits"
     )

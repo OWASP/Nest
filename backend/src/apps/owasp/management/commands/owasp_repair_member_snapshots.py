@@ -34,7 +34,10 @@ class Command(BaseCommand):
                 user = snapshot.github_user
                 commits, pulls, issues = (
                     model.objects.filter(
-                        author=user, created_at__gte=start, created_at__lte=end
+                        author=user,
+                        created_at__gte=start,
+                        created_at__lte=end,
+                        repository__is_public=True,
                     ).select_related("repository__owner")
                     for model in (Commit, PullRequest, Issue)
                 )

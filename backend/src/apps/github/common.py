@@ -494,7 +494,7 @@ def sync_repository(
         user=user,
     )
 
-    if not continue_on_commit_error:
+    if repository.is_public and not continue_on_commit_error:
         sync_repository_commits(gh_repository, repository, end_at=contribution_end)
 
     if not repository.is_archived:
@@ -529,8 +529,10 @@ def sync_repository(
                 except UnknownObjectException:
                     logger.exception("Couldn't get GitHub milestone label %s", milestone.url)
 
-        sync_repository_issues(gh_repository, repository, end_at=contribution_end)
-    sync_repository_pull_requests(gh_repository, repository, end_at=contribution_end)
+        if repository.is_public:
+            sync_repository_issues(gh_repository, repository, end_at=contribution_end)
+    if repository.is_public:
+        sync_repository_pull_requests(gh_repository, repository, end_at=contribution_end)
 
     # GitHub repository releases.
     releases = []
@@ -562,12 +564,12 @@ def sync_repository(
         ]
     )
 
-    if not continue_on_commit_error:
+    if not (repository.is_public and continue_on_commit_error):
         return organization, repository
 
     try:
         sync_repository_commits(gh_repository, repository, end_at=contribution_end)
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - Preserve repository linking on collector failure.
         logger.warning(
             "Dated commit sync incomplete for repository %s (%s); retry contribution sync",
             repository.pk,

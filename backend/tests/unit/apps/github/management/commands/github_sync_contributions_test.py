@@ -13,13 +13,14 @@ from apps.github.management.commands import github_sync_contributions as module
 def setup_command(mocker):
     mocker.patch.object(module, "disable_indexing")
     mocker.patch.object(module.Project.objects, "filter").return_value.first.return_value = None
-    repository = Mock(path="OWASP/Nest", node_id="repository")
+    repository = Mock(path="OWASP/Nest", node_id="repository", is_public=True)
     query = mocker.patch.object(module, "get_contribution_repositories").return_value
     selected = query.select_related.return_value.order_by.return_value
     selected.__getitem__ = Mock(return_value=[repository])
     selected.filter.return_value = selected
     client = mocker.patch.object(module, "get_github_client").return_value
     client.get_repo.return_value.node_id = repository.node_id
+    client.get_repo.return_value.visibility = "public"
     commits = mocker.patch.object(module, "sync_repository_commits")
     issues = mocker.patch.object(module, "sync_repository_issues")
     pulls = mocker.patch.object(module, "sync_repository_pull_requests")
@@ -45,6 +46,19 @@ def test_selected_type_uses_shared_collector_and_closes_client(setup_command):
     issues.assert_not_called()
     pulls.assert_not_called()
     client.close.assert_called_once()
+
+
+@pytest.mark.parametrize("visibility", ["private", "internal", None])
+def test_unconfirmed_public_visibility_skips_all_collectors(setup_command, visibility):
+    command, options, client, commits, issues, pulls = setup_command
+    options["types"] = ["commits", "issues", "pull_requests"]
+    client.get_repo.return_value.visibility = visibility
+
+    command.handle(**options)
+
+    commits.assert_not_called()
+    issues.assert_not_called()
+    pulls.assert_not_called()
 
 
 def test_failure_is_sanitized_and_other_types_continue(setup_command, capsys):

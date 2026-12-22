@@ -49,6 +49,7 @@ class Repository(NodeModel, RepositoryIndexMixin, TimestampedModel):
     size = models.PositiveIntegerField(verbose_name="Size in KB", default=0)
     topics = models.JSONField(verbose_name="Topics", default=list, blank=True)
 
+    is_public = models.BooleanField(verbose_name="Is confirmed public", default=False)
     is_archived = models.BooleanField(verbose_name="Is archived", default=False)
     is_fork = models.BooleanField(verbose_name="Is fork", default=False)
     is_template = models.BooleanField(verbose_name="Is template", default=False)
@@ -243,6 +244,8 @@ class Repository(NodeModel, RepositoryIndexMixin, TimestampedModel):
             value = getattr(gh_repository, gh_field)
             if value is not None:
                 setattr(self, model_field, value)
+
+        self.is_public = gh_repository.visibility == "public"
 
         # Key and OWASP repository flags.
         self.key = self.name.lower()

@@ -35,6 +35,7 @@ def mock_common_deps(mocker):
     mocks["activity_sync"].return_value.__enter__.return_value = timezone.now() - td(days=365)
 
     mock_repository = mocks["Repository"].update_data.return_value
+    mock_repository.is_public = True
     mock_repository.is_archived = False
     mock_repository.track_issues = True
     mock_repository.project.track_issues = True
@@ -108,6 +109,17 @@ class TestSyncRepository:
 
         assert org == mock_common_deps["Organization"].update_data.return_value
         assert repo == mock_common_deps["Repository"].update_data.return_value
+
+    def test_non_public_repository_skips_dated_contribution_collection(
+        self, mock_common_deps, mock_gh_repository, mock_repo
+    ):
+        mock_repo.is_public = False
+
+        sync_repository(mock_gh_repository)
+
+        mock_common_deps["sync_commits"].assert_not_called()
+        mock_gh_repository.get_issues.assert_not_called()
+        mock_gh_repository.get_pulls.assert_not_called()
 
     def test_commit_collection_failure_can_leave_metadata_available_for_linking(
         self, mock_common_deps, mock_gh_repository, mock_repo

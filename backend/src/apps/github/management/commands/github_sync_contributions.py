@@ -111,11 +111,18 @@ class Command(BaseCommand):
                         if remote.node_id != repository.node_id:
                             msg = "Repository identity changed"
                             raise ValueError(msg)  # noqa: TRY301 - report this repository and continue
+                        is_public = remote.visibility == "public"
+                        if repository.is_public != is_public:
+                            repository.is_public = is_public
+                            repository.save(update_fields=("is_public",))
                     except Exception as error:  # noqa: BLE001 - report incomplete imports and continue
                         failures += 1
                         self.stderr.write(
                             f"Repository {repository.pk}: fetch failed ({type(error).__name__})"
                         )
+                        continue
+                    if not is_public:
+                        self.stdout.write(f"Repository {repository.pk}: skipped (not public)")
                         continue
                     for kind in dict.fromkeys(options["types"]):
                         if kind == "issues" and not should_sync_repository_issues(repository):

@@ -388,6 +388,7 @@ class Command(BaseCommand):
         # Fetch and link commits
         commits = Commit.objects.filter(
             author=user,
+            repository__is_public=True,
             created_at__gte=start_at,
             created_at__lte=end_at,
         )
@@ -401,6 +402,7 @@ class Command(BaseCommand):
         # Fetch and link pull requests
         pull_requests = PullRequest.objects.filter(
             author=user,
+            repository__is_public=True,
             created_at__gte=start_at,
             created_at__lte=end_at,
         )
@@ -414,6 +416,7 @@ class Command(BaseCommand):
         # Fetch and link issues
         issues = Issue.objects.filter(
             author=user,
+            repository__is_public=True,
             created_at__gte=start_at,
             created_at__lte=end_at,
         )

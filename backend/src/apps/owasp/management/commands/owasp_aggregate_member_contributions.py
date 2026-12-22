@@ -64,6 +64,7 @@ class Command(BaseCommand):
                 has_commits=Exists(
                     Commit.objects.filter(
                         author_id=OuterRef("pk"),
+                        repository__is_public=True,
                         created_at__gte=start_date,
                         created_at__lte=end_date,
                     )
@@ -71,6 +72,7 @@ class Command(BaseCommand):
                 has_issues=Exists(
                     Issue.objects.filter(
                         author_id=OuterRef("pk"),
+                        repository__is_public=True,
                         created_at__gte=start_date,
                         created_at__lte=end_date,
                     )
@@ -78,6 +80,7 @@ class Command(BaseCommand):
                 has_pull_requests=Exists(
                     PullRequest.objects.filter(
                         author_id=OuterRef("pk"),
+                        repository__is_public=True,
                         created_at__gte=start_date,
                         created_at__lte=end_date,
                     )
@@ -130,6 +133,7 @@ class Command(BaseCommand):
         commits = (
             Commit.objects.filter(
                 author=user,
+                repository__is_public=True,
                 created_at__gte=start_date,
                 created_at__lte=end_date,
             )
@@ -145,6 +149,7 @@ class Command(BaseCommand):
         prs = (
             PullRequest.objects.filter(
                 author=user,
+                repository__is_public=True,
                 created_at__gte=start_date,
                 created_at__lte=end_date,
             )
@@ -160,6 +165,7 @@ class Command(BaseCommand):
         issues = (
             Issue.objects.filter(
                 author=user,
+                repository__is_public=True,
                 created_at__gte=start_date,
                 created_at__lte=end_date,
             )

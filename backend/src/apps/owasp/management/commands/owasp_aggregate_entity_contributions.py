@@ -102,6 +102,7 @@ class Command(BaseCommand):
             ):
                 filters: dict[str, Any] = {
                     "repository_id__in": repository_ids,
+                    "repository__is_public": True,
                     f"{date_field}__gte": start_at,
                     f"{date_field}__lte": end_at,
                 }

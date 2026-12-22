@@ -51,7 +51,7 @@ class TestPullRequestQuery:
         result = PullRequestQuery().recent_pull_requests(login="alice")
 
         assert result == [mock_pull_request]
-        mock_queryset.filter.assert_called_with(author__login="alice")
+        mock_queryset.filter.assert_called_with(repository__is_public=True, author__login="alice")
 
     @patch("apps.github.models.pull_request.PullRequest.objects")
     def test_recent_pull_requests_with_organization(
@@ -64,7 +64,9 @@ class TestPullRequestQuery:
         result = PullRequestQuery().recent_pull_requests(organization="owasp")
 
         assert result == [mock_pull_request]
-        mock_queryset.filter.assert_called_with(repository__organization__login="owasp")
+        mock_queryset.filter.assert_called_with(
+            repository__is_public=True, repository__organization__login="owasp"
+        )
 
     @patch("apps.owasp.models.project.Project.objects")
     @patch("apps.github.models.pull_request.PullRequest.objects")
