@@ -663,8 +663,30 @@ describe('SearchBar Component', () => {
         jest.advanceTimersByTime(750)
       })
 
-      expect(mockOnSearch).not.toHaveBeenCalledWith('project@123')
+      expect(mockOnSearch).not.toHaveBeenCalled()
       expect(localStorage.getItem('recentSearchResults:projects')).toBeNull()
+    })
+
+    it('hides stale results for invalid input and resumes searching after a valid query', () => {
+      const onInvalidQueryChange = jest.fn()
+      render(<SearchBar {...defaultProps} onInvalidQueryChange={onInvalidQueryChange} />)
+      const input = screen.getByPlaceholderText('Search projects...')
+
+      fireEvent.change(input, { target: { value: 'foo@bar' } })
+      expect(onInvalidQueryChange).toHaveBeenLastCalledWith(true)
+
+      act(() => {
+        jest.advanceTimersByTime(750)
+      })
+      expect(mockOnSearch).not.toHaveBeenCalled()
+
+      fireEvent.change(input, { target: { value: 'foobar' } })
+      act(() => {
+        jest.advanceTimersByTime(750)
+      })
+
+      expect(mockOnSearch).toHaveBeenCalledWith('foobar')
+      expect(onInvalidQueryChange).toHaveBeenLastCalledWith(false)
     })
 
     it('hides validation message when input is cleared or becomes valid', () => {

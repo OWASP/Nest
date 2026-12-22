@@ -1,7 +1,31 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import SearchPageLayout from 'components/SearchPageLayout'
 
 describe('<SearchPageLayout />', () => {
+  it('hides old results while the query is invalid and restores them when cleared', async () => {
+    render(
+      <SearchPageLayout
+        isLoaded={true}
+        totalPages={1}
+        currentPage={1}
+        searchQuery=""
+        onSearch={() => {}}
+        onPageChange={() => {}}
+        searchPlaceholder="Search..."
+        indexName="any-index"
+      >
+        <div>Previous results</div>
+      </SearchPageLayout>
+    )
+
+    const input = await screen.findByPlaceholderText('Search...')
+    fireEvent.change(input, { target: { value: 'foo@bar' } })
+    expect(screen.queryByText('Previous results')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(screen.getByText('Previous results')).toBeInTheDocument()
+  })
+
   it('renders SearchBar and loading spinner when not loaded', () => {
     render(
       <SearchPageLayout

@@ -43,6 +43,9 @@ const MyMentorshipPage: React.FC = () => {
   const [totalPages, setTotalPages] = useState(1)
 
   const debounceSearch = useMemo(() => debounce((q) => setDebouncedQuery(q), 400), [])
+  const recentSearchStorageKey = userName
+    ? `${RECENT_SEARCH_STORAGE_KEYS.myPrograms}:${userName}`
+    : undefined
 
   useEffect(() => {
     debounceSearch(searchQuery)
@@ -123,7 +126,7 @@ const MyMentorshipPage: React.FC = () => {
         isLoaded={!loadingPrograms}
         totalPages={totalPages}
         currentPage={page}
-        storageKey={RECENT_SEARCH_STORAGE_KEYS.myPrograms}
+        storageKey={recentSearchStorageKey}
         onPageChange={(p) => {
           setPage(p)
           globalThis.scrollTo({ top: 0, behavior: 'smooth' })
