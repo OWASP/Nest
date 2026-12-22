@@ -36,10 +36,20 @@ Follow these steps to set up the infrastructure:
   > [!NOTE]
   > Optionally change the region: set `aws_region` in a `.tfvars` file.
 
+- Copy the example backend file into your local configuration file:
+
+    ```bash
+    cp terraform.tfbackend.example terraform.tfbackend
+    ```
+
+  > [!NOTE]
+  > - Update `REPLACE_WITH_TF_STATE_BUCKET_NAME` in `terraform.tfbackend` with the name of the stack's own state bucket (`state_bucket_names["meta"]`).
+  > - The stack keeps its own state in a bucket it creates. When that bucket does not exist yet, follow the first-time steps below instead.
+
 - Initialize OpenTofu if needed:
 
     ```bash
-    tofu init
+    tofu init -backend-config=terraform.tfbackend
     ```
 
 - Apply the changes to create the state resources:
@@ -49,8 +59,22 @@ Follow these steps to set up the infrastructure:
     ```
 
   > [!NOTE]
-  > Copy the state bucket names from the output: they are used in the backend files below and in the CI/CD workflow inputs.
+  > Copy the state bucket names from the output: they are used in the backend files and in the CI/CD workflow inputs.
   > It is recommended to not destroy the state resources unless absolutely necessary.
+
+- First-time setup only, when the state buckets do not exist yet:
+
+    ```bash
+    mv backend.tf backend.tf.disabled
+    tofu init
+    tofu apply
+    mv backend.tf.disabled backend.tf
+    tofu init -migrate-state -backend-config=terraform.tfbackend
+    ```
+
+  > [!NOTE]
+  > Before the last command, set the bucket name in `terraform.tfbackend` and add the `S3StateLock` and `KMSStateAccess` statements to the `nest-state` policy.
+  > Delete the local `terraform.tfstate*` files once the migration succeeds.
 
 1. **Bootstrap IAM Role**:
 
