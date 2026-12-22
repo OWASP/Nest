@@ -89,6 +89,34 @@ class OwaspSync:
         return leaders
 
     @staticmethod
+    def links_from_record(record: dict[str, Any], field: str) -> set[str] | None:
+        """Return link URLs from an owasp.org API record.
+
+        Args:
+            record (dict[str, Any]): Project or chapter record.
+            field (str): Field that holds the links.
+
+        Returns:
+            set[str] | None: Link URLs, empty when the record lists no links. None when
+            the field is missing or malformed, or when none of the links has a URL.
+
+        """
+        if field not in record:
+            return None
+
+        links = [] if record[field] is None else record[field]
+        if not isinstance(links, list) or any(not isinstance(item, dict) for item in links):
+            logger.warning("OWASP %s had an unexpected shape", field)
+            return None
+
+        urls = {url for link in links if isinstance(url := link.get("url"), str) and url.strip()}
+        if links and not urls:
+            logger.warning("OWASP %s had no usable URLs", field)
+            return None
+
+        return urls
+
+    @staticmethod
     def email_from_mailto(href: str) -> str | None:
         """Return the address from a mailto link."""
         address = unquote(href.removeprefix("mailto:")).split("?", 1)[0].strip()

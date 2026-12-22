@@ -428,3 +428,25 @@ class TestLeadersFromRecord:
     def test_leaders_from_record(self, record, expected):
         """Test only a missing or malformed leader field is unknown."""
         assert OwaspSync.leaders_from_record(record, "leaders") == expected
+
+
+class TestLinksFromRecord:
+    @pytest.mark.parametrize(
+        ("record", "expected"),
+        [
+            ({}, None),
+            ({"links": 5}, None),
+            ({"links": "https://example.com"}, None),
+            ({"links": ["https://example.com"]}, None),
+            ({"links": [{"url": ["https://example.com"]}, {"url": " "}]}, None),
+            ({"links": None}, set()),
+            ({"links": []}, set()),
+            (
+                {"links": [{"url": "https://example.com"}, {"title": "No URL"}]},
+                {"https://example.com"},
+            ),
+        ],
+    )
+    def test_links_from_record(self, record, expected):
+        """Test only a missing or malformed link field is unknown."""
+        assert OwaspSync.links_from_record(record, "links") == expected

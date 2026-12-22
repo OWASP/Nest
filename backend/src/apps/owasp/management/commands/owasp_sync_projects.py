@@ -243,13 +243,12 @@ class Command(BaseCommand):
 
             project.is_active = record.get("status") == "active"
 
-            # Without the detail record the stored links are kept.
-            related_urls = set() if "project_links" in record else set(project.related_urls or [])
-            for link in record.get("project_links") or []:
-                if isinstance(link, dict):
-                    related_urls.add(link.get("url"))
+            # Stored links are kept when the current ones are unknown.
+            related_urls = OwaspSync.links_from_record(record, "project_links")
+            if related_urls is None:
+                related_urls = set(project.related_urls or [])
             for field in ("documentation_url", "github_url", "project_url", "website_url"):
-                related_urls.add(record.get(field))
+                related_urls.add(record.get(field) or "")
             project.related_urls = sorted(
                 {
                     related_url

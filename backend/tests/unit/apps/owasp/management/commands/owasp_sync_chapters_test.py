@@ -164,6 +164,23 @@ class TestOwaspSyncChapters:
 
     @mock.patch.object(Chapter, "bulk_save", autospec=True)
     @mock.patch("apps.owasp.api_client.requests.get")
+    def test_keeps_stored_links_when_the_record_links_are_malformed(
+        self, mock_get, mock_bulk_save, command, mock_chapter
+    ):
+        """Test malformed links neither stop the sync nor clear the stored links."""
+        mock_get.side_effect = website([chapter_record(social_links=5)])
+        mock_chapter.related_urls = ["https://example.com/existing"]
+
+        with mock.patch.object(Chapter, "objects") as mock_objects:
+            mock_objects.select_related.return_value = [mock_chapter]
+            command.stdout = mock.MagicMock()
+            command.handle(offset=0)
+
+        assert "https://example.com/existing" in mock_chapter.related_urls
+        assert mock_bulk_save.called
+
+    @mock.patch.object(Chapter, "bulk_save", autospec=True)
+    @mock.patch("apps.owasp.api_client.requests.get")
     def test_creates_chapter_with_slug_key(self, mock_get, mock_bulk_save, command):
         """Test a chapter Nest has never seen is stored under the website slug."""
         mock_get.side_effect = website([chapter_record()])

@@ -442,6 +442,7 @@ Release Notes: https://github.com/OWASP/www-project-machine-learning-security-to
         leaders_to_save = call_args[0][1]
 
         assert len(leaders_to_save) == 2  # Updated existing + new leader
+        assert call_args[1] == {"fields": ("member_email", "order")}
 
     @pytest.mark.parametrize(
         ("name", "expected_owasp_name"),

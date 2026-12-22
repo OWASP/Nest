@@ -186,13 +186,12 @@ class Command(BaseCommand):
 
             chapter.is_active = bool(record.get("is_active"))
 
-            # Without the detail record the stored links are kept.
-            related_urls = set() if "social_links" in record else set(chapter.related_urls or [])
-            for link in record.get("social_links") or []:
-                if isinstance(link, dict):
-                    related_urls.add(link.get("url"))
+            # Stored links are kept when the current ones are unknown.
+            related_urls = OwaspSync.links_from_record(record, "social_links")
+            if related_urls is None:
+                related_urls = set(chapter.related_urls or [])
             for field in ("meetup_url", "website_url"):
-                related_urls.add(record.get(field))
+                related_urls.add(record.get(field) or "")
             chapter.related_urls = sorted(
                 {
                     related_url

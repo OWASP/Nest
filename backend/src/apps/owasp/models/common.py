@@ -366,4 +366,5 @@ class RepositoryBasedEntityModel(models.Model):
             )
 
         if leaders:
-            BulkSaveModel.bulk_save(EntityMember, leaders)
+            # Approval and the linked account are managed outside the sync.
+            BulkSaveModel.bulk_save(EntityMember, leaders, fields=("member_email", "order"))

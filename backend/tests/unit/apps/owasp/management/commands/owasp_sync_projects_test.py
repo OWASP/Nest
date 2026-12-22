@@ -151,6 +151,23 @@ class TestOwaspSyncProjects:
 
     @mock.patch.object(Project, "bulk_save", autospec=True)
     @mock.patch("apps.owasp.api_client.requests.get")
+    def test_keeps_stored_links_when_the_record_links_are_malformed(
+        self, mock_get, mock_bulk_save, command, mock_project
+    ):
+        """Test malformed links neither stop the sync nor clear the stored links."""
+        mock_get.side_effect = website([project_record(project_links=5)])
+        mock_project.related_urls = ["https://example.com/existing"]
+
+        with mock.patch.object(Project, "objects") as mock_objects:
+            mock_objects.prefetch_related.return_value = [mock_project]
+            command.stdout = mock.MagicMock()
+            command.handle(offset=0)
+
+        assert "https://example.com/existing" in mock_project.related_urls
+        assert mock_bulk_save.called
+
+    @mock.patch.object(Project, "bulk_save", autospec=True)
+    @mock.patch("apps.owasp.api_client.requests.get")
     def test_stores_empty_level_raw_for_unknown_project_type(
         self, mock_get, mock_bulk_save, command, mock_project
     ):
