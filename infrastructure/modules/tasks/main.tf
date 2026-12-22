@@ -411,16 +411,8 @@ module "mentorship_sync_modules_data" {
 module "migrate_task" {
   source = "./modules/task"
 
-  aws_region = var.aws_region
-  command = [
-    "/bin/sh",
-    "-c",
-    <<-EOT
-    set -e
-    EXEC_MODE=direct make migrate
-    python manage.py github_sync_repository_visibility --unverified-only
-    EOT
-  ]
+  aws_region                   = var.aws_region
+  command                      = ["/bin/sh", "-c", "EXEC_MODE=direct make migrate"]
   common_tags                  = var.common_tags
   container_secrets_refs       = var.container_secrets_refs
   cpu                          = var.migrate_task_cpu

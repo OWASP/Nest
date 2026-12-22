@@ -1273,6 +1273,48 @@ def test_visibility_bootstrap_and_refresh_include_unlinked_stored_repositories(s
     assert not repository.is_public
 
 
+@pytest.mark.parametrize("http_failure", [True, False], ids=["api-failure", "incomplete-response"])
+def test_visibility_bootstrap_resumes_after_an_incomplete_batch(source, mocker, http_failure):
+    _, completed = source
+    completed.is_public = False
+    completed.save(update_fields=("is_public",))
+    pending = Repository.objects.create(
+        node_id="pending-visibility-repository",
+        created_at=START,
+        updated_at=END,
+        pushed_at=END,
+    )
+    path = "apps.github.management.commands.github_sync_repository_visibility"
+    mocker.patch(f"{path}.BATCH_SIZE", 1)
+    client = mocker.patch(f"{path}.get_github_client").return_value
+    request = client.requester.requestJsonAndCheck
+    public_result = ({}, {"data": {"repo0": {"visibility": "PUBLIC"}}})
+    failure = GithubException(503, {}, {}) if http_failure else ({}, {"data": {}})
+    request.side_effect = [public_result, failure]
+    expected_error = GithubException if http_failure else CommandError
+
+    with pytest.raises(expected_error):
+        call_command("github_sync_repository_visibility", unverified_only=True)
+
+    completed.refresh_from_db()
+    pending.refresh_from_db()
+    assert completed.is_public
+    assert completed.visibility_checked_at == END
+    assert not pending.is_public
+    assert pending.visibility_checked_at is None
+    client.close.assert_called_once()
+
+    request.reset_mock(side_effect=True)
+    request.return_value = ({}, {"data": {"repo0": {"visibility": "PRIVATE"}}})
+    call_command("github_sync_repository_visibility", unverified_only=True)
+
+    request.assert_called_once()
+    assert request.call_args.kwargs["input"]["variables"] == {"repo0": pending.node_id}
+    pending.refresh_from_db()
+    assert not pending.is_public
+    assert pending.visibility_checked_at == END
+
+
 def test_stale_public_observation_cannot_override_a_newer_private_observation(source):
     _, repository = source
     stale_repository = Repository.objects.get(pk=repository.pk)
