@@ -94,7 +94,7 @@ const ItemCardList = ({
   const content =
     data && data.length > 0 ? (
       <div
-        className={`grid ${showSingleColumn ? 'grid-cols-1' : 'gap-4 sm:grid-cols-1 md:grid-cols-2'}`}
+        className={`grid ${showSingleColumn ? 'grid-cols-1' : 'grid-cols-1 gap-4 md:grid-cols-2'}`}
       >
         {data.map((item, index) => {
           const getItemKey = (i: ItemCardData, idx: number): string => {
