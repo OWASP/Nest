@@ -3,36 +3,11 @@
 Before the first **staging** CI/CD run you must:
 
 1. **IAM role `nest-staging-terraform` (lifecycle)**
-   - The staging pipeline assumes this role (see the "STSStateManagement" resource below).
-   - For the initial run, manual creation may be required before running the CI/CD deployment pipeline (see [infrastructure/bootstrap/README.md](../bootstrap/README.md)).
+   - The staging pipeline assumes this role through GitHub OIDC; no IAM user or access key is involved.
+   - For the initial run, manual creation is required before running the CI/CD deployment pipeline (see [infrastructure/bootstrap/README.md](../bootstrap/README.md)).
    - Subsequent automated bootstrap runs update the existing role and policies.
 
-2. **Create the `nest-staging` IAM user** and attach the inline permissions documented below. This user is used to assume the `nest-staging-terraform` role.
-
-3. **Ensure backend resources exist** and replace the placeholders in the policy and pipeline configuration:
-   - **AWS_ACCOUNT_ID** — Your AWS account ID (used in the role ARN).
-
-## Inline Permissions
-
-Use the following inline permissions for the `nest-staging` IAM User.
-*Note*: replace the placeholder `AWS_ACCOUNT_ID` with the appropriate value before running the pipeline.
-
-```json
-{
-    "Version": "2012-10-17",
-        "Statement": [
-        {
-            "Sid": "STSStateManagement",
-            "Effect": "Allow",
-            "Action": [
-                "sts:AssumeRole",
-                "sts:TagSession"
-            ],
-            "Resource": "arn:aws:iam::AWS_ACCOUNT_ID:role/nest-staging-terraform"
-        }
-    ]
-}
-```
+2. **Ensure backend resources exist** and set `aws_account_id`, `bootstrap_tf_state_bucket_name` and `tf_state_bucket_name` in the environment's `ci-cd-*.yaml`.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
