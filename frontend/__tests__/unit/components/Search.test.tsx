@@ -569,11 +569,28 @@ describe('SearchBar Component', () => {
       const input = screen.getByPlaceholderText('Search projects...')
       fireEvent.focus(input)
       expect(screen.getByText('Recent:')).toBeInTheDocument()
+      expect(screen.getByText('Recent:').parentElement).not.toHaveClass('absolute')
       expect(screen.getByRole('button', { name: 'zap' })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'juice-shop' })).toBeInTheDocument()
 
       fireEvent.change(input, { target: { value: 'z' } })
       expect(screen.queryByText('Recent:')).not.toBeInTheDocument()
+    })
+
+    it('keeps joined toolbar corners flush while recent searches are open', () => {
+      localStorage.setItem('recentSearchResults:chapters', JSON.stringify(['OWASP']))
+
+      render(
+        <SearchBar
+          {...defaultProps}
+          className="md:rounded-none"
+          storageKey="recentSearchResults:chapters"
+        />
+      )
+      fireEvent.focus(screen.getByPlaceholderText('Search projects...'))
+
+      const dropdownContainer = screen.getByText('Recent:').parentElement?.parentElement
+      expect(dropdownContainer).toHaveClass('rounded-xl', 'md:rounded-none')
     })
 
     it('selects a recent search on click and triggers onSearch immediately', () => {
@@ -640,6 +657,7 @@ describe('SearchBar Component', () => {
           'Only letters, numbers, spaces, hyphens, underscores, and periods are allowed.'
         )
       ).toBeInTheDocument()
+      expect(screen.getByRole('alert')).not.toHaveClass('absolute')
 
       act(() => {
         jest.advanceTimersByTime(750)

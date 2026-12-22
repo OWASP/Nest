@@ -538,6 +538,10 @@ describe('<SearchPageLayout />', () => {
       </SearchPageLayout>
     )
 
+    const toolbar = container.firstElementChild?.firstElementChild
+    expect(toolbar).toHaveClass('md:items-start')
+    expect(container.querySelectorAll('div[class*="md:mt-4"]')).toHaveLength(2)
+
     const filterElements = screen.getAllByText('Filter')
     const sortElements = screen.getAllByText('Sort')
     expect(filterElements.length).toBeGreaterThan(0)
@@ -547,6 +551,26 @@ describe('<SearchPageLayout />', () => {
     const sortWrapper = container.querySelector('div[class*="rounded-l-none"]')
     expect(sortWrapper).toBeInTheDocument()
     expect(sortWrapper).toHaveClass('[&>div>div:first-child]:rounded-l-none')
+  })
+
+  it('keeps standard search page toolbars vertically centered', () => {
+    const { container } = render(
+      <SearchPageLayout
+        isLoaded={true}
+        totalPages={1}
+        currentPage={1}
+        searchQuery=""
+        onSearch={() => {}}
+        onPageChange={() => {}}
+        searchPlaceholder="Search..."
+        indexName="any-index"
+      />
+    )
+
+    const toolbar = container.firstElementChild?.firstElementChild
+    expect(toolbar).toHaveClass('md:items-center')
+    expect(toolbar).not.toHaveClass('md:items-start')
+    expect(container.querySelectorAll('div[class*="md:mt-4"]')).toHaveLength(0)
   })
 
   it('spaces the mobile filter row from search by the same gap as other pages', () => {
@@ -670,7 +694,7 @@ describe('<SearchPageLayout />', () => {
     )
 
     const flexRow = container.querySelector(
-      String.raw`div.flex.w-full.flex-col.md\:flex-row.md\:items-center.md\:justify-center.md\:gap-0`
+      String.raw`div.flex.w-full.flex-col.md\:flex-row.md\:items-start.md\:justify-center.md\:gap-0`
     )
     expect(flexRow).toBeInTheDocument()
   })
@@ -719,8 +743,10 @@ describe('<SearchPageLayout />', () => {
       </SearchPageLayout>
     )
 
-    const filterWrapper = container.querySelector(String.raw`div[class*="[&>div]:rounded-r-none"]`)
-    expect(filterWrapper).toBeInTheDocument()
+    const filterWrappers = container.querySelectorAll(
+      String.raw`div[class*="[&>div]:rounded-r-none"]`
+    )
+    expect(filterWrappers).toHaveLength(2)
   })
 
   it('applies rounded-l-none to sort wrapper when inlineSort is true', () => {
