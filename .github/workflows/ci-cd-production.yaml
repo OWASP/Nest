@@ -31,7 +31,7 @@ jobs:
       availability_zones: '["us-east-2a", "us-east-2b", "us-east-2c"]'
       aws_account_id: '160885282306'
       aws_region: us-east-2
-      bootstrap_tf_state_bucket_name: nest-bootstrap-terraform-state-c97f33a1
+      bootstrap_tf_state_bucket_name: nest-bootstrap-production-terraform-state-c97f33a1
       backend_gid: '1002'
       backend_uid: '1002'
       auto_scaling_cpu_target: 70

@@ -73,7 +73,7 @@ Follow these steps to set up the infrastructure:
     ```
 
   > [!NOTE]
-  > - Update `REPLACE_WITH_TF_STATE_BUCKET_NAME` in `terraform.tfbackend` with the name of the state bucket (`state_bucket_names["bootstrap"]`) created in the state creation step.
+  > - Update `REPLACE_WITH_TF_STATE_BUCKET_NAME` in `terraform.tfbackend` with the name of the environment's bootstrap state bucket (`state_bucket_names["bootstrap-staging"]`) created in the state creation step.
 
 - Initialize OpenTofu if needed:
 

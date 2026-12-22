@@ -1,11 +1,12 @@
 > [!NOTE]
-> A single state bucket is used for bootstrap resources, see [infrastructure/bootstrap/README.md](../bootstrap/README.md).
+> Each environment has two state buckets: `nest-<environment>-terraform-state-*` for the main infrastructure and `nest-bootstrap-<environment>-terraform-state-*` for its bootstrap resources, see [infrastructure/bootstrap/README.md](../bootstrap/README.md).
+> The shared `nest-bootstrap-terraform-state-*` bucket is the former location of the bootstrap state and is no longer used.
 
 Besides the state buckets and their KMS keys, this stack creates what the CI/CD pipeline needs to authenticate without access keys:
 
 - the account's GitHub OIDC provider;
 - a `nest-<environment>-bootstrap` role per environment, assumable only by this repository's workflow jobs running in the matching GitHub environment.
-  It may only manage that environment's `nest-<environment>-terraform` role and policies and its own prefix of the bootstrap state bucket.
+  It may only manage that environment's `nest-<environment>-terraform` role and policies and use that environment's bootstrap state bucket.
 
 ## Inline Permissions
 
@@ -200,5 +201,5 @@ Use the following inline permissions for the `nest-state` IAM User
 | <a name="output_github_oidc_provider_arn"></a> [github\_oidc\_provider\_arn](#output\_github\_oidc\_provider\_arn) | The ARN of the account's GitHub Actions OIDC provider. |
 | <a name="output_kms_key_aliases"></a> [kms\_key\_aliases](#output\_kms\_key\_aliases) | The aliases of the per-environment KMS keys for OpenTofu state encryption. |
 | <a name="output_kms_key_arns"></a> [kms\_key\_arns](#output\_kms\_key\_arns) | The ARNs of the per-environment KMS keys for OpenTofu state encryption. |
-| <a name="output_state_bucket_names"></a> [state\_bucket\_names](#output\_state\_bucket\_names) | The names of the per-environment S3 buckets for OpenTofu state. |
+| <a name="output_state_bucket_names"></a> [state\_bucket\_names](#output\_state\_bucket\_names) | The names of the S3 buckets for OpenTofu state: one per environment, plus `bootstrap-<environment>` for each environment's bootstrap state. |
 <!-- END_TF_DOCS -->

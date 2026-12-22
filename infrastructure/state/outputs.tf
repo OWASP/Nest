@@ -19,6 +19,6 @@ output "kms_key_arns" {
 }
 
 output "state_bucket_names" {
-  description = "The names of the per-environment S3 buckets for OpenTofu state."
+  description = "The names of the S3 buckets for OpenTofu state: one per environment, plus `bootstrap-<environment>` for each environment's bootstrap state."
   value       = { for env, bucket in aws_s3_bucket.state : env => bucket.bucket }
 }

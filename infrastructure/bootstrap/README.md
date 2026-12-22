@@ -30,8 +30,8 @@ Use the following inline permissions for the `nest-bootstrap` IAM User:
     "s3:PutObject"
    ],
    "Resource": [
-    "arn:aws:s3:::nest-bootstrap-terraform-state-*",
-    "arn:aws:s3:::nest-bootstrap-terraform-state-*/*"
+    "arn:aws:s3:::nest-bootstrap-*-terraform-state-*",
+    "arn:aws:s3:::nest-bootstrap-*-terraform-state-*/*"
    ]
   },
   {
