@@ -9,6 +9,8 @@ from apps.github.models.pull_request import PullRequest
 class PullRequestAdmin(admin.ModelAdmin):
     """Admin for PullRequest model."""
 
+    exclude = ("closing_keyword_issues",)
+
     autocomplete_fields = (
         "assignees",
         "author",
