@@ -4,12 +4,6 @@ variable "aws_region" {
   default     = "us-east-2"
 }
 
-variable "aws_role_external_id" {
-  description = "The external ID for role assumption."
-  sensitive   = true
-  type        = string
-}
-
 variable "environment" {
   description = "The environment to create OpenTofu roles for."
   type        = string
@@ -18,12 +12,6 @@ variable "environment" {
     condition     = contains(["staging", "production"], var.environment)
     error_message = "environment must be 'staging' or 'production'."
   }
-}
-
-variable "github_oidc_enabled" {
-  description = "Whether GitHub Actions may assume the OpenTofu role through OIDC. Requires the account's GitHub OIDC provider."
-  type        = bool
-  default     = false
 }
 
 variable "github_repository" {

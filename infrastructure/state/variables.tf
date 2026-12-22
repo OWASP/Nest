@@ -16,6 +16,12 @@ variable "expire_log_days" {
   default     = 90
 }
 
+variable "github_repository" {
+  description = "The GitHub repository (owner/name) whose workflows may assume the bootstrap roles through OIDC."
+  type        = string
+  default     = "OWASP/Nest"
+}
+
 variable "noncurrent_version_expiration_days" {
   description = "The number of days an object is noncurrent before it is expired."
   type        = number
