@@ -26,6 +26,7 @@ jest.mock('lodash', () => ({
   debounce: jest.fn((fn: (...args: unknown[]) => unknown) => {
     const debouncedFn = (...args: unknown[]) => fn(...args)
     debouncedFn.cancel = jest.fn()
+    debouncedFn.flush = jest.fn()
     return debouncedFn
   }),
 }))
@@ -62,9 +63,12 @@ jest.mock('react-icons/si', () => ({
 const mockRouter = { push: jest.fn() }
 const mockWindowOpen = jest.fn()
 const realDebounce = jest.requireActual<typeof import('lodash')>('lodash').debounce
-const immediateDebounce = (fn: (...args: unknown[]) => unknown) => {
-  return Object.assign((...args: unknown[]) => fn(...args), { cancel: jest.fn() })
-}
+const immediateDebounce = ((fn: (...args: unknown[]) => unknown) => {
+  return Object.assign((...args: unknown[]) => fn(...args), {
+    cancel: jest.fn(),
+    flush: jest.fn(),
+  })
+}) as unknown as typeof debounce
 
 describe('GlobalSearch', () => {
   beforeEach(() => {
@@ -72,7 +76,7 @@ describe('GlobalSearch', () => {
     ;(useRouter as jest.Mock).mockReturnValue(mockRouter)
     ;(fetchAlgoliaData as jest.Mock).mockResolvedValue({ hits: [], totalPages: 0 })
     jest.clearAllMocks()
-    jest.mocked(debounce).mockImplementation(immediateDebounce as typeof debounce)
+    jest.mocked(debounce).mockImplementation(immediateDebounce)
     Object.defineProperty(globalThis, 'open', { value: mockWindowOpen, writable: true })
   })
 
