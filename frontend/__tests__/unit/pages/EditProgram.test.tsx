@@ -225,9 +225,11 @@ describe('EditProgramPage', () => {
     fireEvent.click(submitButton)
 
     await waitFor(() => {
+      expect(addToast).toHaveBeenCalledTimes(1)
       expect(addToast).toHaveBeenCalledWith(
         expect.objectContaining({
           title: 'Update Failed',
+          description: 'Update failed',
           color: 'danger',
         })
       )
@@ -513,10 +515,11 @@ describe('EditProgramPage', () => {
     expect(await screen.findByLabelText('Name')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /save/i }))
 
-    await waitFor(() => {
-      expect(mockUpdateProgram).toHaveBeenCalled()
-      expect(addToast).not.toHaveBeenCalled()
-    })
+    expect(
+      await screen.findByText('A program with this name already exists.')
+    ).toBeInTheDocument()
+    expect(mockUpdateProgram).toHaveBeenCalled()
+    expect(addToast).not.toHaveBeenCalled()
   })
 
   test('falls back to default message when update rejects with non-Error value', async () => {

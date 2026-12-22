@@ -2,11 +2,12 @@
 
 import { useMutation, useQuery } from '@apollo/client/react'
 import { addToast } from '@heroui/toast'
+import * as Sentry from '@sentry/nextjs'
 import { useRouter, useParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import type React from 'react'
 import { useState, useEffect } from 'react'
-import { ErrorDisplay, handleAppError } from 'app/global-error'
+import { AppError, ErrorDisplay } from 'app/global-error'
 import { ProgramStatusEnum } from 'types/__generated__/graphql'
 import { UpdateProgramDocument } from 'types/__generated__/programsMutations.generated'
 import {
@@ -156,14 +157,15 @@ const EditProgramPage = () => {
     } catch (err) {
       const { hasValidationErrors, unmappedErrors } = extractGraphQLErrors(err)
       if (!hasValidationErrors) {
+        const message = unmappedErrors[0] || 'There was an error updating the program.'
+        Sentry.captureException(err instanceof Error ? err : new AppError(500, message))
         addToast({
           title: 'Update Failed',
-          description: unmappedErrors[0] || 'There was an error updating the program.',
+          description: message,
           color: 'danger',
           variant: 'solid',
           timeout: 3000,
         })
-        handleAppError(err)
       }
       throw err
     }
