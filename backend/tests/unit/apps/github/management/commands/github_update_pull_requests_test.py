@@ -88,6 +88,7 @@ class TestGithubUpdatePullRequests:
             number__in={123},
         )
         pr.related_issues.add.assert_called_once_with(10)
+        pr.closing_keyword_issues.set.assert_called_once_with({10})
 
     def test_handle_no_repo_skipped(self, mocker):
         pr, _, _ = self._setup(
