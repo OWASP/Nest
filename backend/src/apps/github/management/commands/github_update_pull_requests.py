@@ -365,28 +365,48 @@ class _MarkdownSanitizer:
         self.after_blank = False
         return content, quote_depth
 
+    def _consume_leading_comments(self, text: str) -> str | None:
+        """Strip leading HTML comments and return any trailing inline prose.
+
+        Args:
+            text (str): Line text starting with or following an HTML comment.
+
+        Returns:
+            str | None: Remaining inline prose, or ``None`` if only whitespace remains
+                or an unclosed comment stays open.
+
+        """
+        current = text
+        while (stripped := current.lstrip(" \t")).startswith(HTML_COMMENT_OPEN):
+            close_pos = stripped.find(HTML_COMMENT_CLOSE, len(HTML_COMMENT_OPEN))
+            if close_pos == -1:
+                self.in_comment = True
+                return None
+            current = " " + stripped[close_pos + len(HTML_COMMENT_CLOSE) :]
+        return current if current.strip() else None
+
+    def _consume_comment_trailing(self, trailing: str) -> None:
+        """Append trailing inline prose after a multiline HTML comment closes.
+
+        Args:
+            trailing (str): Remainder of the line following ``-->``.
+
+        """
+        if (remaining := self._consume_leading_comments(trailing)) is not None:
+            self.after_blank = False
+            self.current_lines.append(remaining)
+
     def _flush_with_comment_check(self, raw_line: str) -> bool:
         """Flush buffered paragraph lines and consume ``raw_line`` if a comment opened."""
         self._flush_paragraph()
         if not self.in_comment:
             return False
         if (trailing := self._handle_comment_line(raw_line)) is not None:
-            self.feed_line(trailing)
+            self._consume_comment_trailing(trailing)
         return True
 
     def _process_prose_line(self, raw_line: str, content: str, quote_depth: int) -> None:
         """Process a non-comment, non-fence line for block boundaries or prose."""
-        if content.lstrip(" \t").startswith(HTML_COMMENT_OPEN):
-            self._flush_paragraph()
-            _, comment_rest = _measure_indent(content)
-            close_pos = comment_rest.find(HTML_COMMENT_CLOSE, len(HTML_COMMENT_OPEN))
-            if close_pos == -1:
-                self.in_comment = True
-                return
-            content = " " + comment_rest[close_pos + len(HTML_COMMENT_CLOSE) :]
-            if not content.strip():
-                return
-
         if fence := _is_fence_open(content):
             if not self._flush_with_comment_check(raw_line):
                 self.fence_char, self.fence_len = fence
@@ -406,6 +426,12 @@ class _MarkdownSanitizer:
                 self.in_comment = unclosed
             return
 
+        if content.lstrip(" \t").startswith(HTML_COMMENT_OPEN):
+            self._flush_paragraph()
+            if (trailing := self._consume_leading_comments(content)) is not None:
+                self.current_lines.append(trailing)
+            return
+
         self.current_lines.append(content)
 
     def feed_line(self, raw_line: str) -> None:
@@ -414,7 +440,8 @@ class _MarkdownSanitizer:
             trailing = self._handle_comment_line(raw_line)
             if trailing is None:
                 return
-            raw_line = trailing
+            self._consume_comment_trailing(trailing)
+            return
 
         if self.fence_char is not None and self._handle_fence_line(raw_line):
             return
