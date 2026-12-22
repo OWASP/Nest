@@ -93,7 +93,8 @@ Follow these steps to set up the infrastructure:
 
 The CI/CD image and deploy jobs assume the `nest-<environment>-terraform` role with short-lived GitHub OIDC tokens, so no AWS access keys for it are stored in GitHub.
 
-- The state step above creates the account's GitHub OIDC provider.
+- The state step above creates the account's GitHub OIDC provider and a `nest-<environment>-bootstrap` role per environment.
+  The CI/CD bootstrap job assumes that role; the `nest-bootstrap` IAM user is only needed to run the bootstrap step locally.
 - Set `github_oidc_enabled = true` in the bootstrap `terraform.tfvars` (in CI: `aws_oidc_trust_enabled: true` in the environment's `ci-cd-*.yaml`) and apply.
   The role then also trusts workflow jobs of this repository that run in the matching GitHub environment.
 
