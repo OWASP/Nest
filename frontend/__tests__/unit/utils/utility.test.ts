@@ -75,6 +75,14 @@ describe('handleSocialUrls', () => {
     expect(titleOf('https://owasp.org/www-chapter-x.com/')).toBe('Social Links')
   })
 
+  // Intentional: matching is by exact domain or subdomain, so country-code
+  // variants of a known domain are not treated as that network. Do not switch
+  // back to substring matching to make these match.
+  test('does not match country-code variants of a known domain', () => {
+    expect(titleOf('https://www.google.com.au/maps')).toBe('Social Links')
+    expect(titleOf('https://www.youtube.com.br/watch?v=abc')).toBe('Social Links')
+  })
+
   test('falls back to Social Links for invalid URLs', () => {
     expect(titleOf('not a url')).toBe('Social Links')
   })
