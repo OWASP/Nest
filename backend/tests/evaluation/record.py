@@ -8,6 +8,7 @@ from apps.ai.flows import assistant
 from tests.evaluation.cases import EvaluationCase
 from tests.evaluation.checks import run_checks
 from tests.evaluation.fakes import use_fake_agent
+from tests.evaluation.judge import judge_response
 from tests.evaluation.observer import capture_llm_calls, observe_steps
 
 # Source: https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite
@@ -28,12 +29,14 @@ def build_record(
     tool_calls: list[dict],
     llm_calls: list[dict],
     elapsed_ms: float,
+    judge: dict,
 ) -> dict:
     """Assemble the complete evaluation record for one executed case."""
     cost, cost_note = estimate_cost(llm_calls)
     record: dict[str, Any] = {
         "case_id": case.id,
         "errors": errors,
+        "judge": judge,
         "llm_calls": llm_calls,
         "query": case.query,
         "response": response,
@@ -95,4 +98,6 @@ def run_case(case: EvaluationCase) -> dict:
 
     elapsed_ms = round((perf_counter_ns() - start) / 1_000_000, 3)
 
-    return build_record(case, response, steps, errors, tool_calls, llm_calls, elapsed_ms)
+    judge = judge_response(case, response)
+
+    return build_record(case, response, steps, errors, tool_calls, llm_calls, elapsed_ms, judge)

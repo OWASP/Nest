@@ -56,7 +56,8 @@ class TestRecord:
             query="What is OWASP?",
             tool_results={},
         )
-        record = build_record(case, "ok", steps, [], tool_calls, [], 10.0)
+        judge = {"evidence": {}, "explanation": "ok", "passed": True}
+        record = build_record(case, "ok", steps, [], tool_calls, [], 10.0, judge)
         assert record["status"] == expected_status
 
     @pytest.mark.parametrize(

@@ -38,5 +38,5 @@ def evaluation_report():
     }
     if report_path := os.getenv("EVALUATION_REPORT"):
         Path(report_path).write_text(
-            json.dumps(report, indent=2, sort_keys=True), encoding="utf-8"
+            json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8"
         )

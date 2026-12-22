@@ -1,4 +1,4 @@
-"""Deterministic checks for NestBot evaluation records."""
+"""Checks for NestBot evaluation records."""
 
 from tests.evaluation.cases import EvaluationCase
 
@@ -30,6 +30,12 @@ def check_intent(case: EvaluationCase, record: dict) -> dict:
     }
 
 
+def check_response(record: dict) -> dict:
+    """Check whether the judge passed the response."""
+    judge = record["judge"]
+    return {"name": "response", "passed": judge["passed"], "reason": judge["explanation"]}
+
+
 def check_tools(case: EvaluationCase, record: dict) -> dict:
     """Check whether every expected tool was called."""
     called = sorted({call["tool"] for call in record["tool_calls"]})
@@ -39,10 +45,11 @@ def check_tools(case: EvaluationCase, record: dict) -> dict:
 
 
 def run_checks(case: EvaluationCase, record: dict) -> list[dict]:
-    """Run all deterministic evaluation checks on a case record."""
+    """Run all evaluation checks on a case record."""
     return [
         check_data(record),
         check_errors(record),
         check_intent(case, record),
+        check_response(record),
         check_tools(case, record),
     ]
