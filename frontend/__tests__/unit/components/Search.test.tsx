@@ -576,14 +576,14 @@ describe('SearchBar Component', () => {
       expect(screen.queryByText('Recent:')).not.toBeInTheDocument()
     })
 
-    it('selects a recent search on mouseDown and triggers onSearch immediately', () => {
+    it('selects a recent search on click and triggers onSearch immediately', () => {
       localStorage.setItem('recentSearchResults:projects', JSON.stringify(['zap', 'juice-shop']))
 
       render(<SearchBar {...defaultProps} storageKey="recentSearchResults:projects" />)
       const input = screen.getByPlaceholderText('Search projects...')
       fireEvent.focus(input)
       const itemButton = screen.getByRole('button', { name: 'juice-shop' })
-      fireEvent.mouseDown(itemButton)
+      fireEvent.click(itemButton)
 
       expect(input).toHaveValue('juice-shop')
       expect(mockOnSearch).toHaveBeenCalledWith('juice-shop')
@@ -600,7 +600,7 @@ describe('SearchBar Component', () => {
       const input = screen.getByPlaceholderText('Search projects...')
       fireEvent.focus(input)
       const removeButton = screen.getByRole('button', { name: 'Remove zap' })
-      fireEvent.mouseDown(removeButton)
+      fireEvent.click(removeButton)
 
       expect(input).toHaveValue('')
       expect(mockOnSearch).not.toHaveBeenCalledWith('zap')
