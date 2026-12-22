@@ -114,6 +114,27 @@ const ChaptersPage = () => {
     )
   }
 
+  const noResults = isLoaded && chapters.length === 0
+
+  const countryFilter = (
+    <CountryFilter
+      countries={countries}
+      selectedCountry={selectedCountry}
+      onCountryChange={handleCountryChange}
+      isLoading={countriesLoading}
+    />
+  )
+
+  const sortControl = (
+    <SortBy
+      onOrderChange={handleOrderChange}
+      onSortChange={handleSortChange}
+      selectedOrder={order}
+      selectedSortOption={sortBy}
+      sortOptions={sortOptionsChapter}
+    />
+  )
+
   return (
     <SearchPageLayout
       currentPage={currentPage}
@@ -127,29 +148,15 @@ const ChaptersPage = () => {
       searchQuery={searchQuery}
 
       totalPages={totalPages}
+      {...(noResults
+        ? { filterChildren: countryFilter, inlineSort: true, sortChildren: sortControl }
+        : {})}
     >
       {chapters.length > 0 && (
-        <>
-          <div className="mt-4 mb-4 grid w-full grid-cols-2 items-stretch gap-2 md:mt-0 md:flex md:items-center md:justify-between md:gap-2">
-            <div className="min-w-0 flex-1 sm:flex-initial">
-              <CountryFilter
-                countries={countries}
-                selectedCountry={selectedCountry}
-                onCountryChange={handleCountryChange}
-                isLoading={countriesLoading}
-              />
-            </div>
-            <div className="shrink-0">
-              <SortBy
-                onOrderChange={handleOrderChange}
-                onSortChange={handleSortChange}
-                selectedOrder={order}
-                selectedSortOption={sortBy}
-                sortOptions={sortOptionsChapter}
-              />
-            </div>
-          </div>
-        </>
+        <div className="mx-auto mt-4 mb-4 grid w-full max-w-md grid-cols-2 items-stretch gap-2 md:mx-0 md:mt-0 md:flex md:max-w-none md:items-center md:justify-between md:gap-2">
+          <div className="min-w-0 flex-1 sm:flex-initial">{countryFilter}</div>
+          <div className="shrink-0">{sortControl}</div>
+        </div>
       )}
 
       {chapters.length > 0 && (

@@ -18,7 +18,12 @@ import type { Project } from 'types/project'
 import type { Suggestion } from 'types/search'
 import type { User } from 'types/user'
 import { isValidSearchQuery } from 'utils/helpers/searchHelpers'
-import { INDEXES, SUGGESTION_COUNT, EMPTY_STATE_EXAMPLES } from 'utils/searchConstants'
+import {
+  INDEXES,
+  SUGGESTION_COUNT,
+  EMPTY_STATE_EXAMPLES,
+  RECENT_SEARCH_STORAGE_KEYS,
+} from 'utils/searchConstants'
 
 type SearchHit = Chapter | Event | Organization | Project | User
 
@@ -44,7 +49,7 @@ export default function GlobalSearch() {
   const previousFocusRef = useRef<HTMLElement | null>(null)
   const shouldAutoFocus = useShouldAutoFocusSearch()
   const { recentSearchResults, removeRecentSearch, addRecentSearch } = useRecentSearches(
-    'recentSearchResults:global'
+    RECENT_SEARCH_STORAGE_KEYS.global
   )
 
   const cleanQuery = searchQuery.trim()

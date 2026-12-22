@@ -4,7 +4,7 @@ import useRecentSearches from 'hooks/useRecentSearches'
 import { useShouldAutoFocusSearch } from 'hooks/useShouldAutoFocusSearch'
 import { debounce } from 'lodash'
 import { usePathname } from 'next/navigation'
-import React, { useEffect, useRef, useState, useMemo } from 'react'
+import React, { useEffect, useId, useRef, useState, useMemo } from 'react'
 import { FaSearch, FaTimes } from 'react-icons/fa'
 import { isValidSearchQuery } from 'utils/helpers/searchHelpers'
 
@@ -43,6 +43,7 @@ const SearchBar: React.FC<SearchProps> = ({
   const { recentSearchResults, removeRecentSearch, addRecentSearch } = useRecentSearches(storageKey)
 
   const cleanSearchQuery = searchQuery.trim()
+  const invalidMessageId = useId()
 
   useEffect(() => {
     setSearchQuery(initialValue)
@@ -59,8 +60,12 @@ const SearchBar: React.FC<SearchProps> = ({
       debounce((query: string) => {
         const cleanQuery = query.trim()
 
-        if (!cleanQuery || !isValidSearchQuery(cleanQuery)) {
+        if (!cleanQuery) {
           onSearch('')
+          return
+        }
+
+        if (!isValidSearchQuery(cleanQuery)) {
           return
         }
 
@@ -127,14 +132,20 @@ const SearchBar: React.FC<SearchProps> = ({
 
   return (
     <div
-      className={`w-full max-w-xl md:py-4 ${joinedToolbarInputClass(className) ? 'p-0' : 'md:p-4'}`}
+      className={`w-full max-w-md md:py-4 ${joinedToolbarInputClass(className) ? 'p-0' : 'md:p-4'}`}
     >
       <div className="relative">
         {isLoaded ? (
           <div
+            onFocus={() => setIsFocused(true)}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                setIsFocused(false)
+              }
+            }}
             className={
               hasDropdown
-                ? 'rounded-xl border border-gray-300 bg-white shadow-xl dark:border-gray-600 dark:bg-gray-800'
+                ? 'rounded-xl border border-gray-300 bg-white shadow-xl focus-within:ring-1 focus-within:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:focus-within:ring-blue-300'
                 : ''
             }
           >
@@ -147,9 +158,9 @@ const SearchBar: React.FC<SearchProps> = ({
                 ref={inputRef}
                 type="text"
                 value={searchQuery}
-                onFocus={() => setIsFocused(true)}
-                onBlur={() => setIsFocused(false)}
                 onChange={handleSearchChange}
+                aria-invalid={showInvalidQueryMessage}
+                aria-describedby={showInvalidQueryMessage ? invalidMessageId : undefined}
                 placeholder={placeholder}
                 className={`box-border h-12 w-full py-0 pr-10 pl-10 text-sm leading-12 text-black placeholder:leading-12 placeholder:text-gray-500 focus:outline-hidden dark:text-white dark:placeholder:text-gray-400 ${
                   hasDropdown
@@ -171,7 +182,11 @@ const SearchBar: React.FC<SearchProps> = ({
             </div>
 
             {showInvalidQueryMessage && (
-              <div className="border-t border-gray-200 px-4 py-2.5 text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">
+              <div
+                id={invalidMessageId}
+                role="alert"
+                className="border-t border-gray-200 px-4 py-2.5 text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400"
+              >
                 Only letters, numbers, spaces, hyphens, underscores, and periods are allowed.
               </div>
             )}
@@ -190,8 +205,8 @@ const SearchBar: React.FC<SearchProps> = ({
                         title={item}
                         onMouseDown={(e) => {
                           e.preventDefault()
-                          handleSelectRecentSearch(item)
                         }}
+                        onClick={() => handleSelectRecentSearch(item)}
                         className="block max-w-28 truncate hover:underline"
                       >
                         {item}
@@ -201,8 +216,8 @@ const SearchBar: React.FC<SearchProps> = ({
                         onMouseDown={(e) => {
                           e.preventDefault()
                           e.stopPropagation()
-                          removeRecentSearch(item)
                         }}
+                        onClick={() => removeRecentSearch(item)}
                         aria-label={`Remove ${item}`}
                         className="text-gray-400 hover:text-gray-700 dark:hover:text-white"
                       >
