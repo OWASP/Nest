@@ -152,8 +152,7 @@ const SearchPageLayout = ({
       ) : (
         <>
           {!inlineSort &&
-            sortChildren &&
-            (isFirstLoad || totalPages !== 0 || showSortWhenEmpty) && (
+            sortChildren && (
               // Placeholder for the sort row: full width on mobile, left-aligned with the cards on md+
               <div
                 className="mt-4 flex w-full md:mt-0 md:max-w-6xl"
