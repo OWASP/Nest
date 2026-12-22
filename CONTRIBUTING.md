@@ -352,7 +352,7 @@ Nest enforces code quality standards to ensure consistency and maintainability. 
 make check
 ```
 
-This command runs static analysis only (no tests, no running application). Checks run inside the `nest-code-checks` Docker image (built on first use), so host Node, Python, pre-commit, Terraform, and TFLint installs are not required. It runs:
+This command runs static analysis only (no tests, no running application). Checks run inside the `nest-code-checks` Docker image (built on first use), so host Node, Python, pre-commit, OpenTofu, and TFLint installs are not required. It runs:
 
 1. **Pre-commit** — repository hooks (formatting, linting, and other configured checks)
 2. **Prettier** — formatting for repository source files covered by `.prettierignore` (read-only; see [Prettier](#prettier))
@@ -474,7 +474,7 @@ For addressing findings:
 Run [CVE Lite CLI](https://owasp.github.io/cve-lite-cli/) from the repository root:
 
 ```bash
-make security-dependency-check-cve-lite-cli
+make security-dependency-vulnerability-check-cve-lite-cli
 ```
 
 Locally, the command uses the code-checks Docker image; no host Node.js installation
@@ -489,9 +489,10 @@ dependencies automatically.
 
 The scan returns a nonzero exit code for medium or higher severity findings or
 incomplete detection data, and continues checking the remaining lock files after a
-failure. The same command and configuration run in CI, in the dependency check job, which
-follows the existing non-blocking dependency check policy. It is also included in
-`make security-dependency-check`, `make security-dependency-scan`, and `make security-scan`.
+failure. The same command and configuration run in CI, in the dependency vulnerability
+check job, which follows the existing non-blocking dependency check policy. It is also
+included in `make security-dependency-vulnerability-check`, `make security-dependency-scan`, and
+`make security-scan`.
 
 #### Running Compliance Checks Only
 
@@ -499,17 +500,41 @@ follows the existing non-blocking dependency check policy. It is also included i
 make compliance-check
 ```
 
-This runs compliance checks for the repository. Today that is the
-[FOSSology](https://github.com/fossology/fossology) license scanners on files tracked by git
-(plus new files that are not ignored). The check is implemented in
-`tools/compliance/fossology_license_check.py`. It fails if the scanners detect a license that is
-not listed in `.fossology-allowlist.json`. Contents of archives (e.g. `.gz`, `.zip`) are not
-scanned. The scanner image is linux/amd64 only; the Python check passes `--platform linux/amd64`
-so local runs work on Apple Silicon via emulation. Add a license to the allowlist only if it is
-compatible with the project, and use `exclude` for exact paths that are false positives (findings
-in excluded paths are filtered out from the scanner results). `make/compliance.mk` is excluded
-because nomos misreads the interpreter token in that recipe as a license identifier. The same
-command runs in CI as the standalone License check workflow (not part of code checks).
+This runs `make compliance-dependency-license-check`, which checks the licenses of runtime
+dependencies using [Trivy](https://trivy.dev/) (`trivy rootfs --scanners=license`). It uses the
+Trivy image pinned in `docker/trivy/Dockerfile`, the configuration in `.trivy.yaml` and the ignores
+in `.trivyignore.yaml`. Runtime dependencies are what the production images ship: the backend `main`
+and `video` Poetry groups and the frontend production dependencies. Development, test, docs,
+infrastructure and tooling dependencies are not checked, and neither are the repository's own source
+files.
+
+Trivy reads licenses from installed package metadata, not from lock files, and it cannot tell
+runtime packages from development ones. The command does not install anything: it scans
+`backend/.venv` and `frontend/node_modules` and fails if either is missing. CI installs runtime
+dependencies only; a local run scans whatever is installed, so with development dependencies it can
+also report their licenses.
+
+The check uses Trivy's default license classification. Forbidden, restricted, reciprocal and
+unclassified licenses fail the check; notice, permissive and unencumbered licenses pass. The LGPL
+and MPL license names listed under `license.ignored` in `.trivy.yaml` are accepted for all packages,
+because dependencies are used unmodified. The match is by exact name, so a variant that is not
+listed still fails. A package that declares no license at all is not reported, so check the license
+of a new dependency yourself.
+
+Use `licenses` in `.trivyignore.yaml` for a license that is compatible with the MIT license of this
+project and that Trivy cannot classify. When a package offers several licenses, the most permissive
+one applies, and the other alternatives that Trivy reports get an entry there too. Each entry needs
+the license name exactly as Trivy reports it, path globs for the reviewed packages, and a statement
+explaining why it is acceptable. Do not add entries without paths.
+
+Dependencies already in use whose license is not compatible are listed at the end of that section
+under "Known exceptions", each with a statement describing the restriction. Prefer replacing such a
+dependency over adding a new exception.
+
+CI runs `make compliance-dependency-license-check` in the Dependency license check job of
+`run-dependency-checks`, after separate steps install the runtime dependencies into a fresh
+checkout. The job fails when there are findings, and it follows the existing non-blocking dependency
+check policy: the rest of the pipeline keeps running.
 
 #### Running SAST Scans Only
 

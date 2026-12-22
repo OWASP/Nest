@@ -80,7 +80,9 @@ class ProjectFilter(FilterSchema):
     )
     q: str | None = Field(
         None,
-        description="Structured search query (e.g. 'name:security stars:>100')",
+        description=(
+            "Structured search query (e.g. 'name:security stars:>100', 'name:\"Juice Shop\"')"
+        ),
     )
     type: list[ProjectType] | None = Field(
         None,
