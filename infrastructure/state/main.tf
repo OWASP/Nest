@@ -65,74 +65,9 @@ resource "aws_iam_role" "bootstrap" {
 resource "aws_iam_role_policy" "bootstrap" {
   for_each = local.bootstrap_role_environments
 
-  name = "${var.project_name}-${each.key}-bootstrap"
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Action   = ["s3:ListBucket"]
-        Effect   = "Allow"
-        Resource = aws_s3_bucket.state["bootstrap"].arn
-        Sid      = "S3StateList"
-      },
-      {
-        Action = [
-          "s3:DeleteObject",
-          "s3:GetObject",
-          "s3:PutObject",
-        ]
-        Effect   = "Allow"
-        Resource = "${aws_s3_bucket.state["bootstrap"].arn}/${each.key}/bootstrap/*"
-        Sid      = "S3StateAccess"
-      },
-      {
-        Action = [
-          "iam:AttachRolePolicy",
-          "iam:CreatePolicy",
-          "iam:CreatePolicyVersion",
-          "iam:CreateRole",
-          "iam:DeletePolicy",
-          "iam:DeletePolicyVersion",
-          "iam:DeleteRole",
-          "iam:DeleteRolePolicy",
-          "iam:DetachRolePolicy",
-          "iam:GetPolicy",
-          "iam:GetPolicyVersion",
-          "iam:GetRole",
-          "iam:GetRolePolicy",
-          "iam:ListAttachedRolePolicies",
-          "iam:ListInstanceProfilesForRole",
-          "iam:ListPolicyVersions",
-          "iam:ListRolePolicies",
-          "iam:PutRolePolicy",
-          "iam:TagPolicy",
-          "iam:TagRole",
-          "iam:UntagPolicy",
-          "iam:UntagRole",
-          "iam:UpdateAssumeRolePolicy",
-          "iam:UpdateRole",
-        ]
-        Effect = "Allow"
-        Resource = [
-          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${var.project_name}-${each.key}-*-terraform",
-          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.project_name}-${each.key}-terraform",
-        ]
-        Sid = "IAMManagement"
-      },
-      {
-        Action = [
-          "kms:Decrypt",
-          "kms:DescribeKey",
-          "kms:Encrypt",
-          "kms:GenerateDataKey",
-        ]
-        Effect   = "Allow"
-        Resource = module.kms[each.key].key_arn
-        Sid      = "KMSStateAccess"
-      },
-    ]
-  })
-  role = aws_iam_role.bootstrap[each.key].id
+  name   = "${var.project_name}-${each.key}-bootstrap"
+  policy = data.aws_iam_policy_document.bootstrap[each.key].json
+  role   = aws_iam_role.bootstrap[each.key].id
 }
 
 module "kms" {
@@ -150,6 +85,75 @@ resource "random_id" "suffix" {
 }
 
 data "aws_caller_identity" "current" {}
+
+data "aws_iam_policy_document" "bootstrap" {
+  for_each = local.bootstrap_role_environments
+
+  statement {
+    sid       = "S3StateList"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.state["bootstrap"].arn]
+  }
+
+  statement {
+    sid    = "S3StateAccess"
+    effect = "Allow"
+    actions = [
+      "s3:DeleteObject",
+      "s3:GetObject",
+      "s3:PutObject",
+    ]
+    resources = ["${aws_s3_bucket.state["bootstrap"].arn}/${each.key}/bootstrap/*"]
+  }
+
+  statement {
+    sid    = "IAMManagement"
+    effect = "Allow"
+    actions = [
+      "iam:AttachRolePolicy",
+      "iam:CreatePolicy",
+      "iam:CreatePolicyVersion",
+      "iam:CreateRole",
+      "iam:DeletePolicy",
+      "iam:DeletePolicyVersion",
+      "iam:DeleteRole",
+      "iam:DeleteRolePolicy",
+      "iam:DetachRolePolicy",
+      "iam:GetPolicy",
+      "iam:GetPolicyVersion",
+      "iam:GetRole",
+      "iam:GetRolePolicy",
+      "iam:ListAttachedRolePolicies",
+      "iam:ListInstanceProfilesForRole",
+      "iam:ListPolicyVersions",
+      "iam:ListRolePolicies",
+      "iam:PutRolePolicy",
+      "iam:TagPolicy",
+      "iam:TagRole",
+      "iam:UntagPolicy",
+      "iam:UntagRole",
+      "iam:UpdateAssumeRolePolicy",
+      "iam:UpdateRole",
+    ]
+    resources = [
+      "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${var.project_name}-${each.key}-*-terraform",
+      "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.project_name}-${each.key}-terraform",
+    ]
+  }
+
+  statement {
+    sid    = "KMSStateAccess"
+    effect = "Allow"
+    actions = [
+      "kms:Decrypt",
+      "kms:DescribeKey",
+      "kms:Encrypt",
+      "kms:GenerateDataKey",
+    ]
+    resources = [module.kms[each.key].key_arn]
+  }
+}
 
 data "aws_iam_policy_document" "logs" {
   for_each = local.state_environments
