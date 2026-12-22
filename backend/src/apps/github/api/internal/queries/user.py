@@ -27,24 +27,30 @@ class UserQuery:
     def top_contributed_repositories(
         self,
         login: str,
+        limit: int = 15,
     ) -> list[RepositoryNode]:
         """Resolve user top repositories.
 
         Args:
             login (str): The login of the user.
+            limit (int): Maximum number of repositories to return. Defaults to 15.
 
         Returns:
-            list: List of repositories the user has contributed to.
+            list: List of repositories the user has contributed to, or an empty list for a
+                member who opted out of a public member page or for an invalid limit.
 
         """
+        if (normalized_limit := normalize_limit(limit, MAX_LIMIT)) is None:
+            return []
+
         return [
             rc.repository
             for rc in RepositoryContributor.objects.select_related(
                 "repository",
                 "repository__organization",
             )
-            .filter(user__login=login)
-            .order_by("-contributions_count")
+            .filter(user__login=login, user__has_public_member_page=True)
+            .order_by("-contributions_count")[:normalized_limit]
         ]
 
     @strawberry_django.field

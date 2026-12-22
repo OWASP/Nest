@@ -66,24 +66,91 @@ class TestUserQuery:
             mock_filter.assert_called_once_with(has_public_member_page=True, login="test-user")
 
     def test_top_contributed_repositories(self):
-        """Test resolving top contributed repositories."""
+        """Test resolving top contributed repositories for a public member."""
         mock_repository = Mock()
         mock_contributor = Mock(repository=mock_repository)
+        mock_ordered = MagicMock()
+        mock_ordered.__getitem__.return_value = [mock_contributor]
 
         with patch(
             "apps.github.models.repository_contributor.RepositoryContributor.objects.select_related"
         ) as mock_select_related:
             mock_queryset = mock_select_related.return_value
-            mock_queryset.filter.return_value.order_by.return_value = [mock_contributor]
+            mock_queryset.filter.return_value.order_by.return_value = mock_ordered
 
             result = UserQuery().top_contributed_repositories(login="test-user")
 
             assert result == [mock_repository]
             mock_select_related.assert_called_once_with("repository", "repository__organization")
-            mock_queryset.filter.assert_called_once_with(user__login="test-user")
+            mock_queryset.filter.assert_called_once_with(
+                user__login="test-user", user__has_public_member_page=True
+            )
             mock_queryset.filter.return_value.order_by.assert_called_once_with(
                 "-contributions_count"
             )
+            mock_ordered.__getitem__.assert_called_once_with(slice(None, 15, None))
+
+    def test_top_contributed_repositories_skips_opted_out_members(self):
+        """Test that a member who opted out of a public page returns nothing."""
+        mock_ordered = MagicMock()
+        mock_ordered.__getitem__.return_value = []
+
+        with patch(
+            "apps.github.models.repository_contributor.RepositoryContributor.objects.select_related"
+        ) as mock_select_related:
+            mock_queryset = mock_select_related.return_value
+            mock_queryset.filter.return_value.order_by.return_value = mock_ordered
+
+            result = UserQuery().top_contributed_repositories(login="test-user")
+
+            assert result == []
+            # The opt-out flag is part of the queryset filter, so an opted-out member's
+            # repositories are excluded in the database and never reach the response.
+            assert mock_queryset.filter.call_args.kwargs["user__has_public_member_page"] is True
+
+    @pytest.mark.parametrize("limit", [1, 10, 42])
+    def test_top_contributed_repositories_uses_requested_limit(self, limit):
+        """Test that the requested limit is used to slice the queryset."""
+        mock_ordered = MagicMock()
+        mock_ordered.__getitem__.return_value = []
+
+        with patch(
+            "apps.github.models.repository_contributor.RepositoryContributor.objects.select_related"
+        ) as mock_select_related:
+            mock_select_related.return_value.filter.return_value.order_by.return_value = (
+                mock_ordered
+            )
+
+            UserQuery().top_contributed_repositories(login="test-user", limit=limit)
+
+            mock_ordered.__getitem__.assert_called_once_with(slice(None, limit, None))
+
+    def test_top_contributed_repositories_caps_limit(self):
+        """Test that a limit above MAX_LIMIT is capped."""
+        mock_ordered = MagicMock()
+        mock_ordered.__getitem__.return_value = []
+
+        with patch(
+            "apps.github.models.repository_contributor.RepositoryContributor.objects.select_related"
+        ) as mock_select_related:
+            mock_select_related.return_value.filter.return_value.order_by.return_value = (
+                mock_ordered
+            )
+
+            UserQuery().top_contributed_repositories(login="test-user", limit=MAX_LIMIT + 500)
+
+            mock_ordered.__getitem__.assert_called_once_with(slice(None, MAX_LIMIT, None))
+
+    @pytest.mark.parametrize("limit", [0, -1, "many"])
+    def test_top_contributed_repositories_invalid_limit_returns_empty(self, limit):
+        """Test that an invalid limit returns an empty list without querying."""
+        with patch(
+            "apps.github.models.repository_contributor.RepositoryContributor.objects.select_related"
+        ) as mock_select_related:
+            result = UserQuery().top_contributed_repositories(login="test-user", limit=limit)
+
+            assert result == []
+            mock_select_related.assert_not_called()
 
 
 class TestSearchUsers:
