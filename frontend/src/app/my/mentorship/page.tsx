@@ -123,7 +123,7 @@ const MyMentorshipPage: React.FC = () => {
         isLoaded={!loadingPrograms}
         totalPages={totalPages}
         currentPage={page}
-        storageKey={RECENT_SEARCH_STORAGE_KEYS.programs}
+        storageKey={RECENT_SEARCH_STORAGE_KEYS.myprograms}
         onPageChange={(p) => {
           setPage(p)
           globalThis.scrollTo({ top: 0, behavior: 'smooth' })

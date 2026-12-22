@@ -629,7 +629,7 @@ describe('SearchBar Component', () => {
   })
 
   describe('Search query validation and error feedback', () => {
-    it('shows validation message and blocks search/storage/GTM for invalid characters', () => {
+    it('shows validation message and blocks search/storage for invalid characters', () => {
       render(<SearchBar {...defaultProps} storageKey="recentSearchResults:projects" />)
       const input = screen.getByPlaceholderText('Search projects...')
 

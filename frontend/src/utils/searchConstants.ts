@@ -5,6 +5,7 @@ export const EMPTY_STATE_EXAMPLES =
   'Try searches like "OWASP", "London", "AppSec", "Nest", or "John".'
 
 export const RECENT_SEARCH_STORAGE_KEYS = {
+  global: 'recentSearchResults',
   chapters: 'recentSearchResults:chapters',
   issues: 'recentSearchResults:issues',
   events: 'recentSearchResults:events',
@@ -13,4 +14,5 @@ export const RECENT_SEARCH_STORAGE_KEYS = {
   organizations: 'recentSearchResults:organizations',
   committees: 'recentSearchResults:committees',
   programs: 'recentSearchResults:programs',
+  myprograms: 'recentSearchResults:myprograms',
 } as const
