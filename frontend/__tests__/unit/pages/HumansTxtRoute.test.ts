@@ -1,6 +1,24 @@
 import { GET, revalidate } from 'app/humans.txt/route'
 import { fetchCsrfTokenServer } from 'server/fetchCsrfTokenServer'
 
+jest.mock('next/server', () => ({
+  NextResponse: class MockNextResponse {
+    body: string
+    status: number
+    headers: Headers
+
+    constructor(body: string, init?: { status?: number; headers?: Record<string, string> }) {
+      this.body = body
+      this.status = init?.status ?? 200
+      this.headers = new Headers(init?.headers)
+    }
+
+    async text() {
+      return this.body
+    }
+  },
+}))
+
 jest.mock('server/fetchCsrfTokenServer', () => ({
   fetchCsrfTokenServer: jest.fn(),
 }))
@@ -55,7 +73,9 @@ describe('GET /humans.txt', () => {
       'public, max-age=86400, s-maxage=86400, stale-while-revalidate=86400'
     )
     expect(text.indexOf('/* TEAM */')).toBeLessThan(text.indexOf('/* CONTRIBUTORS */'))
-    expect(text).toContain('Name: Arkadii Yakovets\nRole: Project Leader\nGitHub: https://github.com/arkid15r')
+    expect(text).toContain(
+      'Name: Arkadii Yakovets\nRole: Project Leader\nGitHub: https://github.com/arkid15r'
+    )
     expect(text).toContain('Name: Contributor One\nGitHub: https://github.com/contrib-one')
     expect(text).toContain('Name: contrib-two\nGitHub: https://github.com/contrib-two')
     expect(global.fetch).toHaveBeenCalledWith(

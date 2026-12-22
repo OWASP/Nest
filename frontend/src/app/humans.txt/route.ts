@@ -123,8 +123,8 @@ export async function GET() {
     const leaders = [data?.leader1, data?.leader2, data?.leader3].filter(
       (user): user is AboutUser => Boolean(user?.login)
     )
-    const contributors = (data?.topContributors ?? []).filter(
-      (user): user is AboutUser => Boolean(user?.login)
+    const contributors = (data?.topContributors ?? []).filter((user): user is AboutUser =>
+      Boolean(user?.login)
     )
 
     return new NextResponse(formatHumansTxt(leaders, contributors), {
