@@ -620,6 +620,32 @@ class TestModuleMutationAssignIssue:
                 user_login="testuser",
             )
 
+    @patch("apps.mentorship.api.internal.mutations.module.GithubUser")
+    @patch("apps.mentorship.api.internal.mutations.module.Module")
+    def test_assign_issue_invalid_issue_id(self, mock_module, mock_gh):
+        """Test MentorshipValidationError when issue_id is malformed."""
+        user = MagicMock()
+        info = self._make_info(user)
+        mock_mod = MagicMock()
+        mock_module.objects.select_related.return_value.filter.return_value.first.return_value = (
+            mock_mod
+        )
+        mock_mod.has_mentor.return_value = True
+        mock_gh.objects.filter.return_value.first.return_value = MagicMock()
+
+        mutation = ModuleMutation()
+        issue_id = GlobalID("UserNode", "1")
+        with pytest.raises(MentorshipValidationError, match="Invalid issue ID") as exc:
+            mutation.assign_issue_to_user(
+                info,
+                module_key="mod-1",
+                program_key="prog-1",
+                issue_id=issue_id,
+                user_login="testuser",
+            )
+
+        assert exc.value.extensions == {"code": "VALIDATION_ERROR", "field": "issueId"}
+
 
 class TestModuleMutationUnassignIssue:
     """Tests for ModuleMutation.unassign_issue_from_user."""
@@ -829,15 +855,6 @@ class TestModuleMutationSetTaskDeadline:
         other_pk = 102 if selected_pk == 101 else 101
         issues[other_pk].assignees.all.assert_not_called()
         mock_task.objects.bulk_update.assert_called_once()
-
-    def _call_set_deadline(self, info, module_key="mod-1", program_key="prog-1", deadline_at=None):
-        return ModuleMutation().set_task_deadline(
-            info,
-            module_key=module_key,
-            program_key=program_key,
-            issue_number=1,
-            deadline_at=deadline_at or datetime(2025, 12, 1, tzinfo=UTC),
-        )
 
     @patch("apps.mentorship.api.internal.mutations.module.Module")
     def test_set_deadline_module_not_found(self, mock_module):
@@ -1284,11 +1301,6 @@ class TestModuleMutationClearTaskDeadline:
         )
 
         assert result == mock_mod
-
-    def _call_clear_deadline(self, info, module_key="mod-1", program_key="prog-1"):
-        return ModuleMutation().clear_task_deadline(
-            info, module_key=module_key, program_key=program_key, issue_number=1
-        )
 
     @patch("apps.mentorship.api.internal.mutations.module.Module")
     def test_clear_deadline_module_not_found(self, mock_module):
@@ -1841,15 +1853,6 @@ class TestModuleMutationMenteeDeadline:
         info = MagicMock()
         info.context.request.user = user
         return info
-
-    def _call_set_task_deadline(self, info, deadline_at=None):
-        return ModuleMutation().set_task_deadline(
-            info,
-            module_key="mod-1",
-            program_key="prog-1",
-            issue_number=1,
-            deadline_at=deadline_at or datetime(2025, 12, 1, tzinfo=UTC),
-        )
 
     @patch("apps.mentorship.api.internal.mutations.module.Module")
     def test_mentee_blocked_when_setting_disabled(self, mock_module):
