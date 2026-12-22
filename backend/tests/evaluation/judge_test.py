@@ -59,9 +59,25 @@ class TestJudge:
     )
     def test_judge_response_error(self, behavior):
         """Test that a failed or malformed LLM reply becomes a failed verdict."""
-        with patch.object(judge_module, "get_llm") as fake_get_llm:
+        with (
+            patch.object(judge_module, "get_llm") as fake_get_llm,
+            patch.object(judge_module.time, "sleep"),
+        ):
             fake_get_llm.return_value.call.configure_mock(**behavior)
             judge = judge_module.judge_response(CASE, "answer")
 
         assert judge["passed"] is False
         assert judge["explanation"].startswith("judge error")
+
+    def test_judge_response_retry(self):
+        """Test that the judge recovers after a temporary provider error."""
+        verdict = judge_module.Verdict(explanation="ok", passed=True)
+        with (
+            patch.object(judge_module, "get_llm") as fake_get_llm,
+            patch.object(judge_module.time, "sleep"),
+        ):
+            fake_get_llm.return_value.call.side_effect = [RuntimeError("503"), verdict]
+            judge = judge_module.judge_response(CASE, "answer")
+
+        assert judge["passed"] is True
+        assert fake_get_llm.return_value.call.call_count == 2

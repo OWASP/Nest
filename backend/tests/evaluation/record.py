@@ -11,6 +11,7 @@ from tests.evaluation.fakes import use_fake_agent
 from tests.evaluation.judge import judge_response
 from tests.evaluation.observer import capture_llm_calls, observe_steps
 
+# TODO(Mr-Rahul-Paul): replace hardcoded prices with a maintained source.
 # Source: https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite
 PRICES = {
     "gemini-3.5-flash-lite": {

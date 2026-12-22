@@ -20,6 +20,7 @@ FUZZ_COMPOSE = docker compose --project-name nest-fuzz -f docker-compose/fuzz/co
 backend-test:
 	@$(MAKE) backend-test-unit
 
+# TODO(Mr-Rahul-Paul): pass Bedrock variables and make the delay configurable.
 backend-test-evaluation:
 	@args=(
 		'-q'

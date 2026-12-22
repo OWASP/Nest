@@ -24,6 +24,7 @@ def evaluation_report():
     results: list[dict] = []
     yield results
 
+    # TODO(Mr-Rahul-Paul): read the provider and model from get_llm().
     provider = os.getenv("LLM_PROVIDER") or None
     model = os.getenv(f"{provider.upper()}_MODEL_NAME") if provider else None
     passed = sum(1 for result in results if result["status"] == "passed")

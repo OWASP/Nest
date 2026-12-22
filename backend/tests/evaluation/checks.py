@@ -21,6 +21,7 @@ def check_errors(record: dict) -> dict:
 
 def check_intent(case: EvaluationCase, record: dict) -> dict:
     """Check whether the last routed intent matches the expected intent."""
+    # TODO(Mr-Rahul-Paul): use the analyzer intents when a split question skips the router.
     intents = [step["intent"] for step in record["steps"] if "intent" in step]
     actual = intents[-1] if intents else None
     return {

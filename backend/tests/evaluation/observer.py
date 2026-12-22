@@ -47,6 +47,7 @@ def _llm_row(events: dict[str, Any]) -> dict:
         "cached_input_tokens": usage.get("cached_prompt_tokens") or 0,
         "elapsed_ms": elapsed_ms,
         "error": getattr(end, "error", None),
+        # TODO(Mr-Rahul-Paul): read Bedrock token names (inputTokens, outputTokens).
         "input_tokens": _token_count(usage, "prompt_tokens", "prompt_token_count", "input_tokens"),
         "model": first.model,
         "output_tokens": _token_count(usage, "completion_tokens", "output_tokens"),

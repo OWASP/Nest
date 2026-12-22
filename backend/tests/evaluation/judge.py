@@ -1,6 +1,7 @@
 """LLM judge for NestBot evaluation responses."""
 
 import logging
+import time
 
 from pydantic import BaseModel
 
@@ -31,6 +32,9 @@ Ignore formatting, greetings, offers of help, the expansion of the OWASP acronym
 about details the tool results do not cover. Explain in one or two sentences.
 """
 
+# The first try is immediate; later ones wait for a busy provider to recover.
+RETRY_DELAYS_SECONDS = (0, 5, 15)
+
 
 class Verdict(BaseModel):
     """Judge verdict for one response."""
@@ -45,12 +49,15 @@ def judge_response(case: EvaluationCase, response: str | None) -> dict:
         query=case.query, response=response, tool_results=case.tool_results
     )
 
-    try:
-        # future TODO: use a different model to verify the response
-        verdict = Verdict.model_validate(get_llm().call(prompt, response_model=Verdict))
-    except Exception as ex:
-        logger.exception("Failed to judge response for case %s", case.id)
-        verdict = Verdict(explanation=f"judge error: {ex}", passed=False)
+    for delay in RETRY_DELAYS_SECONDS:
+        time.sleep(delay)
+        try:
+            # TODO(Mr-Rahul-Paul): use a separate judge model.
+            verdict = Verdict.model_validate(get_llm().call(prompt, response_model=Verdict))
+            break
+        except Exception as ex:
+            logger.exception("Failed to judge response for case %s", case.id)
+            verdict = Verdict(explanation=f"judge error: {ex}", passed=False)
 
     return {
         "evidence": case.tool_results,
