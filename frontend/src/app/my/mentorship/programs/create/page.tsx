@@ -64,7 +64,7 @@ const CreateProgramPage = () => {
       const input = {
         name: formData.name,
         description: formData.description,
-        menteesLimit: formData.menteesLimit ?? 0,
+        menteesLimit: Number(formData.menteesLimit),
         startedAt: formData.startedAt,
         endedAt: formData.endedAt,
         tags: parseCommaSeparated(formData.tags),

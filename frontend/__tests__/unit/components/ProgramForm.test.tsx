@@ -469,7 +469,9 @@ describe('ProgramForm Component', () => {
       expect(mockSetFormData).toHaveBeenCalled()
       const lastCall = mockSetFormData.mock.calls[mockSetFormData.mock.calls.length - 1][0]
       const nextState =
-        typeof lastCall === 'function' ? lastCall({ ...defaultFormData, menteesLimit: 5 }) : lastCall
+        typeof lastCall === 'function'
+          ? lastCall({ ...defaultFormData, menteesLimit: 5 })
+          : lastCall
       expect(nextState.menteesLimit).toBeUndefined()
     })
 
@@ -884,7 +886,7 @@ describe('ProgramForm Component', () => {
       expect(mockSetFormData).toHaveBeenCalled()
     })
 
-    test('handles mentees limit with empty value defaulting to 0', async () => {
+    test('calls setFormData when a filled mentees limit is cleared', async () => {
       const user = userEvent.setup()
       render(
         <ProgramForm
@@ -1063,12 +1065,12 @@ describe('ProgramForm Component', () => {
       })
     })
 
-    test('handles undefined menteesLimit in submission', async () => {
+    test('prevents submission when mentees limit is empty', async () => {
       const user = userEvent.setup()
 
       const undefinedLimitFormData = {
         ...filledFormData,
-        menteesLimit: undefined as unknown as number,
+        menteesLimit: undefined,
       }
 
       render(
@@ -1087,9 +1089,10 @@ describe('ProgramForm Component', () => {
         await user.click(submitButton)
       }
 
-      await waitFor(() => {
-        expect(mockOnSubmit).toHaveBeenCalled()
-      })
+      expect(
+        await screen.findByText('Mentees limit is required (enter 0 for unlimited)')
+      ).toBeInTheDocument()
+      expect(mockOnSubmit).not.toHaveBeenCalled()
     })
   })
 })

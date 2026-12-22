@@ -83,7 +83,7 @@ const ProgramForm = ({
 
   const validateMenteesLimit = (value?: number | string): string | undefined => {
     if (value === undefined || value === '') {
-      return undefined
+      return 'Mentees limit is required (enter 0 for unlimited)'
     }
     const numValue = typeof value === 'string' ? Number(value) : value
     if (numValue < 0) {
@@ -126,7 +126,7 @@ const ProgramForm = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    const allFields = ['name', 'description', 'startedAt', 'endedAt']
+    const allFields = ['name', 'description', 'startedAt', 'endedAt', 'menteesLimit']
     if (isEdit) {
       allFields.push('adminLogins')
     }
@@ -134,19 +134,13 @@ const ProgramForm = ({
     allFields.forEach((field) => {
       newTouched[field] = true
     })
-    if (formData.menteesLimit !== undefined && formData.menteesLimit !== null) {
-      newTouched.menteesLimit = true
-    }
     setTouched(newTouched)
 
     const nameError = validateName(formData.name, backendErrors.name)
     const descriptionError = validateDescription(formData.description)
     const startDateError = validateStartDate(formData.startedAt)
     const endDateError = validateEndDate(formData.endedAt, formData.startedAt)
-    const menteesLimitError =
-      touched.menteesLimit || formData.menteesLimit !== undefined
-        ? validateMenteesLimit(formData.menteesLimit)
-        : undefined
+    const menteesLimitError = validateMenteesLimit(formData.menteesLimit)
     const adminLoginsError = isEdit ? validateAdminLogins(formData.adminLogins) : undefined
 
     // Prevent submission if any validation errors exist
@@ -242,9 +236,12 @@ const ProgramForm = ({
             label="Mentees Limit"
             placeholder="Enter mentees limit (0 for unlimited)"
             value={formData.menteesLimit?.toString() ?? ''}
-            onValueChange={(value) => handleInputChange('menteesLimit', value === '' ? undefined : Number(value))}
+            onValueChange={(value) =>
+              handleInputChange('menteesLimit', value === '' ? undefined : Number(value))
+            }
             error={errors.menteesLimit}
             touched={touched.menteesLimit}
+            required
             min={0}
           />
         </div>

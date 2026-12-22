@@ -130,7 +130,7 @@ const EditProgramPage = () => {
         domains: parseCommaSeparated(formData.domains),
         endedAt: formData.endedAt,
         key: programKey,
-        menteesLimit: formData.menteesLimit ?? 0,
+        menteesLimit: Number(formData.menteesLimit),
         name: formData.name,
         startedAt: formData.startedAt,
         status: (formData.status ?? ProgramStatusEnum.Draft) as ProgramStatusEnum,
