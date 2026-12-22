@@ -15,8 +15,8 @@ license:
     - LGPL-3.0-or-later
     - MPL-1.1
     - MPL-2.0
-    - MPL-2.0 AND (Apache-2.0 OR MIT)  # orjson
-    - MPL-2.0 AND MIT  # tqdm
+    - MPL-2.0 AND (Apache-2.0 OR MIT)
+    - MPL-2.0 AND MIT
 
 pkg:
   include-dev-deps: true
