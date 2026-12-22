@@ -528,6 +528,53 @@ describe('GlobalSearch', () => {
       jest.useRealTimers()
     }
   })
+
+  test('clears suggestions and error immediately when backspacing to empty', async () => {
+    jest.useFakeTimers()
+    jest.mocked(debounce).mockImplementation(realDebounce as typeof debounce)
+    ;(fetchAlgoliaData as jest.Mock).mockImplementation((index: string) => {
+      if (index === 'projects') {
+        return Promise.resolve({
+          hits: [{ key: 'loaded-project', name: 'Loaded Project' }],
+          totalPages: 1,
+        })
+      }
+      return Promise.resolve({ hits: [], totalPages: 0 })
+    })
+
+    try {
+      render(<GlobalSearch />)
+      fireEvent.click(screen.getByLabelText('Open search'))
+      const input = screen.getByPlaceholderText('Search the OWASP community...')
+
+      fireEvent.change(input, { target: { value: 'loaded' } })
+      await act(async () => {
+        jest.advanceTimersByTime(300)
+      })
+      expect(screen.getByText('Loaded Project')).toBeInTheDocument()
+
+      fireEvent.change(input, { target: { value: '' } })
+      expect(screen.queryByText('Loaded Project')).not.toBeInTheDocument()
+      expect(screen.getByText(EMPTY_STATE_EXAMPLES)).toBeInTheDocument()
+      ;(fetchAlgoliaData as jest.Mock).mockRejectedValue(new Error('Search service error'))
+      fireEvent.change(input, { target: { value: 'broken' } })
+      await act(async () => {
+        jest.advanceTimersByTime(300)
+      })
+      expect(
+        screen.getByText('Search service is temporarily unavailable. Please try again later.')
+      ).toBeInTheDocument()
+
+      fireEvent.change(input, { target: { value: '   ' } })
+      expect(
+        screen.queryByText('Search service is temporarily unavailable. Please try again later.')
+      ).not.toBeInTheDocument()
+      expect(screen.getByText(EMPTY_STATE_EXAMPLES)).toBeInTheDocument()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   test('clears suggestions when search query becomes empty', async () => {
     ;(fetchAlgoliaData as jest.Mock).mockImplementation((index: string) => {
       if (index === 'projects') {

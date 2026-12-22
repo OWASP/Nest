@@ -281,6 +281,11 @@ export default function GlobalSearch() {
     searchVersionRef.current++
     setSearchQuery(newQuery)
     setIsSearching(newQuery.trim() !== '')
+    if (!newQuery.trim()) {
+      setSuggestions([])
+      setShowSuggestions(false)
+      setSearchError(false)
+    }
     debouncedSearch(newQuery)
     setHighlightedIndex(null)
   }
