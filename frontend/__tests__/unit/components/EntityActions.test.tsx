@@ -807,6 +807,44 @@ describe('EntityActions', () => {
       expect(mockDeleteMutation).not.toHaveBeenCalled()
     })
 
+    it('disables Cancel and Delete buttons with HeroUI isDisabled while deleting', async () => {
+      let resolveDelete!: (value: { data: { deleteModule: boolean } }) => void
+      const deletePromise = new Promise<{ data: { deleteModule: boolean } }>((resolve) => {
+        resolveDelete = resolve
+      })
+      mockDeleteMutation.mockReturnValueOnce(deletePromise)
+
+      render(
+        <EntityActions
+          type="module"
+          programKey="test-program"
+          moduleKey="test-module"
+          isAdmin={true}
+        />
+      )
+      fireEvent.click(screen.getByRole('button', { name: /Module actions menu/ }))
+      fireEvent.click(screen.getByText('Delete'))
+
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+
+      await waitFor(() => {
+        const cancelBtn = screen.getByRole('button', { name: /Cancel/i })
+        const deleteBtn = screen.getByRole('button', { name: /Delete/i })
+        expect(cancelBtn).toBeDisabled()
+        expect(cancelBtn).toHaveAttribute('data-disabled', 'true')
+        expect(cancelBtn).not.toHaveAttribute('tabindex')
+        expect(deleteBtn).toBeDisabled()
+        expect(deleteBtn).toHaveAttribute('data-disabled', 'true')
+        expect(deleteBtn).not.toHaveAttribute('tabindex')
+      })
+
+      resolveDelete({ data: { deleteModule: true } })
+
+      await waitFor(() => {
+        expect(mockPush).toHaveBeenCalledWith('/my/mentorship/programs/test-program')
+      })
+    })
+
     it('handles successful module deletion', async () => {
       mockDeleteMutation.mockResolvedValueOnce({ data: { deleteModule: true } })
 
