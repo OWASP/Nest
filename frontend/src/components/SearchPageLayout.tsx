@@ -151,15 +151,17 @@ const SearchPageLayout = ({
         </>
       ) : (
         <>
-          {!inlineSort && sortChildren && (totalPages !== 0 || showSortWhenEmpty) && (
-            // Placeholder for the sort row: full width on mobile, left-aligned with the cards on md+
-            <div
-              className="mt-4 flex w-full md:mt-0 md:max-w-6xl"
-              data-testid="sort-below-skeleton"
-            >
-              <Skeleton className="h-12 w-full rounded-lg md:w-36" aria-hidden="true" />
-            </div>
-          )}
+          {!inlineSort &&
+            sortChildren &&
+            (isFirstLoad || totalPages !== 0 || showSortWhenEmpty) && (
+              // Placeholder for the sort row: full width on mobile, left-aligned with the cards on md+
+              <div
+                className="mt-4 flex w-full md:mt-0 md:max-w-6xl"
+                data-testid="sort-below-skeleton"
+              >
+                <Skeleton className="h-12 w-full rounded-lg md:w-36" aria-hidden="true" />
+              </div>
+            )}
           <SkeletonBase indexName={indexName} loadingImageUrl={loadingImageUrl} />
         </>
       )}
