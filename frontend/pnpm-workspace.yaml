@@ -135,6 +135,9 @@ overrides:
   minimatch@10: 11.0.11
   minimatch@11: 11.0.11
   nanoid@3: 3.3.18
+  # CVE-2026-133245: DoS via malformed Unicode surrogate input, fixed in 8.1.1.
+  # jsdom 26 (jest-environment-jsdom) and @types/jsdom still request ^7.
+  parse5@7: 8.1.1
   postcss: 8.5.23
   protobufjs: 7.6.4
   proxy-addr: 2.0.8

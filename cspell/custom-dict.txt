@@ -191,6 +191,7 @@ mentee
 menteemodule_set
 mentees
 mern
+meteorjson
 millify
 misconfig
 mkv
