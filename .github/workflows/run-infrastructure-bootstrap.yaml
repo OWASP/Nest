@@ -17,11 +17,9 @@ on:
         required: true
         type: string
     secrets:
+      AWS_ACCOUNT_ID:
+        required: true
       AWS_ROLE_EXTERNAL_ID:
-        required: true
-      BOOTSTRAP_AWS_ACCESS_KEY_ID:
-        required: true
-      BOOTSTRAP_AWS_SECRET_ACCESS_KEY:
         required: true
       BOOTSTRAP_TF_STATE_BUCKET_NAME:
         required: true
@@ -41,6 +39,7 @@ jobs:
       TF_INPUT: false
     permissions:
       contents: read
+      id-token: write
     runs-on: ubuntu-26.04-arm
     steps:
       - name: Check out repository
@@ -51,9 +50,11 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5  # v6.3.1
         with:
-          aws-access-key-id: ${{ secrets.BOOTSTRAP_AWS_ACCESS_KEY_ID }}
           aws-region: ${{ inputs.aws_region }}
-          aws-secret-access-key: ${{ secrets.BOOTSTRAP_AWS_SECRET_ACCESS_KEY }}
+          role-duration-seconds: 900
+          role-session-name: github-actions-${{ inputs.environment }}-bootstrap
+          role-skip-session-tagging: true
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/nest-${{ inputs.environment }}-bootstrap
 
       - name: Apply infrastructure changes
         uses: ./.github/actions/apply-infrastructure-changes
