@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+import string
 from typing import TYPE_CHECKING
 
 from django.core.management.base import BaseCommand, CommandError
@@ -130,8 +131,8 @@ def _parse_list_marker(text: str) -> tuple[int, str] | None:
     if rest[0] not in {" ", "\t"}:
         return None
     space_cols, content = _measure_indent(rest)
-    padding = 1 if space_cols >= INDENT_CODE_THRESHOLD or not content else space_cols
-    item_content = rest[1:] if space_cols >= INDENT_CODE_THRESHOLD else content
+    padding = 1 if space_cols > INDENT_CODE_THRESHOLD or not content else space_cols
+    item_content = rest[1:] if space_cols > INDENT_CODE_THRESHOLD else content
     return indent + marker_len + padding, item_content
 
 
@@ -256,15 +257,21 @@ def _strip_inline_code_and_comments(text: str) -> tuple[str, bool]:
             if close_pos == -1:
                 return "".join(chunks), True
             pos = close_pos + len(HTML_COMMENT_CLOSE)
+        elif text[pos] == "\\":
+            step = 2 if pos + 1 < length and text[pos + 1] in string.punctuation else 1
+            chunks.append(text[pos : pos + step])
+            pos += step
         else:
-            next_tick = text.find("`", pos)
-            next_comment = text.find(HTML_COMMENT_OPEN, pos)
-            if next_tick == -1:
-                next_pos = length if next_comment == -1 else next_comment
-            elif next_comment == -1:
-                next_pos = next_tick
-            else:
-                next_pos = min(next_tick, next_comment)
+            candidates = [
+                idx
+                for idx in (
+                    text.find("`", pos),
+                    text.find(HTML_COMMENT_OPEN, pos),
+                    text.find("\\", pos),
+                )
+                if idx != -1
+            ]
+            next_pos = min(candidates) if candidates else length
             chunks.append(text[pos:next_pos])
             pos = next_pos
 
