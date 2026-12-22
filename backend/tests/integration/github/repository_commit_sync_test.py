@@ -814,15 +814,17 @@ def test_activity_empty_history_records_successful_coverage(source, activity):
     assert activity.model.objects.count() == 0
 
 
-def test_normal_sync_imports_archived_issue_and_pull_request_history(source):
+def test_normal_sync_skips_archived_issues_but_imports_pull_requests(source):
     remote, repository = source
     repository.is_archived = True
     repository.save()
     remote.get_issues.return_value = [github_activity("issue")]
     remote.get_pulls.return_value = [github_activity("pr")]
     run_sync(remote, repository)
-    assert repository.issues.count() == repository.pull_requests.count() == 1
-    assert repository.contribution_sync_states.filter(covered_until=END).count() == 3
+    assert repository.issues.count() == 0
+    assert repository.pull_requests.count() == 1
+    assert repository.contribution_sync_states.filter(covered_until=END).count() == 2
+    remote.get_issues.assert_not_called()
     remote.get_milestones.assert_not_called()
 
 
@@ -910,7 +912,7 @@ def test_project_issue_tracking_setting_is_preserved(source, also_linked):
 
 
 @pytest.mark.parametrize("primary_tracks_issues", [False, True])
-def test_primary_project_issue_tracking_takes_precedence(source, primary_tracks_issues):
+def test_linked_project_issue_tracking_takes_precedence(source, primary_tracks_issues):
     remote, repository = source
     Project.objects.create(
         key="www-project-primary-issues",
@@ -927,7 +929,7 @@ def test_primary_project_issue_tracking_takes_precedence(source, primary_tracks_
 
     common.sync_repository_issues(remote, repository)
 
-    assert remote.get_issues.called is primary_tracks_issues
+    assert remote.get_issues.called is (not primary_tracks_issues)
 
 
 def test_normal_sync_activity_reaches_project_aggregation(source, mocker):

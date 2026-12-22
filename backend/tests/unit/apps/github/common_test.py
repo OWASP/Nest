@@ -118,14 +118,14 @@ class TestSyncRepository:
         mock_gh_repository.get_languages.assert_not_called()
         mock_common_deps["Release"].bulk_save.assert_called_once_with([])
 
-    def test_archived_repo_imports_contributions_but_skips_milestones(
+    def test_archived_repo_imports_pull_requests_but_skips_issues_and_milestones(
         self, mock_repo, mock_gh_repository
     ):
         """Archived repositories retain their dated contribution history."""
         mock_repo.is_archived = True
         sync_repository(mock_gh_repository)
         mock_gh_repository.get_milestones.assert_not_called()
-        mock_gh_repository.get_issues.assert_called_once()
+        mock_gh_repository.get_issues.assert_not_called()
         mock_gh_repository.get_pulls.assert_called_once()
 
     def test_repo_with_issue_tracking_disabled(

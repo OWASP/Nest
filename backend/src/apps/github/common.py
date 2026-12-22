@@ -345,9 +345,9 @@ def should_sync_repository_issues(repository: Repository) -> bool:
     """Respect issue tracking on the repository and its linked project."""
     if not repository.track_issues:
         return False
-    project = Project.objects.filter(owasp_repository=repository).first()
+    project = repository.project
     if project is None:
-        project = repository.project
+        project = Project.objects.filter(owasp_repository=repository).first()
     return project is None or project.track_issues
 
 
@@ -527,7 +527,7 @@ def sync_repository(
                 except UnknownObjectException:
                     logger.exception("Couldn't get GitHub milestone label %s", milestone.url)
 
-    sync_repository_issues(gh_repository, repository, end_at=contribution_end)
+        sync_repository_issues(gh_repository, repository, end_at=contribution_end)
     sync_repository_pull_requests(gh_repository, repository, end_at=contribution_end)
 
     # GitHub repository releases.
