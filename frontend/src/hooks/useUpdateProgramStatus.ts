@@ -19,9 +19,7 @@ export const useUpdateProgramStatus = ({
   isAdmin,
   refetchQueries = [],
 }: UseUpdateProgramStatusProps) => {
-  const [updateProgramMutation] = useMutation(UpdateProgramStatusDocument, {
-    onError: handleAppError,
-  })
+  const [updateProgramMutation] = useMutation(UpdateProgramStatusDocument)
 
   const updateProgramStatus = async (newStatus: ProgramStatusEnum) => {
     if (!isAdmin) {

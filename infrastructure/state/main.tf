@@ -18,10 +18,15 @@ locals {
     ManagedBy   = "Terraform"
     Project     = var.project_name
   }
-  # Environments whose bootstrap job runs in GitHub Actions; each gets a bootstrap role.
-  bootstrap_role_environments = contains(var.state_environments, "bootstrap") ? setsubtract(local.state_environments, ["bootstrap"]) : toset([])
+  # Environments whose bootstrap job runs in GitHub Actions; each gets a bootstrap role and its own bootstrap state bucket.
+  # "meta" is the bucket for this stack's own state, "bootstrap" the former shared bootstrap state bucket.
+  bootstrap_role_environments = setsubtract(local.state_environments, ["bootstrap", "meta"])
+  bootstrap_state_buckets     = { for env in local.bootstrap_role_environments : "bootstrap-${env}" => env }
   github_oidc_host            = "token.actions.githubusercontent.com"
-  state_environments          = toset(var.state_environments)
+  # Bucket key => environment whose KMS key encrypts the bucket by default.
+  state_bucket_kms_environments = merge({ for env in local.state_environments : env => env }, local.bootstrap_state_buckets)
+  state_buckets                 = toset(keys(local.state_bucket_kms_environments))
+  state_environments            = toset(var.state_environments)
 }
 
 # Account-wide identity provider that lets GitHub Actions assume IAM roles without access keys.
@@ -65,74 +70,9 @@ resource "aws_iam_role" "bootstrap" {
 resource "aws_iam_role_policy" "bootstrap" {
   for_each = local.bootstrap_role_environments
 
-  name = "${var.project_name}-${each.key}-bootstrap"
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Action   = ["s3:ListBucket"]
-        Effect   = "Allow"
-        Resource = aws_s3_bucket.state["bootstrap"].arn
-        Sid      = "S3StateList"
-      },
-      {
-        Action = [
-          "s3:DeleteObject",
-          "s3:GetObject",
-          "s3:PutObject",
-        ]
-        Effect   = "Allow"
-        Resource = "${aws_s3_bucket.state["bootstrap"].arn}/${each.key}/bootstrap/*"
-        Sid      = "S3StateAccess"
-      },
-      {
-        Action = [
-          "iam:AttachRolePolicy",
-          "iam:CreatePolicy",
-          "iam:CreatePolicyVersion",
-          "iam:CreateRole",
-          "iam:DeletePolicy",
-          "iam:DeletePolicyVersion",
-          "iam:DeleteRole",
-          "iam:DeleteRolePolicy",
-          "iam:DetachRolePolicy",
-          "iam:GetPolicy",
-          "iam:GetPolicyVersion",
-          "iam:GetRole",
-          "iam:GetRolePolicy",
-          "iam:ListAttachedRolePolicies",
-          "iam:ListInstanceProfilesForRole",
-          "iam:ListPolicyVersions",
-          "iam:ListRolePolicies",
-          "iam:PutRolePolicy",
-          "iam:TagPolicy",
-          "iam:TagRole",
-          "iam:UntagPolicy",
-          "iam:UntagRole",
-          "iam:UpdateAssumeRolePolicy",
-          "iam:UpdateRole",
-        ]
-        Effect = "Allow"
-        Resource = [
-          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${var.project_name}-${each.key}-*-terraform",
-          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.project_name}-${each.key}-terraform",
-        ]
-        Sid = "IAMManagement"
-      },
-      {
-        Action = [
-          "kms:Decrypt",
-          "kms:DescribeKey",
-          "kms:Encrypt",
-          "kms:GenerateDataKey",
-        ]
-        Effect   = "Allow"
-        Resource = module.kms[each.key].key_arn
-        Sid      = "KMSStateAccess"
-      },
-    ]
-  })
-  role = aws_iam_role.bootstrap[each.key].id
+  name   = "${var.project_name}-${each.key}-bootstrap"
+  policy = data.aws_iam_policy_document.bootstrap[each.key].json
+  role   = aws_iam_role.bootstrap[each.key].id
 }
 
 module "kms" {
@@ -151,8 +91,77 @@ resource "random_id" "suffix" {
 
 data "aws_caller_identity" "current" {}
 
+data "aws_iam_policy_document" "bootstrap" {
+  for_each = local.bootstrap_role_environments
+
+  statement {
+    sid       = "S3StateList"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.state["bootstrap-${each.key}"].arn]
+  }
+
+  statement {
+    sid    = "S3StateAccess"
+    effect = "Allow"
+    actions = [
+      "s3:DeleteObject",
+      "s3:GetObject",
+      "s3:PutObject",
+    ]
+    resources = ["${aws_s3_bucket.state["bootstrap-${each.key}"].arn}/*"]
+  }
+
+  statement {
+    sid    = "IAMManagement"
+    effect = "Allow"
+    actions = [
+      "iam:AttachRolePolicy",
+      "iam:CreatePolicy",
+      "iam:CreatePolicyVersion",
+      "iam:CreateRole",
+      "iam:DeletePolicy",
+      "iam:DeletePolicyVersion",
+      "iam:DeleteRole",
+      "iam:DeleteRolePolicy",
+      "iam:DetachRolePolicy",
+      "iam:GetPolicy",
+      "iam:GetPolicyVersion",
+      "iam:GetRole",
+      "iam:GetRolePolicy",
+      "iam:ListAttachedRolePolicies",
+      "iam:ListInstanceProfilesForRole",
+      "iam:ListPolicyVersions",
+      "iam:ListRolePolicies",
+      "iam:PutRolePolicy",
+      "iam:TagPolicy",
+      "iam:TagRole",
+      "iam:UntagPolicy",
+      "iam:UntagRole",
+      "iam:UpdateAssumeRolePolicy",
+      "iam:UpdateRole",
+    ]
+    resources = [
+      "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${var.project_name}-${each.key}-*-terraform",
+      "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.project_name}-${each.key}-terraform",
+    ]
+  }
+
+  statement {
+    sid    = "KMSStateAccess"
+    effect = "Allow"
+    actions = [
+      "kms:Decrypt",
+      "kms:DescribeKey",
+      "kms:Encrypt",
+      "kms:GenerateDataKey",
+    ]
+    resources = [module.kms[each.key].key_arn]
+  }
+}
+
 data "aws_iam_policy_document" "logs" {
-  for_each = local.state_environments
+  for_each = local.state_buckets
 
   statement {
     actions   = ["s3:PutObject"]
@@ -178,7 +187,7 @@ data "aws_iam_policy_document" "logs" {
 }
 
 data "aws_iam_policy_document" "state_https_only" {
-  for_each  = local.state_environments
+  for_each  = local.state_buckets
   policy_id = "ForceHTTPS"
 
   statement {
@@ -204,7 +213,7 @@ data "aws_iam_policy_document" "state_https_only" {
 }
 
 resource "aws_s3_bucket" "logs" { # NOSONAR
-  for_each = local.state_environments
+  for_each = local.state_buckets
 
   bucket = "${var.project_name}-${each.key}-terraform-state-logs-${random_id.suffix.hex}"
   tags = merge(local.common_tags, {
@@ -218,7 +227,7 @@ resource "aws_s3_bucket" "logs" { # NOSONAR
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "logs" {
-  for_each = local.state_environments
+  for_each = local.state_buckets
 
   bucket = aws_s3_bucket.logs[each.key].id
 
@@ -239,14 +248,14 @@ resource "aws_s3_bucket_lifecycle_configuration" "logs" {
 }
 
 resource "aws_s3_bucket_policy" "logs" {
-  for_each = local.state_environments
+  for_each = local.state_buckets
 
   bucket = aws_s3_bucket.logs[each.key].id
   policy = data.aws_iam_policy_document.logs[each.key].json
 }
 
 resource "aws_s3_bucket_public_access_block" "logs" {
-  for_each = local.state_environments
+  for_each = local.state_buckets
 
   block_public_acls       = true
   block_public_policy     = true
@@ -256,7 +265,7 @@ resource "aws_s3_bucket_public_access_block" "logs" {
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "logs" {
-  for_each = local.state_environments
+  for_each = local.state_buckets
 
   bucket = aws_s3_bucket.logs[each.key].id
 
@@ -268,7 +277,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "logs" {
 }
 
 resource "aws_s3_bucket_versioning" "logs" {
-  for_each = local.state_environments
+  for_each = local.state_buckets
 
   bucket = aws_s3_bucket.logs[each.key].id
 
@@ -278,7 +287,7 @@ resource "aws_s3_bucket_versioning" "logs" {
 }
 
 resource "aws_s3_bucket" "state" { # NOSONAR
-  for_each = local.state_environments
+  for_each = local.state_buckets
 
   bucket              = "${var.project_name}-${each.key}-terraform-state-${random_id.suffix.hex}"
   object_lock_enabled = true
@@ -293,7 +302,7 @@ resource "aws_s3_bucket" "state" { # NOSONAR
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "state" {
-  for_each = local.state_environments
+  for_each = local.state_buckets
 
   bucket = aws_s3_bucket.state[each.key].id
 
@@ -311,7 +320,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "state" {
 }
 
 resource "aws_s3_bucket_logging" "state" {
-  for_each = local.state_environments
+  for_each = local.state_buckets
 
   bucket        = aws_s3_bucket.state[each.key].id
   target_bucket = aws_s3_bucket.logs[each.key].id
@@ -319,7 +328,7 @@ resource "aws_s3_bucket_logging" "state" {
 }
 
 resource "aws_s3_bucket_object_lock_configuration" "state" {
-  for_each = local.state_environments
+  for_each = local.state_buckets
 
   bucket = aws_s3_bucket.state[each.key].id
 
@@ -334,14 +343,14 @@ resource "aws_s3_bucket_object_lock_configuration" "state" {
 }
 
 resource "aws_s3_bucket_policy" "state" {
-  for_each = local.state_environments
+  for_each = local.state_buckets
 
   bucket = aws_s3_bucket.state[each.key].id
   policy = data.aws_iam_policy_document.state_https_only[each.key].json
 }
 
 resource "aws_s3_bucket_public_access_block" "state" {
-  for_each = local.state_environments
+  for_each = local.state_buckets
 
   block_public_acls       = true
   block_public_policy     = true
@@ -351,20 +360,20 @@ resource "aws_s3_bucket_public_access_block" "state" {
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "state" {
-  for_each = local.state_environments
+  for_each = local.state_buckets
 
   bucket = aws_s3_bucket.state[each.key].id
 
   rule {
     apply_server_side_encryption_by_default {
-      kms_master_key_id = module.kms[each.key].key_arn
+      kms_master_key_id = module.kms[local.state_bucket_kms_environments[each.key]].key_arn
       sse_algorithm     = "aws:kms"
     }
   }
 }
 
 resource "aws_s3_bucket_versioning" "state" {
-  for_each = local.state_environments
+  for_each = local.state_buckets
 
   bucket = aws_s3_bucket.state[each.key].id
 
