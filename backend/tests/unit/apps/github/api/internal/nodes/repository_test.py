@@ -10,6 +10,7 @@ from graphql import (
     GraphQLObjectType,
     GraphQLResolveInfo,
     GraphQLString,
+    VariableValues,
 )
 from graphql.language.ast import (
     ArgumentNode,
@@ -242,9 +243,11 @@ class TestRepositoryNode(GraphQLNodeBaseTest):
             fragments={},
             root_value=None,
             operation=None,
-            variable_values=variable_values or {},
+            variable_values=VariableValues(sources={}, coerced=variable_values or {}),
             context=None,
             is_awaitable=None,
+            abort_signal=None,
+            async_helpers=None,
         )
 
     def test_recent_milestones_prefetch_default_limit(self):
