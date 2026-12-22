@@ -7,6 +7,8 @@ import pytest
 from apps.slack.common.handlers.contribute import get_blocks
 from apps.slack.common.presentation import EntityPresentation
 
+from .conftest import pagination_cases
+
 
 class TestContributeHandler:
     @pytest.fixture
@@ -98,6 +100,7 @@ class TestContributeHandler:
 
         assert not any("Extended search" in str(block) for block in blocks)
 
+    @pytest.mark.parametrize("pagination_case", pagination_cases("contribute"))
     def test_get_blocks_pagination(
         self, mocker, setup_mocks, mock_contribute_data, pagination_case, action_buttons
     ):

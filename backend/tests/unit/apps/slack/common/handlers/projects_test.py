@@ -5,6 +5,8 @@ import pytest
 from apps.slack.common.handlers.projects import get_blocks
 from apps.slack.common.presentation import EntityPresentation
 
+from .conftest import pagination_cases
+
 
 class TestProjectHandler:
     @pytest.fixture
@@ -163,6 +165,7 @@ class TestProjectHandler:
 
         assert "Leaders:" not in blocks[1]["text"]["text"]
 
+    @pytest.mark.parametrize("pagination_case", pagination_cases("projects"))
     def test_get_blocks_pagination(
         self, mocker, setup_mocks, mock_project_data, pagination_case, action_buttons
     ):

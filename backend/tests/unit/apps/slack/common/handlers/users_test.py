@@ -3,6 +3,8 @@ import pytest
 from apps.slack.common.handlers.users import get_blocks
 from apps.slack.common.presentation import EntityPresentation
 
+from .conftest import pagination_cases
+
 
 @pytest.fixture
 def mock_users_data():
@@ -156,6 +158,7 @@ class TestGetUsersBlocks:
 
         assert any("Extended search over OWASP community users" in str(block) for block in blocks)
 
+    @pytest.mark.parametrize("pagination_case", pagination_cases("users"))
     def test_get_blocks_pagination(self, mocker, mock_users_data, pagination_case, action_buttons):
         """Keep every result page reachable without offering a page past the end."""
         total_pages, page, expected_buttons = pagination_case

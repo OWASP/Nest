@@ -5,6 +5,8 @@ import pytest
 from apps.slack.common.handlers.chapters import get_blocks
 from apps.slack.common.presentation import EntityPresentation
 
+from .conftest import pagination_cases
+
 
 class TestChapterHandler:
     @pytest.fixture
@@ -57,6 +59,7 @@ class TestChapterHandler:
         assert len(blocks) == 1
         assert "No chapters found for" in blocks[0]["text"]["text"]
 
+    @pytest.mark.parametrize("pagination_case", pagination_cases("chapters"))
     def test_get_blocks_pagination(
         self, mocker, setup_mocks, mock_chapter_data, pagination_case, action_buttons
     ):

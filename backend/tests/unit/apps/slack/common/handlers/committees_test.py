@@ -5,6 +5,8 @@ import pytest
 from apps.slack.common.handlers.committees import get_blocks
 from apps.slack.common.presentation import EntityPresentation
 
+from .conftest import pagination_cases
+
 
 class TestCommitteeHandler:
     @pytest.fixture
@@ -168,6 +170,7 @@ class TestCommitteeHandler:
 
         assert not any(block.get("type") == "actions" for block in blocks)
 
+    @pytest.mark.parametrize("pagination_case", pagination_cases("committees"))
     def test_get_blocks_pagination(
         self, mocker, setup_mocks, mock_committee_data, pagination_case, action_buttons
     ):
