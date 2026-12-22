@@ -42,14 +42,17 @@ MAX_ISSUE_NUMBER_DIGITS = len(str(MAX_ISSUE_NUMBER))
 MAX_LIST_DIGITS = 9
 MIN_FENCE_LEN = 3
 REPO_PATH_PARTS_COUNT = 2
+SPECIAL_TEXT_RE = re.compile(r"`|<!--|\\")
 TAB_STOP = 4
 
 
-def _measure_indent(text: str) -> tuple[int, str]:
+def _measure_indent(text: str, start_col: int = 0) -> tuple[int, str]:
     """Measure leading visual indentation in spaces and return remaining text.
 
     Args:
         text (str): Input line segment.
+        start_col (int, optional): Starting visual column before ``text``.
+            Defaults to 0.
 
     Returns:
         tuple[int, str]: Visual column indentation and remainder after whitespace.
@@ -62,7 +65,7 @@ def _measure_indent(text: str) -> tuple[int, str]:
         if char == " ":
             cols += 1
         elif char == "\t":
-            cols += TAB_STOP - (cols % TAB_STOP)
+            cols += TAB_STOP - ((start_col + cols) % TAB_STOP)
         else:
             break
         idx += 1
@@ -130,9 +133,11 @@ def _parse_list_marker(text: str) -> tuple[int, str] | None:
         return indent + marker_len + 1, ""
     if rest[0] not in {" ", "\t"}:
         return None
-    space_cols, content = _measure_indent(rest)
+    space_cols, content = _measure_indent(rest, start_col=indent + marker_len)
     padding = 1 if space_cols > INDENT_CODE_THRESHOLD or not content else space_cols
-    item_content = rest[1:] if space_cols > INDENT_CODE_THRESHOLD else content
+    item_content = (
+        " " * (space_cols - 1) + content if space_cols > INDENT_CODE_THRESHOLD else content
+    )
     return indent + marker_len + padding, item_content
 
 
@@ -262,16 +267,8 @@ def _strip_inline_code_and_comments(text: str) -> tuple[str, bool]:
             chunks.append(text[pos : pos + step])
             pos += step
         else:
-            candidates = [
-                idx
-                for idx in (
-                    text.find("`", pos),
-                    text.find(HTML_COMMENT_OPEN, pos),
-                    text.find("\\", pos),
-                )
-                if idx != -1
-            ]
-            next_pos = min(candidates) if candidates else length
+            match = SPECIAL_TEXT_RE.search(text, pos)
+            next_pos = match.start() if match else length
             chunks.append(text[pos:next_pos])
             pos = next_pos
 
