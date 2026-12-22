@@ -89,7 +89,6 @@ jobs:
 
   sign-sbom:
     name: Sign SBOM
-    environment: ${{ inputs.environment }}
     permissions:
       actions: read
       attestations: write
@@ -187,7 +186,6 @@ jobs:
   upload-release-sbom:
     name: Upload release SBOM
     if: inputs.environment == 'production'
-    environment: ${{ inputs.environment }}
     needs:
       - sign-sbom
     permissions:
