@@ -1,9 +1,9 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import { MAX_RECENT_SEARCHES } from 'utils/searchConstants'
+import { MAX_RECENT_SEARCHES, RECENT_SEARCH_STORAGE_KEYS } from 'utils/searchConstants'
 
-const DEFAULT_STORAGE_KEY = 'recentSearchResults'
+const DEFAULT_STORAGE_KEY = RECENT_SEARCH_STORAGE_KEYS.global
 
 const useRecentSearches = (storagekey: string = DEFAULT_STORAGE_KEY) => {
   const [recentSearchResults, setRecentSearchResults] = useState<string[]>([])

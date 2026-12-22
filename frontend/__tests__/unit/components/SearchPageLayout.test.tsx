@@ -865,4 +865,23 @@ describe('<SearchPageLayout />', () => {
     expect(filterSkeleton).toHaveClass('h-12', 'w-60', 'rounded-lg')
     expect(filterSkeleton).not.toHaveClass('rounded-r-none')
   })
+
+  it('hides results when the query coming from the URL is invalid', () => {
+    render(
+      <SearchPageLayout
+        isLoaded={true}
+        totalPages={1}
+        currentPage={1}
+        searchQuery="React@JS"
+        onSearch={() => {}}
+        onPageChange={() => {}}
+        searchPlaceholder="Search..."
+        indexName="any-index"
+      >
+        <div>Previous results</div>
+      </SearchPageLayout>
+    )
+
+    expect(screen.queryByText('Previous results')).not.toBeInTheDocument()
+  })
 })

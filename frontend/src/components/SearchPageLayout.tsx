@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react'
 import Pagination from 'components/Pagination'
 import SearchBar from 'components/Search'
 import SkeletonBase from 'components/SkeletonsBase'
+import { isValidSearchQuery } from 'utils/helpers/searchHelpers'
 interface SearchPageLayoutProps {
   isLoaded: boolean
   totalPages: number
@@ -55,6 +56,9 @@ const SearchPageLayout = ({
   } else if (inlineSort) {
     searchBarClassName = 'md:rounded-r-none'
   }
+
+  const isUrlQueryInvalid = Boolean(searchQuery) && !isValidSearchQuery(searchQuery.trim())
+  const showInvalidState = isSearchQueryInvalid || isUrlQueryInvalid
 
   return (
     <div className="text-text flex min-h-screen w-full flex-col items-center justify-normal p-5">
@@ -143,12 +147,12 @@ const SearchPageLayout = ({
                 {sortChildren}
               </div>
             )}
-            {!isSearchQueryInvalid && totalPages === 0 && (
+            {!showInvalidState && totalPages === 0 && (
               <div className="text m-4 text-xl dark:text-white">{empty}</div>
             )}
-            {!isSearchQueryInvalid && children}
+            {!showInvalidState && children}
           </div>
-          {!isSearchQueryInvalid && totalPages > 1 && (
+          {!showInvalidState && totalPages > 1 && (
             <Pagination
               currentPage={currentPage}
               totalPages={totalPages}

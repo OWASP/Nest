@@ -59,7 +59,8 @@ const SearchBar: React.FC<SearchProps> = ({
 
   const debouncedSearch = useMemo(
     () =>
-      debounce((query: string) => {
+      debounce((rawQuery: string) => {
+        const query = rawQuery.normalize('NFC')
         const cleanQuery = query.trim()
 
         if (!cleanQuery) {
@@ -138,6 +139,11 @@ const SearchBar: React.FC<SearchProps> = ({
     onInvalidQueryChange?.(false)
     onSearch(cleanQuery)
     addRecentSearch(cleanQuery)
+    sendGTMEvent({
+      event: 'search',
+      path: globalThis.location.pathname,
+      value: query,
+    })
   }
 
   const showInvalidQueryMessage =
