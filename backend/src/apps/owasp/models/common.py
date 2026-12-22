@@ -180,11 +180,15 @@ class RepositoryBasedEntityModel(models.Model):
 
     def generate_summary(self, prompt, open_ai=None, max_tokens=500):
         """Generate entity summary."""
-        if not prompt:
+        if not prompt or not (url := self.index_md_url):
+            return
+
+        content = get_repository_file_content(url)
+        if not content.strip():
             return
 
         open_ai = open_ai or OpenAi()
-        open_ai.set_input(get_repository_file_content(self.index_md_url))
+        open_ai.set_input(content)
         open_ai.set_max_tokens(max_tokens).set_prompt(prompt)
         self.summary = open_ai.complete() or ""
 

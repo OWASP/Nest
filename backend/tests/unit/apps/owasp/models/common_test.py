@@ -479,6 +479,37 @@ Release Notes: https://github.com/OWASP/www-project-machine-learning-security-to
         mock_open_ai.set_input.assert_not_called()
         assert model.summary == "existing"
 
+    def test_generate_summary_without_repository(self):
+        """Skip the fetch when there is no repository URL."""
+        self.model.summary = "Existing summary"
+        with patch("apps.owasp.models.common.get_repository_file_content") as fetch:
+            self.model.generate_summary(prompt="Summarize", open_ai=MagicMock())
+
+        fetch.assert_not_called()
+        assert self.model.summary == "Existing summary"
+
+    @pytest.mark.parametrize("summary", ["", "Existing summary"])
+    @pytest.mark.parametrize("content", ["", "  \n"])
+    def test_generate_summary_skips_missing_content(self, summary, content):
+        """Keep the previous summary until repository content is available."""
+        self.model.summary = summary
+        self.model.owasp_repository = Repository(key="www-project-example", default_branch="main")
+        open_ai = MagicMock()
+        open_ai.complete.return_value = "Updated summary"
+
+        with patch(
+            "apps.owasp.models.common.get_repository_file_content", side_effect=[content, "Source"]
+        ):
+            self.model.generate_summary(prompt="Summarize", open_ai=open_ai)
+            open_ai.set_input.assert_not_called()
+            open_ai.complete.assert_not_called()
+            assert self.model.summary == summary
+
+            self.model.generate_summary(prompt="Summarize", open_ai=open_ai)
+
+        open_ai.set_input.assert_called_once_with("Source")
+        assert self.model.summary == "Updated summary"
+
     def test_generate_summary_with_valid_prompt(self):
         """Test generate_summary with a valid prompt generates summary."""
         model = EntityModel()
