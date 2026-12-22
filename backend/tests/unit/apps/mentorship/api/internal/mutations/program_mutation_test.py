@@ -11,6 +11,7 @@ from graphql import GraphQLError
 
 from apps.mentorship.api.internal.mutations.program import (
     KEY_MAX_LENGTH,
+    NAME_MAX_LENGTH,
     ProgramMutation,
     resolve_admins_from_logins,
 )
@@ -363,10 +364,8 @@ class TestCreateProgram:
         assert "produces an empty key" in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
-    def test_create_program_key_too_long(self, mutation):
-        """Test GraphQLError when the generated key exceeds the key field length."""
-    def test_create_program_negative_mentees_limit(self, mutation):
-        """Test ValidationError when mentees limit is negative."""
+    def test_create_program_name_too_long_with_short_slug(self, mutation):
+        """Test GraphQLError when name exceeds column limit even if slug is shorter."""
         user = MagicMock()
         user.username = "testuser"
         user.github_user = MagicMock()
@@ -374,7 +373,26 @@ class TestCreateProgram:
         info = _make_info(user)
 
         input_data = MagicMock()
-        input_data.name = "a" * 201
+        input_data.name = "a" * 199 + "!" * 50
+        input_data.started_at = datetime(2025, 1, 1, tzinfo=UTC)
+        input_data.ended_at = datetime(2025, 12, 31, tzinfo=UTC)
+
+        with pytest.raises(GraphQLError) as raised:
+            mutation.create_program(info, input_data)
+
+        assert "Program name is too long." in str(raised.value)
+        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+
+    def test_create_program_key_too_long(self, mutation):
+        """Test GraphQLError when the generated key exceeds the key field length."""
+        user = MagicMock()
+        user.username = "testuser"
+        user.github_user = MagicMock()
+        user.github_user.is_project_leader = True
+        info = _make_info(user)
+
+        input_data = MagicMock()
+        input_data.name = "\ufb03" * 70
         input_data.started_at = datetime(2025, 1, 1, tzinfo=UTC)
         input_data.ended_at = datetime(2025, 12, 31, tzinfo=UTC)
 
@@ -383,6 +401,26 @@ class TestCreateProgram:
 
         assert "too long" in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_create_program_negative_mentees_limit(self, mock_program, mutation):
+        """Test ValidationError when mentees limit is negative."""
+        user = MagicMock()
+        user.username = "testuser"
+        user.github_user = MagicMock()
+        user.github_user.is_project_leader = True
+        info = _make_info(user)
+
+        input_data = MagicMock()
+        input_data.name = "Program"
+        input_data.started_at = datetime(2025, 1, 1, tzinfo=UTC)
+        input_data.ended_at = datetime(2025, 12, 31, tzinfo=UTC)
+        input_data.mentees_limit = -5
+
+        _mock_program_conflict(mock_program)
+
+        with pytest.raises(ValidationError, match="Mentees limit cannot be negative"):
+            mutation.create_program(info, input_data)
 
     @pytest.mark.parametrize(
         "error_message",
@@ -432,13 +470,30 @@ class TestCreateProgram:
     @patch("apps.mentorship.api.internal.mutations.program.Program")
     def test_create_program_key_integrity_error(self, mock_program, mutation, error_message):
         """Test GraphQLError fallback when create violates key uniqueness at DB level."""
-        input_data.name = "Program"
+        user = MagicMock()
+        user.username = "testuser"
+        user.github_user = MagicMock()
+        user.github_user.is_project_leader = True
+        info = _make_info(user)
+
+        input_data = MagicMock()
+        input_data.name = "Web-Security"
+        input_data.description = "Desc"
+        input_data.mentees_limit = 5
         input_data.started_at = datetime(2025, 1, 1, tzinfo=UTC)
         input_data.ended_at = datetime(2025, 12, 31, tzinfo=UTC)
-        input_data.mentees_limit = -5
+        input_data.domains = []
+        input_data.tags = []
 
-        with pytest.raises(ValidationError, match="Mentees limit cannot be negative"):
+        _mock_program_conflict(mock_program)
+        mock_program.objects.create.side_effect = IntegrityError(error_message)
+
+        with pytest.raises(GraphQLError) as raised:
             mutation.create_program(info, input_data)
+
+        assert "web-security" in str(raised.value)
+        assert "already in use" in str(raised.value)
+        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
     @patch("apps.mentorship.api.internal.mutations.program.logger")
     @patch("apps.mentorship.api.internal.mutations.program.Program")
@@ -453,36 +508,19 @@ class TestCreateProgram:
         info = _make_info(user)
 
         input_data = MagicMock()
-input_data = MagicMock()
-input_data.name = "Web-Security"
-input_data.description = "Desc"
-input_data.mentees_limit = 5
-input_data.started_at = datetime(2025, 1, 1, tzinfo=UTC)
-input_data.ended_at = datetime(2025, 12, 31, tzinfo=UTC)
-input_data.domains = []
-input_data.tags = []
-
-_mock_program_conflict(mock_program)
-mock_program.objects.create.side_effect = IntegrityError(error_message)
+        input_data.name = "Program"
+        input_data.description = "desc"
         input_data.mentees_limit = 5
         input_data.started_at = datetime(2025, 1, 1, tzinfo=UTC)
         input_data.ended_at = datetime(2025, 12, 31, tzinfo=UTC)
         input_data.domains = []
         input_data.tags = []
 
-input_data = MagicMock()
-input_data.name = "Program"
-input_data.description = "desc"
-input_data.mentees_limit = 5
-input_data.started_at = datetime(2025, 1, 1, tzinfo=UTC)
-input_data.ended_at = datetime(2025, 12, 31, tzinfo=UTC)
-input_data.domains = []
-input_data.tags = []
-
-integrity_error = IntegrityError(
-    'new row violates check constraint "mentorship_programs_mentees_limit_check"'
-)
-mock_program.objects.create.side_effect = integrity_error
+        _mock_program_conflict(mock_program)
+        integrity_error = IntegrityError(
+            'new row violates check constraint "mentorship_programs_mentees_limit_check"'
+        )
+        mock_program.objects.create.side_effect = integrity_error
 
         with pytest.raises(GraphQLError) as raised:
             mutation.create_program(info, input_data)
@@ -713,10 +751,27 @@ class TestUpdateProgram:
         mock_prog.save.assert_not_called()
 
     @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_update_program_name_too_long_with_short_slug(self, mock_program, mutation):
+        """GraphQLError when updated name exceeds column limit even if slug is shorter."""
+        info = _make_info(MagicMock())
+        input_data = self._make_update_input("a" * 199 + "!" * 50)
+
+        mock_prog = MagicMock()
+        mock_prog.has_admin.return_value = True
+        mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
+
+        with pytest.raises(GraphQLError) as raised:
+            mutation.update_program(info, input_data)
+
+        assert "Program name is too long." in str(raised.value)
+        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+        mock_prog.save.assert_not_called()
+
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
     def test_update_program_key_too_long(self, mock_program, mutation):
         """GraphQLError when updated name generates an oversized key."""
         info = _make_info(MagicMock())
-        input_data = self._make_update_input("a" * 201)
+        input_data = self._make_update_input("\ufb03" * 70)
 
         mock_prog = MagicMock()
         mock_prog.has_admin.return_value = True
@@ -1038,6 +1093,7 @@ class TestUpdateProgram:
         mock_prog = MagicMock()
         mock_prog.has_admin.return_value = True
         mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
+        _mock_program_conflict(mock_program, exclude=True)
         mock_prog.save.side_effect = IntegrityError(
             'new row violates check constraint "mentorship_programs_mentees_limit_check"'
         )
@@ -1106,5 +1162,6 @@ class TestUpdateProgramStatus:
 
 
 def test_program_key_max_length_matches_model():
-    """The validation limit follows the model's key field."""
+    """The validation limits follow the model's key and name fields."""
     assert Program.key.field.max_length == KEY_MAX_LENGTH
+    assert Program.name.field.max_length == NAME_MAX_LENGTH

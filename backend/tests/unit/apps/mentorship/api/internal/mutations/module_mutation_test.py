@@ -12,6 +12,7 @@ from strawberry.relay import GlobalID
 
 from apps.mentorship.api.internal.mutations.module import (
     KEY_MAX_LENGTH,
+    NAME_MAX_LENGTH,
     ModuleMutation,
     _validate_module_dates,
     resolve_mentors_from_logins,
@@ -453,13 +454,39 @@ class TestModuleMutationCreateModule:
     @patch("apps.mentorship.api.internal.mutations.module.Project")
     @patch("apps.mentorship.api.internal.mutations.module.Program")
     @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
+    def test_create_module_name_too_long_with_short_slug(
+        self, mock_validate, mock_program, mock_project, mock_module
+    ):
+        """Test GraphQLError when module name exceeds column limit even if slug is shorter."""
+        user = MagicMock()
+        info = self._make_info(user)
+        input_data = self._make_input_data(name="a" * 199 + "!" * 50)
+
+        mock_prog = MagicMock()
+        mock_prog.has_admin.return_value = True
+        mock_program.objects.get.return_value = mock_prog
+        mock_project.objects.get.return_value = MagicMock()
+        mock_validate.return_value = (input_data.started_at, input_data.ended_at)
+
+        mutation = ModuleMutation()
+        with pytest.raises(GraphQLError) as raised:
+            mutation.create_module(info, input_data)
+
+        assert "Module name is too long." in str(raised.value)
+        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+        mock_module.objects.create.assert_not_called()
+
+    @patch("apps.mentorship.api.internal.mutations.module.Module")
+    @patch("apps.mentorship.api.internal.mutations.module.Project")
+    @patch("apps.mentorship.api.internal.mutations.module.Program")
+    @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
     def test_create_module_key_too_long(
         self, mock_validate, mock_program, mock_project, mock_module
     ):
         """Test GraphQLError when the generated key exceeds the key field length."""
         user = MagicMock()
         info = self._make_info(user)
-        input_data = self._make_input_data(name="a" * 201)
+        input_data = self._make_input_data(name="\ufb03" * 70)
 
         mock_prog = MagicMock()
         mock_prog.has_admin.return_value = True
@@ -1733,10 +1760,29 @@ class TestModuleMutationUpdateModule:
     @patch("apps.mentorship.api.internal.mutations.module.Project")
     @patch("apps.mentorship.api.internal.mutations.module.Module")
     @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
+    def test_update_module_name_too_long_with_short_slug(
+        self, mock_validate, mock_module, mock_project
+    ):
+        """Test GraphQLError when updated module name exceeds column limit."""
+        info = self._make_info(MagicMock())
+        input_data = self._make_input_data(name="a" * 199 + "!" * 50)
+        mock_mod = self._setup_update(mock_validate, mock_module, mock_project, input_data)
+
+        mutation = ModuleMutation()
+        with pytest.raises(GraphQLError) as raised:
+            mutation.update_module(info, input_data)
+
+        assert "Module name is too long." in str(raised.value)
+        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+        mock_mod.save.assert_not_called()
+
+    @patch("apps.mentorship.api.internal.mutations.module.Project")
+    @patch("apps.mentorship.api.internal.mutations.module.Module")
+    @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
     def test_update_module_key_too_long(self, mock_validate, mock_module, mock_project):
         """Test GraphQLError when updated module name generates an oversized key."""
         info = self._make_info(MagicMock())
-        input_data = self._make_input_data(name="a" * 201)
+        input_data = self._make_input_data(name="\ufb03" * 70)
         mock_mod = self._setup_update(mock_validate, mock_module, mock_project, input_data)
 
         mutation = ModuleMutation()
@@ -2195,3 +2241,9 @@ class TestModuleMutationMenteeDeadline:
         updated_tasks, updated_fields = mock_task.objects.bulk_update.call_args.args
         assert [task.deadline_at for task in updated_tasks] == [self.DEADLINE, self.DEADLINE]
         assert "deadline_at" in updated_fields
+
+
+def test_module_key_max_length_matches_model():
+    """The validation limits follow the model's key and name fields."""
+    assert Module.key.field.max_length == KEY_MAX_LENGTH
+    assert Module.name.field.max_length == NAME_MAX_LENGTH

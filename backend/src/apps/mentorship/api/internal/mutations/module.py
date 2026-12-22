@@ -41,6 +41,7 @@ SHARED_ISSUE_MENTEE_SET_DEADLINE_MSG = (
 )
 
 KEY_MAX_LENGTH = Module.key.field.max_length
+NAME_MAX_LENGTH = Module.name.field.max_length
 
 logger = logging.getLogger(__name__)
 
@@ -104,6 +105,10 @@ def _validate_module_name_uniqueness(
     program: Program, name: str, *, exclude_pk: int | None = None
 ) -> str:
     """Validate that a module name produces a unique, non-empty key within its program."""
+    if len(name) > NAME_MAX_LENGTH:
+        msg = "Module name is too long. Please use a shorter name."
+        raise GraphQLError(msg, extensions={"code": "VALIDATION_ERROR", "field": "name"})
+
     key = slugify(name)
     if not key:
         msg = (

@@ -24,6 +24,7 @@ from apps.mentorship.models.program_admin import ProgramAdmin
 from apps.nest.api.internal.permissions import IsAuthenticated
 
 KEY_MAX_LENGTH = Program.key.field.max_length
+NAME_MAX_LENGTH = Program.name.field.max_length
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +74,10 @@ def _program_key_conflict_message(key: str = "") -> str:
 
 def _validate_program_name_uniqueness(name: str, *, exclude_pk: int | None = None) -> str:
     """Validate that a program name produces a unique, non-empty key."""
+    if len(name) > NAME_MAX_LENGTH:
+        msg = "Program name is too long. Please use a shorter name."
+        raise GraphQLError(msg, extensions={"code": "VALIDATION_ERROR", "field": "name"})
+
     key = slugify(name)
     if not key:
         msg = (
