@@ -1,5 +1,7 @@
 from unittest.mock import Mock, patch
 
+import pytest
+
 from apps.github.models.organization import Organization
 
 
@@ -84,16 +86,15 @@ class TestOrganizationModel:
         mock_org.save.assert_not_called()
         assert org == mock_org
 
-    def test_from_github_with_none_value(self):
-        """Test from_github when a field value is None."""
-        gh_organization_mock = Mock()
-        gh_organization_mock.description = None
-
-        organization = Organization()
-        original_description = organization.description
+    @pytest.mark.parametrize(
+        ("payload", "expected_description"), [({"description": None}, ""), ({}, "Old description")]
+    )
+    def test_from_github_with_none_value(self, payload, expected_description):
+        gh_organization_mock = Mock(description=None, raw_data=payload)
+        organization = Organization(description="Old description")
         organization.from_github(gh_organization_mock)
 
-        assert organization.description == original_description
+        assert organization.description == expected_description
 
     @patch("apps.github.models.organization.Organization.objects.values_list")
     def test_get_logins_with_cache_clear(self, mock_values_list):

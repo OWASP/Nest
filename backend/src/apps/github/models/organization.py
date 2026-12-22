@@ -9,7 +9,7 @@ from django.apps import apps
 from django.db import models
 
 from apps.common.models import BulkSaveModel, TimestampedModel
-from apps.github.models.common import GenericUserModel, NodeModel
+from apps.github.models.common import GenericUserModel, NodeModel, update_clearable_fields
 from apps.github.models.managers.organization import RelatedOrganizationsManager
 from apps.github.models.mixins import OrganizationIndexMixin
 
@@ -73,15 +73,7 @@ class Organization(
         """
         super().from_github(gh_organization)
 
-        field_mapping = {
-            "description": "description",
-        }
-
-        # Direct fields.
-        for model_field, gh_field in field_mapping.items():
-            value = getattr(gh_organization, gh_field)
-            if value is not None:
-                setattr(self, model_field, value)
+        update_clearable_fields(self, gh_organization, {"description": "description"})
 
     @lru_cache
     @staticmethod
