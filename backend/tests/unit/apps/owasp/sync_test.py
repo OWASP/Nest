@@ -408,15 +408,16 @@ class TestLeadersFromRecord:
             ({"leaders": "Ada"}, None),
             ({"leaders": ""}, None),
             ({"leaders": ["Ada"]}, None),
+            ({"leaders": [{"name": ""}, {"contact": "bob@owasp.org"}]}, None),
             ({"leaders": None}, {}),
             ({"leaders": []}, {}),
-            ({"leaders": [{"name": ""}]}, {}),
             ({"leaders": [{"leader_type": "major_contributor", "name": "Carol"}]}, {}),
             (
                 {
                     "leaders": [
                         {"contact": " ada@owasp.org ", "leader_type": "leader", "name": " Ada "},
                         {"contact": "", "name": "Bob"},
+                        {"name": ""},
                         {"leader_type": "major_contributor", "name": "Carol"},
                     ]
                 },

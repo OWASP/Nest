@@ -63,7 +63,8 @@ class OwaspSync:
 
         Returns:
             dict[str, str | None] | None: Leader name to email, empty when the record
-            lists no leaders. None when the field is missing or malformed.
+            lists no leaders. None when the field is missing or malformed, or when none
+            of the listed leaders has a name.
 
         """
         if field not in record:
@@ -75,12 +76,17 @@ class OwaspSync:
             logger.warning("OWASP %s had an unexpected shape", field)
             return None
 
-        return {
+        listed = [item for item in members if item.get("leader_type") != "major_contributor"]
+        leaders = {
             name: (str(member.get("contact") or "").strip() or None)
-            for member in members
-            if member.get("leader_type") != "major_contributor"
-            and (name := str(member.get("name") or "").strip())
+            for member in listed
+            if (name := str(member.get("name") or "").strip())
         }
+        if listed and not leaders:
+            logger.warning("OWASP %s had no usable names", field)
+            return None
+
+        return leaders
 
     @staticmethod
     def email_from_mailto(href: str) -> str | None:
