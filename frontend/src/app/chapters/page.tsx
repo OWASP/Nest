@@ -4,6 +4,7 @@ import { useSearchPage } from 'hooks/useSearchPage'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { FaRightToBracket } from 'react-icons/fa6'
+import { handleAppError } from 'app/global-error'
 import { fetchAlgoliaData } from 'server/fetchAlgoliaData'
 import { GetChapterCountriesDocument } from 'types/__generated__/chapterQueries.generated'
 import type { AlgoliaResponse } from 'types/algolia'
@@ -67,7 +68,7 @@ const ChaptersPage = () => {
       )
       setGeoLocData(data.hits)
     }
-    void fetchData()
+    void fetchData().catch(handleAppError)
   }, [currentPage, selectedCountry])
 
   const handleCountryChange = (country: string) => {
@@ -114,51 +115,37 @@ const ChaptersPage = () => {
     )
   }
 
-  const noResults = isLoaded && chapters.length === 0
-
-  const countryFilter = (
-    <CountryFilter
-      countries={countries}
-      selectedCountry={selectedCountry}
-      onCountryChange={handleCountryChange}
-      isLoading={countriesLoading}
-    />
-  )
-
-  const sortControl = (
-    <SortBy
-      onOrderChange={handleOrderChange}
-      onSortChange={handleSortChange}
-      selectedOrder={order}
-      selectedSortOption={sortBy}
-      sortOptions={sortOptionsChapter}
-    />
-  )
-
   return (
     <SearchPageLayout
       currentPage={currentPage}
-      storageKey={RECENT_SEARCH_STORAGE_KEYS.chapters}
       empty="No chapters found"
+      storageKey={RECENT_SEARCH_STORAGE_KEYS.chapters}
       indexName="chapters"
       isLoaded={isLoaded}
       onPageChange={handlePageChange}
       onSearch={handleSearch}
       searchPlaceholder="Search for chapters..."
       searchQuery={searchQuery}
-
+      filterChildren={
+        <CountryFilter
+          countries={countries}
+          selectedCountry={selectedCountry}
+          onCountryChange={handleCountryChange}
+          isLoading={countriesLoading}
+        />
+      }
+      inlineSort
+      sortChildren={
+        <SortBy
+          onOrderChange={handleOrderChange}
+          onSortChange={handleSortChange}
+          selectedOrder={order}
+          selectedSortOption={sortBy}
+          sortOptions={sortOptionsChapter}
+        />
+      }
       totalPages={totalPages}
-      {...(noResults
-        ? { filterChildren: countryFilter, inlineSort: true, sortChildren: sortControl }
-        : {})}
     >
-      {chapters.length > 0 && (
-        <div className="mx-auto mt-4 mb-4 grid w-full max-w-md grid-cols-2 items-stretch gap-2 md:mx-0 md:mt-0 md:flex md:max-w-none md:items-center md:justify-between md:gap-2">
-          <div className="min-w-0 flex-1 sm:flex-initial">{countryFilter}</div>
-          <div className="shrink-0">{sortControl}</div>
-        </div>
-      )}
-
       {chapters.length > 0 && (
         <ChapterMapWrapper
           geoLocData={searchQuery || selectedCountry ? chapters : geoLocData}

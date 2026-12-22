@@ -58,19 +58,19 @@ const SearchPageLayout = ({
   return (
     <div className="text-text flex min-h-screen w-full flex-col items-center justify-normal p-5">
       <div
-        className={`flex w-full flex-col md:flex-row md:items-center md:justify-center ${
-          inlineSort ? 'md:gap-0' : 'md:gap-2'
-        }`}
+        className={`flex w-full flex-col md:flex-row ${
+          inlineSort ? 'md:items-start' : 'md:items-center'
+        } md:justify-center ${inlineSort ? 'md:gap-0' : 'md:gap-2'}`}
       >
         {filterChildren &&
           (isFirstLoad ? (
             <Skeleton
-              className={`hidden h-12 w-60 shrink-0 md:block ${inlineSort ? 'rounded-l-lg rounded-r-none' : 'rounded-lg'}`}
+              className={`hidden h-12 w-60 shrink-0 md:block ${inlineSort ? 'rounded-l-lg rounded-r-none md:mt-4' : 'rounded-lg'}`}
               aria-hidden="true"
             />
           ) : (
             <div
-              className={`hidden shrink-0 md:block md:w-fit ${inlineSort ? '[&>div]:rounded-r-none md:[&>div]:border-r-0' : ''}`}
+              className={`hidden shrink-0 md:block md:w-fit ${inlineSort ? 'md:mt-4 [&>div]:rounded-r-none md:[&>div]:border-r-0' : ''}`}
             >
               {filterChildren}
             </div>
@@ -88,11 +88,11 @@ const SearchPageLayout = ({
         {inlineSort &&
           sortChildren &&
           (isFirstLoad ? (
-            <div className="hidden shrink-0 md:flex md:w-fit md:items-center">
+            <div className="hidden shrink-0 md:mt-4 md:flex md:w-fit md:items-center">
               <Skeleton className="h-12 w-48 rounded-none" aria-hidden="true" />
             </div>
           ) : (
-            <div className="hidden shrink-0 md:flex md:w-fit [&>div>div:first-child]:rounded-l-none">
+            <div className="hidden shrink-0 md:mt-4 md:flex md:w-fit [&>div>div:first-child]:rounded-l-none">
               {sortChildren}
             </div>
           ))}
