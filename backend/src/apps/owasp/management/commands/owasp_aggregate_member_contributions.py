@@ -1,6 +1,7 @@
 """Management command to aggregate user contribution data."""
 
 from datetime import datetime, timedelta
+from itertools import batched
 from typing import Any
 
 from django.core.management.base import BaseCommand
@@ -64,77 +65,35 @@ class Command(BaseCommand):
         total_users = users.count()
         self.stdout.write(f"Processing {total_users} members...")
 
-        updated_users = []
-        for user in users.iterator(chunk_size=batch_size):
-            user.contribution_data = self._aggregate_user_contributions(user, start_date)
-            updated_users.append(user)
-
-        User.bulk_save(updated_users, fields=["contribution_data"])
+        empty_heatmap = {
+            (start_date.date() + timedelta(days=offset)).isoformat(): 0
+            for offset in range(days + 1)
+        }
+        members = users.only("id").iterator(chunk_size=batch_size)
+        for batch in batched(members, batch_size, strict=False):
+            heatmaps = {user.pk: empty_heatmap.copy() for user in batch}
+            self._aggregate_contributions(heatmaps, start_date)
+            for user in batch:
+                user.contribution_data = heatmaps[user.pk]
+            User.bulk_save(list(batch), fields=["contribution_data"])
 
         self.stdout.write(
             self.style.SUCCESS(f"Successfully aggregated contributions for {total_users} members")
         )
 
-    def _aggregate_user_contributions(self, user: User, start_date: datetime) -> dict[str, int]:
-        """Aggregate contributions for a user.
-
-        Args:
-            user: User instance
-            start_date: Start datetime for aggregation
-
-        Returns:
-            Dictionary mapping YYYY-MM-DD to contribution counts
-
-        """
-        contribution_data = {}
-        current_date = start_date.date()
-        end_date = timezone.now().date()
-
-        while current_date <= end_date:
-            date_str = current_date.strftime("%Y-%m-%d")
-            contribution_data[date_str] = 0
-            current_date += timedelta(days=1)
-
-        commits = (
-            Commit.objects.filter(
-                author=user,
-                created_at__gte=start_date,
+    def _aggregate_contributions(
+        self, heatmaps: dict[int, dict[str, int]], start_date: datetime
+    ) -> None:
+        """Add daily activity counts to each member's heatmap for one batch."""
+        author_ids = list(heatmaps)
+        for model in (Commit, PullRequest, Issue):
+            counts = (
+                model.objects.filter(author_id__in=author_ids, created_at__gte=start_date)
+                .values("author_id", date=TruncDate("created_at"))
+                .annotate(count=Count("pk"))
+                .order_by()
             )
-            .annotate(date=TruncDate("created_at"))
-            .values("date")
-            .annotate(count=Count("id"))
-        )
-
-        for commit in commits:
-            date_str = commit["date"].strftime("%Y-%m-%d")
-            contribution_data[date_str] = contribution_data.get(date_str, 0) + commit["count"]
-
-        prs = (
-            PullRequest.objects.filter(
-                author=user,
-                created_at__gte=start_date,
-            )
-            .annotate(date=TruncDate("created_at"))
-            .values("date")
-            .annotate(count=Count("id"))
-        )
-
-        for pr in prs:
-            date_str = pr["date"].strftime("%Y-%m-%d")
-            contribution_data[date_str] = contribution_data.get(date_str, 0) + pr["count"]
-
-        issues = (
-            Issue.objects.filter(
-                author=user,
-                created_at__gte=start_date,
-            )
-            .annotate(date=TruncDate("created_at"))
-            .values("date")
-            .annotate(count=Count("id"))
-        )
-
-        for issue in issues:
-            date_str = issue["date"].strftime("%Y-%m-%d")
-            contribution_data[date_str] = contribution_data.get(date_str, 0) + issue["count"]
-
-        return contribution_data
+            for row in counts:
+                heatmap = heatmaps[row["author_id"]]
+                day = row["date"].isoformat()
+                heatmap[day] = heatmap.get(day, 0) + row["count"]
