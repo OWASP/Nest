@@ -62,9 +62,9 @@ ENV NODE_ENV=production
 # Package floors clear Alpine 3.24 fixes for CVE-2026-140044 and the OpenSSL 3.5.9 advisories.
 RUN apk --no-cache upgrade && \
     apk --no-cache add \
-        "busybox>=1.37.0-r32" \
-        "busybox-binsh>=1.37.0-r32" \
-        "ssl_client>=1.37.0-r32" \
+        "busybox>=1.37.0-r35" \
+        "busybox-binsh>=1.37.0-r35" \
+        "ssl_client>=1.37.0-r35" \
         "libcrypto3>=3.5.9-r2" \
         "libssl3>=3.5.9-r2" \
         "libstdc++>=15.2.0-r5" && \
