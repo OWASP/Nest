@@ -7,7 +7,9 @@ CONTAINER_IP=$(hostname -i)
 export DJANGO_ALLOWED_HOSTS="${DJANGO_ALLOWED_HOSTS},${CONTAINER_IP}"
 
 python manage.py migrate
-python manage.py github_sync_repository_visibility --unverified-only
+if ! timeout -k 2 15 python manage.py github_sync_repository_visibility --unverified-only; then
+  echo "GitHub repository visibility initialization did not finish; continuing startup" >&2
+fi
 python manage.py collectstatic --noinput
 python manage.py clear_cache
 

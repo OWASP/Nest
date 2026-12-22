@@ -464,12 +464,15 @@ Documentation is generated using [terraform-docs](https://github.com/terraform-d
 
 ### GitHub contribution visibility
 
-Backend startup verifies repositories without a recorded visibility observation after
-migrations and before starting Gunicorn. The check looks up stored GitHub node IDs
-in batches, including repositories with no project or chapter association. It uses
-the backend's configured GitHub credentials. An incomplete GitHub response stops
-startup, so the deployment can retry without serving partially initialized lists.
-Scheduled data sync refreshes visibility before rebuilding contribution activity.
+The ECS migration task verifies repositories without a recorded visibility observation
+after applying migrations. The deploy workflow checks the task's exit code before
+reporting success. Visibility initialization looks up stored GitHub node IDs in batches,
+including repositories with no project or chapter association.
+
+Backend startup also attempts initialization before starting Gunicorn. It logs a failure
+or timeout and continues serving the application. During an interrupted initialization,
+unverified repositories are omitted from recent issue and pull-request lists and
+contribution reports. Scheduled data sync refreshes visibility before rebuilding activity.
 
 For a manual refresh, run `python manage.py github_sync_repository_visibility`
 with the backend settings and credentials. If a repository becomes private or
