@@ -67,7 +67,7 @@ const ChaptersPage = () => {
       )
       setGeoLocData(data.hits)
     }
-    fetchData()
+    void fetchData()
   }, [currentPage, selectedCountry])
 
   const handleCountryChange = (country: string) => {

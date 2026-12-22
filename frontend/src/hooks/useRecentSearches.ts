@@ -9,19 +9,18 @@ const useRecentSearches = (storagekey: string = DEFAULT_STORAGE_KEY) => {
   const [recentSearchResults, setRecentSearchResults] = useState<string[]>([])
 
   useEffect(() => {
-    let results: string[] = []
     try {
       const savedResults = localStorage.getItem(storagekey)
-      if (savedResults) {
-        const parseResults = JSON.parse(savedResults)
-        if (Array.isArray(parseResults) && parseResults.every((item) => typeof item === 'string')) {
-          results = parseResults
-          setRecentSearchResults(results)
-        }
+
+      const parseResults = savedResults ? JSON.parse(savedResults) : []
+      if (Array.isArray(parseResults) && parseResults.every((item) => typeof item === 'string')) {
+        setRecentSearchResults(parseResults)
+        return
       }
     } catch {
       // Ignore errors related to localStorage access or JSON parsing
     }
+    setRecentSearchResults([])
   }, [storagekey])
 
   const setRecentSearch = useCallback(
