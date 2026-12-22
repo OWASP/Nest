@@ -7,6 +7,7 @@ export type Issue = {
   createdAt: string
   hint?: string
   isMerged?: boolean
+  isSummaryGenerated?: boolean
   labels?: string[]
   number?: string | number
   objectID?: string

@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from apps.common.utils import truncate
+
+SUMMARY_MAX_LENGTH = 1000
+
 
 class IssueIndexMixin:
     """Issue index mixin."""
@@ -115,9 +119,17 @@ class IssueIndexMixin:
         return self.repository.idx_stars_count
 
     @property
+    def idx_is_summary_generated(self) -> bool:
+        """Return whether the indexed summary is AI generated."""
+        return bool(self.summary and self.summary.strip())
+
+    @property
     def idx_summary(self) -> str:
-        """Return summary for indexing."""
-        return self.summary
+        """Return summary for indexing, falling back to the truncated body."""
+        if self.idx_is_summary_generated:
+            return self.summary
+
+        return truncate((self.body or "").strip(), limit=SUMMARY_MAX_LENGTH)
 
     @property
     def idx_title(self) -> str:

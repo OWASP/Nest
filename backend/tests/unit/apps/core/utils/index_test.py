@@ -100,6 +100,7 @@ class TestGetParamsForIndex:
 
         assert "attributesToRetrieve" in params
         assert "idx_comments_count" in params["attributesToRetrieve"]
+        assert "idx_is_summary_generated" in params["attributesToRetrieve"]
         assert "idx_title" in params["attributesToRetrieve"]
         assert params["distinct"] == 1
 

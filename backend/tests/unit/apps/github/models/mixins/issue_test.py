@@ -49,6 +49,7 @@ def issue_index_mixin_instance():
     instance.updated_at = datetime(2021, 9, 2, tzinfo=UTC)
     instance.url = "https://example.com/issue"
     instance.title = "Issue Title"
+    instance.body = "Issue Body"
     instance.summary = "Issue Summary"
     instance.hint = "Issue Hint"
     return instance
@@ -83,8 +84,24 @@ class TestIssueIndexMixin:
             ("idx_url", "https://example.com/issue"),
             ("idx_title", "Issue Title"),
             ("idx_summary", "Issue Summary"),
+            ("idx_is_summary_generated", True),
             ("idx_hint", "Issue Hint"),
         ],
     )
     def test_issue_index(self, issue_index_mixin_instance, attr, expected):
         assert getattr(issue_index_mixin_instance, attr) == expected
+
+    @pytest.mark.parametrize("summary", ["", "   "])
+    def test_idx_summary_falls_back_to_truncated_body(self, issue_index_mixin_instance, summary):
+        issue_index_mixin_instance.summary = summary
+        issue_index_mixin_instance.body = "a" * 1500
+
+        assert issue_index_mixin_instance.idx_summary == f"{'a' * 997}..."
+        assert issue_index_mixin_instance.idx_is_summary_generated is False
+
+    def test_idx_summary_empty_when_summary_and_body_are_empty(self, issue_index_mixin_instance):
+        issue_index_mixin_instance.summary = ""
+        issue_index_mixin_instance.body = "   "
+
+        assert issue_index_mixin_instance.idx_summary == ""
+        assert issue_index_mixin_instance.idx_is_summary_generated is False

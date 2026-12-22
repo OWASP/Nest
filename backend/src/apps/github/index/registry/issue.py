@@ -16,6 +16,7 @@ class IssueIndex(IndexBase):
         "idx_comments_count",
         "idx_created_at",
         "idx_hint",
+        "idx_is_summary_generated",
         "idx_labels",
         "idx_project_description",
         "idx_project_level",

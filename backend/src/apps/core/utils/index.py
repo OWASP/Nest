@@ -120,6 +120,7 @@ def get_params_for_index(index_name: str) -> dict:
                 "idx_comments_count",
                 "idx_created_at",
                 "idx_hint",
+                "idx_is_summary_generated",
                 "idx_labels",
                 "idx_project_name",
                 "idx_project_url",
