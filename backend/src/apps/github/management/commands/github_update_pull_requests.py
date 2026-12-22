@@ -284,6 +284,7 @@ class _MarkdownSanitizer:
         self.fence_min_indent = 0
         self.list_indent = 0
         self.in_comment = False
+        self.comment_from_block = False
         self.after_blank = True
 
     def _flush_paragraph(self) -> None:
@@ -385,16 +386,37 @@ class _MarkdownSanitizer:
             current = " " + stripped[close_pos + len(HTML_COMMENT_CLOSE) :]
         return current if current.strip() else None
 
+    def _emit_standalone_prose(self, text: str) -> None:
+        """Sanitize trailing prose after a block-level comment as a separate block.
+
+        Args:
+            text (str): Trailing inline text on the same line after ``-->``.
+
+        """
+        sanitized, unclosed = _strip_inline_code_and_comments(text)
+        if sanitized.strip():
+            self.blocks.append(sanitized)
+        if unclosed:
+            self.in_comment = True
+            self.comment_from_block = True
+
     def _consume_comment_trailing(self, trailing: str) -> None:
-        """Append trailing inline prose after a multiline HTML comment closes.
+        """Handle trailing inline prose after a multiline HTML comment closes.
 
         Args:
             trailing (str): Remainder of the line following ``-->``.
 
         """
+        from_block = self.comment_from_block
+        self.comment_from_block = False
         if (remaining := self._consume_leading_comments(trailing)) is not None:
             self.after_blank = False
-            self.current_lines.append(remaining)
+            if from_block:
+                self._emit_standalone_prose(remaining)
+            else:
+                self.current_lines.append(remaining)
+        elif from_block and self.in_comment:
+            self.comment_from_block = True
 
     def _flush_with_comment_check(self, raw_line: str) -> bool:
         """Flush buffered paragraph lines and consume ``raw_line`` if a comment opened."""
@@ -427,9 +449,11 @@ class _MarkdownSanitizer:
             return
 
         if content.lstrip(" \t").startswith(HTML_COMMENT_OPEN):
-            self._flush_paragraph()
-            if (trailing := self._consume_leading_comments(content)) is not None:
-                self.current_lines.append(trailing)
+            if not self._flush_with_comment_check(raw_line):
+                if (trailing := self._consume_leading_comments(content)) is not None:
+                    self._emit_standalone_prose(trailing)
+                if self.in_comment:
+                    self.comment_from_block = True
             return
 
         self.current_lines.append(content)
