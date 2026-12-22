@@ -41,6 +41,7 @@ const SearchPageLayout = ({
   children,
 }: SearchPageLayoutProps) => {
   const [isFirstLoad, setIsFirstLoad] = useState<boolean>(true)
+  const [isSearchQueryInvalid, setIsSearchQueryInvalid] = useState(false)
   useEffect(() => {
     if (isLoaded && isFirstLoad) {
       setIsFirstLoad(false)
@@ -79,7 +80,11 @@ const SearchPageLayout = ({
           <SearchBar
             storageKey={storageKey}
             isLoaded={!isFirstLoad}
-            onSearch={onSearch}
+            onSearch={(query) => {
+              setIsSearchQueryInvalid(false)
+              onSearch(query)
+            }}
+            onInvalidQueryChange={setIsSearchQueryInvalid}
             placeholder={searchPlaceholder}
             initialValue={searchQuery}
             className={searchBarClassName}
@@ -138,10 +143,12 @@ const SearchPageLayout = ({
                 {sortChildren}
               </div>
             )}
-            {totalPages === 0 && <div className="text m-4 text-xl dark:text-white">{empty}</div>}
-            {children}
+            {!isSearchQueryInvalid && totalPages === 0 && (
+              <div className="text m-4 text-xl dark:text-white">{empty}</div>
+            )}
+            {!isSearchQueryInvalid && children}
           </div>
-          {totalPages > 1 && (
+          {!isSearchQueryInvalid && totalPages > 1 && (
             <Pagination
               currentPage={currentPage}
               totalPages={totalPages}

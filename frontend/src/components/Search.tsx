@@ -15,6 +15,7 @@ interface SearchProps {
   initialValue?: string
   className?: string
   storageKey?: string
+  onInvalidQueryChange?: (isInvalid: boolean) => void
 }
 
 /** True when search is visually joined to filter/sort (tighter outer padding). */
@@ -34,6 +35,7 @@ const SearchBar: React.FC<SearchProps> = ({
   initialValue = '',
   className = '',
   storageKey,
+  onInvalidQueryChange,
 }) => {
   const [searchQuery, setSearchQuery] = useState(initialValue)
   const [isFocused, setIsFocused] = useState(false)
@@ -61,6 +63,7 @@ const SearchBar: React.FC<SearchProps> = ({
         const cleanQuery = query.trim()
 
         if (!cleanQuery) {
+          onInvalidQueryChange?.(false)
           onSearch('')
           return
         }
@@ -70,7 +73,8 @@ const SearchBar: React.FC<SearchProps> = ({
         }
 
         if (cleanQuery !== '') {
-          onSearch(query)
+          onInvalidQueryChange?.(false)
+          onSearch(cleanQuery)
           addRecentSearch(cleanQuery)
           sendGTMEvent({
             event: 'search',
@@ -79,7 +83,7 @@ const SearchBar: React.FC<SearchProps> = ({
           })
         }
       }, 750),
-    [onSearch, addRecentSearch]
+    [onSearch, onInvalidQueryChange, addRecentSearch]
   )
 
   useEffect(() => {
@@ -91,12 +95,17 @@ const SearchBar: React.FC<SearchProps> = ({
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newQuery = e.target.value
     setSearchQuery(newQuery)
+    const cleanQuery = newQuery.trim()
+    if (cleanQuery && !isValidSearchQuery(cleanQuery)) {
+      onInvalidQueryChange?.(true)
+    }
     debouncedSearch(newQuery)
   }
 
   const handleClearSearch = () => {
     debouncedSearch.cancel()
     setSearchQuery('')
+    onInvalidQueryChange?.(false)
     onSearch('')
     if (shouldAutoFocus) {
       inputRef.current?.focus()
@@ -113,6 +122,7 @@ const SearchBar: React.FC<SearchProps> = ({
   const handleSelectRecentSearch = (query: string) => {
     debouncedSearch.cancel()
     setSearchQuery(query)
+    onInvalidQueryChange?.(false)
     onSearch(query)
     addRecentSearch(query)
   }
@@ -129,7 +139,7 @@ const SearchBar: React.FC<SearchProps> = ({
     recentSearchResults.length > 0
 
   const hasDropdown = showRecentSearches || showInvalidQueryMessage
-  const extraClass = joinedToolbarInputClass(className) ? className : '';
+  const extraClass = joinedToolbarInputClass(className) ? className : ''
 
 
   return (

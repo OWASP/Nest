@@ -1,1 +1,3 @@
-export const isValidSearchQuery = (query: string) => /^[a-zA-Z0-9 ._-]+$/.test(query)
+export function isValidSearchQuery(query: string): boolean {
+    return /^[\p{L}\p{N}\s._-]+$/u.test(query)
+}
