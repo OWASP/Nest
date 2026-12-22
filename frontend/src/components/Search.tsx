@@ -129,6 +129,8 @@ const SearchBar: React.FC<SearchProps> = ({
     recentSearchResults.length > 0
 
   const hasDropdown = showRecentSearches || showInvalidQueryMessage
+  const extraClass = joinedToolbarInputClass(className) ? className : '';
+
 
   return (
     <div
@@ -145,7 +147,7 @@ const SearchBar: React.FC<SearchProps> = ({
             }}
             className={
               hasDropdown
-                ? `rounded-xl ${joinedToolbarInputClass(className) ? className : ''} border border-gray-300 bg-white shadow-xl focus-within:ring-1 focus-within:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:focus-within:ring-blue-300`
+                ? `rounded-xl ${extraClass} border border-gray-300 bg-white shadow-xl focus-within:ring-1 focus-within:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:focus-within:ring-blue-300`
                 : ''
             }
           >
