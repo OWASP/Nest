@@ -1,9 +1,16 @@
+from contextlib import closing
 from datetime import UTC, datetime
+from unittest.mock import patch
 
 import pytest
+from django.db import DEFAULT_DB_ALIAS, ConnectionHandler, connections
 
 from apps.github.models.mixins.repository import RepositoryIndexMixin
+from apps.github.models.organization import Organization
 from apps.github.models.release import Release
+from apps.github.models.repository import Repository
+from apps.github.models.repository_contributor import RepositoryContributor
+from apps.github.models.user import User
 
 COMMITS_COUNT = 100
 CONTRIBUTORS_COUNT = 5
@@ -35,6 +42,28 @@ def repository_index_mixin_instance():
     instance.subscribers_count = SUBSCRIBERS_COUNT
     instance.topics = ["Topic1", "Topic2"]
     return instance
+
+
+@pytest.fixture
+def contributor_database(django_db_blocker, tmp_path):
+    """Provide an isolated database for repository contributor queries."""
+    test_connections = ConnectionHandler(
+        {
+            DEFAULT_DB_ALIAS: {
+                "ENGINE": "django.db.backends.sqlite3",
+                "NAME": tmp_path / "contributors.sqlite3",
+            },
+        }
+    )
+    with (
+        closing(test_connections[DEFAULT_DB_ALIAS]) as database,
+        patch.object(connections._connections, DEFAULT_DB_ALIAS, database, create=True),
+        django_db_blocker.unblock(),
+    ):
+        with database.schema_editor() as editor:
+            for model in (Organization, User, Repository, RepositoryContributor):
+                editor.create_model(model)
+        yield
 
 
 class TestRepositoryIndexMixin:
@@ -94,16 +123,67 @@ class TestRepositoryIndexMixin:
         assert repository_index_mixin_instance.idx_project_key == ""
 
     def test_idx_top_contributors(self, repository_index_mixin_instance, mocker):
-        """Tests the idx_top_contributors property by mocking the get_top_contributors method."""
+        """Pass the repository database ID to the contributor lookup."""
         mock_get_top_contributors = mocker.patch(
             "apps.github.models.repository_contributor.RepositoryContributor.get_top_contributors"
         )
         expected_contributors = [{"login": "testuser", "contributions": 100}]
         mock_get_top_contributors.return_value = expected_contributors
 
-        repository_index_mixin_instance.key = "repo_key"
+        repository_index_mixin_instance.pk = 42
         assert repository_index_mixin_instance.idx_top_contributors == expected_contributors
-        mock_get_top_contributors.assert_called_once_with(repository="repo_key")
+        mock_get_top_contributors.assert_called_once_with(repository_id=42)
+
+    def test_idx_top_contributors_for_same_named_repositories(self, contributor_database, mocker):
+        """Return only contributors and counts for the requested repository."""
+        mocker.patch.object(User, "get_non_indexable_logins", return_value=set())
+        now = datetime.now(UTC)
+        first_org, second_org = Organization.objects.bulk_create(
+            [
+                Organization(node_id=login, login=login, created_at=now, updated_at=now)
+                for login in ("first-org", "second-org")
+            ]
+        )
+        first_repo, second_repo = Repository.objects.bulk_create(
+            [
+                Repository(
+                    node_id=f"{org.login}/.github",
+                    name=".github",
+                    key=".github",
+                    organization=org,
+                    created_at=now,
+                    updated_at=now,
+                    pushed_at=now,
+                )
+                for org in (first_org, second_org)
+            ]
+        )
+        first_user, shared_user, second_user = User.objects.bulk_create(
+            [
+                User(node_id=login, login=login, created_at=now, updated_at=now)
+                for login in ("first-user", "shared-user", "second-user")
+            ]
+        )
+        RepositoryContributor.objects.bulk_create(
+            [
+                RepositoryContributor(repository=repo, user=user, contributions_count=count)
+                for repo, user, count in (
+                    (first_repo, first_user, 2),
+                    (first_repo, shared_user, 5),
+                    (second_repo, shared_user, 11),
+                    (second_repo, second_user, 7),
+                )
+            ]
+        )
+
+        assert [
+            (contributor["login"], contributor["contributions_count"])
+            for contributor in first_repo.idx_top_contributors
+        ] == [("shared-user", 5), ("first-user", 2)]
+        assert [
+            (contributor["login"], contributor["contributions_count"])
+            for contributor in second_repo.idx_top_contributors
+        ] == [("shared-user", 11), ("second-user", 7)]
 
     @pytest.mark.parametrize(
         ("attr", "expected"),
