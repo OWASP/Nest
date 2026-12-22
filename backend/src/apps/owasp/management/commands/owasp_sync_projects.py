@@ -243,7 +243,8 @@ class Command(BaseCommand):
 
             project.is_active = record.get("status") == "active"
 
-            related_urls = set()
+            # Without the detail record the stored links are kept.
+            related_urls = set() if "project_links" in record else set(project.related_urls or [])
             for link in record.get("project_links") or []:
                 if isinstance(link, dict):
                     related_urls.add(link.get("url"))

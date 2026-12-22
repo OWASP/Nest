@@ -24,6 +24,7 @@ def chapter_record(**overrides):
         "name": "OWASP London",
         "region": "Europe",
         "slug": "london",
+        "social_links": [],
     }
     record.update(overrides)
     return record
@@ -146,10 +147,10 @@ class TestOwaspSyncChapters:
     )
     @mock.patch.object(Chapter, "bulk_save", autospec=True)
     @mock.patch("apps.owasp.api_client.requests.get")
-    def test_clears_leaders_only_when_the_record_was_read(
+    def test_clears_stored_details_only_when_the_record_was_read(
         self, mock_get, mock_bulk_save, command, mock_chapter, leaders, failing, expected
     ):
-        """Test a record without leaders clears them and a failed read keeps them."""
+        """Test an empty record clears leaders and links and a failed read keeps them."""
         mock_get.side_effect = website([chapter_record(leadership_team=leaders)], failing=failing)
 
         with mock.patch.object(Chapter, "objects") as mock_objects:
@@ -159,6 +160,7 @@ class TestOwaspSyncChapters:
 
         assert mock_chapter.leaders_raw == expected
         assert mock_chapter.sync_leaders.call_args_list == ([] if failing else [mock.call({})])
+        assert ("https://example.com/existing" in mock_chapter.related_urls) is bool(failing)
 
     @mock.patch.object(Chapter, "bulk_save", autospec=True)
     @mock.patch("apps.owasp.api_client.requests.get")

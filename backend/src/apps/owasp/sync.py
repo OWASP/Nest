@@ -70,7 +70,7 @@ class OwaspSync:
             return None
 
         # The API returns null for a project without leaders.
-        members = record[field] or []
+        members = [] if record[field] is None else record[field]
         if not isinstance(members, list) or any(not isinstance(item, dict) for item in members):
             logger.warning("OWASP %s had an unexpected shape", field)
             return None

@@ -1,4 +1,4 @@
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import MagicMock, Mock, call, patch
 from urllib.parse import urlparse as original_urlparse
 
 import pytest
@@ -626,22 +626,26 @@ Release Notes: https://github.com/OWASP/www-project-machine-learning-security-to
         assert model.info_md_url is None
         assert model.leaders_md_url is None
 
-    def test_entity_leaders_property(self):
-        """Test entity_leaders returns filtered and ordered leaders."""
+    @pytest.mark.parametrize(
+        ("leaders_raw", "name_filters"),
+        [(["Ada"], [call(member_name__in=["Ada"])]), ([], [call(member_name__in=[])]), (None, [])],
+    )
+    def test_entity_leaders_property(self, leaders_raw, name_filters):
+        """Test entity_leaders returns ordered leaders, only listed ones when known."""
         model = EntityModel()
         model.id = 1
-        model.leaders_raw = ["Ada"]
+        model.leaders_raw = leaders_raw
 
         mock_queryset = Mock()
-        mock_queryset.filter.return_value.order_by.return_value = [Mock(), Mock()]
+        leaders = mock_queryset.filter.return_value
+        leaders.filter.return_value = leaders
 
         with patch.object(type(model), "entity_members", new_callable=lambda: mock_queryset):
             _ = model.entity_leaders
 
-        mock_queryset.filter.assert_called_once_with(
-            member_name__in=["Ada"], role=EntityMember.Role.LEADER
-        )
-        mock_queryset.filter.return_value.order_by.assert_called_once_with("order")
+        mock_queryset.filter.assert_called_once_with(role=EntityMember.Role.LEADER)
+        assert leaders.filter.call_args_list == name_filters
+        leaders.order_by.assert_called_once_with("order")
 
     def test_get_audience_no_content(self):
         """Test get_audience returns empty list when content is None."""

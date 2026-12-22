@@ -111,9 +111,10 @@ class RepositoryBasedEntityModel(models.Model):
     @cached_property
     def entity_leaders(self) -> list[EntityMember]:
         """Return entity's currently listed leaders."""
-        return self.entity_members.filter(
-            member_name__in=self.leaders_raw or [], role=EntityMember.Role.LEADER
-        ).order_by("order")
+        leaders = self.entity_members.filter(role=EntityMember.Role.LEADER)
+        if self.leaders_raw is not None:
+            leaders = leaders.filter(member_name__in=self.leaders_raw)
+        return leaders.order_by("order")
 
     @property
     def github_url(self) -> str:

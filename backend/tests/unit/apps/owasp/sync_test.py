@@ -406,6 +406,7 @@ class TestLeadersFromRecord:
         [
             ({}, None),
             ({"leaders": "Ada"}, None),
+            ({"leaders": ""}, None),
             ({"leaders": ["Ada"]}, None),
             ({"leaders": None}, {}),
             ({"leaders": []}, {}),

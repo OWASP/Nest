@@ -186,7 +186,8 @@ class Command(BaseCommand):
 
             chapter.is_active = bool(record.get("is_active"))
 
-            related_urls = set()
+            # Without the detail record the stored links are kept.
+            related_urls = set() if "social_links" in record else set(chapter.related_urls or [])
             for link in record.get("social_links") or []:
                 if isinstance(link, dict):
                     related_urls.add(link.get("url"))

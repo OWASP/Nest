@@ -133,11 +133,12 @@ class TestOwaspSyncProjects:
     )
     @mock.patch.object(Project, "bulk_save", autospec=True)
     @mock.patch("apps.owasp.api_client.requests.get")
-    def test_clears_leaders_only_when_the_record_was_read(
+    def test_clears_stored_details_only_when_the_record_was_read(
         self, mock_get, mock_bulk_save, command, mock_project, leaders, failing, expected
     ):
-        """Test a record without leaders clears them and a failed read keeps them."""
+        """Test an empty record clears leaders and links and a failed read keeps them."""
         mock_get.side_effect = website([project_record(project_leaders=leaders)], failing=failing)
+        mock_project.related_urls = ["https://example.com/existing"]
 
         with mock.patch.object(Project, "objects") as mock_objects:
             mock_objects.prefetch_related.return_value = [mock_project]
@@ -146,6 +147,7 @@ class TestOwaspSyncProjects:
 
         assert mock_project.leaders_raw == expected
         assert mock_project.sync_leaders.call_args_list == ([] if failing else [mock.call({})])
+        assert ("https://example.com/existing" in mock_project.related_urls) is bool(failing)
 
     @mock.patch.object(Project, "bulk_save", autospec=True)
     @mock.patch("apps.owasp.api_client.requests.get")
