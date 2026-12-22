@@ -593,6 +593,20 @@ data "aws_iam_policy_document" "part_two" {
   }
 }
 
+# Keeps the OpenTofu role from changing itself, its own policies or the role that manages them.
+data "aws_iam_policy_document" "self_protection" {
+  statement {
+    sid         = "DenyOwnIdentityChanges"
+    effect      = "Deny"
+    not_actions = ["iam:Get*", "iam:List*"]
+    resources = [
+      "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${var.project_name}-${var.environment}-*-terraform",
+      "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.project_name}-${var.environment}-bootstrap",
+      "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.project_name}-${var.environment}-terraform",
+    ]
+  }
+}
+
 data "aws_iam_policy_document" "part_three" {
   statement {
     sid    = "SecretsManagerManagement"
@@ -639,38 +653,28 @@ resource "aws_iam_role" "terraform" {
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
-    Statement = concat(
-      [
-        {
-          Action = ["sts:AssumeRole"]
-          Condition = {
-            StringEquals = {
-              "sts:ExternalId" = var.aws_role_external_id
-            }
+    Statement = [
+      {
+        Action = ["sts:AssumeRoleWithWebIdentity"]
+        Condition = {
+          StringEquals = {
+            "${local.github_oidc_host}:aud" = "sts.amazonaws.com"
+            "${local.github_oidc_host}:sub" = "repo:${var.github_repository}:environment:${var.environment}"
           }
-          Effect = "Allow"
-          Principal = {
-            AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:user/${var.project_name}-${var.environment}"
-          }
-        },
-      ],
-      var.github_oidc_enabled ? [
-        {
-          Action = ["sts:AssumeRoleWithWebIdentity"]
-          Condition = {
-            StringEquals = {
-              "${local.github_oidc_host}:aud" = "sts.amazonaws.com"
-              "${local.github_oidc_host}:sub" = "repo:${var.github_repository}:environment:${var.environment}"
-            }
-          }
-          Effect = "Allow"
-          Principal = {
-            Federated = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/${local.github_oidc_host}"
-          }
-        },
-      ] : []
-    )
+        }
+        Effect = "Allow"
+        Principal = {
+          Federated = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:oidc-provider/${local.github_oidc_host}"
+        }
+      },
+    ]
   })
+}
+
+resource "aws_iam_role_policy" "self_protection" {
+  name   = "${var.project_name}-${var.environment}-terraform-self-protection"
+  policy = data.aws_iam_policy_document.self_protection.json
+  role   = aws_iam_role.terraform.id
 }
 
 resource "aws_iam_policy" "part_one" {

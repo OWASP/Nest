@@ -1,6 +1,12 @@
 > [!NOTE]
 > A single state bucket is used for bootstrap resources, see [infrastructure/bootstrap/README.md](../bootstrap/README.md).
 
+Besides the state buckets and their KMS keys, this stack creates what the CI/CD pipeline needs to authenticate without access keys:
+
+- the account's GitHub OIDC provider;
+- a `nest-<environment>-bootstrap` role per environment, assumable only by this repository's workflow jobs running in the matching GitHub environment.
+  It may only manage that environment's `nest-<environment>-terraform` role and policies and its own prefix of the bootstrap state bucket.
+
 ## Inline Permissions
 
 Use the following inline permissions for the `nest-state` IAM User
