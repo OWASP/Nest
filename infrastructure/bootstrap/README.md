@@ -1,13 +1,14 @@
 ## Users
 
-`bootstrap` creates a role for each environment that IAM users can assume.
+`bootstrap` creates a role for each environment that the CI/CD pipeline assumes through GitHub OIDC.
+The role trusts only workflow jobs of this repository that run in the matching GitHub environment.
 The `var.environment` is used to create an environment specific role.
 Only a single role is created per apply, multiple environments require multiple runs.
-Ensure your IAM Users follow the naming convention:
 
-- nest-${var.environment}
+The role is denied every non-read IAM action on itself, its own policies and the `nest-<environment>-bootstrap` role, so a deploy job cannot widen its own access.
 
-Example: `nest-staging`, `nest-bootstrap`, etc.
+In CI/CD the stack is applied by the `nest-<environment>-bootstrap` role created in `infrastructure/state`.
+The `nest-bootstrap` IAM user is only needed to apply it locally, e.g. for a new environment.
 
 ## Inline Permissions
 
@@ -29,8 +30,8 @@ Use the following inline permissions for the `nest-bootstrap` IAM User:
     "s3:PutObject"
    ],
    "Resource": [
-    "arn:aws:s3:::nest-bootstrap-terraform-state-*",
-    "arn:aws:s3:::nest-bootstrap-terraform-state-*/*"
+    "arn:aws:s3:::nest-bootstrap-*-terraform-state-*",
+    "arn:aws:s3:::nest-bootstrap-*-terraform-state-*/*"
    ]
   },
   {
@@ -108,6 +109,7 @@ No modules.
 | [aws_iam_policy.part_three](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_policy) | resource |
 | [aws_iam_policy.part_two](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_policy) | resource |
 | [aws_iam_role.terraform](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
+| [aws_iam_role_policy.self_protection](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
 | [aws_iam_role_policy_attachment.attach_part_one](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment) | resource |
 | [aws_iam_role_policy_attachment.attach_part_three](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment) | resource |
 | [aws_iam_role_policy_attachment.attach_part_two](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment) | resource |
@@ -115,14 +117,15 @@ No modules.
 | [aws_iam_policy_document.part_one](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
 | [aws_iam_policy_document.part_three](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
 | [aws_iam_policy_document.part_two](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
+| [aws_iam_policy_document.self_protection](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_aws_region"></a> [aws\_region](#input\_aws\_region) | The AWS region to deploy resources in. | `string` | `"us-east-2"` | no |
-| <a name="input_aws_role_external_id"></a> [aws\_role\_external\_id](#input\_aws\_role\_external\_id) | The external ID for role assumption. | `string` | n/a | yes |
 | <a name="input_environment"></a> [environment](#input\_environment) | The environment to create OpenTofu roles for. | `string` | n/a | yes |
+| <a name="input_github_repository"></a> [github\_repository](#input\_github\_repository) | The GitHub repository (owner/name) whose workflows may assume the OpenTofu role through OIDC. | `string` | `"OWASP/Nest"` | no |
 | <a name="input_project_name"></a> [project\_name](#input\_project\_name) | The name of the project. | `string` | `"nest"` | no |
 | <a name="input_shared_data_bucket_name"></a> [shared\_data\_bucket\_name](#input\_shared\_data\_bucket\_name) | Global S3 bucket for shared public data (e.g. nest.dump) | `string` | `"owasp-nest-shared-data"` | no |
 

@@ -7,6 +7,10 @@ on:
         description: JSON list of AWS availability zones (e.g., ["us-east-2a", "us-east-2b"])
         required: true
         type: string
+      aws_account_id:
+        description: AWS account ID of the environment
+        required: true
+        type: string
       aws_region:
         description: AWS region of the environment (e.g., us-east-2)
         required: true
@@ -121,21 +125,14 @@ on:
         description: Use Fargate spot for tasks
         required: true
         type: boolean
+      tf_state_bucket_name:
+        description: Name of the S3 bucket that holds the environment's OpenTofu state
+        required: true
+        type: string
       tf_state_key:
         description: OpenTofu state key
         required: true
         type: string
-    secrets:
-      AWS_ACCESS_KEY_ID:
-        required: true
-      AWS_ACCOUNT_ID:
-        required: true
-      AWS_ROLE_EXTERNAL_ID:
-        required: true
-      AWS_SECRET_ACCESS_KEY:
-        required: true
-      TF_STATE_BUCKET_NAME:
-        required: true
 
 env:
   FORCE_COLOR: 1
@@ -149,14 +146,15 @@ jobs:
     name: Deploy
     environment: ${{ inputs.environment }}
     env:
-      BACKEND_IMAGE: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/nest-${{ inputs.environment }}-backend:${{ inputs.release_version
+      BACKEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/nest-${{ inputs.environment }}-backend:${{ inputs.release_version
         }}
-      FRONTEND_IMAGE: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/nest-${{ inputs.environment }}-frontend:${{ inputs.release_version
+      FRONTEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/nest-${{ inputs.environment }}-frontend:${{ inputs.release_version
         }}
       TF_IN_AUTOMATION: true
       TF_INPUT: false
     permissions:
       contents: read
+      id-token: write
     runs-on: ubuntu-26.04-arm
     steps:
       - name: Check out repository
@@ -167,14 +165,11 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5  # v6.3.1
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-region: ${{ inputs.aws_region }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           role-duration-seconds: 3600
-          role-external-id: ${{ secrets.AWS_ROLE_EXTERNAL_ID }}
           role-session-name: ${{ inputs.aws_role_session_name }}
           role-skip-session-tagging: true
-          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/${{ inputs.aws_role_name }}
+          role-to-assume: arn:aws:iam::${{ inputs.aws_account_id }}:role/${{ inputs.aws_role_name }}
 
       - name: Login to Amazon ECR
         uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783  # v2.2.0
@@ -201,7 +196,7 @@ jobs:
           summary-title: OpenTofu Plan Output
           tfbackend-path: infrastructure/live/terraform.tfbackend
           tfbackend-content: |
-            bucket="${{ secrets.TF_STATE_BUCKET_NAME }}"
+            bucket="${{ inputs.tf_state_bucket_name }}"
             key="${{ inputs.tf_state_key }}"
             kms_key_id="alias/nest-${{ inputs.environment }}-state"
             region="${{ inputs.aws_region }}"

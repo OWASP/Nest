@@ -3,6 +3,10 @@ name: Image build
 on:
   workflow_call:
     inputs:
+      aws_account_id:
+        description: AWS account ID of the environment
+        required: true
+        type: string
       aws_region:
         description: AWS region of the environment (e.g., us-east-2)
         required: true
@@ -90,14 +94,6 @@ on:
         required: true
         type: string
     secrets:
-      AWS_ACCESS_KEY_ID:
-        required: true
-      AWS_ACCOUNT_ID:
-        required: true
-      AWS_ROLE_EXTERNAL_ID:
-        required: true
-      AWS_SECRET_ACCESS_KEY:
-        required: true
       SENTRY_AUTH_TOKEN:
         required: true
 
@@ -111,15 +107,16 @@ jobs:
     name: Image build
     environment: ${{ inputs.environment }}
     env:
-      BACKEND_CACHE_REF: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.backend_ecr_cache_repo }}:cache
-      BACKEND_IMAGE: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.backend_ecr_repo }}:${{ inputs.release_version
+      BACKEND_CACHE_REF: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.backend_ecr_cache_repo }}:cache
+      BACKEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.backend_ecr_repo }}:${{ inputs.release_version
         }}
-      FRONTEND_CACHE_REF: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.frontend_ecr_cache_repo }}:cache
-      FRONTEND_IMAGE: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.frontend_ecr_repo }}:${{ inputs.release_version
+      FRONTEND_CACHE_REF: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.frontend_ecr_cache_repo }}:cache
+      FRONTEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.frontend_ecr_repo }}:${{ inputs.release_version
         }}
       RELEASE_VERSION: ${{ inputs.release_version }}
     permissions:
       contents: read
+      id-token: write
     runs-on: ubuntu-26.04-arm
     steps:
       - name: Check out repository
@@ -133,14 +130,11 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5  # v6.3.1
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-region: ${{ inputs.aws_region }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           role-duration-seconds: 3600
-          role-external-id: ${{ secrets.AWS_ROLE_EXTERNAL_ID }}
           role-session-name: ${{ inputs.aws_role_session_name }}
           role-skip-session-tagging: true
-          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/${{ inputs.aws_role_name }}
+          role-to-assume: arn:aws:iam::${{ inputs.aws_account_id }}:role/${{ inputs.aws_role_name }}
 
       - name: Login to Amazon ECR
         uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783  # v2.2.0
