@@ -141,23 +141,6 @@ const ChapterMap = ({
   const router = useRouter()
   const [isMapActive, setIsMapActive] = useState(false)
 
-  const handlePointerLeave = (e: React.PointerEvent<HTMLElement>) => {
-    if (!isMapActive) return
-
-    const host = e.currentTarget
-
-    // Leaflet overlays/popups can trigger a leave-like event without the pointer
-    // truly exiting the map container (e.g. `relatedTarget` becomes null during DOM updates).
-    const rect = host.getBoundingClientRect()
-    const withinX = e.clientX >= rect.left && e.clientX <= rect.right
-    const withinY = e.clientY >= rect.top && e.clientY <= rect.bottom
-    if (withinX && withinY) return
-
-    const next = e.relatedTarget
-    if (next instanceof Node && host.contains(next)) return
-
-    setIsMapActive(false)
-  }
   const validGeoLocData = useMemo(() => {
     return geoLocData.filter((chapter) => {
       const lat = chapter._geoloc?.lat ?? chapter.geoLocation?.lat
@@ -198,7 +181,6 @@ const ChapterMap = ({
       aria-label="Chapter Map"
       className="chapter-map relative isolate z-0 cursor-default overflow-hidden rounded-lg bg-slate-200 dark:bg-[#1a1a1a]"
       style={style}
-      onPointerLeave={handlePointerLeave}
     >
       <MapContainer
         center={[20, 0]}
