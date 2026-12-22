@@ -6,6 +6,7 @@ import logging
 from contextlib import contextmanager, suppress
 from datetime import UTC
 from datetime import timedelta as td
+from email.utils import parsedate_to_datetime
 from http import HTTPStatus
 from itertools import batched
 from typing import TYPE_CHECKING
@@ -346,8 +347,6 @@ def should_sync_repository_issues(repository: Repository) -> bool:
     if not repository.track_issues:
         return False
     project = repository.project
-    if project is None:
-        project = Project.objects.filter(owasp_repository=repository).first()
     return project is None or project.track_issues
 
 
@@ -451,8 +450,23 @@ def sync_repository_pull_requests(
                     logger.exception("Couldn't get GitHub pull request label %s", pull_request.url)
 
 
+def _sync_repository_activity(collector, gh_repository, repository, end_at, *, best_effort):
+    """Keep project linking independent of contribution collector failures."""
+    try:
+        collector(gh_repository, repository, end_at=end_at)
+    except Exception as error:
+        if not best_effort:
+            raise
+        logger.warning(
+            "%s incomplete for repository %s (%s); retry contribution sync",
+            collector.__name__,
+            repository.pk,
+            type(error).__name__,
+        )
+
+
 def sync_repository(
-    gh_repository, organization=None, user=None, *, continue_on_commit_error=False
+    gh_repository, organization=None, user=None, *, continue_on_contribution_error=False
 ) -> tuple[Organization, Repository]:
     """Sync GitHub repository data.
 
@@ -460,13 +474,19 @@ def sync_repository(
         gh_repository (github.Repository.Repository): The GitHub repository object.
         organization (Organization, optional): The organization instance.
         user (User, optional): The user instance.
-        continue_on_commit_error (bool): Log dated commit failures and return metadata for linking.
+        continue_on_contribution_error (bool): Return metadata even if contribution sync fails.
 
     Returns:
         tuple: A tuple containing the updated organization and repository instances.
 
     """
     contribution_end = timezone.now()
+    is_public = gh_repository.visibility == "public"
+    visibility_checked_at = contribution_end
+    response_date = gh_repository.raw_headers.get("date")
+    if isinstance(response_date, str):
+        with suppress(ValueError):
+            visibility_checked_at = min(contribution_end, parsedate_to_datetime(response_date))
     entity_key = gh_repository.name.lower()
     is_owasp_site_repository = check_owasp_site_repository(entity_key)
 
@@ -494,8 +514,16 @@ def sync_repository(
         user=user,
     )
 
-    if repository.is_public and not continue_on_commit_error:
-        sync_repository_commits(gh_repository, repository, end_at=contribution_end)
+    repository.record_visibility(is_public=is_public, checked_at=visibility_checked_at)
+    can_collect = is_public and repository.is_public
+    if can_collect:
+        _sync_repository_activity(
+            sync_repository_commits,
+            gh_repository,
+            repository,
+            contribution_end,
+            best_effort=continue_on_contribution_error,
+        )
 
     if not repository.is_archived:
         # GitHub repository milestones.
@@ -529,10 +557,22 @@ def sync_repository(
                 except UnknownObjectException:
                     logger.exception("Couldn't get GitHub milestone label %s", milestone.url)
 
-        if repository.is_public:
-            sync_repository_issues(gh_repository, repository, end_at=contribution_end)
-    if repository.is_public:
-        sync_repository_pull_requests(gh_repository, repository, end_at=contribution_end)
+        if can_collect:
+            _sync_repository_activity(
+                sync_repository_issues,
+                gh_repository,
+                repository,
+                contribution_end,
+                best_effort=continue_on_contribution_error,
+            )
+    if can_collect:
+        _sync_repository_activity(
+            sync_repository_pull_requests,
+            gh_repository,
+            repository,
+            contribution_end,
+            best_effort=continue_on_contribution_error,
+        )
 
     # GitHub repository releases.
     releases = []
@@ -563,18 +603,6 @@ def sync_repository(
             if (user := User.update_data(gh_contributor))
         ]
     )
-
-    if not (repository.is_public and continue_on_commit_error):
-        return organization, repository
-
-    try:
-        sync_repository_commits(gh_repository, repository, end_at=contribution_end)
-    except Exception as error:  # noqa: BLE001 - Preserve repository linking on collector failure.
-        logger.warning(
-            "Dated commit sync incomplete for repository %s (%s); retry contribution sync",
-            repository.pk,
-            type(error).__name__,
-        )
 
     return organization, repository
 

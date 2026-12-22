@@ -911,8 +911,8 @@ def test_project_issue_tracking_setting_is_preserved(source, also_linked):
     if also_linked:
         project.repositories.add(repository)
     common.sync_repository_issues(remote, repository)
-    remote.get_issues.assert_not_called()
-    assert not repository.contribution_sync_states.exists()
+    assert remote.get_issues.called is (not also_linked)
+    assert repository.contribution_sync_states.exists() is (not also_linked)
 
 
 @pytest.mark.parametrize("primary_tracks_issues", [False, True])
@@ -1232,6 +1232,84 @@ def test_member_selection_excludes_only_future_activity(source, kind):
     call_command("owasp_aggregate_member_contributions")
     user.refresh_from_db()
     assert user.contribution_data == {}
+
+
+def test_visibility_bootstrap_and_refresh_include_unlinked_stored_repositories(source, mocker):
+    _, repository = source
+    missing = Repository.objects.create(
+        node_id="missing-visibility-repository",
+        created_at=START,
+        updated_at=END,
+        pushed_at=END,
+    )
+    path = "apps.github.management.commands.github_sync_repository_visibility"
+    client = mocker.patch(f"{path}.get_github_client").return_value
+    request = client.requester.requestJsonAndCheck
+    request.return_value = (
+        {},
+        {
+            "data": {"repo0": {"visibility": "PUBLIC"}, "repo1": None},
+            "errors": [{"type": "NOT_FOUND", "path": ["repo1"]}],
+        },
+    )
+
+    call_command("github_sync_repository_visibility", unverified_only=True)
+
+    repository.refresh_from_db()
+    missing.refresh_from_db()
+    assert repository.is_public
+    assert not missing.is_public
+    assert missing.visibility_checked_at == END
+    call_command("github_sync_repository_visibility", unverified_only=True)
+    request.assert_called_once()
+    assert set(request.call_args.kwargs["input"]["variables"].values()) == {
+        repository.node_id,
+        missing.node_id,
+    }
+
+    request.return_value = ({}, {"data": {"repo0": {"visibility": "PRIVATE"}, "repo1": None}})
+    call_command("github_sync_repository_visibility")
+    repository.refresh_from_db()
+    assert not repository.is_public
+
+
+def test_stale_public_observation_cannot_override_a_newer_private_observation(source):
+    _, repository = source
+    stale_repository = Repository.objects.get(pk=repository.pk)
+    repository.record_visibility(is_public=False, checked_at=END)
+
+    stale_repository.record_visibility(is_public=True, checked_at=END - timedelta(seconds=1))
+
+    assert not stale_repository.is_public
+    repository.refresh_from_db()
+    assert not repository.is_public
+    assert repository.visibility_checked_at == END
+
+
+@pytest.mark.parametrize("model", [Commit, Issue, PullRequest])
+def test_member_heatmap_excludes_non_public_contributions(source, model):
+    _, repository = source
+    repository.is_public = False
+    repository.save(update_fields=("is_public",))
+    user = User.objects.create(
+        node_id="private-only-member",
+        login="private-only-member",
+        created_at=START,
+        updated_at=END,
+        contributions_count=0,
+        contribution_data={},
+    )
+    contribution = github_commit("a") if model is Commit else github_activity("non-public")
+    model.update_data(contribution, repository=repository, author=user)
+
+    call_command("owasp_aggregate_member_contributions")
+    user.refresh_from_db()
+    assert user.contribution_data == {}
+
+    call_command("owasp_aggregate_member_contributions", user=user.login)
+    user.refresh_from_db()
+    assert user.contribution_data
+    assert not any(user.contribution_data.values())
 
 
 def test_snapshot_repair_excludes_stored_contributions_from_non_public_repository(source):

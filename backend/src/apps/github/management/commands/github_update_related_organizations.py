@@ -80,7 +80,7 @@ class Command(BaseCommand):
 
                     try:
                         _, repository = sync_repository(
-                            gh_repository, continue_on_commit_error=True
+                            gh_repository, continue_on_contribution_error=True
                         )
                         organization.related_projects.first().repositories.add(repository)
                     except Exception:

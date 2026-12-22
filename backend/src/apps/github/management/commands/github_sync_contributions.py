@@ -1,11 +1,13 @@
 """Repair dated contribution history for selected linked repositories."""
 
 from datetime import UTC, datetime, timedelta
+from http import HTTPStatus
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from github.GithubException import GithubException
 
 from apps.core.utils.index import disable_indexing
 from apps.github.auth import get_github_client
@@ -106,22 +108,27 @@ class Command(BaseCommand):
         try:
             with disable_indexing():
                 for repository in repositories:
+                    checked_at = timezone.now()
                     try:
                         remote = client.get_repo(repository.path)
                         if remote.node_id != repository.node_id:
+                            repository.record_visibility(is_public=False, checked_at=checked_at)
                             msg = "Repository identity changed"
                             raise ValueError(msg)  # noqa: TRY301 - report this repository and continue
                         is_public = remote.visibility == "public"
-                        if repository.is_public != is_public:
-                            repository.is_public = is_public
-                            repository.save(update_fields=("is_public",))
+                        repository.record_visibility(is_public=is_public, checked_at=checked_at)
                     except Exception as error:  # noqa: BLE001 - report incomplete imports and continue
+                        if (
+                            isinstance(error, GithubException)
+                            and error.status == HTTPStatus.NOT_FOUND
+                        ):
+                            repository.record_visibility(is_public=False, checked_at=checked_at)
                         failures += 1
                         self.stderr.write(
                             f"Repository {repository.pk}: fetch failed ({type(error).__name__})"
                         )
                         continue
-                    if not is_public:
+                    if not is_public or not repository.is_public:
                         self.stdout.write(f"Repository {repository.pk}: skipped (not public)")
                         continue
                     for kind in dict.fromkeys(options["types"]):

@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 from django.core.management.base import CommandError
+from github.GithubException import GithubException
 
 from apps.github.management.commands import github_sync_contributions as module
 
@@ -12,7 +13,6 @@ from apps.github.management.commands import github_sync_contributions as module
 @pytest.fixture
 def setup_command(mocker):
     mocker.patch.object(module, "disable_indexing")
-    mocker.patch.object(module.Project.objects, "filter").return_value.first.return_value = None
     repository = Mock(path="OWASP/Nest", node_id="repository", is_public=True)
     query = mocker.patch.object(module, "get_contribution_repositories").return_value
     selected = query.select_related.return_value.order_by.return_value
@@ -59,6 +59,29 @@ def test_unconfirmed_public_visibility_skips_all_collectors(setup_command, visib
     commits.assert_not_called()
     issues.assert_not_called()
     pulls.assert_not_called()
+
+
+def test_missing_repository_revokes_public_visibility(setup_command):
+    command, options, client, commits, *_ = setup_command
+    remote = client.get_repo.return_value
+    remote.node_id = "replacement"
+    query = module.get_contribution_repositories.return_value
+    selected = query.select_related.return_value.order_by.return_value
+    repository = selected.__getitem__.return_value[0]
+
+    with pytest.raises(CommandError, match="incomplete"):
+        command.handle(**options)
+
+    commits.assert_not_called()
+    assert repository.record_visibility.call_args.kwargs["is_public"] is False
+    repository.record_visibility.reset_mock()
+
+    client.get_repo.side_effect = GithubException(404, {}, {})
+    with pytest.raises(CommandError, match="incomplete"):
+        command.handle(**options)
+
+    commits.assert_not_called()
+    assert repository.record_visibility.call_args.kwargs["is_public"] is False
 
 
 def test_failure_is_sanitized_and_other_types_continue(setup_command, capsys):

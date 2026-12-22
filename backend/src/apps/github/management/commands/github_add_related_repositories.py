@@ -65,7 +65,7 @@ class Command(BaseCommand):
 
                 try:
                     organization, repository = sync_repository(
-                        gh_repository, continue_on_commit_error=True
+                        gh_repository, continue_on_contribution_error=True
                     )
                     if organization is not None:
                         organization.save()

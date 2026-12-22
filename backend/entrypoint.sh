@@ -7,6 +7,7 @@ CONTAINER_IP=$(hostname -i)
 export DJANGO_ALLOWED_HOSTS="${DJANGO_ALLOWED_HOSTS},${CONTAINER_IP}"
 
 python manage.py migrate
+python manage.py github_sync_repository_visibility --unverified-only
 python manage.py collectstatic --noinput
 python manage.py clear_cache
 

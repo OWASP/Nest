@@ -461,3 +461,19 @@ root and child pins for the same provider in sync. Consistency is asserted by
 ## Documentation
 
 Documentation is generated using [terraform-docs](https://github.com/terraform-docs/terraform-docs).
+
+### GitHub contribution visibility
+
+Backend startup verifies repositories without a recorded visibility observation after
+migrations and before starting Gunicorn. The check looks up stored GitHub node IDs
+in batches, including repositories with no project or chapter association. It uses
+the backend's configured GitHub credentials. An incomplete GitHub response stops
+startup, so the deployment can retry without serving partially initialized lists.
+Scheduled data sync refreshes visibility before rebuilding contribution activity.
+
+For a manual refresh, run `python manage.py github_sync_repository_visibility`
+with the backend settings and credentials. If a repository becomes private or
+unavailable, refresh visibility before rebuilding affected project, chapter, and
+member activity. Repair affected member snapshots with
+`python manage.py owasp_repair_member_snapshots <snapshot-id>`. Older summaries
+and snapshots retain their existing data until they are rebuilt or withdrawn.

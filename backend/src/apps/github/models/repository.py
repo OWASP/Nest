@@ -6,6 +6,7 @@ from base64 import b64decode
 
 import yaml
 from django.db import models
+from django.db.models import Q
 from github.GithubException import GithubException
 
 from apps.common.models import TimestampedModel
@@ -50,6 +51,7 @@ class Repository(NodeModel, RepositoryIndexMixin, TimestampedModel):
     topics = models.JSONField(verbose_name="Topics", default=list, blank=True)
 
     is_public = models.BooleanField(verbose_name="Is confirmed public", default=False)
+    visibility_checked_at = models.DateTimeField(null=True, editable=False)
     is_archived = models.BooleanField(verbose_name="Is archived", default=False)
     is_fork = models.BooleanField(verbose_name="Is fork", default=False)
     is_template = models.BooleanField(verbose_name="Is template", default=False)
@@ -245,8 +247,6 @@ class Repository(NodeModel, RepositoryIndexMixin, TimestampedModel):
             if value is not None:
                 setattr(self, model_field, value)
 
-        self.is_public = gh_repository.visibility == "public"
-
         # Key and OWASP repository flags.
         self.key = self.name.lower()
         self.is_owasp_repository = (
@@ -313,6 +313,22 @@ class Repository(NodeModel, RepositoryIndexMixin, TimestampedModel):
         self.organization = organization
         self.owner = user
 
+    def record_visibility(self, *, is_public, checked_at):
+        """Apply a visibility observation only if a newer writer has not superseded it."""
+        older = Q(visibility_checked_at__lt=checked_at)
+        if not is_public:
+            older |= Q(visibility_checked_at=checked_at)
+        updated = (
+            Repository.objects.filter(pk=self.pk)
+            .filter(older | Q(visibility_checked_at__isnull=True))
+            .update(is_public=is_public, visibility_checked_at=checked_at)
+        )
+        if updated:
+            self.is_public = is_public
+            self.visibility_checked_at = checked_at
+        else:
+            self.refresh_from_db(fields=("is_public", "visibility_checked_at"))
+
     @staticmethod
     def update_data(
         gh_repository,
@@ -354,6 +370,16 @@ class Repository(NodeModel, RepositoryIndexMixin, TimestampedModel):
             user=user,
         )
         if save:
-            repository.save()
+            if repository.pk is None:
+                repository.save()
+            else:
+                excluded_fields = {"id", "is_public", "visibility_checked_at", "nest_created_at"}
+                repository.save(
+                    update_fields=[
+                        field.name
+                        for field in Repository._meta.concrete_fields
+                        if field.name not in excluded_fields
+                    ]
+                )
 
         return repository

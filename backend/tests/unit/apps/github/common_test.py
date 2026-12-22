@@ -11,9 +11,6 @@ from apps.github.common import sync_issue_comments, sync_repository
 @pytest.fixture
 def mock_common_deps(mocker):
     """Mock all dependencies for the sync_repository function."""
-    mocker.patch(
-        "apps.github.common.Project.objects.filter"
-    ).return_value.first.return_value = None
     mocks = {
         "Organization": mocker.patch("apps.github.common.Organization"),
         "User": mocker.patch("apps.github.common.User"),
@@ -52,6 +49,7 @@ def mock_gh_repository():
     """Provide a mock GitHub repository object from the pygithub library."""
     gh_repo = MagicMock(name="gh_repository")
     gh_repo.name = "test-repo"
+    gh_repo.visibility = "public"
     gh_repo.organization = MagicMock(name="gh_organization")
     gh_repo.owner = MagicMock(name="gh_owner")
     gh_repo.get_commits.return_value = []
@@ -113,7 +111,7 @@ class TestSyncRepository:
     def test_non_public_repository_skips_dated_contribution_collection(
         self, mock_common_deps, mock_gh_repository, mock_repo
     ):
-        mock_repo.is_public = False
+        mock_gh_repository.visibility = "private"
 
         sync_repository(mock_gh_repository)
 
@@ -121,12 +119,19 @@ class TestSyncRepository:
         mock_gh_repository.get_issues.assert_not_called()
         mock_gh_repository.get_pulls.assert_not_called()
 
-    def test_commit_collection_failure_can_leave_metadata_available_for_linking(
-        self, mock_common_deps, mock_gh_repository, mock_repo
+    @pytest.mark.parametrize(
+        "collector",
+        ["sync_repository_commits", "sync_repository_issues", "sync_repository_pull_requests"],
+    )
+    def test_contribution_failure_can_leave_metadata_available_for_linking(
+        self, mock_common_deps, mock_gh_repository, mock_repo, mocker, collector
     ):
-        mock_common_deps["sync_commits"].side_effect = RuntimeError("GitHub unavailable")
+        failing_collector = mocker.patch(
+            f"apps.github.common.{collector}", side_effect=RuntimeError("GitHub unavailable")
+        )
+        failing_collector.__name__ = collector
 
-        _, repository = sync_repository(mock_gh_repository, continue_on_commit_error=True)
+        _, repository = sync_repository(mock_gh_repository, continue_on_contribution_error=True)
 
         assert repository is mock_repo
         mock_common_deps["RepositoryContributor"].bulk_save.assert_called_once()
