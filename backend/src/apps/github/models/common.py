@@ -9,13 +9,16 @@ def update_clearable_fields(instance, data, field_mapping) -> None:
     """Update fields that reset to their model defaults when GitHub sends null."""
     for model_field, gh_field in field_mapping.items():
         value = getattr(data, gh_field, NotSet)
-        if value is NotSet:
-            continue
         if value is None:
             # PyGithub also returns None for omitted fields.
             raw_data = getattr(data, "raw_data", None)
             if isinstance(raw_data, dict) and gh_field not in raw_data:
                 continue
+            # Accessing raw_data may have completed a partial object.
+            value = getattr(data, gh_field, NotSet)
+        if value is NotSet:
+            continue
+        if value is None:
             value = instance._meta.get_field(model_field).get_default()  # noqa: SLF001
         setattr(instance, model_field, value)
 

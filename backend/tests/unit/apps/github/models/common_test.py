@@ -1,9 +1,11 @@
 from unittest import mock
 
 import pytest
+from github import Github
 from github.GithubException import UnknownObjectException
+from github.NamedUser import NamedUser
 
-from apps.github.models.common import GenericUserModel, NodeModel
+from apps.github.models.common import GenericUserModel, NodeModel, update_clearable_fields
 
 
 class TestGenericUserModel(GenericUserModel):
@@ -13,6 +15,24 @@ class TestGenericUserModel(GenericUserModel):
 
     class Meta:
         app_label = "github"
+
+
+@pytest.mark.parametrize(
+    ("completed_payload", "expected_company"),
+    [({"company": "Acme"}, "Acme"), ({"company": None}, ""), ({}, "Old Company")],
+)
+def test_update_clearable_fields_uses_completed_payload(completed_payload, expected_company):
+    user = TestGenericUserModel(company="Old Company")
+    url = "https://api.github.com/users/testuser"
+    with Github() as github:
+        gh_user = NamedUser(github.requester, {}, {"url": url, "company": None}, completed=False)
+        with mock.patch.object(
+            github.requester, "requestJsonAndCheck", return_value=({}, completed_payload)
+        ) as request:
+            update_clearable_fields(user, gh_user, {"company": "company"})
+
+    request.assert_called_once()
+    assert user.company == expected_company
 
 
 class TestGenericUserModelProperties:
