@@ -29,6 +29,7 @@ class FakeModuleNode:
 
     def __init__(self):
         self.id = strawberry.ID("1")
+        self.pk = 1
         self.key = "test-module"
         self.name = "Test Module"
         self.description = "A test mentorship module."
@@ -272,10 +273,12 @@ class TestModuleNodeResolvers:
         assert selected is issues[selected_pk]
 
     def test_issue_by_id_clears_task_deadlines_by_issue(self, mock_module_node):
-        """Test issue_by_id clears prior module task_deadlines_by_issue cache."""
+        """Test issue_by_id clears prior module task timestamp caches."""
         info = MagicMock()
         info.context.task_deadlines_by_issue = {456: datetime(2025, 10, 26, tzinfo=UTC)}
-        info.context.task_assigned_at_by_issue = None
+        info.context.task_deadlines_module_id = 999
+        info.context.task_assigned_at_by_issue = {456: datetime(2025, 10, 20, tzinfo=UTC)}
+        info.context.task_assigned_at_module_id = 999
 
         _call_module_resolver(
             mock_module_node, "issue_by_id", info, issue_id=GlobalID("IssueNode", "456")
@@ -283,6 +286,9 @@ class TestModuleNodeResolvers:
 
         assert info.context.current_module is mock_module_node
         assert info.context.task_deadlines_by_issue is None
+        assert info.context.task_deadlines_module_id is None
+        assert info.context.task_assigned_at_by_issue is None
+        assert info.context.task_assigned_at_module_id is None
 
     def test_module_node_interested_users(self, mock_module_node):
         """Test the interested_users resolver."""
@@ -347,6 +353,7 @@ class TestModuleNodeResolvers:
 
         info = MagicMock()
         info.context.task_deadlines_by_issue = {101: expected_deadline}
+        info.context.task_deadlines_module_id = mock_module_node.pk
 
         deadline = _call_module_resolver(
             mock_module_node, "task_deadline", info, issue_id=GlobalID("IssueNode", "101")
@@ -357,11 +364,35 @@ class TestModuleNodeResolvers:
         """Test task_deadline with bulk load but issue not in mapping."""
         info = MagicMock()
         info.context.task_deadlines_by_issue = {102: datetime(2025, 10, 26, tzinfo=UTC)}
+        info.context.task_deadlines_module_id = mock_module_node.pk
 
         deadline = _call_module_resolver(
             mock_module_node, "task_deadline", info, issue_id=GlobalID("IssueNode", "101")
         )
         assert deadline is None
+
+    def test_module_node_task_deadline_ignores_other_module_cache(self, mock_module_node):
+        """Test task_deadline ignores mapping belonging to a different module."""
+        fallback_deadline = datetime(2025, 11, 5, tzinfo=UTC)
+        info = MagicMock()
+        info.context.task_deadlines_by_issue = {101: datetime(2025, 10, 26, tzinfo=UTC)}
+        info.context.task_deadlines_module_id = 999
+
+        with patch("apps.mentorship.models.task.Task.objects") as mock_task_objects:
+            mock_query = mock_task_objects.filter.return_value.order_by.return_value
+            mock_query.values_list.return_value.first.return_value = fallback_deadline
+
+            deadline = _call_module_resolver(
+                mock_module_node, "task_deadline", info, issue_id=GlobalID("IssueNode", "101")
+            )
+
+        assert deadline == fallback_deadline
+        mock_task_objects.filter.assert_called_once_with(
+            module=mock_module_node,
+            issue_id=101,
+            issue__in=mock_module_node.issues.all.return_value,
+            deadline_at__isnull=False,
+        )
 
     def test_module_node_task_assigned_at(self, mock_module_node):
         """Test task_assigned_at method."""
@@ -399,6 +430,7 @@ class TestModuleNodeResolvers:
 
         info = MagicMock()
         info.context.task_assigned_at_by_issue = {202: expected_assigned_at}
+        info.context.task_assigned_at_module_id = mock_module_node.pk
 
         assigned_at = _call_module_resolver(
             mock_module_node, "task_assigned_at", info, issue_id=GlobalID("IssueNode", "202")
@@ -409,11 +441,35 @@ class TestModuleNodeResolvers:
         """Test task_assigned_at with bulk load but issue not in mapping."""
         info = MagicMock()
         info.context.task_assigned_at_by_issue = {203: datetime(2025, 9, 15, tzinfo=UTC)}
+        info.context.task_assigned_at_module_id = mock_module_node.pk
 
         assigned_at = _call_module_resolver(
             mock_module_node, "task_assigned_at", info, issue_id=GlobalID("IssueNode", "202")
         )
         assert assigned_at is None
+
+    def test_module_node_task_assigned_at_ignores_other_module_cache(self, mock_module_node):
+        """Test task_assigned_at ignores mapping belonging to a different module."""
+        fallback_assigned_at = datetime(2025, 9, 20, tzinfo=UTC)
+        info = MagicMock()
+        info.context.task_assigned_at_by_issue = {202: datetime(2025, 9, 15, tzinfo=UTC)}
+        info.context.task_assigned_at_module_id = 999
+
+        with patch("apps.mentorship.models.task.Task.objects") as mock_task_objects:
+            mock_query = mock_task_objects.filter.return_value.order_by.return_value
+            mock_query.values_list.return_value.first.return_value = fallback_assigned_at
+
+            assigned_at = _call_module_resolver(
+                mock_module_node, "task_assigned_at", info, issue_id=GlobalID("IssueNode", "202")
+            )
+
+        assert assigned_at == fallback_assigned_at
+        mock_task_objects.filter.assert_called_once_with(
+            module=mock_module_node,
+            issue_id=202,
+            issue__in=mock_module_node.issues.all.return_value,
+            assigned_at__isnull=False,
+        )
 
     def test_module_node_issues_invalid_limit(self, mock_module_node):
         """Test the issues resolver returns [] when limit is invalid."""
