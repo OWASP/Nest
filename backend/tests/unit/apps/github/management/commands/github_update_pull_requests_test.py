@@ -577,3 +577,28 @@ class TestGithubUpdatePullRequests:
         assert sliceable_qs.slices == [slice(0, 2)]
         assert sliceable_qs.keyset_filters == []
         assert command.stdout.getvalue().strip() == "Linked: 0, Unlinked: 0"
+
+    def test_handle_preserves_duplicate_repo_number_issues(self, mocker, command):
+        repo = _make_repo(repo_id=1, name="Nest")
+        pr = _make_pr(
+            pr_id=100,
+            number=456,
+            body="Fixes #123",
+            repository=repo,
+            related_issues=[_make_issue(10, 123)],
+        )
+        _patch_pr_queryset(mocker, [pr])
+
+        mock_issue_objects = mocker.patch(
+            "apps.github.management.commands.github_update_pull_requests.Issue.objects"
+        )
+        mock_issue_objects.filter.return_value.values_list.return_value = [
+            (10, 1, 123),
+            (11, 1, 123),
+        ]
+
+        command.handle()
+
+        pr.related_issues.remove.assert_not_called()
+        pr.related_issues.add.assert_called_once_with(11)
+        assert "Linked: 1, Unlinked: 0" in command.stdout.getvalue()

@@ -697,21 +697,19 @@ class Command(BaseCommand):
                         all_numbers.add(number)
             issue_pairs_per_pr.append(pairs)
 
-        issues_by_key: dict[tuple[int, int], int] = {}
+        issues_by_key: dict[tuple[int, int], list[int]] = {}
         if all_repo_ids and all_numbers:
-            issues_by_key = {
-                (repo_id, number): issue_id
-                for issue_id, repo_id, number in Issue.objects.filter(
-                    repository_id__in=all_repo_ids,
-                    number__in=all_numbers,
-                ).values_list("id", "repository_id", "number")
-            }
+            for issue_id, repo_id, number in Issue.objects.filter(
+                repository_id__in=all_repo_ids,
+                number__in=all_numbers,
+            ).values_list("id", "repository_id", "number"):
+                issues_by_key.setdefault((repo_id, number), []).append(issue_id)
 
         resolved_per_pr: list[dict[int, int]] = []
         for pairs in issue_pairs_per_pr:
             resolved: dict[int, int] = {}
             for target_repo_id, number in pairs:
-                if (issue_id := issues_by_key.get((target_repo_id, number))) is not None:
+                for issue_id in issues_by_key.get((target_repo_id, number), ()):
                     resolved[issue_id] = number
             resolved_per_pr.append(resolved)
 
