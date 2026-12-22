@@ -298,7 +298,7 @@ class ModuleMutation:
             normalized_deadline = timezone.make_aware(normalized_deadline)
 
         if not module.started_at.date() <= normalized_deadline.date() <= module.ended_at.date():
-            raise MentorshipValidationError(DEADLINE_OUT_OF_RANGE_MSG)
+            raise MentorshipValidationError(DEADLINE_OUT_OF_RANGE_MSG, field="deadlineAt")
 
         now = timezone.now()
         tasks_to_update: list[Task] = []

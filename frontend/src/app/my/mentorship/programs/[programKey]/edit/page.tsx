@@ -158,9 +158,7 @@ const EditProgramPage = () => {
       if (!hasValidationErrors) {
         addToast({
           title: 'Update Failed',
-          description:
-            unmappedErrors[0] ||
-            (err instanceof Error ? err.message : 'There was an error updating the program.'),
+          description: unmappedErrors[0] || 'There was an error updating the program.',
           color: 'danger',
           variant: 'solid',
           timeout: 3000,

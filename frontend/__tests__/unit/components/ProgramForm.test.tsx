@@ -754,6 +754,44 @@ describe('ProgramForm Component', () => {
       expect(screen.queryByText("GitHub user 'unknown_handle' not found.")).not.toBeInTheDocument()
     })
 
+    test('displays backend error for endedAt and resets backendErrors on resubmit', async () => {
+      const user = userEvent.setup()
+      mockOnSubmit.mockRejectedValueOnce({
+        graphQLErrors: [
+          {
+            message: 'End date must be after start date.',
+            extensions: { code: 'VALIDATION_ERROR', field: 'endedAt' },
+          },
+        ],
+      })
+
+      render(
+        <ProgramForm
+          formData={filledFormData}
+          setFormData={mockSetFormData}
+          onSubmit={mockOnSubmit}
+          loading={false}
+          title="Edit Program"
+          isEdit={true}
+        />
+      )
+
+      const submitButton = screen.getByRole('button', { name: /save/i })
+      await user.click(submitButton)
+
+      await waitFor(() => {
+        expect(screen.getByText('End date must be after start date.')).toBeInTheDocument()
+      })
+
+      mockOnSubmit.mockResolvedValueOnce(undefined)
+      await user.click(submitButton)
+
+      await waitFor(() => {
+        expect(mockOnSubmit).toHaveBeenCalledTimes(2)
+        expect(screen.queryByText('End date must be after start date.')).not.toBeInTheDocument()
+      })
+    })
+
     test('handles empty name validation', async () => {
       const user = userEvent.setup()
 
