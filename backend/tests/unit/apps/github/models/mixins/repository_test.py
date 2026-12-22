@@ -130,6 +130,10 @@ class TestRepositoryIndexMixin:
         expected_contributors = [{"login": "testuser", "contributions": 100}]
         mock_get_top_contributors.return_value = expected_contributors
 
+        repository_index_mixin_instance.pk = None
+        assert repository_index_mixin_instance.idx_top_contributors == []
+        mock_get_top_contributors.assert_not_called()
+
         repository_index_mixin_instance.pk = 42
         assert repository_index_mixin_instance.idx_top_contributors == expected_contributors
         mock_get_top_contributors.assert_called_once_with(repository_id=42)
