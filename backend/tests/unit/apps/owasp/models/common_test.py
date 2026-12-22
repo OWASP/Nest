@@ -535,8 +535,9 @@ Release Notes: https://github.com/OWASP/www-project-machine-learning-security-to
         mock_open_ai.set_max_tokens.assert_called_once_with(500)
         mock_open_ai.set_prompt.assert_called_once_with("Generate a summary")
 
-    def test_generate_summary_with_valid_prompt_returns_none(self):
-        """Test generate_summary sets empty string when OpenAI returns None."""
+    @pytest.mark.parametrize("completion", [None, ""])
+    def test_generate_summary_preserves_summary_on_empty_completion(self, completion):
+        """Keep the existing summary when OpenAI returns no content."""
         model = EntityModel()
         model.summary = "old"
 
@@ -550,12 +551,13 @@ Release Notes: https://github.com/OWASP/www-project-machine-learning-security-to
         mock_open_ai.set_input.return_value = mock_open_ai
         mock_open_ai.set_max_tokens.return_value = mock_open_ai
         mock_open_ai.set_prompt.return_value = mock_open_ai
-        mock_open_ai.complete.return_value = None
+        mock_open_ai.complete.return_value = completion
 
         with patch("apps.owasp.models.common.get_repository_file_content", return_value="content"):
             model.generate_summary(prompt="Generate a summary", open_ai=mock_open_ai)
 
-        assert model.summary == ""
+        mock_open_ai.complete.assert_called_once_with()
+        assert model.summary == "old"
 
     def test_from_github_sets_values(self):
         """Test from_github properly sets field values."""
