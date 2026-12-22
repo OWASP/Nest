@@ -85,6 +85,7 @@ class Command(BaseCommand):
                     has_unresolved_references = True
 
             desired_issue_ids = set()
+            issue_numbers_by_id = {}
 
             for repository, issue_numbers in issues_by_repository.items():
                 issues = list(
@@ -95,6 +96,7 @@ class Command(BaseCommand):
                 )
 
                 resolved_issue_numbers = {issue.number for issue in issues}
+                issue_numbers_by_id.update({issue.id: issue.number for issue in issues})
 
                 if issue_numbers - resolved_issue_numbers:
                     has_unresolved_references = True
@@ -131,7 +133,9 @@ class Command(BaseCommand):
                 if new_ids:
                     self.stdout.write(
                         f"Linked PR #{pr.number} ({pr.repository.name}) -> Issues "
-                        + ", ".join(str(issue_id) for issue_id in sorted(new_ids))
+                        + ", ".join(
+                            str(issue_numbers_by_id[issue_id]) for issue_id in sorted(new_ids)
+                        )
                     )
 
         if updated_prs:
