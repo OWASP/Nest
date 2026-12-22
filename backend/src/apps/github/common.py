@@ -452,7 +452,7 @@ def sync_repository_pull_requests(
 
 
 def sync_repository(
-    gh_repository, organization=None, user=None
+    gh_repository, organization=None, user=None, *, continue_on_commit_error=False
 ) -> tuple[Organization, Repository]:
     """Sync GitHub repository data.
 
@@ -460,6 +460,7 @@ def sync_repository(
         gh_repository (github.Repository.Repository): The GitHub repository object.
         organization (Organization, optional): The organization instance.
         user (User, optional): The user instance.
+        continue_on_commit_error (bool): Log dated commit failures and return metadata for linking.
 
     Returns:
         tuple: A tuple containing the updated organization and repository instances.
@@ -493,7 +494,8 @@ def sync_repository(
         user=user,
     )
 
-    sync_repository_commits(gh_repository, repository, end_at=contribution_end)
+    if not continue_on_commit_error:
+        sync_repository_commits(gh_repository, repository, end_at=contribution_end)
 
     if not repository.is_archived:
         # GitHub repository milestones.
@@ -559,6 +561,18 @@ def sync_repository(
             if (user := User.update_data(gh_contributor))
         ]
     )
+
+    if not continue_on_commit_error:
+        return organization, repository
+
+    try:
+        sync_repository_commits(gh_repository, repository, end_at=contribution_end)
+    except Exception as error:
+        logger.warning(
+            "Dated commit sync incomplete for repository %s (%s); retry contribution sync",
+            repository.pk,
+            type(error).__name__,
+        )
 
     return organization, repository
 

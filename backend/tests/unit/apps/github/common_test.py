@@ -109,6 +109,19 @@ class TestSyncRepository:
         assert org == mock_common_deps["Organization"].update_data.return_value
         assert repo == mock_common_deps["Repository"].update_data.return_value
 
+    def test_commit_collection_failure_can_leave_metadata_available_for_linking(
+        self, mock_common_deps, mock_gh_repository, mock_repo
+    ):
+        mock_common_deps["sync_commits"].side_effect = RuntimeError("GitHub unavailable")
+
+        _, repository = sync_repository(mock_gh_repository, continue_on_commit_error=True)
+
+        assert repository is mock_repo
+        mock_common_deps["RepositoryContributor"].bulk_save.assert_called_once()
+        mock_common_deps["logger"].warning.assert_called_once()
+        with pytest.raises(RuntimeError, match="GitHub unavailable"):
+            sync_repository(mock_gh_repository)
+
     def test_owasp_site_repo_skips_languages_and_releases(
         self, mock_common_deps, mock_gh_repository
     ):
