@@ -36,10 +36,20 @@ Follow these steps to set up the infrastructure:
   > [!NOTE]
   > Optionally change the region: set `aws_region` in a `.tfvars` file.
 
+- Copy the example backend file into your local configuration file:
+
+    ```bash
+    cp terraform.tfbackend.example terraform.tfbackend
+    ```
+
+  > [!NOTE]
+  > - Update `REPLACE_WITH_TF_STATE_BUCKET_NAME` in `terraform.tfbackend` with the name of the stack's own state bucket (`state_bucket_names["meta"]`).
+  > - The stack keeps its own state in a bucket it creates. When that bucket does not exist yet, follow the first-time steps below instead.
+
 - Initialize OpenTofu if needed:
 
     ```bash
-    tofu init
+    tofu init -backend-config=terraform.tfbackend
     ```
 
 - Apply the changes to create the state resources:
@@ -49,8 +59,22 @@ Follow these steps to set up the infrastructure:
     ```
 
   > [!NOTE]
-  > Copy the state bucket names from the output.
+  > Copy the state bucket names from the output: they are used in the backend files and in the CI/CD workflow inputs.
   > It is recommended to not destroy the state resources unless absolutely necessary.
+
+- First-time setup only, when the state buckets do not exist yet:
+
+    ```bash
+    mv backend.tf backend.tf.disabled
+    tofu init
+    tofu apply
+    mv backend.tf.disabled backend.tf
+    tofu init -migrate-state -backend-config=terraform.tfbackend
+    ```
+
+  > [!NOTE]
+  > Before the last command, set the bucket name in `terraform.tfbackend` and add the `S3StateLock` and `KMSStateAccess` statements to the `nest-state` policy.
+  > Delete the local `terraform.tfstate*` files once the migration succeeds.
 
 1. **Bootstrap IAM Role**:
 
@@ -73,9 +97,7 @@ Follow these steps to set up the infrastructure:
     ```
 
   > [!NOTE]
-  > - Update `REPLACE_WITH_TF_STATE_BUCKET_NAME` in `terraform.tfbackend` with the name of the state bucket (`state_bucket_names["bootstrap"]`) created in the state creation step.
-  > - Update `AWS_ROLE_EXTERNAL_ID` in `terraform.tfvars` with a randomly generated ID of your choice.
-  > - This ID is required when configuring the main infrastructure profile in the next step.
+  > - Update `REPLACE_WITH_TF_STATE_BUCKET_NAME` in `terraform.tfbackend` with the name of the environment's bootstrap state bucket (`state_bucket_names["bootstrap-staging"]`) created in the state creation step.
 
 - Initialize OpenTofu if needed:
 
@@ -95,11 +117,15 @@ The CI/CD image and deploy jobs assume the `nest-<environment>-terraform` role w
 
 - The state step above creates the account's GitHub OIDC provider and a `nest-<environment>-bootstrap` role per environment.
   The CI/CD bootstrap job assumes that role; the `nest-bootstrap` IAM user is only needed to run the bootstrap step locally.
-- Set `github_oidc_enabled = true` in the bootstrap `terraform.tfvars` (in CI: `aws_oidc_trust_enabled: true` in the environment's `ci-cd-*.yaml`) and apply.
-  The role then also trusts workflow jobs of this repository that run in the matching GitHub environment.
+- The bootstrap step makes the `nest-<environment>-terraform` role trust only workflow jobs of this repository that run in the matching GitHub environment.
+  No IAM user can assume the role.
+- Create a GitHub environment named after each environment (`staging`, `production`).
+- Set the environment's values as inputs in its `.github/workflows/ci-cd-*.yaml`: `aws_account_id`, `aws_region`, `availability_zones`, `domain_name`, `bootstrap_tf_state_bucket_name`, `tf_state_bucket_name` and the `next_public_*` build values.
+  None of them is a secret.
+- The pipeline needs no AWS credentials in GitHub. The only secrets it reads are `SENTRY_AUTH_TOKEN` (required) and `LOCALSTACK_AUTH_TOKEN` (optional, for the integration tests).
 
 > [!IMPORTANT]
-> For a new environment, apply the bootstrap step with the trust enabled before the first CI/CD run.
+> For a new environment, apply the bootstrap step locally before the first CI/CD run.
 > The image build runs before the bootstrap job and cannot authenticate until the trust exists.
 > Restrict which branches and tags may deploy to the GitHub environment: anything allowed to run there can assume the role.
 
@@ -108,31 +134,9 @@ The CI/CD image and deploy jobs assume the `nest-<environment>-terraform` role w
 > [!NOTE]
 > This document has steps to deploy the `staging` environment.
 
-Prerequisite: Create a `nest-staging` IAM user with the policies defined in `infrastructure/live/README.md`.
-This user must assume the role `nest-staging-terraform` created in the bootstrap step.
-To do this locally:
-
-- Create a new profile at `~/.aws/credentials`:
-
-    ```bash
-    [nest-staging-identity]
-    aws_access_key_id = AWS_ACCESS_KEY_ID
-    aws_secret_access_key = AWS_SECRET_ACCESS_KEY
-    ```
-
-- Create a new profile at `~/.aws/config`:
-
-    > [!NOTE]
-    > Use the previously generated `AWS_ROLE_EXTERNAL_ID`.
-
-    ```bash
-    [profile nest-staging]
-    external_id = AWS_ROLE_EXTERNAL_ID
-    role_arn = arn:aws:iam::AWS_ACCOUNT_ID:role/nest-staging-terraform
-    source_profile = nest-staging-identity
-    ```
-
-    Use this profile for all `staging` related OpenTofu commands.
+The CI/CD pipeline applies the main infrastructure on every deployment, and the `nest-staging-terraform` role can only be assumed by it.
+The local steps in the rest of this document (applying `live`, pushing images, running ECS tasks) are only needed to bring up a new environment or to recover one.
+They need credentials an account administrator grants for the purpose, for example a temporary trust statement on the role.
 
 - Navigate to the main infrastructure directory:
 
@@ -366,8 +370,8 @@ aws ecs run-task \
 
 1. **Configure Frontend Parameters**:
 
-- Update the frontend server (`NEXT_SERVER_*`) parameters using the backend ALB URL from OpenTofu outputs.
-- Populate all `DJANGO_*` parameters that have `to-be-set-in-aws-console` value.
+- OpenTofu derives the frontend server URLs (`NEXT_SERVER_CSRF_URL`, `NEXT_SERVER_GRAPHQL_URL`) from `domain_name`; do not edit them by hand.
+- Make sure no parameter still has the `to-be-set-in-aws-console` value and no secret is empty (see **Populate Secrets**).
 
 1. **Restart Backend ECS Tasks**:
 

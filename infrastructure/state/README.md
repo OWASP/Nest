@@ -1,5 +1,13 @@
 > [!NOTE]
-> A single state bucket is used for bootstrap resources, see [infrastructure/bootstrap/README.md](../bootstrap/README.md).
+> Each environment has two state buckets: `nest-<environment>-terraform-state-*` for the main infrastructure and `nest-bootstrap-<environment>-terraform-state-*` for its bootstrap resources, see [infrastructure/bootstrap/README.md](../bootstrap/README.md).
+> This stack keeps its own state in the `nest-meta-terraform-state-*` bucket.
+> The shared `nest-bootstrap-terraform-state-*` bucket is the former location of the bootstrap state and is no longer used.
+
+Besides the state buckets and their KMS keys, this stack creates what the CI/CD pipeline needs to authenticate without access keys:
+
+- the account's GitHub OIDC provider;
+- a `nest-<environment>-bootstrap` role per environment, assumable only by this repository's workflow jobs running in the matching GitHub environment.
+  It may only manage that environment's `nest-<environment>-terraform` role and policies and use that environment's bootstrap state bucket.
 
 ## Inline Permissions
 
@@ -115,15 +123,33 @@ Use the following inline permissions for the `nest-state` IAM User
     "iam:UpdateRole"
    ],
    "Resource": "arn:aws:iam::AWS_ACCOUNT_ID:role/nest-*-bootstrap"
+  },
+  {
+   "Sid": "S3StateLock",
+   "Effect": "Allow",
+   "Action": "s3:DeleteObject",
+   "Resource": "arn:aws:s3:::nest-meta-terraform-state-*/*"
+  },
+  {
+   "Sid": "KMSStateAccess",
+   "Effect": "Allow",
+   "Action": [
+    "kms:Decrypt",
+    "kms:GenerateDataKey"
+   ],
+   "Resource": "AWS_META_STATE_KMS_KEY_ARN"
   }
  ]
 }
 ```
 
 > [!NOTE]
-> The GitHub OIDC provider is account-wide, and an account can hold only one for `token.actions.githubusercontent.com`.
-> If the account already has it, import it before applying:
-> `tofu import aws_iam_openid_connect_provider.github arn:aws:iam::AWS_ACCOUNT_ID:oidc-provider/token.actions.githubusercontent.com`
+>
+> - The last two statements let the stack keep its own state in the `nest-meta-terraform-state-*` bucket.
+>   `AWS_META_STATE_KMS_KEY_ARN` is `kms_key_arns["meta"]` from the output; add them after the first `tofu apply`.
+> - The GitHub OIDC provider is account-wide, and an account can hold only one for `token.actions.githubusercontent.com`.
+>   If the account already has it, import it before applying:
+>   `tofu import aws_iam_openid_connect_provider.github arn:aws:iam::AWS_ACCOUNT_ID:oidc-provider/token.actions.githubusercontent.com`
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
@@ -184,7 +210,7 @@ Use the following inline permissions for the `nest-state` IAM User
 | <a name="input_github_repository"></a> [github\_repository](#input\_github\_repository) | The GitHub repository (owner/name) whose workflows may assume the bootstrap roles through OIDC. | `string` | `"OWASP/Nest"` | no |
 | <a name="input_noncurrent_version_expiration_days"></a> [noncurrent\_version\_expiration\_days](#input\_noncurrent\_version\_expiration\_days) | The number of days an object is noncurrent before it is expired. | `number` | `30` | no |
 | <a name="input_project_name"></a> [project\_name](#input\_project\_name) | The name of the project. | `string` | `"nest"` | no |
-| <a name="input_state_environments"></a> [state\_environments](#input\_state\_environments) | A list of environments to create separate state buckets for. | `list(string)` | <pre>[<br/>  "bootstrap",<br/>  "staging",<br/>  "production"<br/>]</pre> | no |
+| <a name="input_state_environments"></a> [state\_environments](#input\_state\_environments) | A list of environments to create separate state buckets for; `meta` holds this stack's own state. | `list(string)` | <pre>[<br/>  "bootstrap",<br/>  "meta",<br/>  "production",<br/>  "staging"<br/>]</pre> | no |
 
 ## Outputs
 
@@ -194,5 +220,5 @@ Use the following inline permissions for the `nest-state` IAM User
 | <a name="output_github_oidc_provider_arn"></a> [github\_oidc\_provider\_arn](#output\_github\_oidc\_provider\_arn) | The ARN of the account's GitHub Actions OIDC provider. |
 | <a name="output_kms_key_aliases"></a> [kms\_key\_aliases](#output\_kms\_key\_aliases) | The aliases of the per-environment KMS keys for OpenTofu state encryption. |
 | <a name="output_kms_key_arns"></a> [kms\_key\_arns](#output\_kms\_key\_arns) | The ARNs of the per-environment KMS keys for OpenTofu state encryption. |
-| <a name="output_state_bucket_names"></a> [state\_bucket\_names](#output\_state\_bucket\_names) | The names of the per-environment S3 buckets for OpenTofu state. |
+| <a name="output_state_bucket_names"></a> [state\_bucket\_names](#output\_state\_bucket\_names) | The names of the S3 buckets for OpenTofu state: one per environment, `bootstrap-<environment>` for each environment's bootstrap state and `meta` for this stack's own state. |
 <!-- END_TF_DOCS -->
