@@ -87,6 +87,31 @@ def _validate_module_dates(started_at, ended_at, program_started_at, program_end
     return started_at, ended_at
 
 
+def _get_project(project_id: strawberry.ID) -> Project:
+    """Return the project matching the given ID.
+
+    Args:
+        project_id (strawberry.ID): The project identifier.
+
+    Returns:
+        Project: The matching project instance.
+
+    Raises:
+        MentorshipValidationError: If the project ID is invalid.
+        MentorshipNotFoundError: If no project with the given ID exists.
+
+    """
+    try:
+        return Project.objects.get(id=project_id)
+    except ValueError as err:
+        msg = f"Invalid project id '{project_id}'."
+        raise MentorshipValidationError(msg, field="projectId") from err
+    except Project.DoesNotExist as err:
+        msg = f"Project with id '{project_id}' not found."
+        logger.warning(msg, exc_info=True)
+        raise MentorshipNotFoundError(msg, field="projectId") from err
+
+
 def _handle_module_save_integrity_error(exc: IntegrityError) -> None:
     """Translate module save IntegrityError to GraphQLError for known constraints."""
     error_message = str(exc)
@@ -112,11 +137,7 @@ class ModuleMutation:
             msg = f"Program with key '{input_data.program_key}' not found."
             raise MentorshipNotFoundError(msg) from e
 
-        try:
-            project = Project.objects.get(id=input_data.project_id)
-        except Project.DoesNotExist as e:
-            msg = f"Project with id '{input_data.project_id}' not found."
-            raise MentorshipNotFoundError(msg, field="projectId") from e
+        project = _get_project(input_data.project_id)
 
         if not program.has_admin(user):
             msg = "You must be an admin of the program to create a module."
@@ -424,12 +445,7 @@ class ModuleMutation:
         for field, value in field_mapping.items():
             setattr(module, field, value)
 
-        try:
-            module.project = Project.objects.get(id=input_data.project_id)
-        except Project.DoesNotExist as err:
-            msg = f"Project with id '{input_data.project_id}' not found."
-            logger.warning(msg, exc_info=True)
-            raise MentorshipNotFoundError(msg, field="projectId") from err
+        module.project = _get_project(input_data.project_id)
 
         if input_data.mentor_logins is not None:
             mentors_to_set = resolve_mentors_from_logins(input_data.mentor_logins)

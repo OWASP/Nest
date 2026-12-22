@@ -273,6 +273,26 @@ class TestModuleMutationCreateModule:
 
         assert exc.value.extensions == {"code": "NOT_FOUND", "field": "projectId"}
 
+    @patch("apps.mentorship.api.internal.mutations.module.Project")
+    @patch("apps.mentorship.api.internal.mutations.module.Program")
+    def test_create_module_invalid_project_id(self, mock_program, mock_project):
+        """Test MentorshipValidationError with projectId field when project id is invalid."""
+        user = MagicMock()
+        info = self._make_info(user)
+        input_data = self._make_input_data(project_id="not-an-int")
+
+        mock_program.objects.get.return_value = MagicMock()
+        mock_project.DoesNotExist = type("DoesNotExist", (Exception,), {})
+        mock_project.objects.get.side_effect = ValueError("Field 'id' expected a number")
+
+        mutation = ModuleMutation()
+        with pytest.raises(
+            MentorshipValidationError, match=r"Invalid project id 'not-an-int'\."
+        ) as exc:
+            mutation.create_module(info, input_data)
+
+        assert exc.value.extensions == {"code": "VALIDATION_ERROR", "field": "projectId"}
+
     @pytest.mark.parametrize(
         ("db_error", "expected_exc", "expected_field"),
         [
@@ -1486,6 +1506,34 @@ class TestModuleMutationUpdateModule:
             mutation.update_module(info, input_data)
 
         assert exc.value.extensions == {"code": "NOT_FOUND", "field": "projectId"}
+
+    @patch("apps.mentorship.api.internal.mutations.module.Project")
+    @patch("apps.mentorship.api.internal.mutations.module.Module")
+    @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
+    def test_update_module_invalid_project_id(self, mock_validate, mock_module, mock_project):
+        """Test MentorshipValidationError with projectId field when project id is invalid."""
+        user = MagicMock()
+        info = self._make_info(user)
+        input_data = self._make_input_data(project_id="not-an-int")
+
+        mock_mod = MagicMock()
+        mock_mod.program.started_at = datetime(2025, 1, 1, tzinfo=UTC)
+        mock_mod.program.ended_at = datetime(2025, 12, 31, tzinfo=UTC)
+        mock_mod.program.experience_levels = ["intermediate"]
+        mock_mod.program.admins.filter.return_value.exists.return_value = True
+        mod_qs = mock_module.objects.select_related.return_value
+        mod_qs.select_for_update.return_value.get.return_value = mock_mod
+        mock_validate.return_value = (input_data.started_at, input_data.ended_at)
+        mock_project.DoesNotExist = type("DoesNotExist", (Exception,), {})
+        mock_project.objects.get.side_effect = ValueError("Field 'id' expected a number")
+
+        mutation = ModuleMutation()
+        with pytest.raises(
+            MentorshipValidationError, match=r"Invalid project id 'not-an-int'\."
+        ) as exc:
+            mutation.update_module(info, input_data)
+
+        assert exc.value.extensions == {"code": "VALIDATION_ERROR", "field": "projectId"}
 
     @patch("apps.mentorship.api.internal.mutations.module.Project")
     @patch("apps.mentorship.api.internal.mutations.module.Module")
