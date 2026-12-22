@@ -19,7 +19,8 @@ locals {
     Project     = var.project_name
   }
   # Environments whose bootstrap job runs in GitHub Actions; each gets a bootstrap role and its own bootstrap state bucket.
-  bootstrap_role_environments = setsubtract(local.state_environments, ["bootstrap"])
+  # "meta" is the bucket for this stack's own state, "bootstrap" the former shared bootstrap state bucket.
+  bootstrap_role_environments = setsubtract(local.state_environments, ["bootstrap", "meta"])
   bootstrap_state_buckets     = { for env in local.bootstrap_role_environments : "bootstrap-${env}" => env }
   github_oidc_host            = "token.actions.githubusercontent.com"
   # Bucket key => environment whose KMS key encrypts the bucket by default.
