@@ -68,6 +68,7 @@ const ChaptersPage = () => {
       )
       setGeoLocData(data.hits)
     }
+
     void fetchData().catch(handleAppError)
   }, [currentPage, selectedCountry])
 
