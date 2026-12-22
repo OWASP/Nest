@@ -29,12 +29,25 @@ def chapter_record(**overrides):
     return record
 
 
-def response(chapters, *, status_code=HTTPStatus.OK):
-    payload = mock.Mock()
-    payload.status_code = status_code
-    payload.headers = {}
-    payload.json.return_value = {"chapters": chapters}
-    return payload
+def website(chapters, *, failing=()):
+    """Serve the chapter list without its detail fields, and each chapter's full record."""
+    detail_fields = {"leadership_team", "social_links"}
+
+    def get(url, **_kwargs):
+        slug = url.removeprefix("https://owasp.org/api/public/chapters/by-slug/")
+        if url.endswith("/chapters/list"):
+            body = {
+                "chapters": [
+                    {key: value for key, value in item.items() if key not in detail_fields}
+                    for item in chapters
+                ]
+            }
+        else:
+            body = {"chapter": next(item for item in chapters if item["slug"] == slug)}
+        status_code = HTTPStatus.NOT_FOUND if slug in failing else HTTPStatus.OK
+        return mock.Mock(status_code=status_code, headers={}, json=lambda: body)
+
+    return get
 
 
 class TestOwaspSyncChapters:
@@ -55,6 +68,11 @@ class TestOwaspSyncChapters:
             chapter.longitude = -0.1278
 
         monkeypatch.setattr(Chapter, "generate_geo_location", set_coordinates)
+
+    @pytest.fixture(autouse=True)
+    def no_delay(self, monkeypatch):
+        """Skip the pause between record reads."""
+        monkeypatch.setattr("apps.owasp.api_client.time.sleep", lambda _seconds: None)
 
     @pytest.fixture
     def command(self):
@@ -89,11 +107,12 @@ class TestOwaspSyncChapters:
         self, mock_get, mock_bulk_save, command, mock_chapter
     ):
         """Test a www-chapter key is renamed to the website slug."""
-        mock_get.return_value = response(
+        mock_get.side_effect = website(
             [
                 chapter_record(
                     description="<p>Local meetings.</p>",
                     leadership_team=[{"contact": "sam@owasp.org", "name": "Sam Stepanyan"}],
+                    social_links=[{"url": "https://www.youtube.com/OWASPLondon"}],
                     meetup_url="https://www.meetup.com/OWASP-London/",
                 )
             ]
@@ -111,33 +130,41 @@ class TestOwaspSyncChapters:
         assert mock_chapter.region == "Europe"
         assert mock_chapter.is_active is True
         assert mock_chapter.leaders_raw == ["Sam Stepanyan"]
+        assert "https://www.youtube.com/OWASPLondon" in mock_chapter.related_urls
         mock_chapter.sync_leaders.assert_called_once_with({"Sam Stepanyan": "sam@owasp.org"})
         assert "https://www.meetup.com/OWASP-London" in mock_chapter.related_urls
         mock_chapter.deactivate.assert_not_called()
         assert mock_bulk_save.called
 
+    @pytest.mark.parametrize(
+        ("leaders", "failing", "expected"),
+        [
+            ([], (), []),
+            (None, (), []),
+            ([{"name": "Ada"}], ("london",), ["Existing Leader"]),
+        ],
+    )
     @mock.patch.object(Chapter, "bulk_save", autospec=True)
     @mock.patch("apps.owasp.api_client.requests.get")
-    def test_preserves_leaders_when_source_has_none(
-        self, mock_get, mock_bulk_save, command, mock_chapter
+    def test_clears_leaders_only_when_the_record_was_read(
+        self, mock_get, mock_bulk_save, command, mock_chapter, leaders, failing, expected
     ):
-        """Test a catalog record without leaders leaves stored leaders unchanged."""
-        mock_get.return_value = response([chapter_record()])
+        """Test a record without leaders clears them and a failed read keeps them."""
+        mock_get.side_effect = website([chapter_record(leadership_team=leaders)], failing=failing)
 
         with mock.patch.object(Chapter, "objects") as mock_objects:
             mock_objects.select_related.return_value = [mock_chapter]
             command.stdout = mock.MagicMock()
             command.handle(offset=0)
 
-        assert mock_chapter.leaders_raw == ["Existing Leader"]
-        assert mock_chapter.related_urls == []
-        mock_chapter.sync_leaders.assert_not_called()
+        assert mock_chapter.leaders_raw == expected
+        assert mock_chapter.sync_leaders.call_args_list == ([] if failing else [mock.call({})])
 
     @mock.patch.object(Chapter, "bulk_save", autospec=True)
     @mock.patch("apps.owasp.api_client.requests.get")
     def test_creates_chapter_with_slug_key(self, mock_get, mock_bulk_save, command):
         """Test a chapter Nest has never seen is stored under the website slug."""
-        mock_get.return_value = response([chapter_record()])
+        mock_get.side_effect = website([chapter_record()])
 
         with mock.patch.object(Chapter, "objects") as mock_objects:
             mock_objects.select_related.return_value = []
@@ -157,7 +184,7 @@ class TestOwaspSyncChapters:
         self, mock_get, mock_bulk_save, command, mock_chapter
     ):
         """Test an active local chapter absent from a complete catalog is deactivated."""
-        mock_get.return_value = response([chapter_record()])
+        mock_get.side_effect = website([chapter_record()])
         stale = mock.Mock(spec=Chapter)
         stale.id = 2
         stale.key = "www-chapter-retired"
@@ -195,7 +222,7 @@ class TestOwaspSyncChapters:
         self, mock_get, mock_bulk_save, command, mock_chapter
     ):
         """Test a blank slug aborts reconciliation even when other rows are valid."""
-        mock_get.return_value = response([chapter_record(), chapter_record(slug="")])
+        mock_get.side_effect = website([chapter_record(), chapter_record(slug="")])
         stale = mock.Mock(spec=Chapter)
         stale.id = 2
         stale.key = "www-chapter-retired"
@@ -216,7 +243,7 @@ class TestOwaspSyncChapters:
         self, mock_get, mock_bulk_save, command, mock_chapter
     ):
         """Test a partial run updates from the offset without reconciling absences."""
-        mock_get.return_value = response([chapter_record(slug="paris"), chapter_record()])
+        mock_get.side_effect = website([chapter_record(slug="paris"), chapter_record()])
         stale = mock.Mock(spec=Chapter)
         stale.id = 2
         stale.key = "www-chapter-retired"
@@ -241,7 +268,7 @@ class TestOwaspSyncChapters:
         """Test a catalog record without is_active deactivates the chapter."""
         record = chapter_record()
         record.pop("is_active")
-        mock_get.return_value = response([record])
+        mock_get.side_effect = website([record])
 
         with mock.patch.object(Chapter, "objects") as mock_objects:
             mock_objects.select_related.return_value = [mock_chapter]
@@ -256,7 +283,7 @@ class TestOwaspSyncChapters:
         self, mock_get, mock_bulk_save, command, mock_chapter
     ):
         """Test the website slug is the chapter that stays active."""
-        mock_get.return_value = response([chapter_record()])
+        mock_get.side_effect = website([chapter_record()])
         slug_chapter = mock.Mock(spec=Chapter)
         slug_chapter.pk = 2
         slug_chapter.id = 2
@@ -284,7 +311,7 @@ class TestOwaspSyncChapters:
         self, mock_get, mock_bulk_save, command, mock_chapter
     ):
         """Test stored coordinates stay when the catalog location is unchanged."""
-        mock_get.return_value = response([chapter_record()])
+        mock_get.side_effect = website([chapter_record()])
         mock_chapter.latitude = 51.5
         mock_chapter.longitude = -0.12
         mock_chapter.country = "United Kingdom"
@@ -305,7 +332,7 @@ class TestOwaspSyncChapters:
         self, mock_get, mock_bulk_save, command, mock_chapter
     ):
         """Test a region change does not force a geocode."""
-        mock_get.return_value = response([chapter_record()])
+        mock_get.side_effect = website([chapter_record()])
         mock_chapter.latitude = 51.5
         mock_chapter.longitude = -0.12
         mock_chapter.country = "United Kingdom"
@@ -329,7 +356,7 @@ class TestOwaspSyncChapters:
         self, mock_get, mock_bulk_save, command, mock_chapter
     ):
         """Test a new country replaces the stored coordinates."""
-        mock_get.return_value = response([chapter_record()])
+        mock_get.side_effect = website([chapter_record()])
         mock_chapter.latitude = 35.6
         mock_chapter.longitude = 139.6
         mock_chapter.country = "Japan"
@@ -359,7 +386,7 @@ class TestOwaspSyncChapters:
         self, mock_get, mock_bulk_save, command, mock_chapter, failure
     ):
         """Test a failed or empty lookup leaves the stored coordinates in place."""
-        mock_get.return_value = response([chapter_record()])
+        mock_get.side_effect = website([chapter_record()])
         mock_chapter.latitude = 35.6
         mock_chapter.longitude = 139.6
         mock_chapter.country = "Japan"
@@ -393,7 +420,7 @@ class TestOwaspSyncChapters:
             raise TimeoutError(message)
 
         monkeypatch.setattr(Chapter, "generate_geo_location", fail)
-        mock_get.return_value = response([chapter_record()])
+        mock_get.side_effect = website([chapter_record()])
 
         with mock.patch.object(Chapter, "objects") as mock_objects:
             mock_objects.select_related.return_value = []
@@ -448,7 +475,7 @@ class TestOwaspSyncChapters:
         self, mock_get, mock_bulk_save, command, mock_chapter
     ):
         """Test a stub on the slug is removed and the repository chapter takes it."""
-        mock_get.return_value = response([chapter_record()])
+        mock_get.side_effect = website([chapter_record()])
         mock_chapter.owasp_repository_id = 9
         stub = mock.Mock(spec=Chapter)
         stub.pk = 2

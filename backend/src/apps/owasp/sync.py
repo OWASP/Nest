@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import unquote, urljoin, urlparse
 
 import requests
@@ -31,23 +31,56 @@ class OwaspSync:
     @staticmethod
     def apply_leaders(
         entity: RepositoryBasedEntityModel,
-        leaders: dict[str, str | None],
+        leaders: dict[str, str | None] | None,
     ) -> None:
         """Store leaders found during sync.
 
-        Stored leaders stay as they are when ``leaders`` is empty.
+        ``None`` means the leaders are unknown and keeps the stored ones. A dict is the
+        full current list, so an empty one shows no leaders. Entries that are no longer
+        listed keep their approval, which is managed manually in the admin.
 
         Args:
             entity (RepositoryBasedEntityModel): Project, chapter, or committee to update.
-            leaders (dict[str, str | None]): Leader name to email from the page.
+            leaders (dict[str, str | None] | None): Leader name to email, or None.
 
         """
-        if not leaders:
-            logger.debug("No leaders found on the page; leaving stored leaders unchanged")
+        if leaders is None:
+            logger.debug("Leaders are unknown; leaving stored leaders unchanged")
             return
 
         entity.leaders_raw = list(leaders)
         entity.sync_leaders(leaders)
+
+    @staticmethod
+    def leaders_from_record(record: dict[str, Any], field: str) -> dict[str, str | None] | None:
+        """Return leader names mapped to emails from an owasp.org API record.
+
+        Major contributors are listed with the leaders on owasp.org but are not leaders.
+
+        Args:
+            record (dict[str, Any]): Project or chapter record.
+            field (str): Field that holds the leaders.
+
+        Returns:
+            dict[str, str | None] | None: Leader name to email, empty when the record
+            lists no leaders. None when the field is missing or malformed.
+
+        """
+        if field not in record:
+            return None
+
+        # The API returns null for a project without leaders.
+        members = record[field] or []
+        if not isinstance(members, list) or any(not isinstance(item, dict) for item in members):
+            logger.warning("OWASP %s had an unexpected shape", field)
+            return None
+
+        return {
+            name: (str(member.get("contact") or "").strip() or None)
+            for member in members
+            if member.get("leader_type") != "major_contributor"
+            and (name := str(member.get("name") or "").strip())
+        }
 
     @staticmethod
     def email_from_mailto(href: str) -> str | None:

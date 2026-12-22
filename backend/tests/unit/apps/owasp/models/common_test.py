@@ -408,13 +408,13 @@ Release Notes: https://github.com/OWASP/www-project-machine-learning-security-to
     def test_sync_leaders_empty_dict_no_save(
         self, mock_bulk_save, mock_entity_member, mock_content_type
     ):
-        """Test sync_leaders with empty dict doesn't call bulk_save."""
+        """Test sync_leaders with empty dict leaves stored leaders untouched."""
         mock_content_type.objects.get_for_model.return_value = self.content_type
-        mock_entity_member.objects.filter.return_value = []
 
         self.model.sync_leaders({})
 
         mock_bulk_save.bulk_save.assert_not_called()
+        mock_entity_member.objects.filter.assert_not_called()
 
     @patch("apps.owasp.models.common.ContentType")
     @patch("apps.owasp.models.common.EntityMember")
@@ -630,6 +630,7 @@ Release Notes: https://github.com/OWASP/www-project-machine-learning-security-to
         """Test entity_leaders returns filtered and ordered leaders."""
         model = EntityModel()
         model.id = 1
+        model.leaders_raw = ["Ada"]
 
         mock_queryset = Mock()
         mock_queryset.filter.return_value.order_by.return_value = [Mock(), Mock()]
@@ -637,7 +638,9 @@ Release Notes: https://github.com/OWASP/www-project-machine-learning-security-to
         with patch.object(type(model), "entity_members", new_callable=lambda: mock_queryset):
             _ = model.entity_leaders
 
-        mock_queryset.filter.assert_called_once_with(role=EntityMember.Role.LEADER)
+        mock_queryset.filter.assert_called_once_with(
+            member_name__in=["Ada"], role=EntityMember.Role.LEADER
+        )
         mock_queryset.filter.return_value.order_by.assert_called_once_with("order")
 
     def test_get_audience_no_content(self):

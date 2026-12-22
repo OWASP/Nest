@@ -40,9 +40,12 @@ class Command(BaseCommand):
 
         """
         offset = options["offset"]
-        records = OwaspApiClient().list_projects()
+        client = OwaspApiClient()
+        records = client.list_projects()
         if records is None:
             return
+
+        client.add_project_details(records[offset:])
 
         with transaction.atomic():
             self.sync_records(records, offset)
@@ -257,11 +260,7 @@ class Command(BaseCommand):
                 }
             )
 
-            leaders = {
-                name: (leader.get("contact") or None)
-                for leader in record.get("project_leaders") or []
-                if isinstance(leader, dict) and (name := str(leader.get("name") or "").strip())
-            }
+            leaders = OwaspSync.leaders_from_record(record, "project_leaders")
             projects.append((project, leaders))
 
         new_projects = [project for project, _leaders in projects if not project.id]

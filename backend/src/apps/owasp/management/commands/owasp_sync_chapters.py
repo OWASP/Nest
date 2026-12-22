@@ -38,9 +38,12 @@ class Command(BaseCommand):
 
         """
         offset = options["offset"]
-        records = OwaspApiClient().list_chapters()
+        client = OwaspApiClient()
+        records = client.list_chapters()
         if records is None:
             return
+
+        client.add_chapter_details(records[offset:])
 
         self.sync_records(records, offset)
 
@@ -200,12 +203,7 @@ class Command(BaseCommand):
                 }
             )
 
-            leaders = {
-                leader_name: (leader.get("contact") or None)
-                for leader in record.get("leadership_team") or []
-                if isinstance(leader, dict)
-                and (leader_name := str(leader.get("name") or "").strip())
-            }
+            leaders = OwaspSync.leaders_from_record(record, "leadership_team")
             chapters.append((chapter, leaders, location_changed))
 
         for chapter, _leaders, location_changed in chapters:
