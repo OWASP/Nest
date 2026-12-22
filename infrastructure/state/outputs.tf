@@ -1,3 +1,8 @@
+output "bootstrap_role_arns" {
+  description = "The ARNs of the per-environment roles assumed by the CI/CD bootstrap job."
+  value       = { for env, role in aws_iam_role.bootstrap : env => role.arn }
+}
+
 output "github_oidc_provider_arn" {
   description = "The ARN of the account's GitHub Actions OIDC provider."
   value       = aws_iam_openid_connect_provider.github.arn

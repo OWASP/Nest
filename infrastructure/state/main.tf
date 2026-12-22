@@ -18,7 +18,10 @@ locals {
     ManagedBy   = "Terraform"
     Project     = var.project_name
   }
-  state_environments = toset(var.state_environments)
+  # Environments whose bootstrap job runs in GitHub Actions; each gets a bootstrap role.
+  bootstrap_role_environments = contains(var.state_environments, "bootstrap") ? setsubtract(local.state_environments, ["bootstrap"]) : toset([])
+  github_oidc_host            = "token.actions.githubusercontent.com"
+  state_environments          = toset(var.state_environments)
 }
 
 # Account-wide identity provider that lets GitHub Actions assume IAM roles without access keys.
@@ -28,6 +31,108 @@ resource "aws_iam_openid_connect_provider" "github" {
     Name = "github-actions"
   })
   url = "https://token.actions.githubusercontent.com"
+}
+
+# Roles the CI/CD bootstrap job assumes through GitHub OIDC to manage each environment's OpenTofu role.
+resource "aws_iam_role" "bootstrap" {
+  for_each = local.bootstrap_role_environments
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = ["sts:AssumeRoleWithWebIdentity"]
+        Condition = {
+          StringEquals = {
+            "${local.github_oidc_host}:aud" = "sts.amazonaws.com"
+            "${local.github_oidc_host}:sub" = "repo:${var.github_repository}:environment:${each.key}"
+          }
+        }
+        Effect = "Allow"
+        Principal = {
+          Federated = aws_iam_openid_connect_provider.github.arn
+        }
+      },
+    ]
+  })
+  name = "${var.project_name}-${each.key}-bootstrap"
+  tags = merge(local.common_tags, {
+    Environment = each.key
+    Name        = "${var.project_name}-${each.key}-bootstrap"
+  })
+}
+
+resource "aws_iam_role_policy" "bootstrap" {
+  for_each = local.bootstrap_role_environments
+
+  name = "${var.project_name}-${each.key}-bootstrap"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action   = ["s3:ListBucket"]
+        Effect   = "Allow"
+        Resource = aws_s3_bucket.state["bootstrap"].arn
+        Sid      = "S3StateList"
+      },
+      {
+        Action = [
+          "s3:DeleteObject",
+          "s3:GetObject",
+          "s3:PutObject",
+        ]
+        Effect   = "Allow"
+        Resource = "${aws_s3_bucket.state["bootstrap"].arn}/${each.key}/bootstrap/*"
+        Sid      = "S3StateAccess"
+      },
+      {
+        Action = [
+          "iam:AttachRolePolicy",
+          "iam:CreatePolicy",
+          "iam:CreatePolicyVersion",
+          "iam:CreateRole",
+          "iam:DeletePolicy",
+          "iam:DeletePolicyVersion",
+          "iam:DeleteRole",
+          "iam:DeleteRolePolicy",
+          "iam:DetachRolePolicy",
+          "iam:GetPolicy",
+          "iam:GetPolicyVersion",
+          "iam:GetRole",
+          "iam:GetRolePolicy",
+          "iam:ListAttachedRolePolicies",
+          "iam:ListInstanceProfilesForRole",
+          "iam:ListPolicyVersions",
+          "iam:ListRolePolicies",
+          "iam:PutRolePolicy",
+          "iam:TagPolicy",
+          "iam:TagRole",
+          "iam:UntagPolicy",
+          "iam:UntagRole",
+          "iam:UpdateAssumeRolePolicy",
+          "iam:UpdateRole",
+        ]
+        Effect = "Allow"
+        Resource = [
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${var.project_name}-${each.key}-*-terraform",
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.project_name}-${each.key}-terraform",
+        ]
+        Sid = "IAMManagement"
+      },
+      {
+        Action = [
+          "kms:Decrypt",
+          "kms:DescribeKey",
+          "kms:Encrypt",
+          "kms:GenerateDataKey",
+        ]
+        Effect   = "Allow"
+        Resource = module.kms[each.key].key_arn
+        Sid      = "KMSStateAccess"
+      },
+    ]
+  })
+  role = aws_iam_role.bootstrap[each.key].id
 }
 
 module "kms" {
