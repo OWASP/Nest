@@ -14,5 +14,5 @@ export const RECENT_SEARCH_STORAGE_KEYS = {
   organizations: 'recentSearchResults:organizations',
   committees: 'recentSearchResults:committees',
   programs: 'recentSearchResults:programs',
-  myprograms: 'recentSearchResults:myprograms',
+  myPrograms: 'recentSearchResults:myPrograms',
 } as const
