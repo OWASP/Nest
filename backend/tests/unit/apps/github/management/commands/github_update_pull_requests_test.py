@@ -175,6 +175,8 @@ class TestExtractIssueReferences:
             ("-\titem\n\n        Fixes: #123", []),
             ("-\titem\n\n    Fixes: #123", [(None, None, 123)]),
             ("-\t  Fixes: #123", []),
+            ("> -\t  Fixes: #123", [(None, None, 123)]),
+            (">\t  ```\n> Fixes: #123\n> ```", [(None, None, 123)]),
             ("10.\titem\n\n        Fixes: #123", []),
             ("- item\n\nFixes #123", [(None, None, 123)]),
             ("Use `` ``` ``.\nFixes #123\nUse `` ``` ``.", [(None, None, 123)]),

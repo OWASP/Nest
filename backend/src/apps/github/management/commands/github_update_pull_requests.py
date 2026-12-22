@@ -464,6 +464,7 @@ class _MarkdownSanitizer:
 
     def feed_line(self, raw_line: str) -> None:
         """Process a single line of Markdown input."""
+        raw_line = raw_line.expandtabs(TAB_STOP)
         if self.in_comment:
             trailing = self._handle_comment_line(raw_line)
             if trailing is None:
