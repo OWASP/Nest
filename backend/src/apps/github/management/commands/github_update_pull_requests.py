@@ -105,16 +105,9 @@ class Command(BaseCommand):
 
             existing_ids = set(pr.related_issues.values_list("id", flat=True))
             previously_linked_ids = set(pr.closing_keyword_issues.values_list("id", flat=True))
+            manual_issue_ids = set(pr.manually_related_issues.values_list("id", flat=True))
 
-            obsolete_ids = (
-                set() if has_unresolved_references else previously_linked_ids - desired_issue_ids
-            )
             new_ids = desired_issue_ids - existing_ids
-            if obsolete_ids:
-                pr.related_issues.remove(*obsolete_ids)
-
-            if new_ids:
-                pr.related_issues.add(*new_ids)
 
             tracked_issue_ids = (
                 previously_linked_ids | new_ids
@@ -122,12 +115,17 @@ class Command(BaseCommand):
                 else (previously_linked_ids & desired_issue_ids) | new_ids
             )
 
+            aggregate_issue_ids = manual_issue_ids | tracked_issue_ids
+            obsolete_ids = existing_ids - aggregate_issue_ids
+
             if previously_linked_ids != tracked_issue_ids:
                 pr.closing_keyword_issues.set(tracked_issue_ids)
 
+            if existing_ids != aggregate_issue_ids:
+                pr.related_issues.set(aggregate_issue_ids)
+
             if new_ids or obsolete_ids:
                 updated_prs.append(pr)
-
                 linked_prs_count += len(new_ids)
 
                 if new_ids:
@@ -137,7 +135,6 @@ class Command(BaseCommand):
                             str(issue_numbers_by_id[issue_id]) for issue_id in sorted(new_ids)
                         )
                     )
-
         if updated_prs:
             PullRequest.bulk_save(updated_prs)
 

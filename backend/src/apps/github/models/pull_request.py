@@ -70,6 +70,13 @@ class PullRequest(GenericIssueModel):
         blank=True,
     )
 
+    manually_related_issues = models.ManyToManyField(
+        "github.Issue",
+        verbose_name="Manually associated issues",
+        related_name="manually_related_pull_requests",
+        blank=True,
+    )
+
     closing_keyword_issues = models.ManyToManyField(
         "github.Issue",
         verbose_name="Issues linked by closing keywords",

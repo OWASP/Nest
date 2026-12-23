@@ -31,3 +31,27 @@ class TestPullRequestAdmin:
     def test_list_display_contains_custom_field(self, pull_request_admin_instance):
         """Test that the list_display includes custom fields."""
         assert "custom_field_github_url" in pull_request_admin_instance.list_display
+
+    def test_save_related_preserves_manual_and_automatic_issues(
+        self, pull_request_admin_instance, mocker
+    ):
+        """Test that saving manual associations preserves automatic issue links."""
+        pr = MagicMock()
+        form = MagicMock()
+        form.instance = pr
+
+        manual_queryset = MagicMock()
+        automatic_queryset = MagicMock()
+        combined_queryset = MagicMock()
+
+        manual_queryset.__or__.return_value = combined_queryset
+        pr.manually_related_issues.all.return_value = manual_queryset
+        pr.closing_keyword_issues.all.return_value = automatic_queryset
+
+        mocker.patch("django.contrib.admin.options.ModelAdmin.save_related")
+
+        pull_request_admin_instance.save_related(
+            MagicMock(), form, [], change=True
+        )
+
+        pr.related_issues.set.assert_called_once_with(combined_queryset)
