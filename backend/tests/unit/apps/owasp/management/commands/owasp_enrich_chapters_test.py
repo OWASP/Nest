@@ -41,8 +41,25 @@ class TestOwaspEnrichChapters:
         mock_active_chapters.__getitem__.side_effect = lambda idx: (
             chapters_list[idx.start : idx.stop] if isinstance(idx, slice) else chapters_list[idx]
         )
-        mock_active_chapters.without_geo_data.order_by.return_value = mock_active_chapters
+        mock_active_chapters.needing_enrichment.order_by.return_value = mock_active_chapters
         return mock_active_chapters
+
+    def test_retry_summary_with_coordinates(self, command, mock_chapter, mocker):
+        """Retry a missing summary without repeating location work."""
+        mock_chapter.summary = ""
+        mock_chapter.latitude = 0
+        mock_chapter.longitude = 12
+        mocker.patch.object(
+            Chapter, "active_chapters", self._make_active_chapters_qs([mock_chapter])
+        )
+        mocker.patch.object(Chapter, "bulk_save")
+        mocker.patch.object(Prompt, "get_owasp_chapter_summary", return_value="Summarize")
+
+        command.handle(offset=0)
+
+        mock_chapter.generate_summary.assert_called_once_with(prompt="Summarize")
+        mock_chapter.generate_suggested_location.assert_not_called()
+        mock_chapter.generate_geo_location.assert_not_called()
 
     @pytest.mark.parametrize(
         ("offset", "chapters", "latitude", "longitude"),

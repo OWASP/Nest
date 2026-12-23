@@ -20,19 +20,17 @@ class TestActiveChapterManager:
         mock_qs.filter.assert_called_with(is_active=True)
         assert result == mock_qs.filter.return_value
 
-    def test_without_geo_data(self, mocker):
-        """Test without_geo_data property."""
+    def test_needing_enrichment(self):
+        """Select chapters missing either a summary or coordinates."""
         manager = ActiveChapterManager()
         mock_qs = MagicMock()
         manager.get_queryset = MagicMock(return_value=mock_qs)
 
-        result = manager.without_geo_data
+        result = manager.needing_enrichment
         manager.get_queryset.assert_called_once()
-        mock_qs.filter.assert_called_once()
-        args, _ = mock_qs.filter.call_args
-        assert len(args) == 1
-        q_obj = args[0]
-        assert isinstance(q_obj, Q)
+        mock_qs.filter.assert_called_once_with(
+            Q(summary="") | Q(latitude__isnull=True) | Q(longitude__isnull=True)
+        )
         assert result == mock_qs.filter.return_value
 
 
