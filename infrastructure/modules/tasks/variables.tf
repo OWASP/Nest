@@ -120,6 +120,12 @@ variable "migrate_task_memory" {
   default     = "1024"
 }
 
+variable "permissions_boundary_arn" {
+  description = "The ARN of the permissions boundary to set on the IAM roles."
+  type        = string
+  default     = null
+}
+
 variable "private_subnet_ids" {
   description = "Private subnet IDs for ECS tasks."
   type        = list(string)

@@ -79,6 +79,7 @@ updates:
       default-days: 21
     directories:
       - /
+      - .github/actions/*
     ignore:
       - dependency-name: hashicorp/*
     groups:
