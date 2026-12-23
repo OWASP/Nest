@@ -294,3 +294,16 @@ run "test_vpc_endpoint_module_created_when_enabled" {
     error_message = "VPC endpoint module must be created when at least one endpoint is enabled."
   }
 }
+
+run "test_roles_carry_permissions_boundary" {
+  command = plan
+
+  variables {
+    permissions_boundary_arn = "arn:aws:iam::123456789012:policy/nest-test-permissions-boundary-terraform"
+  }
+
+  assert {
+    condition     = aws_iam_role.flow_logs.permissions_boundary == var.permissions_boundary_arn
+    error_message = "The flow logs role must carry the permissions boundary."
+  }
+}
