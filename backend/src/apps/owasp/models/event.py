@@ -74,12 +74,13 @@ class Event(BulkSaveModel, TimestampedModel):
         """Get upcoming events.
 
         Returns:
-            QuerySet: A queryset of upcoming Event instances ordered by start date.
+            QuerySet: A queryset of upcoming and ongoing Event instances ordered by start date.
 
         """
+        today = timezone.now().date()
         return (
             Event.objects.filter(
-                start_date__gte=timezone.now().date(),
+                Q(end_date__gte=today) | Q(end_date__isnull=True, start_date__gte=today),
             )
             .exclude(
                 Q(name__exact="") | Q(url__exact=""),

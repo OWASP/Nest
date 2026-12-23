@@ -3,6 +3,7 @@ from datetime import UTC, date, datetime
 from unittest.mock import Mock, patch
 
 import pytest
+from django.db.models import Q
 
 from apps.owasp.models.event import Event
 
@@ -180,8 +181,9 @@ class TestEventUpcomingEvents:
     """Test cases for upcoming_events static method."""
 
     def test_upcoming_events(self):
-        """Test upcoming_events returns future events."""
+        """Test upcoming_events returns upcoming and ongoing events."""
         fixed_now = datetime(2026, 1, 15, 12, 0, tzinfo=UTC)
+        today = fixed_now.date()
         with patch.object(Event, "objects") as mock_objects:
             mock_qs = Mock()
             mock_objects.filter.return_value.exclude.return_value.order_by.return_value = mock_qs
@@ -189,7 +191,8 @@ class TestEventUpcomingEvents:
                 result = Event.upcoming_events()
 
             assert result == mock_qs
-            mock_objects.filter.assert_called_once_with(start_date__gte=fixed_now.date())
+            expected_filter = Q(end_date__gte=today) | Q(end_date__isnull=True, start_date__gte=today)
+            mock_objects.filter.assert_called_once_with(expected_filter)
 
 
 class TestEventUpdateData:
