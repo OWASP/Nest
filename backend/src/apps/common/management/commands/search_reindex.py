@@ -20,7 +20,10 @@ SUPPORTED_INDEXES = tuple(INDEXERS)
 class Command(BaseCommand):
     """Reindex a search index into the configured search backend."""
 
-    help = "Reindex a search index into Meilisearch. Requires SEARCH_BACKEND=meilisearch."
+    help = (
+        "Reindex a search index into Meilisearch. Requires SEARCH_BACKEND=meilisearch, "
+        "which can be set for this command alone to build the index before the switch."
+    )
 
     def add_arguments(self, parser) -> None:
         """Add command arguments."""

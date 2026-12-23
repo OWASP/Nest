@@ -59,6 +59,14 @@ docker compose -f docker-compose/local/compose.yaml exec -w /home/owasp backend 
     python manage.py search_reindex projects
 ```
 
+The indexes can also be built before the switch, by setting the backend for that one
+command, which leaves the running server on `algolia` while they fill:
+
+```text
+docker compose -f docker-compose/local/compose.yaml exec -w /home/owasp \
+    -e DJANGO_SEARCH_BACKEND=meilisearch backend python manage.py search_reindex chapters
+```
+
 Build them before testing. A Meilisearch instance without the chapter index answers a
 chapter search with empty results rather than falling back to anything.
 
