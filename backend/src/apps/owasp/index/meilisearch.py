@@ -490,10 +490,15 @@ def _reindex_lock(index_name: str):
     finally:
         stop_renewing.set()
         renewer.join(timeout=1)
-        # Only the run that still holds the lock releases it: a run that lost it must
-        # not delete the lock a newer run has taken in the meantime.
-        if cache.get(lock.key) == lock.value:
-            cache.delete(lock.key)
+        try:
+            # Only the run that still holds the lock releases it: a run that lost it must
+            # not delete the lock a newer run has taken in the meantime. A cache failure
+            # here must not replace whatever the run itself raised, so it is logged and
+            # the lock is left to expire.
+            if cache.get(lock.key) == lock.value:
+                cache.delete(lock.key)
+        except Exception:  # a broken cache must not mask the run's own outcome
+            logger.exception("Could not release the reindex lock for %s.", index_name)
 
 
 def index_chapters(backend: MeilisearchSearchBackend | None = None) -> int:

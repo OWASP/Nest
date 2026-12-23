@@ -532,3 +532,34 @@ class TestReindexLockOwnership:
             cache.delete("meilisearch-reindex-lock:projects")
 
         assert lock.lost.is_set()
+
+    def test_keeps_the_reindex_error_when_the_lock_cannot_be_released(self):
+        message = "the indexer failed"
+        try:
+            with (
+                patch.object(
+                    type(caches["default"]),
+                    "get",
+                    side_effect=RuntimeError(message),
+                ),
+                pytest.raises(SearchBackendError, match=message),
+                chapter_index._reindex_lock("chapters"),
+            ):
+                raise SearchBackendError(message)
+        finally:
+            cache.delete("meilisearch-reindex-lock:chapters")
+
+    def test_a_failed_release_does_not_fail_the_run(self):
+        message = "cache down"
+        try:
+            with (
+                patch.object(
+                    type(caches["default"]),
+                    "get",
+                    side_effect=RuntimeError(message),
+                ),
+                chapter_index._reindex_lock("chapters"),
+            ):
+                pass
+        finally:
+            cache.delete("meilisearch-reindex-lock:chapters")
