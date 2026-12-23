@@ -1,11 +1,18 @@
+from datetime import UTC, datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
 import strawberry
+from django.db.models import Q
 
 from apps.github.models import User as GithubUser
 from apps.mentorship.api.internal.nodes.mentee import MenteeNode
-from apps.mentorship.api.internal.queries.mentorship import MentorshipQuery
+from apps.mentorship.api.internal.queries import mentorship
+from apps.mentorship.api.internal.queries.mentorship import (
+    MenteeIssueDeadlineCategory,
+    MenteeIssuePage,
+    MentorshipQuery,
+)
 from apps.mentorship.models import Mentee, Module, Program
 
 
@@ -499,6 +506,7 @@ class TestGetMenteeModuleIssues:
         mock_mentee_module_filter.assert_called_once_with(mentee=mock_mentee, module=mock_module)
         mock_mentee_module_filter.return_value.exists.assert_called_once()
         mock_module.issues.filter.assert_called_once_with(assignees=mock_github_user)
+        mock_module_filter.return_value.order_by.assert_called_once_with("-created_at", "-pk")
 
     @patch("apps.mentorship.api.internal.queries.mentorship.GithubUser.objects.only")
     @patch("apps.mentorship.api.internal.queries.mentorship.Module.objects.select_related")
@@ -794,3 +802,66 @@ class TestGetMenteeModuleIssues:
             limit=0,
         )
         assert result == []
+
+
+class TestGetMenteeModuleIssuesPage:
+    """Unit coverage for the paginated mentee assignment resolver."""
+
+    @pytest.mark.parametrize("limit", [0, -1])
+    def test_invalid_limit_skips_module_lookup(self, api_mentorship_queries, mock_info, limit):
+        """Return an empty page for a nonpositive limit without looking up the module."""
+        with patch.object(Module.objects, "select_related") as select_module:
+            result = api_mentorship_queries.get_mentee_module_issues_page(
+                mock_info, "program", "module", "mentee", limit=limit
+            )
+
+        assert result == MenteeIssuePage()
+        select_module.assert_not_called()
+
+    @pytest.mark.parametrize("missing", [True, False])
+    def test_unavailable_module_returns_empty_page(
+        self, api_mentorship_queries, mock_info, missing
+    ):
+        """Return no assignments or counts for missing or inaccessible modules."""
+        module = build_mock_module(is_accessible=False)
+        with patch.object(Module.objects, "select_related") as select_module:
+            get_module = select_module.return_value.only.return_value.get
+            get_module.return_value = module
+            if missing:
+                get_module.side_effect = Module.DoesNotExist
+            result = api_mentorship_queries.get_mentee_module_issues_page(
+                mock_info, "program", "module", "mentee"
+            )
+
+        assert result == MenteeIssuePage()
+        module.issues.filter.assert_not_called()
+        if not missing:
+            module.program.is_accessible_by.assert_called_once_with(mock_info.context.request.user)
+
+
+@pytest.mark.parametrize(
+    ("category", "expected"),
+    [
+        (
+            MenteeIssueDeadlineCategory.OVERDUE,
+            Q(profile_deadline__lt=datetime(2026, 12, 20, tzinfo=UTC)),
+        ),
+        (
+            MenteeIssueDeadlineCategory.DUE_SOON,
+            Q(
+                profile_deadline__gte=datetime(2026, 12, 20, tzinfo=UTC),
+                profile_deadline__lt=datetime(2026, 12, 28, tzinfo=UTC),
+            ),
+        ),
+        (
+            MenteeIssueDeadlineCategory.UPCOMING,
+            Q(profile_deadline__gte=datetime(2026, 12, 28, tzinfo=UTC)),
+        ),
+        (MenteeIssueDeadlineCategory.NO_DEADLINE, Q(profile_deadline__isnull=True)),
+    ],
+)
+def test_deadline_filter_uses_utc_calendar_days(category, expected):
+    """Use UTC midnight even when the local date is already the next day."""
+    local_now = datetime(2026, 12, 21, 2, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+    with patch.object(mentorship.timezone, "now", return_value=local_now):
+        assert mentorship._deadline_filter(category) == expected
