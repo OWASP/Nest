@@ -87,7 +87,7 @@
     "util": "0.12.5"
   },
   "engines": {
-    "node": "^24.0.0"
+    "node": "^26.0.0"
   },
   "name": "owasp-nest-frontend",
   "packageManager": "pnpm@12.24.0",

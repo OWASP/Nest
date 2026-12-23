@@ -218,3 +218,20 @@ run "test_execution_policy_without_secrets" {
     error_message = "An empty secret_arns must not produce invalid empty Secrets Manager policy statements."
   }
 }
+
+run "test_roles_carry_permissions_boundary" {
+  command = plan
+
+  variables {
+    permissions_boundary_arn = "arn:aws:iam::123456789012:policy/nest-test-permissions-boundary-terraform"
+  }
+
+  assert {
+    condition = alltrue([
+      aws_iam_role.ecs_task_role.permissions_boundary == var.permissions_boundary_arn,
+      aws_iam_role.ecs_tasks_execution_role.permissions_boundary == var.permissions_boundary_arn,
+      aws_iam_role.event_bridge_role.permissions_boundary == var.permissions_boundary_arn,
+    ])
+    error_message = "Every role of the tasks module must carry the permissions boundary."
+  }
+}
