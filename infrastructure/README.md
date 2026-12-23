@@ -465,3 +465,23 @@ root and child pins for the same provider in sync. Consistency is asserted by
 ## Documentation
 
 Documentation is generated using [terraform-docs](https://github.com/terraform-docs/terraform-docs).
+
+### GitHub contribution visibility
+
+The ECS migration task applies database migrations. Backend startup then makes a bounded
+attempt to initialize repository visibility before starting Gunicorn. Initialization looks up
+stored GitHub node IDs in batches, including repositories with no project or chapter
+association. A GitHub failure may delay visibility confirmation, while the application and
+deployment can continue.
+
+Completed batches retain their observations. Startup retries the remaining unverified
+repositories, and scheduled data sync refreshes visibility before rebuilding contribution
+activity. Until GitHub confirms visibility, the affected repositories are omitted from
+recent issue and pull-request lists and contribution reports.
+
+For a manual refresh, run `python manage.py github_sync_repository_visibility`
+with the backend settings and credentials. If a repository becomes private or
+unavailable, refresh visibility before rebuilding affected project, chapter, and
+member activity. Repair affected member snapshots with
+`python manage.py owasp_repair_member_snapshots <snapshot-id>`. Older summaries
+and snapshots retain their existing data until they are rebuilt or withdrawn.

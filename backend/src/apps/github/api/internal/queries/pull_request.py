@@ -49,7 +49,7 @@ class PullRequestQuery:
             "-created_at",
         )
 
-        filters = {}
+        filters: dict[str, bool | str] = {"repository__is_public": True}
         if login:
             filters["author__login"] = login
 

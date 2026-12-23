@@ -335,6 +335,7 @@ class TestGithubSyncUserCommand:
         mock_full_gh_repo = MagicMock()
         mock_gh.get_repo.return_value = mock_full_gh_repo
         mock_full_gh_repo.get_pull.return_value = MagicMock()
+        mock_user.objects.filter.return_value = [mock_user.update_data.return_value]
 
         command.handle(**default_options)
 
@@ -828,6 +829,49 @@ class TestGithubSyncUserCommand:
         mock_user.bulk_save.assert_called_once()
         saved_committers = mock_user.bulk_save.call_args[0][0]
         assert len(saved_committers) == 1
+        assert mock_user.bulk_save.call_args.kwargs == {"ignore_conflicts": True}
+        mock_user.objects.filter.assert_called_once_with(node_id__in=["committer_node_123"])
         mock_commit.bulk_save.assert_called_once()
         assert mock_commit_obj_1.committer == mock_saved_committer
         assert mock_commit_obj_2.committer == mock_saved_committer
+
+    def test_handle_raises_on_unpersisted_committer_conflict(
+        self,
+        command,
+        mock_user,
+        mock_repo_contributor,
+        mock_owasp_org,
+        mock_repo,
+        mock_commit,
+        mock_gh,
+        default_options,
+    ):
+        """Test handle raises when a committer cannot be reloaded after bulk save."""
+        del mock_owasp_org
+        (
+            mock_repo_contributor.filter.return_value.select_related.return_value.exists.return_value
+        ) = True
+        mock_repo_contributor.filter.return_value.values_list.return_value = [1]
+
+        mock_repository = MagicMock()
+        mock_repository.owner = MagicMock(login="OWASP")
+        mock_repository.name = "test-repo"
+        mock_repo.filter.return_value.select_related.return_value = [mock_repository]
+
+        mock_gh_repo = MagicMock(spec=Repository, full_name="OWASP/test-repo")
+        mock_gh_commit = MagicMock(repository=mock_gh_repo, sha="111", committer=MagicMock())
+        mock_gh.search_commits.return_value = MockPaginatedList([mock_gh_commit])
+        mock_gh.search_issues.return_value = MockPaginatedList([])
+
+        mock_committer_user = MagicMock(node_id="committer_node_conflict")
+        mock_author_user = MagicMock(node_id="author_node_456")
+        mock_user.update_data.side_effect = [mock_author_user, mock_committer_user]
+        mock_commit.update_data.return_value = MagicMock(committer=mock_committer_user)
+        # Simulate a non-node_id conflict (e.g. reused login) skipped by ignore_conflicts.
+        mock_user.objects.filter.return_value = []
+
+        with pytest.raises(ValueError, match="committer_node_conflict"):
+            command.handle(**default_options)
+
+        mock_user.bulk_save.assert_called_once()
+        mock_commit.bulk_save.assert_not_called()
