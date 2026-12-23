@@ -1,12 +1,18 @@
 FROM node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f AS base
 
+# Install the pnpm version pinned in package.json (Node 26 images no longer bundle corepack).
+# pnpm's own install.js links its native binary; --ignore-scripts skips it, so it is run explicitly.
+RUN --mount=type=bind,source=package.json,target=/tmp/package.json \
+    npm install -g --ignore-scripts \
+    "pnpm@$(node -p "require('/tmp/package.json').packageManager.split('@')[1].split('+')[0]")" && \
+    node "$(npm root -g)/pnpm/install.js"
+
 # Install dependencies and build the project.
 FROM base AS builder
 # Check https://github.com/nodejs/docker-node/tree/b4117f9333da4138b03a546ec926ef50a31506c3#nodealpine
 # to understand why libc6-compat might be needed.
 ENV APK_CACHE_DIR="/app/.cache/apk" \
     APK_SYMLINK_DIR="/etc/apk/cache" \
-    COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
     FORCE_COLOR=1 \
     NPM_CONFIG_CACHE="/app/.npm" \
     PNPM_CONFIG_FETCH_RETRIES=5 \
@@ -30,11 +36,7 @@ WORKDIR /app
 
 COPY --chmod=444 package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
-# Node 26 images no longer bundle corepack.
-RUN npm install -g --ignore-scripts corepack@0.36.0
-
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    corepack install && corepack enable pnpm && \
     pnpm install --frozen-lockfile
 
 COPY --chmod=444 next.config.ts postcss.config.js tailwind.config.mjs tsconfig.json ./
@@ -56,23 +58,24 @@ RUN --mount=type=secret,id=RELEASE_VERSION \
     export RELEASE_VERSION && \
     pnpm run build
 
-# Production image: Alpine OS + Node binary only (no npm/corepack/yarn).
+# Production image: Alpine OS + Node binary only (no npm/pnpm).
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS runner
 
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
 
-# libstdc++ and libatomic are required by the Node binary (ldd); busybox wget/shell cover ECS health checks.
+# libstdc++ and libatomic (amd64 only) are required by the Node binary (ldd);
+# busybox wget/shell cover ECS health checks.
 # Package floors clear Alpine 3.24 fixes for CVE-2026-140044 and the OpenSSL 3.5.9 advisories.
 RUN apk --no-cache upgrade && \
     apk --no-cache add \
-        "busybox>=1.37.0-r32" \
-        "busybox-binsh>=1.37.0-r32" \
-        "ssl_client>=1.37.0-r32" \
-	    "libatomic>=15.2.0-r5" \
+        "busybox-binsh>=1.37.0-r35" \
+        "busybox>=1.37.0-r35" \
+        "libatomic>=15.2.0-r5" \
         "libcrypto3>=3.5.9-r2" \
         "libssl3>=3.5.9-r2" \
-        "libstdc++>=15.2.0-r5" && \
+        "libstdc++>=15.2.0-r5" \
+        "ssl_client>=1.37.0-r35" && \
     addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 -G nodejs nextjs && \
     rm -rf /var/cache/apk/* /var/tmp/* /tmp/*

@@ -4,20 +4,22 @@ FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada
 FROM ghcr.io/terraform-linters/tflint:v0.66.0@sha256:65b9944a9274c4989492c1d79998c2801664bf8a55fddb4bd3a9e6d73a006ddc AS tflint
 FROM node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f AS node
 
-# Node 26 images no longer bundle corepack.
-RUN npm install -g --ignore-scripts corepack@0.36.0
+# Install the pnpm version pinned in package.json (Node 26 images no longer bundle corepack).
+# pnpm's own install.js links its native binary; --ignore-scripts skips it, so it is run explicitly.
+RUN --mount=type=bind,source=package.json,target=/tmp/package.json \
+    npm install -g --ignore-scripts \
+    "pnpm@$(node -p "require('/tmp/package.json').packageManager.split('@')[1].split('+')[0]")" && \
+    node "$(npm root -g)/pnpm/install.js"
 
 FROM node AS node-deps
 
-ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
-    PNPM_HOME="/pnpm" \
+ENV PNPM_HOME="/pnpm" \
     PATH="/pnpm:$PATH" \
     PNPM_CONFIG_FETCH_RETRIES=5 \
     PNPM_CONFIG_FETCH_TIMEOUT=30000
 
 WORKDIR /opt/code-checks
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN corepack install && corepack enable pnpm
 RUN --mount=type=cache,id=pnpm-code-checks-root,target=/pnpm/store \
     pnpm install --frozen-lockfile --ignore-scripts
 
@@ -38,8 +40,7 @@ RUN --mount=type=cache,id=pnpm-code-checks-e2e,target=/pnpm/store \
 
 FROM node AS code-checks
 
-ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
-    FORCE_COLOR=1 \
+ENV FORCE_COLOR=1 \
     PATH="/opt/dependency-audit/bin:/opt/pre-commit/bin:/nest/node_modules/.bin:/nest/cspell/node_modules/.bin:/usr/local/bin:$PATH" \
     PIP_CACHE_DIR="/tmp/pip-cache" \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
@@ -75,11 +76,6 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv python install 3.13 && \
     uv venv /opt/dependency-audit --python 3.13 --seed && \
     uv venv /opt/pre-commit --python 3.13
-
-COPY package.json /tmp/package.json
-WORKDIR /tmp
-RUN corepack install && corepack enable pnpm && pnpm --version && rm -f package.json
-WORKDIR /
 
 COPY --from=node-deps /opt/code-checks/node_modules /nest/node_modules
 COPY --from=node-deps /opt/code-checks/frontend/node_modules /nest/frontend/node_modules
