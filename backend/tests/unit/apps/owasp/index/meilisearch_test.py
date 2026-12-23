@@ -98,6 +98,7 @@ class TestIndexChapters:
                 return_value=[{chapter_index.PRIMARY_KEY: "1", "idx_key": "a"}],
             ),
             patch.object(chapter_index, "get_synonyms", return_value={}),
+            patch.object(chapter_index, "_index_sorted_indexes", ),
         ):
             count = chapter_index.index_chapters(backend=backend)
 
@@ -119,6 +120,7 @@ class TestIndexChapters:
         with (
             patch.object(chapter_index, "get_chapter_documents", return_value=[]),
             patch.object(chapter_index, "get_synonyms", return_value={"a": ["b"]}),
+            patch.object(chapter_index, "_index_sorted_indexes", ),
         ):
             chapter_index.index_chapters(backend=backend)
 
@@ -136,6 +138,7 @@ class TestIndexChapters:
         with (
             patch.object(chapter_index, "get_chapter_documents", return_value=[]),
             patch.object(chapter_index, "get_synonyms", return_value={}),
+            patch.object(chapter_index, "_index_sorted_indexes", ),
         ):
             chapter_index.index_chapters(backend=backend)
 
@@ -163,6 +166,7 @@ class TestIndexChapters:
                 return_value=[{chapter_index.PRIMARY_KEY: "1", "idx_key": "a"}],
             ),
             patch.object(chapter_index, "get_synonyms", return_value={}),
+            patch.object(chapter_index, "_index_sorted_indexes", ),
         ):
             chapter_index.index_chapters(backend=backend)
 
@@ -181,6 +185,8 @@ class TestIndexChapters:
             with (
                 patch.object(chapter_index, "get_chapter_documents", return_value=[]),
                 patch.object(chapter_index, "get_synonyms", return_value={}),
+                patch.object(chapter_index, "_index_sorted_indexes", ),
+            patch.object(chapter_index, "_index_sorted_indexes", ),
                 patch.object(chapter_index.cache, "get", return_value="another-run"),
                 patch.object(chapter_index.cache, "delete") as delete,
             ):
@@ -284,6 +290,7 @@ class TestIndexProjects:
                 return_value=[{chapter_index.PRIMARY_KEY: "1", "idx_key": "a"}],
             ),
             patch.object(chapter_index, "get_synonyms", return_value={}),
+            patch.object(chapter_index, "_index_sorted_indexes", ),
         ):
             count = chapter_index.index_projects(backend=backend)
 
@@ -295,6 +302,50 @@ class TestIndexProjects:
             ("POST", f"/indexes/test_projects/documents?primaryKey={chapter_index.PRIMARY_KEY}"),
         ]
         assert backend.request.call_args_list[0].args[2] == chapter_index.PROJECT_INDEX_SETTINGS
+
+
+class TestSortedIndexes:
+    def test_chapters_have_one_sorted_index_per_sort_option(self):
+        assert set(SORTABLE_FIELDS["chapters"]) <= {
+            replica.rsplit("_", 1)[0] for replica in chapter_index.CHAPTER_SORT_REPLICAS
+        }
+
+    def test_projects_have_one_sorted_index_per_sort_option(self):
+        assert set(SORTABLE_FIELDS["projects"]) <= {
+            replica.rsplit("_", 1)[0] for replica in chapter_index.PROJECT_SORT_REPLICAS
+        }
+
+    def test_sorted_index_names_match_the_frontend(self):
+        assert chapter_index.sorted_index_name("chapters", "created_at_desc") == (
+            "chapters_created_at_desc"
+        )
+
+    def test_sorted_indexes_rank_on_the_sort_alone(self):
+        settings = chapter_index.get_sorted_index_settings(chapter_index.CHAPTER_INDEX_SETTINGS)
+
+        assert settings["rankingRules"] == ["sort"]
+        assert settings["filterableAttributes"] == (
+            chapter_index.CHAPTER_INDEX_SETTINGS["filterableAttributes"]
+        )
+
+    def test_index_chapters_writes_every_sorted_index(self):
+        backend = Mock()
+        backend.index_uid.side_effect = lambda name: f"test_{name}"
+        backend.request.return_value = {"taskUid": 1}
+
+        with (
+            patch.object(
+                chapter_index,
+                "get_chapter_documents",
+                return_value=[{chapter_index.PRIMARY_KEY: "1", "idx_key": "a"}],
+            ),
+            patch.object(chapter_index, "get_synonyms", return_value={}),
+        ):
+            chapter_index.index_chapters(backend=backend)
+
+        written = {call.args[1].split("/")[2] for call in backend.request.call_args_list}
+        for replica in chapter_index.CHAPTER_SORT_REPLICAS:
+            assert f"test_chapters_{replica}" in written
 
 
 class TestSortableAttributes:

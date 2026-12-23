@@ -79,6 +79,34 @@ CHAPTER_INDEX_SETTINGS = {
 
 PROJECT_INDEX_NAME = "projects"
 
+# Algolia keeps one replica per sort option, each ranked on its sort field alone
+# (apps/owasp/index/registry/chapter.py and project.py). Meilisearch has no replicas,
+# so every one of them becomes an index of its own holding the same documents.
+CHAPTER_SORT_REPLICAS = (
+    "created_at_asc",
+    "created_at_desc",
+    "updated_at_asc",
+    "updated_at_desc",
+)
+PROJECT_SORT_REPLICAS = (
+    "contributors_count_asc",
+    "contributors_count_desc",
+    "forks_count_asc",
+    "forks_count_desc",
+    "level_raw_asc",
+    "level_raw_desc",
+    "name_asc",
+    "name_desc",
+    "stars_count_asc",
+    "stars_count_desc",
+    "updated_at_asc",
+    "updated_at_desc",
+)
+# A sorted index ranks on its sort alone, the way a replica does: no relevance rules
+# sit in front of it, so a sorted request comes back in strict sort order across every
+# match instead of being grouped by typo count first.
+SORTED_INDEX_RANKING_RULES = ["sort"]
+
 # Mirrors ProjectIndex.settings, customRanking included. Meilisearch does not reject a
 # null in a custom ranking rule: it accepts the rule and pins every document carrying
 # one to the end of the bucket, in both directions, which is where Algolia puts a
@@ -261,6 +289,44 @@ def get_synonyms(index_name: str, app_name: str = "owasp") -> dict[str, list[str
     return {word: sorted(terms) for word, terms in collected.items()}
 
 
+def sorted_index_name(index_name: str, replica: str) -> str:
+    """Return the index name of one sorted index.
+
+    The name matches what the frontend asks for, ``chapters_created_at_desc``, so a
+    sorted request resolves to its own index without another lookup.
+
+    Args:
+        index_name (str): The base index name.
+        replica (str): The sort option, such as ``created_at_desc``.
+
+    Returns:
+        str: The index name.
+
+    """
+    return f"{index_name}_{replica}"
+
+
+def get_sorted_index_settings(index_settings: dict[str, Any]) -> dict[str, Any]:
+    """Return the settings of a sorted index: the base settings, ranked on sort alone."""
+    return {**index_settings, "rankingRules": list(SORTED_INDEX_RANKING_RULES)}
+
+
+def _index_sorted_indexes(
+    backend: MeilisearchSearchBackend,
+    index_name: str,
+    index_settings: dict[str, Any],
+    replicas: tuple[str, ...],
+    documents: list[dict],
+) -> None:
+    """Write every sorted index of an index, from the documents already in memory."""
+    sorted_settings = get_sorted_index_settings(index_settings)
+
+    for replica in replicas:
+        name = sorted_index_name(index_name, replica)
+        _configure_index(backend, name, sorted_settings)
+        _send_documents(backend, name, documents)
+
+
 def _configure_index(
     backend: MeilisearchSearchBackend,
     index_name: str,
@@ -384,9 +450,19 @@ def index_chapters(backend: MeilisearchSearchBackend | None = None) -> int:
     backend = backend or MeilisearchSearchBackend()
 
     with _reindex_lock(CHAPTER_INDEX_NAME):
+        documents = get_chapter_documents()
         _configure_index(backend, CHAPTER_INDEX_NAME, CHAPTER_INDEX_SETTINGS)
+        count = _send_documents(backend, CHAPTER_INDEX_NAME, documents)
 
-        return _send_documents(backend, CHAPTER_INDEX_NAME, get_chapter_documents())
+        _index_sorted_indexes(
+            backend,
+            CHAPTER_INDEX_NAME,
+            CHAPTER_INDEX_SETTINGS,
+            CHAPTER_SORT_REPLICAS,
+            documents,
+        )
+
+        return count
 
 
 def index_projects(backend: MeilisearchSearchBackend | None = None) -> int:
@@ -402,6 +478,16 @@ def index_projects(backend: MeilisearchSearchBackend | None = None) -> int:
     backend = backend or MeilisearchSearchBackend()
 
     with _reindex_lock(PROJECT_INDEX_NAME):
+        documents = get_project_documents()
         _configure_index(backend, PROJECT_INDEX_NAME, PROJECT_INDEX_SETTINGS)
+        count = _send_documents(backend, PROJECT_INDEX_NAME, documents)
 
-        return _send_documents(backend, PROJECT_INDEX_NAME, get_project_documents())
+        _index_sorted_indexes(
+            backend,
+            PROJECT_INDEX_NAME,
+            PROJECT_INDEX_SETTINGS,
+            PROJECT_SORT_REPLICAS,
+            documents,
+        )
+
+        return count
