@@ -737,7 +737,7 @@ class TestUpdateProgram:
     def test_update_program_non_ascii_name_rejected(self, mock_program, mutation):
         """Names with only non-ASCII letters yield an empty slug and a clear message."""
         info = _make_info(MagicMock())
-        input_data = self._make_update_input("सुरक्षा")
+        input_data = self._make_update_input("\u0938\u0941\u0930\u0915\u094d\u0937\u093e")
 
         mock_prog = MagicMock()
         mock_prog.has_admin.return_value = True

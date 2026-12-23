@@ -541,7 +541,7 @@ class TestModuleMutationCreateModule:
     @patch("apps.mentorship.api.internal.mutations.module.Project")
     @patch("apps.mentorship.api.internal.mutations.module.Program")
     @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
-    def test_create_module_unrecognized_integrity_error_reraises(
+    def test_create_module_unrecognized_integrity_error_re_raises(
         self, mock_validate, mock_program, mock_project, mock_module
     ):
         """Test unrecognized IntegrityError is re-raised on create_module."""
@@ -1746,7 +1746,7 @@ class TestModuleMutationUpdateModule:
     def test_update_module_non_ascii_name_rejected(self, mock_validate, mock_module, mock_project):
         """Names with only non-ASCII letters yield an empty slug and a clear message."""
         info = self._make_info(MagicMock())
-        input_data = self._make_input_data(name="सुरक्षा")
+        input_data = self._make_input_data(name="\u0938\u0941\u0930\u0915\u094d\u0937\u093e")
         mock_mod = self._setup_update(mock_validate, mock_module, mock_project, input_data)
 
         mutation = ModuleMutation()
