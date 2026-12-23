@@ -138,6 +138,8 @@ class MentorshipQuery:
         if (normalized_limit := normalize_limit(limit, MAX_LIMIT)) is None:
             return []
 
+        offset = max(0, offset)
+
         try:
             module = (
                 Module.objects.select_related("program")
