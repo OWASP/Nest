@@ -40,9 +40,17 @@ The database only matters when chapters are searched through Meilisearch. The de
 backend is Algolia, which resolves the visitor's address itself, so with
 `DJANGO_SEARCH_BACKEND` left at `algolia` nothing here is used.
 
-Set `DJANGO_SEARCH_BACKEND=meilisearch` in `backend/.env`, then build both indexes from
-inside the backend container: the Meilisearch host name and the database are only
-reachable on the Compose network, so the command has to run where the backend runs.
+Set `DJANGO_SEARCH_BACKEND=meilisearch` in `backend/.env`, then recreate the backend
+container: Compose reads that file when it creates the container, so a running one keeps
+the value it started with and the commands below would still see `algolia`.
+
+```text
+docker compose -f docker-compose/local/compose.yaml up -d --force-recreate backend
+```
+
+Then build both indexes from inside the container: the Meilisearch host name and the
+database are only reachable on the Compose network, so the command has to run where the
+backend runs.
 
 ```text
 docker compose -f docker-compose/local/compose.yaml exec -w /home/owasp backend \
