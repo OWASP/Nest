@@ -22,7 +22,7 @@ interface ProgramFormProps {
   formData: {
     name: string
     description: string
-    menteesLimit: number
+    menteesLimit?: number
     startedAt: string
     endedAt: string
     tags: string
@@ -34,7 +34,7 @@ interface ProgramFormProps {
     React.SetStateAction<{
       name: string
       description: string
-      menteesLimit: number
+      menteesLimit?: number
       startedAt: string
       endedAt: string
       tags: string
@@ -62,7 +62,7 @@ const ProgramForm = ({
   const [touched, setTouched] = useState<Record<string, boolean>>({})
   const [backendErrors, setBackendErrors] = useState<Record<string, string>>({})
 
-  const handleInputChange = (name: string, value: string | number) => {
+  const handleInputChange = (name: string, value: string | number | undefined) => {
     setFormData((prev) => ({ ...prev, [name]: value }))
     if (backendErrors[name]) {
       setBackendErrors((prev) => {
@@ -81,7 +81,10 @@ const ProgramForm = ({
     return validateEndDate(value, formData.startedAt)
   }
 
-  const validateMenteesLimit = (value: number | string): string | undefined => {
+  const validateMenteesLimit = (value?: number | string): string | undefined => {
+    if (value === undefined || value === '') {
+      return 'Mentees limit is required (enter 0 for unlimited)'
+    }
     const numValue = typeof value === 'string' ? Number(value) : value
     if (numValue < 0) {
       return 'Mentees limit cannot be negative'
@@ -123,7 +126,7 @@ const ProgramForm = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    const allFields = ['name', 'description', 'startedAt', 'endedAt']
+    const allFields = ['name', 'description', 'startedAt', 'endedAt', 'menteesLimit']
     if (isEdit) {
       allFields.push('adminLogins')
     }
@@ -131,19 +134,13 @@ const ProgramForm = ({
     allFields.forEach((field) => {
       newTouched[field] = true
     })
-    if (formData.menteesLimit !== undefined && formData.menteesLimit !== null) {
-      newTouched.menteesLimit = true
-    }
     setTouched(newTouched)
 
     const nameError = validateName(formData.name, backendErrors.name)
     const descriptionError = validateDescription(formData.description)
     const startDateError = validateStartDate(formData.startedAt)
     const endDateError = validateEndDate(formData.endedAt, formData.startedAt)
-    const menteesLimitError =
-      touched.menteesLimit || formData.menteesLimit !== undefined
-        ? validateMenteesLimit(formData.menteesLimit)
-        : undefined
+    const menteesLimitError = validateMenteesLimit(formData.menteesLimit)
     const adminLoginsError = isEdit ? validateAdminLogins(formData.adminLogins) : undefined
 
     // Prevent submission if any validation errors exist
@@ -239,9 +236,12 @@ const ProgramForm = ({
             label="Mentees Limit"
             placeholder="Enter mentees limit (0 for unlimited)"
             value={formData.menteesLimit?.toString() ?? ''}
-            onValueChange={(value) => handleInputChange('menteesLimit', Number(value) || 0)}
+            onValueChange={(value) =>
+              handleInputChange('menteesLimit', value === '' ? undefined : Number(value))
+            }
             error={errors.menteesLimit}
             touched={touched.menteesLimit}
+            required
             min={0}
           />
         </div>
