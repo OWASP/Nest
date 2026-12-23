@@ -329,8 +329,14 @@ class TestTypoTolerance:
 
 
 class TestRankingRules:
-    def test_an_explicit_sort_outranks_the_relevance_rules(self):
-        assert chapter_index.CHAPTER_INDEX_SETTINGS["rankingRules"][0] == "sort"
+    def test_chapters_rank_distance_where_algolia_ranks_geolocation(self):
+        assert chapter_index.CHAPTER_INDEX_SETTINGS["rankingRules"][:3] == [
+            "typo",
+            "sort",
+            "words",
+        ]
+
+    def test_projects_still_sort_ahead_of_the_relevance_rules(self):
         assert chapter_index.PROJECT_INDEX_SETTINGS["rankingRules"][0] == "sort"
 
     def test_projects_keep_the_algolia_custom_ranking(self):

@@ -54,12 +54,14 @@ CHAPTER_INDEX_SETTINGS = {
         "idx_updated_at",
     ],
     "rankingRules": [
-        # An explicit sort comes first so a date sort orders every match by that date,
-        # as the Algolia replicas do. It also makes the distance sort outrank typo
-        # tolerance, which Algolia ranks before geolocation.
+        # Algolia ranks chapters typo, geo, words, ..., so the distance sort has to sit
+        # right after typo tolerance rather than first: at the top of the list it would
+        # outrank every relevance rule, and a visitor would see the nearest chapters
+        # ahead of the ones that actually match. An explicit date sort applies in the
+        # same slot, which is what the Algolia replicas do for an empty query.
+        "typo",
         "sort",
         "words",
-        "typo",
         "proximity",
         "attributeRank",
         "wordPosition",
