@@ -37,7 +37,7 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS("Starting mentorship issue processing job..."))
 
-        modules_with_labels = published_modules.exclude(labels=[]).select_related("project")
+        modules_with_labels = published_modules.exclude(labels=[])
 
         if not modules_with_labels.exists():
             self.stdout.write(
@@ -128,14 +128,6 @@ class Command(BaseCommand):
             elif not is_interested and user_id in existing_user_ids:
                 interests_to_remove.append(user_id)
                 removed_user_logins.append(user_login)
-
-        stale_assigned_ids = (existing_user_ids & assigned_user_ids) - user_interest_status.keys()
-        if stale_assigned_ids:
-            for interest in existing_interests.filter(
-                user_id__in=stale_assigned_ids
-            ).select_related("user"):
-                interests_to_remove.append(interest.user_id)
-                removed_user_logins.append(interest.user.login)
 
         if interests_to_create:
             IssueUserInterest.objects.bulk_create(interests_to_create)

@@ -89,7 +89,7 @@ class TestProcessMentorshipModules:
         """Test process_mentorship_modules when no modules with labels exist."""
         mock_module.published_modules.all.return_value.exists.return_value = True
         mock_excluded_modules = mock_module.published_modules.all.return_value.exclude.return_value
-        mock_excluded_modules.select_related.return_value.exists.return_value = False
+        mock_excluded_modules.exists.return_value = False
         command.process_mentorship_modules()
         command.stdout.write.assert_called_with(
             "No published mentorship modules with labels found. Exiting."
@@ -102,10 +102,8 @@ class TestProcessMentorshipModules:
         mock_mod = MagicMock()
         mock_mod.name = "Test Module"
         mock_excluded_modules = mock_module.published_modules.all.return_value.exclude.return_value
-        mock_excluded_modules.select_related.return_value.exists.return_value = True
-        mock_excluded_modules.select_related.return_value.__iter__ = MagicMock(
-            return_value=iter([mock_mod])
-        )
+        mock_excluded_modules.exists.return_value = True
+        mock_excluded_modules.__iter__ = MagicMock(return_value=iter([mock_mod]))
 
         with patch.object(command, "process_module") as mock_process:
             command.process_mentorship_modules()
@@ -421,29 +419,3 @@ class TestProcessIssueInterests:
             module=mock_module, issue=mock_issue, user_id__in=[1]
         )
         mock_issue_user_interest.objects.filter.return_value.delete.assert_called_once()
-
-    @patch("apps.mentorship.management.commands.mentorship_update_comments.IssueUserInterest")
-    def test_process_issue_interests_removes_assigned_user_without_comments(
-        self, mock_issue_user_interest, command, mock_issue, mock_module
-    ):
-        """Test stale interest is removed when an assigned user has no comments."""
-        user1 = make_user(1, "user1")
-        stale_interest = SimpleNamespace(user_id=1, user=user1)
-        existing_qs = mock_issue_user_interest.objects.filter.return_value
-        existing_qs.values_list.return_value = [1]
-        existing_qs.filter.return_value.select_related.return_value = [stale_interest]
-        existing_qs.delete.return_value = (1, {})
-        mock_issue.assignees.values_list.return_value = [1]
-        mock_issue_user_interest.objects.bulk_create = MagicMock()
-
-        command.process_issue_interests(mock_issue, mock_module)
-
-        mock_issue_user_interest.objects.bulk_create.assert_not_called()
-        existing_qs.filter.assert_called_once_with(user_id__in={1})
-        mock_issue_user_interest.objects.filter.assert_any_call(
-            module=mock_module, issue=mock_issue, user_id__in=[1]
-        )
-        existing_qs.delete.assert_called_once()
-        command.stdout.write.assert_any_call(
-            command.style.WARNING("Unregistered 1 interest(s) for issue #123: user1")
-        )
