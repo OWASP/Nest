@@ -58,4 +58,4 @@ def test_dashboard_timestamp_query_count(rf, django_user_model):
             assert datetime.fromisoformat(row["createdAt"]) == timestamps[row["projectKey"]]
         return len(queries)
 
-    assert query_count(1) == query_count(5)
+    assert query_count(1) == query_count(5) == 2
