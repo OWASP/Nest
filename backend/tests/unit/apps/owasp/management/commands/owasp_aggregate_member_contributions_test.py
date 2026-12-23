@@ -49,12 +49,30 @@ def test_batches(members, activity):
     queryset = members.objects.filter.return_value
     queryset.count.return_value = len(users)
     queryset.only.return_value.iterator.return_value = iter(users)
-    for model, count in zip(activity, (2, 1, 3), strict=True):
-        rows = model.objects.filter.return_value.values.return_value.annotate.return_value
-        rows.order_by.side_effect = [
-            [{"author_id": 1, "date": NOW.date(), "count": count}],
-            [],
-        ]
+    commits, pull_requests, issues = (
+        model.objects.filter.return_value.values.return_value.annotate.return_value
+        for model in activity
+    )
+    today = NOW.date()
+    yesterday = today - timedelta(days=1)
+    commits.order_by.side_effect = [
+        [
+            {"author_id": 1, "date": today, "count": 2},
+            {"author_id": 2, "date": yesterday, "count": 4},
+        ],
+        [],
+    ]
+    pull_requests.order_by.side_effect = [
+        [{"author_id": 1, "date": today, "count": 1}],
+        [{"author_id": 3, "date": today, "count": 2}],
+    ]
+    issues.order_by.side_effect = [
+        [
+            {"author_id": 1, "date": today, "count": 3},
+            {"author_id": 1, "date": yesterday, "count": 1},
+        ],
+        [],
+    ]
 
     with mock.patch.object(command.timezone, "now", return_value=NOW):
         command.Command(stdout=StringIO()).handle(days=2, batch_size=2)
@@ -69,9 +87,23 @@ def test_batches(members, activity):
         mock.call(users[:2], fields=["contribution_data"]),
         mock.call(users[2:], fields=["contribution_data"]),
     ]
-    assert users[0].contribution_data == {"2024-01-03": 0, "2024-01-04": 0, "2024-01-05": 6}
-    for user in users[1:]:
-        assert user.contribution_data == {"2024-01-03": 0, "2024-01-04": 0, "2024-01-05": 0}
+    assert users[0].contribution_data == {"2024-01-03": 0, "2024-01-04": 1, "2024-01-05": 6}
+    assert users[1].contribution_data == {"2024-01-03": 0, "2024-01-04": 4, "2024-01-05": 0}
+    assert users[2].contribution_data == {"2024-01-03": 0, "2024-01-04": 0, "2024-01-05": 2}
+
+
+@pytest.mark.parametrize(("size", "batches"), [(0, 0), (1, 1), (100, 1), (101, 2)])
+def test_default_batch_size(members, activity, size, batches):
+    """Read each activity type and save results once per nonempty batch."""
+    queryset = members.objects.filter.return_value
+    queryset.count.return_value = size
+    queryset.only.return_value.iterator.return_value = (mock.Mock(pk=i) for i in range(size))
+
+    command.Command(stdout=StringIO()).handle(days=0)
+
+    for model in activity:
+        assert model.objects.filter.call_count == batches
+    assert members.bulk_save.call_count == batches
 
 
 def test_specific_user(members, activity):
