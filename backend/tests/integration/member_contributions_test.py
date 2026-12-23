@@ -24,7 +24,16 @@ pytestmark = pytest.mark.django_db
 def create_members(count):
     """Create eligible members with one commit each."""
     (repo,) = Repository.objects.bulk_create(
-        [Repository(name="repo", node_id="repo", created_at=NOW, updated_at=NOW, pushed_at=NOW)]
+        [
+            Repository(
+                key="repo",
+                name="repo",
+                node_id="repo",
+                created_at=NOW,
+                updated_at=NOW,
+                pushed_at=NOW,
+            )
+        ]
     )
     users = User.objects.bulk_create(
         [
@@ -44,6 +53,7 @@ def create_members(count):
                 author=user,
                 repository=repo,
                 node_id=user.login,
+                message="Update README",
                 sha=f"{user.pk:040x}",
                 created_at=NOW,
             )
@@ -72,7 +82,7 @@ def test_query_count_per_batch():
     for data in User.objects.values_list("contribution_data", flat=True):
         assert data["2026-01-05"] == 1
         assert sum(data.values()) == 1
-    assert single == full
+    assert single == full == 6
 
 
 def test_mixed_activity_across_batches():
@@ -86,6 +96,7 @@ def test_mixed_activity_across_batches():
                     repository=repo,
                     node_id=user.login,
                     number=i + 1,
+                    title=f"Activity {i + 1}",
                     created_at=NOW - timedelta(days=i % 2),
                     updated_at=NOW,
                 )
