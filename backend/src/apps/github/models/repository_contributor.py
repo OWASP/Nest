@@ -130,6 +130,7 @@ class RepositoryContributor(BulkSaveModel, TimestampedModel):
         project=None,
         public_members_only=False,
         repository=None,
+        repository_id: int | None = None,
     ):
         """Get top contributors across repositories, organization, or project.
 
@@ -144,6 +145,7 @@ class RepositoryContributor(BulkSaveModel, TimestampedModel):
             public_members_only (bool, optional): Exclude users who opted out of a public
                 member page, before the results are limited.
             repository (str, optional): Repository key to filter by.
+            repository_id (int, optional): Repository database ID to filter by. Defaults to None.
 
         Returns:
             list: List of dictionaries containing contributor information.
@@ -174,17 +176,21 @@ class RepositoryContributor(BulkSaveModel, TimestampedModel):
             from apps.owasp.models.chapter import Chapter  # noqa: PLC0415
 
             matched = Chapter.get_by_key(chapter)
-            repository_id = matched.owasp_repository_id if matched is not None else None
+            linked_repository_id = matched.owasp_repository_id if matched is not None else None
             queryset = (
-                queryset.filter(repository_id=repository_id) if repository_id else queryset.none()
+                queryset.filter(repository_id=linked_repository_id)
+                if linked_repository_id
+                else queryset.none()
             )
         elif committee:
             from apps.owasp.models.committee import Committee  # noqa: PLC0415
 
             matched = Committee.get_by_key(committee)
-            repository_id = matched.owasp_repository_id if matched is not None else None
+            linked_repository_id = matched.owasp_repository_id if matched is not None else None
             queryset = (
-                queryset.filter(repository_id=repository_id) if repository_id else queryset.none()
+                queryset.filter(repository_id=linked_repository_id)
+                if linked_repository_id
+                else queryset.none()
             )
 
         if organization:
@@ -197,8 +203,11 @@ class RepositoryContributor(BulkSaveModel, TimestampedModel):
         if repository:
             queryset = queryset.filter(repository__name__iexact=repository)
 
+        if repository_id is not None:
+            queryset = queryset.filter(repository_id=repository_id)
+
         # Project contributors only for main/project/organization pages.
-        if not (chapter or committee or repository):
+        if not (chapter or committee or repository) and repository_id is None:
             queryset = queryset.filter(repository__project__isnull=False)
 
         # Aggregate total contributions for users.

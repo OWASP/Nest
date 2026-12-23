@@ -94,16 +94,20 @@ class TestRepositoryIndexMixin:
         assert repository_index_mixin_instance.idx_project_key == ""
 
     def test_idx_top_contributors(self, repository_index_mixin_instance, mocker):
-        """Tests the idx_top_contributors property by mocking the get_top_contributors method."""
+        """Pass the repository database ID to the contributor lookup."""
         mock_get_top_contributors = mocker.patch(
             "apps.github.models.repository_contributor.RepositoryContributor.get_top_contributors"
         )
         expected_contributors = [{"login": "testuser", "contributions": 100}]
         mock_get_top_contributors.return_value = expected_contributors
 
-        repository_index_mixin_instance.key = "repo_key"
+        repository_index_mixin_instance.pk = None
+        assert repository_index_mixin_instance.idx_top_contributors == []
+        mock_get_top_contributors.assert_not_called()
+
+        repository_index_mixin_instance.pk = 42
         assert repository_index_mixin_instance.idx_top_contributors == expected_contributors
-        mock_get_top_contributors.assert_called_once_with(repository="repo_key")
+        mock_get_top_contributors.assert_called_once_with(repository_id=42)
 
     @pytest.mark.parametrize(
         ("attr", "expected"),

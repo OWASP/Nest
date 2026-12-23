@@ -197,7 +197,10 @@ class RepositoryIndexMixin:
                 the top contributors to this repository.
 
         """
-        return RepositoryContributor.get_top_contributors(repository=self.key)
+        if self.pk is None:
+            return []
+
+        return RepositoryContributor.get_top_contributors(repository_id=self.pk)
 
     @property
     def idx_topics(self) -> list[str]:
