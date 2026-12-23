@@ -83,7 +83,7 @@ class TestSearchReindexCommand:
         assert " 2 documents sent to Meilisearch." in stdout.getvalue()
 
     @override_settings(SEARCH_BACKEND="meilisearch")
-    def test_reports_a_backend_failure_as_a_command_error(self):
+    def test_reports_a_backend_failure_as_a_command_error(self, mock_clear_index_cache):
         with (
             patch(
                 "apps.common.management.commands.search_reindex.INDEXERS",
@@ -94,6 +94,7 @@ class TestSearchReindexCommand:
             call_command("search_reindex", "chapters")
 
         assert "MEILISEARCH_URL is not set." in str(exc_info.value)
+        mock_clear_index_cache.assert_called_once_with("chapters")
 
     @override_settings(SEARCH_BACKEND="meilisearch")
     def test_keeps_the_supported_indexes_in_step_with_the_indexers(self):

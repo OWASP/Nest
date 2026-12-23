@@ -8,6 +8,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
 import meilisearch
+import requests
 from django.conf import settings
 from meilisearch.errors import (
     MeilisearchApiError,
@@ -104,7 +105,7 @@ class MeilisearchSearchBackend(SearchBackend):
             raise SearchBackendError(message)
 
         try:
-            return request()
+            result = request()
         except MeilisearchApiError as error:
             message = f"Meilisearch returned {error.status_code} for {operation}."
 
@@ -129,6 +130,15 @@ class MeilisearchSearchBackend(SearchBackend):
             # A 2xx answer that is not JSON cannot be decoded by the client.
             message = f"Meilisearch returned a non-JSON body for {operation}."
             raise SearchBackendError(message) from error
+
+        if isinstance(result, requests.Response):
+            # The client hands back the response itself when the body is empty, so an
+            # empty 2xx would otherwise reach the callers as a Response and fail there
+            # with an AttributeError instead of a backend error.
+            message = f"Meilisearch returned an empty body for {operation}."
+            raise SearchBackendError(message)
+
+        return result
 
     def index_uid(self, index_name: str) -> str:
         """Return the Meilisearch index name for a request.

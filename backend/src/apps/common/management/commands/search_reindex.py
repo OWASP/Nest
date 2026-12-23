@@ -52,6 +52,9 @@ class Command(BaseCommand):
         try:
             documents_count = INDEXERS[index_name]()
         except SearchBackendError as error:
+            # A run that failed part way may already have written to the index, so the
+            # cached responses have to go with it rather than outlive it.
+            clear_index_cache(index_name)
             message = f"Reindex of {index_name} failed: {error}"
             raise CommandError(message) from error
 

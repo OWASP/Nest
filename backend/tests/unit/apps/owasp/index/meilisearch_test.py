@@ -213,11 +213,13 @@ class TestIndexChapters:
         # The cache proxy resolves per thread, so a patch on it is invisible to the
         # renewal thread. Patching the backend class covers every thread, and the test
         # fails the moment the renewal stops happening.
-        with patch.object(type(caches["default"]), "touch") as touch:
-            with chapter_index._reindex_lock("projects"):
-                deadline = time.time() + 2
-                while touch.call_count < 2 and time.time() < deadline:
-                    time.sleep(0.01)
+        with (
+            patch.object(type(caches["default"]), "touch") as touch,
+            chapter_index._reindex_lock("projects"),
+        ):
+            deadline = time.time() + 2
+            while touch.call_count < 2 and time.time() < deadline:
+                time.sleep(0.01)
 
         touch.assert_called_with(
             "meilisearch-reindex-lock:projects",
@@ -471,3 +473,62 @@ class TestRankingRules:
         assert synonyms["cre"] == ["integration standards", "opencre"]
         assert synonyms["opencre"] == ["cre"]
         assert synonyms["integration standards"] == ["cre"]
+
+
+class TestReindexLockOwnership:
+    def test_stops_uploading_when_the_lock_is_lost(self):
+        backend = build_backend()
+        lock = Mock()
+        lock.ensure_owned.side_effect = SearchBackendError("lost its lock")
+
+        with pytest.raises(SearchBackendError, match="lost its lock"):
+            chapter_index._send_documents(backend, "chapters", [{"id": "1"}], lock)
+
+        backend.add_documents.assert_not_called()
+
+    def test_stops_before_deleting_when_the_lock_is_lost(self):
+        backend = build_backend()
+        backend.get_document_keys.return_value = {"1", "2"}
+        lock = Mock()
+        lock.ensure_owned.side_effect = [None, SearchBackendError("lost its lock")]
+
+        with pytest.raises(SearchBackendError, match="lost its lock"):
+            chapter_index._send_documents(backend, "chapters", [{"id": "1"}], lock)
+
+        backend.delete_documents.assert_not_called()
+
+    def test_marks_the_lock_lost_when_ownership_cannot_be_proven(self, monkeypatch):
+        monkeypatch.setattr(chapter_index, "REINDEX_LOCK_RENEW_IN_SECONDS", 0.01)
+
+        try:
+            with (
+                patch.object(type(caches["default"]), "get", return_value="another-run"),
+                chapter_index._reindex_lock("projects") as lock,
+            ):
+                deadline = time.time() + 2
+                while not lock.lost.is_set() and time.time() < deadline:
+                    time.sleep(0.01)
+        finally:
+            cache.delete("meilisearch-reindex-lock:projects")
+
+        assert lock.lost.is_set()
+
+    def test_marks_the_lock_lost_when_the_cache_fails(self, monkeypatch):
+        monkeypatch.setattr(chapter_index, "REINDEX_LOCK_RENEW_IN_SECONDS", 0.01)
+
+        try:
+            with (
+                patch.object(
+                    type(caches["default"]),
+                    "touch",
+                    side_effect=RuntimeError("cache down"),
+                ),
+                chapter_index._reindex_lock("projects") as lock,
+            ):
+                deadline = time.time() + 2
+                while not lock.lost.is_set() and time.time() < deadline:
+                    time.sleep(0.01)
+        finally:
+            cache.delete("meilisearch-reindex-lock:projects")
+
+        assert lock.lost.is_set()

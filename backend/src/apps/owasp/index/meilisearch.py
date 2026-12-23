@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 from contextlib import contextmanager
 from pathlib import Path
@@ -17,6 +18,8 @@ from apps.owasp.index.registry.chapter import ChapterIndex
 from apps.owasp.index.registry.project import ProjectIndex
 from apps.owasp.models.chapter import Chapter
 from apps.owasp.models.project import Project
+
+logger = logging.getLogger(__name__)
 
 DOCUMENTS_PER_BATCH = 500
 # Meilisearch only accepts alphanumeric characters, hyphens and underscores in a
@@ -319,14 +322,17 @@ def _index_sorted_indexes(
     index_settings: dict[str, Any],
     replicas: tuple[str, ...],
     documents: list[dict],
+    *,
+    lock: _ReindexLock,
 ) -> None:
     """Write every sorted index of an index, from the documents already in memory."""
     sorted_settings = get_sorted_index_settings(index_settings)
 
     for replica in replicas:
+        lock.ensure_owned()
         name = sorted_index_name(index_name, replica)
         _configure_index(backend, name, sorted_settings, synonyms_index_name=index_name)
-        _send_documents(backend, name, documents)
+        _send_documents(backend, name, documents, lock)
 
 
 def _configure_index(
@@ -374,12 +380,14 @@ def _send_documents(
     backend: MeilisearchSearchBackend,
     index_name: str,
     documents: list[dict],
+    lock: _ReindexLock,
 ) -> int:
     """Send the documents of an index in batches, then delete the ones that left it."""
     index_uid = backend.index_uid(index_name)
     indexed_keys = _indexed_keys(backend, index_name)
 
     for start in range(0, len(documents), DOCUMENTS_PER_BATCH):
+        lock.ensure_owned()
         batch = documents[start : start + DOCUMENTS_PER_BATCH]
         task = backend.add_documents(index_uid, batch)
         backend.wait_for_task(task.task_uid)
@@ -392,10 +400,43 @@ def _send_documents(
     }
     stale_keys = sorted(indexed_keys - current_keys)
     if stale_keys:
+        lock.ensure_owned()
         task = backend.delete_documents(index_uid, stale_keys)
         backend.wait_for_task(task.task_uid)
 
     return len(documents)
+
+
+class _ReindexLock:
+    """The lock a reindex holds, and whether it still holds it.
+
+    The renewal thread marks the lock lost when it can no longer prove ownership, and the
+    reindex asks before every write: a run that lost the lock has to stop, because the
+    run that took it over will delete the documents its own snapshot does not hold.
+    """
+
+    def __init__(self, index_name: str) -> None:
+        """Create the lock for an index.
+
+        Args:
+            index_name (str): The base index name.
+
+        """
+        self.index_name = index_name
+        self.key = f"meilisearch-reindex-lock:{index_name}"
+        self.value = uuid4().hex
+        self.lost = threading.Event()
+
+    def ensure_owned(self) -> None:
+        """Stop the run when the lock is no longer held.
+
+        Raises:
+            SearchBackendError: If the lock was lost.
+
+        """
+        if self.lost.is_set():
+            message = f"The reindex of {self.index_name} lost its lock, so it stopped."
+            raise SearchBackendError(message)
 
 
 @contextmanager
@@ -410,14 +451,16 @@ def _reindex_lock(index_name: str):
     Args:
         index_name (str): The base index name.
 
+    Yields:
+        _ReindexLock: The lock, which the run checks before every write.
+
     Raises:
         SearchBackendError: If another reindex of the same index is running.
 
     """
-    lock_key = f"meilisearch-reindex-lock:{index_name}"
-    lock_value = uuid4().hex
+    lock = _ReindexLock(index_name)
 
-    if not cache.add(lock_key, lock_value, REINDEX_LOCK_TIMEOUT_IN_SECONDS):
+    if not cache.add(lock.key, lock.value, REINDEX_LOCK_TIMEOUT_IN_SECONDS):
         message = f"A reindex of {index_name} is already running."
         raise SearchBackendError(message)
 
@@ -428,23 +471,29 @@ def _reindex_lock(index_name: str):
 
     def renew() -> None:
         while not stop_renewing.wait(REINDEX_LOCK_RENEW_IN_SECONDS):
-            if cache.get(lock_key) != lock_value:
-                return
+            try:
+                if cache.get(lock.key) != lock.value:
+                    lock.lost.set()
+                    return
 
-            cache.touch(lock_key, REINDEX_LOCK_TIMEOUT_IN_SECONDS)
+                cache.touch(lock.key, REINDEX_LOCK_TIMEOUT_IN_SECONDS)
+            except Exception:  # a broken cache must stop the run, not the thread
+                logger.exception("Could not renew the reindex lock for %s.", index_name)
+                lock.lost.set()
+                return
 
     renewer = threading.Thread(target=renew, daemon=True)
     renewer.start()
 
     try:
-        yield
+        yield lock
     finally:
         stop_renewing.set()
         renewer.join(timeout=1)
         # Only the run that still holds the lock releases it: a run that lost it must
         # not delete the lock a newer run has taken in the meantime.
-        if cache.get(lock_key) == lock_value:
-            cache.delete(lock_key)
+        if cache.get(lock.key) == lock.value:
+            cache.delete(lock.key)
 
 
 def index_chapters(backend: MeilisearchSearchBackend | None = None) -> int:
@@ -459,10 +508,10 @@ def index_chapters(backend: MeilisearchSearchBackend | None = None) -> int:
     """
     backend = backend or MeilisearchSearchBackend()
 
-    with _reindex_lock(CHAPTER_INDEX_NAME):
+    with _reindex_lock(CHAPTER_INDEX_NAME) as lock:
         documents = get_chapter_documents()
         _configure_index(backend, CHAPTER_INDEX_NAME, CHAPTER_INDEX_SETTINGS)
-        count = _send_documents(backend, CHAPTER_INDEX_NAME, documents)
+        count = _send_documents(backend, CHAPTER_INDEX_NAME, documents, lock)
 
         _index_sorted_indexes(
             backend,
@@ -470,6 +519,7 @@ def index_chapters(backend: MeilisearchSearchBackend | None = None) -> int:
             CHAPTER_INDEX_SETTINGS,
             CHAPTER_SORT_REPLICAS,
             documents,
+            lock=lock,
         )
 
         return count
@@ -487,10 +537,10 @@ def index_projects(backend: MeilisearchSearchBackend | None = None) -> int:
     """
     backend = backend or MeilisearchSearchBackend()
 
-    with _reindex_lock(PROJECT_INDEX_NAME):
+    with _reindex_lock(PROJECT_INDEX_NAME) as lock:
         documents = get_project_documents()
         _configure_index(backend, PROJECT_INDEX_NAME, PROJECT_INDEX_SETTINGS)
-        count = _send_documents(backend, PROJECT_INDEX_NAME, documents)
+        count = _send_documents(backend, PROJECT_INDEX_NAME, documents, lock)
 
         _index_sorted_indexes(
             backend,
@@ -498,6 +548,7 @@ def index_projects(backend: MeilisearchSearchBackend | None = None) -> int:
             PROJECT_INDEX_SETTINGS,
             PROJECT_SORT_REPLICAS,
             documents,
+            lock=lock,
         )
 
         return count

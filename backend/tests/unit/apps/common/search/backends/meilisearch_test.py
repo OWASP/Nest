@@ -406,6 +406,19 @@ class TestMeilisearchSearchBackend:
                 facet_filters=[],
             )
 
+    def test_raises_a_backend_error_on_an_empty_body(self, backend, index):
+        # The client hands back the response itself when the body is empty.
+        index.search.return_value = requests.Response()
+
+        with pytest.raises(SearchBackendError, match="empty body"):
+            backend.search(
+                index_name="chapters",
+                query="",
+                page=1,
+                hits_per_page=25,
+                facet_filters=[],
+            )
+
     def test_keeps_a_non_json_answer_as_a_backend_error(self, backend, index):
         index.search.side_effect = ValueError("Expecting value")
 
