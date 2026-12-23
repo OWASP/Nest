@@ -25,7 +25,11 @@ class OrganizationQuery:
             OrganizationNode: The organization node if found, otherwise None.
 
         """
-        try:
-            return Organization.objects.get(is_owasp_related_organization=True, login=login)
-        except Organization.DoesNotExist:
-            return None
+        return (
+            Organization.objects.filter(
+                is_owasp_related_organization=True,
+                login__iexact=login,
+            )
+            .order_by("id")
+            .first()
+        )

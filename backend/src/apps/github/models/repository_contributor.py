@@ -191,7 +191,7 @@ class RepositoryContributor(BulkSaveModel, TimestampedModel):
             queryset = queryset.select_related(
                 "repository__organization",
             ).filter(
-                repository__organization__login=organization,
+                repository__organization__login__iexact=organization,
             )
 
         if repository:
