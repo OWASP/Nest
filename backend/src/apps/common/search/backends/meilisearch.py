@@ -256,7 +256,10 @@ class MeilisearchSearchBackend(SearchBackend):
 
         for hit in hits:
             if isinstance(hit, dict) and PRIMARY_KEY in hit:
-                hit["objectID"] = hit[PRIMARY_KEY]
+                # Removed rather than copied: Algolia answers with objectID in place of
+                # the record's own key, and the /idx/ response shape is meant to stay
+                # the one the frontend already reads.
+                hit["objectID"] = hit.pop(PRIMARY_KEY)
 
         return {
             "hits": hits,

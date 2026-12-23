@@ -450,7 +450,7 @@ class TestWaitForTask:
         body = mock_request.call_args.kwargs["json"]
 
         assert "id" in body["attributesToRetrieve"]
-        assert result["hits"] == [{"id": "7", "name": "OWASP London", "objectID": "7"}]
+        assert result["hits"] == [{"name": "OWASP London", "objectID": "7"}]
 
     def test_a_missing_index_is_not_retried(self, backend, mock_request, caplog):
         mock_request.return_value.status_code = 404
