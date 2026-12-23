@@ -166,6 +166,7 @@ class TestGithubUpdatePullRequests:
         [
             ("Closes #123", {123}),
             (f"Closes #{'9' * 20}", set()),
+            ("Closes #9223372036854775808", set()),
         ],
     )
     def test_handle_preserves_tracked_issue_when_reference_is_unresolved(
