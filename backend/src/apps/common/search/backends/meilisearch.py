@@ -231,8 +231,18 @@ class MeilisearchSearchBackend(SearchBackend):
             # Only relax when the strict search found nothing at all. An empty page past the
             # end of a query that did match must stay empty, or the relaxed results would
             # contradict the pages before it.
-            body["matchingStrategy"] = "last"
-            result = self.search_index(index_uid, body) or {"hits": [], "totalPages": 0}
+            #
+            # "last" drops query words from the end, so a query whose last word is the one
+            # that would have matched still comes back empty. "frequency" drops the least
+            # frequent words instead, which is the closest Meilisearch gets to Algolia's
+            # allOptional, so it is the second fallback.
+            for strategy in ("last", "frequency"):
+                body["matchingStrategy"] = strategy
+                result = self.search_index(index_uid, body)
+                if result and result.get("totalPages"):
+                    break
+
+            result = result or {"hits": [], "totalPages": 0}
 
         hits = deep_camelize(result.get("hits") or [])
         if not isinstance(hits, list):

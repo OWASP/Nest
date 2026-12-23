@@ -241,6 +241,33 @@ class TestMeilisearchSearchBackend:
         assert result["hits"] == [{"name": "OWASP San Diego"}]
         assert result["nbPages"] == 1
 
+    def test_falls_back_to_frequency_when_last_finds_nothing(self, backend, mock_request):
+        strict = Mock()
+        strict.status_code = 200
+        strict.json.return_value = {"hits": [], "totalPages": 0}
+        last = Mock()
+        last.status_code = 200
+        last.json.return_value = {"hits": [], "totalPages": 0}
+        frequency = Mock()
+        frequency.status_code = 200
+        frequency.json.return_value = {
+            "hits": [{"idx_name": "OWASP Timisoara"}],
+            "totalPages": 1,
+        }
+        mock_request.side_effect = [strict, last, frequency]
+
+        result = backend.search(
+            index_name="chapters",
+            query="security in timisoara",
+            page=1,
+            hits_per_page=25,
+            facet_filters=[],
+        )
+
+        assert result["hits"] == [{"name": "OWASP Timisoara"}]
+        assert mock_request.call_count == 3
+        assert mock_request.call_args.kwargs["json"]["matchingStrategy"] == "frequency"
+
     def test_does_not_relax_a_query_that_matches(self, backend, mock_request):
         mock_request.return_value.json.return_value = {
             "hits": [{"idx_name": "OWASP London"}],
