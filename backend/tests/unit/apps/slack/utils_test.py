@@ -1,3 +1,4 @@
+import time
 from unittest.mock import Mock
 from urllib.parse import urljoin
 
@@ -220,6 +221,26 @@ class TestFormatLinksForSlack:
         format_links_for_slack(_CountingText(text))
 
         assert _CountingText.reads <= len(text)
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "[" * 16000,
+            "[" * 8000 + "](",
+            "[" * 8000 + "]" + "(" * 8000,
+        ],
+    )
+    def test_format_links_for_slack_bounds_the_label_search_time(self, text):
+        """Test a line full of brackets does not make the label search quadratic.
+
+        A regex label search took 0.18 s over 8,000 brackets and 0.71 s over 16,000, which
+        is the quadratic growth this guards against; the index takes about 2 ms.
+        """
+        started = time.perf_counter()
+        format_links_for_slack(text)
+        elapsed = time.perf_counter() - started
+
+        assert elapsed < 0.25
 
     @pytest.mark.parametrize(
         "text",
