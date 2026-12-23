@@ -105,13 +105,22 @@ class ModuleNode:
         info.context.current_module = self
 
         # BULK load data
+        linked_issues = self.issues.all()
         deadline_rows = (
-            Task.objects.filter(module=self, deadline_at__isnull=False)
+            Task.objects.filter(
+                module=self,
+                issue__in=linked_issues,
+                deadline_at__isnull=False,
+            )
             .order_by("issue_id", "-assigned_at")
             .values("issue_id", "deadline_at")
         )
         assigned_rows = (
-            Task.objects.filter(module=self, assigned_at__isnull=False)
+            Task.objects.filter(
+                module=self,
+                issue__in=linked_issues,
+                assigned_at__isnull=False,
+            )
             .order_by("issue_id", "-assigned_at")
             .values("issue_id", "assigned_at")
         )
@@ -129,7 +138,9 @@ class ModuleNode:
                 assigned_map[issue_pk] = row["assigned_at"]
 
         info.context.task_deadlines_by_issue = deadline_map
+        info.context.task_deadlines_module_id = self.pk
         info.context.task_assigned_at_by_issue = assigned_map
+        info.context.task_assigned_at_module_id = self.pk
         if (normalized_limit := normalize_limit(limit, MAX_LIMIT)) is None:
             return []
 
@@ -197,6 +208,10 @@ class ModuleNode:
             return None
 
         info.context.current_module = self
+        info.context.task_deadlines_by_issue = None
+        info.context.task_deadlines_module_id = None
+        info.context.task_assigned_at_by_issue = None
+        info.context.task_assigned_at_module_id = None
 
         issues = (
             self.issues.select_related("repository", "author")
@@ -235,7 +250,8 @@ class ModuleNode:
     def task_deadline(self, info: Info, issue_id: GlobalID) -> datetime | None:
         """Return the deadline for the latest assigned task linked to this module and issue."""
         mapping = getattr(info.context, "task_deadlines_by_issue", None)
-        if mapping is not None:
+        mapping_module_id = getattr(info.context, "task_deadlines_module_id", None)
+        if mapping is not None and mapping_module_id == self.pk:
             return mapping.get(get_issue_pk(issue_id))
 
         # fallback (single issue query)
@@ -243,6 +259,7 @@ class ModuleNode:
             Task.objects.filter(
                 module=self,
                 issue_id=get_issue_pk(issue_id),
+                issue__in=self.issues.all(),
                 deadline_at__isnull=False,
             )
             .order_by("-assigned_at")
@@ -254,13 +271,15 @@ class ModuleNode:
     def task_assigned_at(self, info: Info, issue_id: GlobalID) -> datetime | None:
         """Return the latest assignment time for tasks linked to this module and issue."""
         mapping = getattr(info.context, "task_assigned_at_by_issue", None)
-        if mapping is not None:
+        mapping_module_id = getattr(info.context, "task_assigned_at_module_id", None)
+        if mapping is not None and mapping_module_id == self.pk:
             return mapping.get(get_issue_pk(issue_id))
 
         return (
             Task.objects.filter(
                 module=self,
                 issue_id=get_issue_pk(issue_id),
+                issue__in=self.issues.all(),
                 assigned_at__isnull=False,
             )
             .order_by("-assigned_at")
