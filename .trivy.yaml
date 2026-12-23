@@ -5,20 +5,54 @@ filesystem:
 
 ignorefile: /.trivyignore.yaml
 
+# The license check covers runtime dependencies only. Forbidden, restricted, reciprocal and
+# unclassified licenses fail. The licenses below are accepted for every dependency (weak
+# copyleft, used unmodified); other exceptions are in .trivyignore.yaml.
+license:
+  ignored:
+    - LGPL-2.0-or-later
+    - LGPL-2.1-only
+    - LGPL-3.0-or-later
+    - MPL-1.1
+    - MPL-2.0
+    - MPL-2.0 AND (Apache-2.0 OR MIT)
+    - MPL-2.0 AND MIT
+
+pkg:
+  include-dev-deps: true
+
 report: all
 
 scan:
+  scanners:
+    - misconfig
+    - secret
+    - vuln
   show-suppressed: true
   skip-dirs:
-    - .cache
+    - '**/__pycache__'
+    - '**/.cache'
+    - '**/.lighthouseci'
+    - '**/.local'
+    - '**/.mypy_cache'
+    - '**/.next'
+    - '**/.pnpm-store'
+    - '**/.pytest_cache'
+    - '**/.ruff_cache'
+    - '**/.semgrep-cache'
+    - '**/.terraform'
+    - '**/.trivy-cache'
+    - '**/coverage'
+    - '**/staticfiles'
   skip-files:
+    - '**/.env'
+    - '**/*.pem'
+    - '**/private/**'
 
 severity:
   - CRITICAL
   - HIGH
+  - MEDIUM
   - UNKNOWN
 
 timeout: 10m
-
-vulnerability:
-  ignore-unfixed: true

@@ -9,14 +9,14 @@ import { FaCodeFork, FaFolderOpen, FaStar } from 'react-icons/fa6'
 import { HiUserGroup } from 'react-icons/hi'
 import { ErrorDisplay, handleAppError } from 'app/global-error'
 import { GetProjectDocument } from 'types/__generated__/projectQueries.generated'
-import type { HealthMetricsProps } from 'types/healthMetrics'
 import type { Issue } from 'types/issue'
 import type { Milestone } from 'types/milestone'
 import type { RepositoryCardProps } from 'types/project'
 import type { PullRequest } from 'types/pullRequest'
 import type { Release } from 'types/release'
-import { getContributionStats } from 'utils/contributionDataUtils'
-import { formatDate, getDateRange } from 'utils/dateFormatter'
+import { getContributionDateRange, getContributionStats } from 'utils/contributionDataUtils'
+import { formatDate } from 'utils/dateFormatter'
+import { getLinkableEntityChannels } from 'utils/entityChannels'
 import { IS_PROJECT_HEALTH_ENABLED } from 'utils/env.client'
 import Contributions from 'components/cards/Contributions'
 import Contributors from 'components/cards/Contributors'
@@ -28,9 +28,11 @@ import PageWrapper from 'components/cards/PageWrapper'
 import RepositoriesModules from 'components/cards/RepositoriesModules'
 import Summary from 'components/cards/Summary'
 import Tags from 'components/cards/Tags'
+import EntityChannelLinks from 'components/EntityChannelLinks'
 import HealthMetrics from 'components/HealthMetrics'
 import LoadingSpinner from 'components/LoadingSpinner'
 import SponsorCard from 'components/SponsorCard'
+import SubscribeButton from 'components/SubscribeButton'
 
 const ProjectDetailsPage = () => {
   const { projectKey } = useParams<{ projectKey: string }>()
@@ -74,6 +76,9 @@ const ProjectDetailsPage = () => {
       />
     )
   }
+
+  const channels = getLinkableEntityChannels(project.entityChannels)
+
   const projectDetails = [
     { label: 'Last Updated', value: formatDate(project.updatedAt) },
     { label: 'Leaders', value: project.leaders.join(', ') },
@@ -85,11 +90,19 @@ const ProjectDetailsPage = () => {
     {
       label: 'URL',
       value: (
-        <Link href={project.url} className="hover:underline dark:text-sky-600">
+        <Link href={project.url} className="text-blue-400 hover:underline">
           {project.url}
         </Link>
       ),
     },
+    ...(channels.length > 0
+      ? [
+          {
+            label: 'Channels',
+            value: <EntityChannelLinks channels={channels} />,
+          },
+        ]
+      : []),
   ]
   const projectStats = [
     { icon: FaStar, value: project.starsCount, unit: 'Star' },
@@ -112,21 +125,24 @@ const ProjectDetailsPage = () => {
     },
   ]
 
-  const { startDate, endDate } = getDateRange({ years: 1 })
-
   const contributionStats = getContributionStats(
     project.contributionStats,
     project.contributionData
   )
+  const contributionRange = getContributionDateRange(contributionStats, project.contributionData)
 
   return (
     <PageWrapper>
-      <Header
-        title={project.name}
-        isActive={project.isActive}
-        isArchived={false}
-        showHealthMetrics={true}
-      />
+      <div className="flex items-center justify-between">
+        <Header
+          title={project.name}
+          isActive={project.isActive}
+          isArchived={false}
+          healthMetricsData={project.healthMetricsList}
+          showHealthMetrics={project.isActive}
+        />
+        <SubscribeButton entityType="project" entityId={project.id} entityName={project.name} />
+      </div>
 
       <Summary summary={project.summary} />
 
@@ -145,8 +161,8 @@ const ProjectDetailsPage = () => {
         }
         contributionStats={contributionStats}
         contributionData={project.contributionData}
-        startDate={startDate}
-        endDate={endDate}
+        startDate={contributionRange?.startDate}
+        endDate={contributionRange?.endDate}
         title="Project Contribution Activity"
       />
 
@@ -166,9 +182,7 @@ const ProjectDetailsPage = () => {
 
       {IS_PROJECT_HEALTH_ENABLED &&
         project.healthMetricsList &&
-        project.healthMetricsList.length > 0 && (
-          <HealthMetrics data={project.healthMetricsList as unknown as HealthMetricsProps[]} />
-        )}
+        project.healthMetricsList.length > 0 && <HealthMetrics data={project.healthMetricsList} />}
 
       {project.key && project.name && (
         <SponsorCard target={project.key} title={project.name} type="project" />

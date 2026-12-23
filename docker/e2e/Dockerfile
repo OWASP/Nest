@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/playwright:v1.61.1-jammy@sha256:7b86926fff94374389e8e1f4fdc5c76d050d4a06a7886bb537bf412b20e2b71e
+FROM mcr.microsoft.com/playwright:v1.66.1-jammy@sha256:5998689d6e9096a1dcf8340e960a35fe4369b933bc0746d0e1ec83348e084673
 
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
     FORCE_COLOR=1 \
@@ -13,8 +13,12 @@ ENV NODE_PATH=/app/e2e/node_modules \
 WORKDIR /app/e2e
 
 COPY e2e/package.json e2e/pnpm-lock.yaml e2e/pnpm-workspace.yaml ./
+# Playwright 1.65 ships Node 26, which no longer bundles corepack. --force replaces
+# the image's yarn shims so corepack can install the pnpm version from package.json.
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    corepack install && corepack enable pnpm && \
+    npm install -g corepack@0.36.0 --force && \
+    corepack enable pnpm && \
+    corepack install && \
     pnpm install --frozen-lockfile
 
 COPY e2e/ ./

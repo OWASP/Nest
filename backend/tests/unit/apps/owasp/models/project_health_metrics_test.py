@@ -120,6 +120,21 @@ class TestProjectHealthMetricsModel:
 
         assert getattr(metrics, field_name) == expected_days
 
+    @pytest.mark.parametrize(
+        "field_name",
+        [
+            "last_commit_days",
+            "last_pull_request_days",
+            "last_release_days",
+            "owasp_page_last_update_days",
+        ],
+    )
+    def test_days_fall_back_to_age_when_date_missing(self, field_name):
+        """Should return the project age when the activity date is missing."""
+        metrics = ProjectHealthMetrics(created_at=self.FIXED_DATE)
+
+        assert getattr(metrics, field_name) == metrics.age_days
+
 
 class TestProjectHealthMetricsRequirements:
     """Tests for requirement properties."""

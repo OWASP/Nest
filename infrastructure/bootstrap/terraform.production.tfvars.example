@@ -1,0 +1,3 @@
+aws_region           = "us-east-2"
+environment          = "production"
+project_name         = "nest"

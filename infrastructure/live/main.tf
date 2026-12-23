@@ -1,10 +1,10 @@
 terraform {
-  required_version = "~> 1.14.0"
+  required_version = "~> 1.13.0"
 
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "~> 6.53.0"
+      version = "~> 6.73.0"
     }
     # tflint-ignore: terraform_unused_required_providers
     random = {
@@ -14,14 +14,46 @@ terraform {
   }
 }
 
+data "aws_caller_identity" "current" {}
+
 locals {
-  assign_public_ip = var.enable_nat_gateway ? false : true
+  backend_runtime_secret_arns = toset(concat(
+    values(module.secrets.backend_secret_arns),
+    [module.cache.redis_password_secret_arn, module.database.db_password_secret_arn],
+  ))
+  backend_runtime_secrets_refs = merge(
+    module.parameters.backend_ssm_parameter_arns,
+    module.secrets.backend_secret_arns,
+    {
+      DJANGO_DB_PASSWORD    = module.database.db_password_secret_arn
+      DJANGO_REDIS_PASSWORD = module.cache.redis_password_secret_arn
+    }
+  )
   common_tags = {
     Environment = var.environment
     ManagedBy   = "Terraform"
     Project     = var.project_name
   }
-  fixtures_bucket_name = coalesce(var.fixtures_bucket_name, "${var.project_name}-${var.environment}-fixtures")
+  fixtures_bucket_name         = coalesce(var.fixtures_bucket_name, "${var.project_name}-${var.environment}-fixtures")
+  frontend_runtime_secret_arns = toset(values(module.secrets.frontend_secret_arns))
+  frontend_runtime_secrets_refs = merge(
+    module.parameters.frontend_ssm_parameter_arns,
+    module.secrets.frontend_secret_arns,
+  )
+  # Created by the bootstrap stack; the OpenTofu role may only manage roles that carry it.
+  permissions_boundary_arn = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${var.project_name}-${var.environment}-permissions-boundary-terraform"
+}
+
+# The generated credentials moved from the parameters module to the secrets module.
+# TODO: remove these blocks once they have been applied to staging and production.
+moved {
+  from = module.parameters.random_password.django_secret_key
+  to   = module.secrets.random_password.django_secret_key
+}
+
+moved {
+  from = module.parameters.random_password.nextauth_secret
+  to   = module.secrets.random_password.nextauth_secret
 }
 
 module "alb" {
@@ -41,7 +73,6 @@ module "alb" {
 module "backend" {
   source = "../modules/service"
 
-  assign_public_ip                = local.assign_public_ip
   auto_scaling_cpu_target         = var.auto_scaling_cpu_target
   auto_scaling_scale_in_cooldown  = var.auto_scaling_scale_in_cooldown
   auto_scaling_scale_out_cooldown = var.auto_scaling_scale_out_cooldown
@@ -59,11 +90,13 @@ module "backend" {
   kms_key_arn                     = module.kms.key_arn
   max_count                       = var.backend_max_count
   min_count                       = var.backend_min_count
-  parameters_arns                 = module.parameters.django_ssm_parameter_arns
+  private_subnet_ids              = module.networking.private_subnet_ids
+  permissions_boundary_arn        = local.permissions_boundary_arn
   project_name                    = var.project_name
+  secret_arns                     = local.backend_runtime_secret_arns
+  secrets_refs                    = local.backend_runtime_secrets_refs
   security_group_id               = module.security.backend_sg_id
   service_name                    = "backend"
-  subnet_ids                      = var.enable_nat_gateway ? module.networking.private_subnet_ids : module.networking.public_subnet_ids
   target_group_arn                = module.alb.backend_target_group_arn
   task_role_policy_arns           = [module.storage.static_read_write_policy_arn]
   use_fargate_spot                = var.backend_use_fargate_spot
@@ -72,16 +105,17 @@ module "backend" {
 module "cache" {
   source = "../modules/cache"
 
-  common_tags           = local.common_tags
-  environment           = var.environment
-  kms_key_arn           = module.kms.key_arn
-  project_name          = var.project_name
-  redis_engine_version  = var.redis_engine_version
-  redis_node_type       = var.redis_node_type
-  redis_num_cache_nodes = var.redis_num_cache_nodes
-  redis_port            = var.redis_port
-  security_group_ids    = [module.security.redis_sg_id]
-  subnet_ids            = module.networking.private_subnet_ids
+  common_tags                    = local.common_tags
+  environment                    = var.environment
+  kms_key_arn                    = module.kms.key_arn
+  project_name                   = var.project_name
+  redis_engine_version           = var.redis_engine_version
+  redis_node_type                = var.redis_node_type
+  redis_num_cache_nodes          = var.redis_num_cache_nodes
+  redis_port                     = var.redis_port
+  secret_recovery_window_in_days = var.secret_recovery_window_in_days
+  security_group_ids             = [module.security.redis_sg_id]
+  subnet_ids                     = module.networking.private_subnet_ids
 }
 
 module "database" {
@@ -102,6 +136,7 @@ module "database" {
   enable_rds_proxy               = var.enable_rds_proxy
   environment                    = var.environment
   kms_key_arn                    = module.kms.key_arn
+  permissions_boundary_arn       = local.permissions_boundary_arn
   project_name                   = var.project_name
   proxy_security_group_ids       = [module.security.rds_proxy_sg_id]
   secret_recovery_window_in_days = var.secret_recovery_window_in_days
@@ -111,7 +146,6 @@ module "database" {
 module "frontend" {
   source = "../modules/service"
 
-  assign_public_ip                = local.assign_public_ip
   auto_scaling_cpu_target         = var.auto_scaling_cpu_target
   auto_scaling_scale_in_cooldown  = var.auto_scaling_scale_in_cooldown
   auto_scaling_scale_out_cooldown = var.auto_scaling_scale_out_cooldown
@@ -126,11 +160,13 @@ module "frontend" {
   kms_key_arn                     = module.kms.key_arn
   max_count                       = var.frontend_max_count
   min_count                       = var.frontend_min_count
-  parameters_arns                 = module.parameters.frontend_ssm_parameter_arns
+  private_subnet_ids              = module.networking.private_subnet_ids
+  permissions_boundary_arn        = local.permissions_boundary_arn
   project_name                    = var.project_name
+  secret_arns                     = local.frontend_runtime_secret_arns
+  secrets_refs                    = local.frontend_runtime_secrets_refs
   security_group_id               = module.security.frontend_sg_id
   service_name                    = "frontend"
-  subnet_ids                      = var.enable_nat_gateway ? module.networking.private_subnet_ids : module.networking.public_subnet_ids
   target_group_arn                = module.alb.frontend_target_group_arn
   use_fargate_spot                = var.frontend_use_fargate_spot
 }
@@ -164,7 +200,6 @@ module "networking" {
   availability_zones                  = var.availability_zones
   aws_region                          = var.aws_region
   common_tags                         = local.common_tags
-  enable_nat_gateway                  = var.enable_nat_gateway
   enable_vpc_cloudwatch_logs_endpoint = var.enable_vpc_cloudwatch_logs_endpoint
   enable_vpc_ecr_api_endpoint         = var.enable_vpc_ecr_api_endpoint
   enable_vpc_ecr_dkr_endpoint         = var.enable_vpc_ecr_dkr_endpoint
@@ -174,6 +209,7 @@ module "networking" {
   environment                         = var.environment
   kms_key_arn                         = module.kms.key_arn
   private_subnet_cidrs                = var.private_subnet_cidrs
+  permissions_boundary_arn            = local.permissions_boundary_arn
   project_name                        = var.project_name
   public_subnet_cidrs                 = var.public_subnet_cidrs
   vpc_cidr                            = var.vpc_cidr
@@ -183,7 +219,6 @@ module "parameters" {
   source = "../modules/parameters"
 
   common_tags                   = local.common_tags
-  db_password_arn               = module.database.db_password_arn
   django_configuration          = var.django_configuration
   django_allowed_hosts          = var.domain_name
   django_allowed_origins        = "https://${var.domain_name}"
@@ -201,8 +236,18 @@ module "parameters" {
   next_server_graphql_url       = "https://${var.domain_name}/graphql/"
   nextauth_url                  = "https://${var.domain_name}"
   project_name                  = var.project_name
-  redis_password_arn            = module.cache.redis_password_arn
-  slack_bot_token_suffix        = var.slack_bot_token_suffix
+}
+
+module "secrets" {
+  source = "../modules/secrets"
+
+  common_tags                    = local.common_tags
+  enable_additional_secrets      = var.enable_additional_parameters
+  environment                    = var.environment
+  kms_key_arn                    = module.kms.key_arn
+  project_name                   = var.project_name
+  secret_recovery_window_in_days = var.secret_recovery_window_in_days
+  slack_bot_token_suffix         = var.slack_bot_token_suffix
 }
 
 module "security" {
@@ -222,20 +267,20 @@ module "security" {
 module "storage" {
   source = "../modules/storage"
 
-  common_tags          = local.common_tags
-  environment          = var.environment
-  fixtures_bucket_name = local.fixtures_bucket_name
-  kms_key_arn          = module.kms.key_arn
-  project_name         = var.project_name
+  common_tags               = local.common_tags
+  create_shared_data_bucket = var.create_shared_data_bucket
+  environment               = var.environment
+  fixtures_bucket_name      = local.fixtures_bucket_name
+  kms_key_arn               = module.kms.key_arn
+  project_name              = var.project_name
 }
 
 module "tasks" {
   source = "../modules/tasks"
 
-  assign_public_ip              = local.assign_public_ip
   aws_region                    = var.aws_region
   common_tags                   = local.common_tags
-  container_parameters_arns     = module.parameters.django_ssm_parameter_arns
+  container_secrets_refs        = local.backend_runtime_secrets_refs
   ecr_repository_arn            = module.backend.ecr_repository_arn
   ecr_repository_url            = module.backend.ecr_repository_url
   ecs_sg_id                     = module.security.tasks_sg_id
@@ -245,7 +290,9 @@ module "tasks" {
   fixtures_read_only_policy_arn = module.storage.fixtures_read_only_policy_arn
   image_tag                     = var.backend_image_tag
   kms_key_arn                   = module.kms.key_arn
+  private_subnet_ids            = module.networking.private_subnet_ids
+  permissions_boundary_arn      = local.permissions_boundary_arn
   project_name                  = var.project_name
-  subnet_ids                    = var.enable_nat_gateway ? module.networking.private_subnet_ids : module.networking.public_subnet_ids
+  secret_arns                   = local.backend_runtime_secret_arns
   use_fargate_spot              = var.tasks_use_fargate_spot
 }

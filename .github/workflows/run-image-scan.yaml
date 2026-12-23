@@ -3,6 +3,14 @@ name: Image scan
 on:
   workflow_call:
     inputs:
+      aws_account_id:
+        description: AWS account ID of the environment
+        required: true
+        type: string
+      aws_region:
+        description: AWS region of the environment (e.g., us-east-2)
+        required: true
+        type: string
       aws_role_name:
         description: AWS role name to assume
         required: true
@@ -27,15 +35,6 @@ on:
         description: The release version to set
         required: true
         type: string
-    secrets:
-      AWS_ACCESS_KEY_ID:
-        required: true
-      AWS_ACCOUNT_ID:
-        required: true
-      AWS_ROLE_EXTERNAL_ID:
-        required: true
-      AWS_SECRET_ACCESS_KEY:
-        required: true
 
 env:
   FORCE_COLOR: 1
@@ -47,50 +46,53 @@ jobs:
     name: Image scan
     environment: ${{ inputs.environment }}
     env:
-      BACKEND_IMAGE: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com/${{ inputs.backend_ecr_repo }}:${{ inputs.release_version
+      BACKEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.backend_ecr_repo }}:${{ inputs.release_version
         }}
-      FRONTEND_IMAGE: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com/${{ inputs.frontend_ecr_repo }}:${{ inputs.release_version
+      FRONTEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.frontend_ecr_repo }}:${{ inputs.release_version
         }}
       RELEASE_VERSION: ${{ inputs.release_version }}
     permissions:
-      actions: write
       contents: read
-    runs-on: ubuntu-24.04-arm
+      id-token: write
+    runs-on: ubuntu-26.04-arm
     steps:
       - name: Check out repository
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@e7f100cf4c008499ea8adda475de1042d6975c7b  # v6.2.0
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5  # v6.3.1
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-region: ${{ vars.AWS_REGION }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ inputs.aws_region }}
           role-duration-seconds: 3600
-          role-external-id: ${{ secrets.AWS_ROLE_EXTERNAL_ID }}
           role-session-name: ${{ inputs.aws_role_session_name }}
           role-skip-session-tagging: true
-          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/${{ inputs.aws_role_name }}
+          role-to-assume: arn:aws:iam::${{ inputs.aws_account_id }}:role/${{ inputs.aws_role_name }}
 
       - name: Login to Amazon ECR
-        uses: aws-actions/amazon-ecr-login@d539f0932e70871a027e9d5a9d8fc38589180a64  # v2.1.6
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783  # v2.2.0
 
-      - name: Run trivy scan
-        uses: ./.github/actions/run-trivy-scan
+      - name: Pull release images
+        run: |
+          docker pull "$BACKEND_IMAGE"
+          docker pull "$FRONTEND_IMAGE"
+
+      - name: Scan release images with Trivy
+        uses: ./.github/actions/run-trivy-check
         with:
-          command: |
-            docker pull "$BACKEND_IMAGE"
-            docker pull "$FRONTEND_IMAGE"
-            make security-scan-images \
-              BACKEND_IMAGE_NAME="$BACKEND_IMAGE" \
-              FRONTEND_IMAGE_NAME="$FRONTEND_IMAGE"
-            make sbom-backend-image BACKEND_IMAGE_NAME="$BACKEND_IMAGE"
-            make sbom-frontend-image FRONTEND_IMAGE_NAME="$FRONTEND_IMAGE"
+          command: >-
+            make security-image-scan
+            BACKEND_IMAGE_NAME="$BACKEND_IMAGE"
+            FRONTEND_IMAGE_NAME="$FRONTEND_IMAGE"
+
+      - name: Generate release image SBOMs
+        run: |
+          make backend-image-sbom BACKEND_IMAGE_NAME="$BACKEND_IMAGE"
+          make frontend-image-sbom FRONTEND_IMAGE_NAME="$FRONTEND_IMAGE"
 
       - name: Upload unsigned SBOM as artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: sbom-${{ env.RELEASE_VERSION }}-unsigned
           path: |

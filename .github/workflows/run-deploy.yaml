@@ -3,6 +3,18 @@ name: Deploy
 on:
   workflow_call:
     inputs:
+      availability_zones:
+        description: JSON list of AWS availability zones (e.g., ["us-east-2a", "us-east-2b"])
+        required: true
+        type: string
+      aws_account_id:
+        description: AWS account ID of the environment
+        required: true
+        type: string
+      aws_region:
+        description: AWS region of the environment (e.g., us-east-2)
+        required: true
+        type: string
       aws_role_name:
         description: AWS role name to assume
         required: true
@@ -43,12 +55,21 @@ on:
         description: Use Fargate spot for backend
         required: true
         type: boolean
+      create_shared_data_bucket:
+        description: Create the shared public data S3 bucket
+        required: false
+        default: false
+        type: boolean
       django_configuration:
         description: Django configuration string
         required: true
         type: string
       django_settings_module:
         description: Django settings module
+        required: true
+        type: string
+      domain_name:
+        description: Domain name of the environment (e.g., nest.owasp.dev)
         required: true
         type: string
       enable_additional_parameters:
@@ -58,10 +79,6 @@ on:
         type: boolean
       enable_cron_tasks:
         description: Enable cron tasks
-        required: true
-        type: boolean
-      enable_nat_gateway:
-        description: Enable NAT gateway
         required: true
         type: boolean
       enable_rds_proxy:
@@ -108,21 +125,14 @@ on:
         description: Use Fargate spot for tasks
         required: true
         type: boolean
-      tf_state_key:
-        description: Terraform state key
+      tf_state_bucket_name:
+        description: Name of the S3 bucket that holds the environment's OpenTofu state
         required: true
         type: string
-    secrets:
-      AWS_ACCESS_KEY_ID:
+      tf_state_key:
+        description: OpenTofu state key
         required: true
-      AWS_ACCOUNT_ID:
-        required: true
-      AWS_ROLE_EXTERNAL_ID:
-        required: true
-      AWS_SECRET_ACCESS_KEY:
-        required: true
-      TF_STATE_BUCKET_NAME:
-        required: true
+        type: string
 
 env:
   FORCE_COLOR: 1
@@ -136,41 +146,39 @@ jobs:
     name: Deploy
     environment: ${{ inputs.environment }}
     env:
-      BACKEND_IMAGE: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com/nest-${{ inputs.environment }}-backend:${{ inputs.release_version
+      BACKEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/nest-${{ inputs.environment }}-backend:${{ inputs.release_version
         }}
-      FRONTEND_IMAGE: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com/nest-${{ inputs.environment }}-frontend:${{ inputs.release_version
+      FRONTEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/nest-${{ inputs.environment }}-frontend:${{ inputs.release_version
         }}
       TF_IN_AUTOMATION: true
       TF_INPUT: false
     permissions:
       contents: read
-    runs-on: ubuntu-24.04-arm
+      id-token: write
+    runs-on: ubuntu-26.04-arm
     steps:
       - name: Check out repository
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@e7f100cf4c008499ea8adda475de1042d6975c7b  # v6.2.0
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5  # v6.3.1
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-region: ${{ vars.AWS_REGION }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ inputs.aws_region }}
           role-duration-seconds: 3600
-          role-external-id: ${{ secrets.AWS_ROLE_EXTERNAL_ID }}
           role-session-name: ${{ inputs.aws_role_session_name }}
           role-skip-session-tagging: true
-          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/${{ inputs.aws_role_name }}
+          role-to-assume: arn:aws:iam::${{ inputs.aws_account_id }}:role/${{ inputs.aws_role_name }}
 
       - name: Login to Amazon ECR
-        uses: aws-actions/amazon-ecr-login@d539f0932e70871a027e9d5a9d8fc38589180a64  # v2.1.6
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783  # v2.2.0
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@d7f5e7f509e45cec5c76c4d5afdd7de93d0b3df5  # v4.1.0
+        uses: docker/setup-buildx-action@594f3bf4285d9ea8dc53c9a0c9c4092420091003  # v4.4.0
 
       - name: Install Cosign
-        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6  # v4.1.2
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
 
       - name: Verify release image signatures
         run: |
@@ -185,32 +193,33 @@ jobs:
       - name: Apply infrastructure changes
         uses: ./.github/actions/apply-infrastructure-changes
         with:
-          summary-title: Terraform Plan Output
+          summary-title: OpenTofu Plan Output
           tfbackend-path: infrastructure/live/terraform.tfbackend
           tfbackend-content: |
-            bucket="${{ secrets.TF_STATE_BUCKET_NAME }}"
+            bucket="${{ inputs.tf_state_bucket_name }}"
             key="${{ inputs.tf_state_key }}"
-            region="${{ vars.AWS_REGION }}"
+            kms_key_id="alias/nest-${{ inputs.environment }}-state"
+            region="${{ inputs.aws_region }}"
           tfvars-path: infrastructure/live/terraform.tfvars
           tfvars-content: |
-            availability_zones=${{ vars.AWS_AVAILABILITY_ZONES }}
+            availability_zones=${{ inputs.availability_zones }}
             auto_scaling_cpu_target=${{ inputs.auto_scaling_cpu_target }}
             auto_scaling_scale_in_cooldown=${{ inputs.auto_scaling_scale_in_cooldown }}
             auto_scaling_scale_out_cooldown=${{ inputs.auto_scaling_scale_out_cooldown }}
-            aws_region="${{ vars.AWS_REGION }}"
+            aws_region="${{ inputs.aws_region }}"
             backend_desired_count=${{ inputs.backend_desired_count }}
             backend_enable_auto_scaling=${{ inputs.backend_enable_auto_scaling }}
             backend_image_tag="${{ inputs.release_version }}"
             backend_max_count=${{ inputs.backend_max_count }}
             backend_min_count=${{ inputs.backend_min_count }}
             backend_use_fargate_spot=${{ inputs.backend_use_fargate_spot }}
-            domain_name="${{ vars.DOMAIN_NAME }}"
+            create_shared_data_bucket=${{ inputs.create_shared_data_bucket }}
             django_configuration="${{ inputs.django_configuration }}"
             django_release_version="${{ inputs.release_version }}"
             django_settings_module="${{ inputs.django_settings_module }}"
+            domain_name="${{ inputs.domain_name }}"
             enable_additional_parameters=${{ inputs.enable_additional_parameters }}
             enable_cron_tasks=${{ inputs.enable_cron_tasks }}
-            enable_nat_gateway=${{ inputs.enable_nat_gateway }}
             enable_rds_proxy=${{ inputs.enable_rds_proxy }}
             environment="${{ inputs.environment }}"
             frontend_desired_count=${{ inputs.frontend_desired_count }}
@@ -223,18 +232,17 @@ jobs:
             tasks_use_fargate_spot=${{ inputs.tasks_use_fargate_spot }}
           working-directory: infrastructure/live
 
-      - name: Capture terraform outputs
+      - name: Capture OpenTofu outputs
         id: tf-outputs
         run: |
           {
-            echo "backend_cluster_name=$(terraform output -raw backend_cluster_name)"
-            echo "backend_service_name=$(terraform output -raw backend_service_name)"
-            echo "frontend_cluster_name=$(terraform output -raw frontend_cluster_name)"
-            echo "frontend_service_name=$(terraform output -raw frontend_service_name)"
-            echo "nat_gateway_enabled=$(terraform output -raw nat_gateway_enabled)"
-            echo "tasks_cluster_name=$(terraform output -raw tasks_cluster_name)"
-            echo "tasks_security_group_id=$(terraform output -raw tasks_security_group_id)"
-            echo "tasks_subnet_ids=$(terraform output -json tasks_subnet_ids | jq -r 'join(",")')"
+            echo "backend_cluster_name=$(tofu output -raw backend_cluster_name)"
+            echo "backend_service_name=$(tofu output -raw backend_service_name)"
+            echo "frontend_cluster_name=$(tofu output -raw frontend_cluster_name)"
+            echo "frontend_service_name=$(tofu output -raw frontend_service_name)"
+            echo "tasks_cluster_name=$(tofu output -raw tasks_cluster_name)"
+            echo "tasks_security_group_id=$(tofu output -raw tasks_security_group_id)"
+            echo "tasks_subnet_ids=$(tofu output -json tasks_subnet_ids | jq -r 'join(",")')"
           } >> "$GITHUB_OUTPUT"
         working-directory: infrastructure/live
 
@@ -242,17 +250,15 @@ jobs:
         id: migrate-task
         env:
           CLUSTER_NAME: ${{ steps.tf-outputs.outputs.tasks_cluster_name }}
-          NAT_GATEWAY_ENABLED: ${{ steps.tf-outputs.outputs.nat_gateway_enabled }}
           TASKS_SECURITY_GROUP_ID: ${{ steps.tf-outputs.outputs.tasks_security_group_id }}
           TASK_DEFINITION: ${{ inputs.migrate_task_definition }}
           TASKS_SUBNET_IDS: ${{ steps.tf-outputs.outputs.tasks_subnet_ids }}
         run: |
-          ASSIGN_PUBLIC_IP=$([ "$NAT_GATEWAY_ENABLED" = "true" ] && echo "DISABLED" || echo "ENABLED")
           TASK_ARN=$(aws ecs run-task \
             --cluster "$CLUSTER_NAME" \
             --task-definition "$TASK_DEFINITION" \
             --launch-type FARGATE \
-            --network-configuration "awsvpcConfiguration={subnets=[$TASKS_SUBNET_IDS],securityGroups=[$TASKS_SECURITY_GROUP_ID],assignPublicIp=$ASSIGN_PUBLIC_IP}" \
+            --network-configuration "awsvpcConfiguration={subnets=[$TASKS_SUBNET_IDS],securityGroups=[$TASKS_SECURITY_GROUP_ID],assignPublicIp=DISABLED}" \
             --query 'tasks[0].taskArn' \
             --output text)
           echo "task_arn=$TASK_ARN" >> "$GITHUB_OUTPUT"
@@ -284,17 +290,15 @@ jobs:
       - name: Run ECS index-data task
         env:
           CLUSTER_NAME: ${{ steps.tf-outputs.outputs.tasks_cluster_name }}
-          NAT_GATEWAY_ENABLED: ${{ steps.tf-outputs.outputs.nat_gateway_enabled }}
           TASK_DEFINITION: ${{ inputs.index_task_definition }}
           TASKS_SECURITY_GROUP_ID: ${{ steps.tf-outputs.outputs.tasks_security_group_id }}
           TASKS_SUBNET_IDS: ${{ steps.tf-outputs.outputs.tasks_subnet_ids }}
         run: |
-          ASSIGN_PUBLIC_IP=$([ "$NAT_GATEWAY_ENABLED" = "true" ] && echo "DISABLED" || echo "ENABLED")
           RESPONSE=$(aws ecs run-task \
             --cluster "$CLUSTER_NAME" \
             --task-definition "$TASK_DEFINITION" \
             --launch-type FARGATE \
-            --network-configuration "awsvpcConfiguration={subnets=[$TASKS_SUBNET_IDS],securityGroups=[$TASKS_SECURITY_GROUP_ID],assignPublicIp=$ASSIGN_PUBLIC_IP}")
+            --network-configuration "awsvpcConfiguration={subnets=[$TASKS_SUBNET_IDS],securityGroups=[$TASKS_SECURITY_GROUP_ID],assignPublicIp=DISABLED}")
 
           FAILURE_COUNT=$(echo "$RESPONSE" | jq '.failures | length')
           TASK_COUNT=$(echo "$RESPONSE" | jq '.tasks | length')
@@ -330,4 +334,41 @@ jobs:
           aws ecs wait services-stable \
             --cluster "$CLUSTER_NAME" \
             --services "$SERVICE_NAME"
+
+      # The deployment circuit breaker rolls a failed deployment back, after which the
+      # service is stable again. Fail unless each service runs its latest task definition.
+      - name: Verify service rollouts
+        env:
+          BACKEND_CLUSTER_NAME: ${{ steps.tf-outputs.outputs.backend_cluster_name }}
+          BACKEND_SERVICE_NAME: ${{ steps.tf-outputs.outputs.backend_service_name }}
+          FRONTEND_CLUSTER_NAME: ${{ steps.tf-outputs.outputs.frontend_cluster_name }}
+          FRONTEND_SERVICE_NAME: ${{ steps.tf-outputs.outputs.frontend_service_name }}
+        run: |
+          verify_rollout() {
+            local cluster_name="$1" service_name="$2"
+            local running_arn family latest_arn
+
+            running_arn=$(aws ecs describe-services \
+              --cluster "$cluster_name" \
+              --services "$service_name" \
+              --query 'services[0].taskDefinition' \
+              --output text)
+            family="${running_arn##*/}"
+            family="${family%:*}"
+            latest_arn=$(aws ecs describe-task-definition \
+              --task-definition "$family" \
+              --query 'taskDefinition.taskDefinitionArn' \
+              --output text)
+
+            if [ "$running_arn" != "$latest_arn" ]; then
+              echo "::error::$service_name runs $running_arn instead of $latest_arn; the deployment was rolled back"
+              return 1
+            fi
+            echo "$service_name runs $latest_arn"
+          }
+
+          status=0
+          verify_rollout "$BACKEND_CLUSTER_NAME" "$BACKEND_SERVICE_NAME" || status=1
+          verify_rollout "$FRONTEND_CLUSTER_NAME" "$FRONTEND_SERVICE_NAME" || status=1
+          exit "$status"
     timeout-minutes: 60

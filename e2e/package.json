@@ -1,14 +1,14 @@
 {
   "dependencies": {
-    "@playwright/test": "1.61.1",
-    "dayjs": "1.11.21",
+    "@playwright/test": "1.66.1",
+    "dayjs": "1.11.23",
     "millify": "6.1.0"
   },
   "engines": {
     "node": "^24.0.0"
   },
   "name": "e2e",
-  "packageManager": "pnpm@11.7.0",
+  "packageManager": "pnpm@12.24.0",
   "private": true,
   "scripts": {
     "test:e2e": "playwright test",

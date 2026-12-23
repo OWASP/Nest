@@ -1,9 +1,3 @@
-variable "assign_public_ip" {
-  description = "Whether to assign public IPs to ECS tasks (required for public subnets)."
-  type        = bool
-  default     = false
-}
-
 variable "auto_scaling_cpu_target" {
   description = "Target average CPU utilization percentage for auto scaling."
   type        = number
@@ -111,7 +105,7 @@ variable "image_tag" {
 }
 
 variable "kms_key_arn" {
-  description = "The ARN of the KMS key for log encryption."
+  description = "The ARN of the KMS key for log and secret encryption."
   type        = string
 }
 
@@ -143,15 +137,37 @@ variable "min_count" {
   }
 }
 
-variable "parameters_arns" {
-  description = "Map of environment variable names to the ARNs of SSM parameters."
-  type        = map(string)
-  default     = {}
+variable "permissions_boundary_arn" {
+  description = "The ARN of the permissions boundary to set on the IAM roles."
+  type        = string
+  default     = null
+}
+
+variable "private_subnet_ids" {
+  description = "Private subnet IDs for ECS tasks."
+  type        = list(string)
+
+  validation {
+    condition     = length(var.private_subnet_ids) > 0
+    error_message = "private_subnet_ids must contain at least one subnet."
+  }
 }
 
 variable "project_name" {
   description = "The name of the project."
   type        = string
+}
+
+variable "secret_arns" {
+  description = "Secrets Manager ARNs the ECS execution role may read."
+  type        = set(string)
+  default     = []
+}
+
+variable "secrets_refs" {
+  description = "Map of environment variable names to SSM and Secrets Manager references."
+  type        = map(string)
+  default     = {}
 }
 
 variable "security_group_id" {
@@ -162,16 +178,6 @@ variable "security_group_id" {
 variable "service_name" {
   description = "The name of the service (e.g., backend, frontend)."
   type        = string
-}
-
-variable "subnet_ids" {
-  description = "Subnet IDs for ECS tasks (can be public or private)."
-  type        = list(string)
-
-  validation {
-    condition     = length(var.subnet_ids) > 0
-    error_message = "subnet_ids must contain at least one subnet."
-  }
 }
 
 variable "target_group_arn" {

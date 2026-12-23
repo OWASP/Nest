@@ -1,6 +1,6 @@
 import re
 from unittest import TestCase
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import MagicMock, Mock, call, patch
 
 from apps.github.models.repository import Repository
 from apps.github.models.repository_contributor import (
@@ -154,7 +154,11 @@ class TestRepositoryContributor(TestCase):
         """Test the project filtering logic in get_top_contributors."""
         with patch(REPOSITORY_CONTRIBUTOR_OBJECTS_PATH) as mock_objects:
             mock_queryset = self._setup_mock_queryset(mock_objects)
-            RepositoryContributor.get_top_contributors(project="my-project")
+            with patch(
+                "apps.owasp.models.project.Project.get_by_key",
+                return_value=Mock(key="www-project-my-project"),
+            ):
+                RepositoryContributor.get_top_contributors(project="my-project")
             mock_queryset.filter.assert_any_call(
                 repository__project__key__iexact="www-project-my-project"
             )
@@ -163,17 +167,25 @@ class TestRepositoryContributor(TestCase):
         """Test the chapter filtering logic in get_top_contributors."""
         with patch(REPOSITORY_CONTRIBUTOR_OBJECTS_PATH) as mock_objects:
             mock_queryset = self._setup_mock_queryset(mock_objects)
-            RepositoryContributor.get_top_contributors(chapter="my-chapter")
-            mock_queryset.filter.assert_any_call(repository__key__iexact="www-chapter-my-chapter")
+            with patch(
+                "apps.owasp.models.chapter.Chapter.get_by_key",
+                return_value=Mock(owasp_repository_id=7),
+            ) as mock_get:
+                RepositoryContributor.get_top_contributors(chapter="my-chapter")
+            mock_get.assert_called_once_with("my-chapter")
+            mock_queryset.filter.assert_any_call(repository_id=7)
 
     def test_get_top_contributors_committee_filter(self):
         """Test the committee filtering logic in get_top_contributors."""
         with patch(REPOSITORY_CONTRIBUTOR_OBJECTS_PATH) as mock_objects:
             mock_queryset = self._setup_mock_queryset(mock_objects)
-            RepositoryContributor.get_top_contributors(committee="my-committee")
-            mock_queryset.filter.assert_any_call(
-                repository__key__iexact="www-committee-my-committee"
-            )
+            with patch(
+                "apps.owasp.models.committee.Committee.get_by_key",
+                return_value=Mock(owasp_repository_id=8),
+            ) as mock_get:
+                RepositoryContributor.get_top_contributors(committee="my-committee")
+            mock_get.assert_called_once_with("my-committee")
+            mock_queryset.filter.assert_any_call(repository_id=8)
 
     def test_get_top_contributors_repository_filter(self):
         """Test the repository filtering logic in get_top_contributors."""
@@ -181,6 +193,22 @@ class TestRepositoryContributor(TestCase):
             mock_queryset = self._setup_mock_queryset(mock_objects)
             RepositoryContributor.get_top_contributors(repository="my-repo")
             mock_queryset.filter.assert_any_call(repository__name__iexact="my-repo")
+
+    def test_get_top_contributors_public_members_only_filter(self):
+        """Test public_members_only excludes opted-out users before aggregation."""
+        with patch(REPOSITORY_CONTRIBUTOR_OBJECTS_PATH) as mock_objects:
+            mock_queryset = self._setup_mock_queryset(mock_objects)
+            RepositoryContributor.get_top_contributors(public_members_only=True)
+            mock_queryset.filter.assert_any_call(user__has_public_member_page=True)
+
+    def test_get_top_contributors_includes_opted_out_users_by_default(self):
+        """Test opted-out users are not filtered unless public_members_only is set."""
+        with patch(REPOSITORY_CONTRIBUTOR_OBJECTS_PATH) as mock_objects:
+            mock_queryset = self._setup_mock_queryset(mock_objects)
+            RepositoryContributor.get_top_contributors()
+            assert (
+                call(user__has_public_member_page=True) not in mock_queryset.filter.call_args_list
+            )
 
     def test_get_top_contributors_excluded_usernames_filter(self):
         """Test the excluded_usernames filtering logic in get_top_contributors."""
