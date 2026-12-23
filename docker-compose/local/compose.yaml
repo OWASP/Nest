@@ -62,7 +62,9 @@ services:
     networks:
       - nest-network
     ports:
-      - 7700:7700
+      # Loopback only: the backend reaches the engine over the Compose network, so the
+      # host port is for a person on this machine, not for the network it sits on.
+      - 127.0.0.1:7700:7700
     volumes:
       - search-data:/meili_data
 
