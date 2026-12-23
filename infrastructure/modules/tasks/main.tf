@@ -37,8 +37,9 @@ resource "aws_ecs_cluster_capacity_providers" "main" {
 }
 
 resource "aws_iam_role" "ecs_tasks_execution_role" {
-  name = "${var.project_name}-${var.environment}-ecs-tasks-execution-role"
-  tags = var.common_tags
+  name                 = "${var.project_name}-${var.environment}-ecs-tasks-execution-role"
+  permissions_boundary = var.permissions_boundary_arn
+  tags                 = var.common_tags
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -60,7 +61,7 @@ resource "aws_iam_policy" "ecs_tasks_execution_role_ssm_policy" {
   name        = "${var.project_name}-${var.environment}-ecs-tasks-ssm-policy"
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         Action = [
           "ssm:GetParameters"
@@ -68,7 +69,24 @@ resource "aws_iam_policy" "ecs_tasks_execution_role_ssm_policy" {
         Effect   = "Allow"
         Resource = "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/${var.project_name}/${var.environment}/*"
       }
-    ]
+      ], length(var.secret_arns) > 0 ? [
+      {
+        Action   = ["secretsmanager:GetSecretValue"]
+        Effect   = "Allow"
+        Resource = var.secret_arns
+      }
+      ] : [], length(var.secret_arns) > 0 ? [
+      {
+        Action = ["kms:Decrypt"]
+        Condition = {
+          StringEquals = {
+            "kms:ViaService" = "secretsmanager.${var.aws_region}.amazonaws.com"
+          }
+        }
+        Effect   = "Allow"
+        Resource = [var.kms_key_arn]
+      }
+    ] : [])
   })
   tags = var.common_tags
 }
@@ -134,8 +152,9 @@ resource "aws_iam_role" "ecs_task_role" {
       }
     ]
   })
-  name = "${var.project_name}-${var.environment}-ecs-task-role"
-  tags = var.common_tags
+  name                 = "${var.project_name}-${var.environment}-ecs-task-role"
+  permissions_boundary = var.permissions_boundary_arn
+  tags                 = var.common_tags
 }
 
 resource "aws_iam_role_policy_attachment" "ecs_task_role_fixtures_s3_access" {
@@ -180,8 +199,9 @@ resource "aws_iam_role" "event_bridge_role" {
       }
     ]
   })
-  name = "${var.project_name}-${var.environment}-event-bridge-role"
-  tags = var.common_tags
+  name                 = "${var.project_name}-${var.environment}-event-bridge-role"
+  permissions_boundary = var.permissions_boundary_arn
+  tags                 = var.common_tags
 }
 
 resource "aws_iam_policy" "event_bridge_ecs_policy" {
@@ -234,7 +254,7 @@ module "owasp_create_snapshot_task" {
     EOT
   ]
   common_tags                  = var.common_tags
-  container_parameters_arns    = var.container_parameters_arns
+  container_secrets_refs       = var.container_secrets_refs
   cpu                          = var.create_snapshot_task_cpu
   ecs_cluster_arn              = aws_ecs_cluster.main.arn
   ecs_tasks_execution_role_arn = aws_iam_role.ecs_tasks_execution_role.arn
@@ -257,7 +277,7 @@ module "sync_data_task" {
   aws_region                   = var.aws_region
   command                      = ["/bin/sh", "-c", "EXEC_MODE=direct make sync-data"]
   common_tags                  = var.common_tags
-  container_parameters_arns    = var.container_parameters_arns
+  container_secrets_refs       = var.container_secrets_refs
   cpu                          = var.sync_data_task_cpu
   ecs_cluster_arn              = aws_ecs_cluster.main.arn
   ecs_tasks_execution_role_arn = aws_iam_role.ecs_tasks_execution_role.arn
@@ -289,7 +309,7 @@ module "slack_sync_data_task" {
     EOT
   ]
   common_tags                  = var.common_tags
-  container_parameters_arns    = var.container_parameters_arns
+  container_secrets_refs       = var.container_secrets_refs
   cpu                          = var.slack_sync_data_task_cpu
   ecs_cluster_arn              = aws_ecs_cluster.main.arn
   ecs_tasks_execution_role_arn = aws_iam_role.ecs_tasks_execution_role.arn
@@ -320,7 +340,7 @@ module "owasp_update_project_health_metrics_task" {
     EOT
   ]
   common_tags                  = var.common_tags
-  container_parameters_arns    = var.container_parameters_arns
+  container_secrets_refs       = var.container_secrets_refs
   cpu                          = var.update_project_health_metrics_task_cpu
   ecs_cluster_arn              = aws_ecs_cluster.main.arn
   ecs_tasks_execution_role_arn = aws_iam_role.ecs_tasks_execution_role.arn
@@ -343,7 +363,7 @@ module "owasp_update_project_health_scores_task" {
   aws_region                   = var.aws_region
   command                      = ["/bin/sh", "-c", "EXEC_MODE=direct make owasp-update-project-health-scores"]
   common_tags                  = var.common_tags
-  container_parameters_arns    = var.container_parameters_arns
+  container_secrets_refs       = var.container_secrets_refs
   cpu                          = var.update_project_health_scores_task_cpu
   ecs_cluster_arn              = aws_ecs_cluster.main.arn
   ecs_tasks_execution_role_arn = aws_iam_role.ecs_tasks_execution_role.arn
@@ -374,7 +394,7 @@ module "mentorship_sync_modules_data" {
     EOT
   ]
   common_tags                  = var.common_tags
-  container_parameters_arns    = var.container_parameters_arns
+  container_secrets_refs       = var.container_secrets_refs
   cpu                          = var.mentorship_sync_modules_data_task_cpu
   ecs_cluster_arn              = aws_ecs_cluster.main.arn
   ecs_tasks_execution_role_arn = aws_iam_role.ecs_tasks_execution_role.arn
@@ -397,7 +417,7 @@ module "migrate_task" {
   aws_region                   = var.aws_region
   command                      = ["/bin/sh", "-c", "EXEC_MODE=direct make migrate"]
   common_tags                  = var.common_tags
-  container_parameters_arns    = var.container_parameters_arns
+  container_secrets_refs       = var.container_secrets_refs
   cpu                          = var.migrate_task_cpu
   ecs_cluster_arn              = aws_ecs_cluster.main.arn
   ecs_tasks_execution_role_arn = aws_iam_role.ecs_tasks_execution_role.arn
@@ -439,7 +459,7 @@ module "load_data_task" {
     EOT
   ]
   common_tags                  = var.common_tags
-  container_parameters_arns    = var.container_parameters_arns
+  container_secrets_refs       = var.container_secrets_refs
   cpu                          = var.load_data_task_cpu
   ecs_cluster_arn              = aws_ecs_cluster.main.arn
   ecs_tasks_execution_role_arn = aws_iam_role.ecs_tasks_execution_role.arn
@@ -461,7 +481,7 @@ module "index_data_task" {
   aws_region                   = var.aws_region
   command                      = ["/bin/sh", "-c", "EXEC_MODE=direct make index-data"]
   common_tags                  = var.common_tags
-  container_parameters_arns    = var.container_parameters_arns
+  container_secrets_refs       = var.container_secrets_refs
   cpu                          = var.index_data_task_cpu
   ecs_cluster_arn              = aws_ecs_cluster.main.arn
   ecs_tasks_execution_role_arn = aws_iam_role.ecs_tasks_execution_role.arn
