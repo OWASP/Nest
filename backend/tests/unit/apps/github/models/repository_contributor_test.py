@@ -194,6 +194,13 @@ class TestRepositoryContributor(TestCase):
             RepositoryContributor.get_top_contributors(repository="my-repo")
             mock_queryset.filter.assert_any_call(repository__name__iexact="my-repo")
 
+    def test_get_top_contributors_repository_id_filter(self):
+        """Scope the contributor query to the repository's database ID."""
+        with patch(REPOSITORY_CONTRIBUTOR_OBJECTS_PATH) as mock_objects:
+            mock_queryset = self._setup_mock_queryset(mock_objects)
+            RepositoryContributor.get_top_contributors(repository_id=42)
+            mock_queryset.filter.assert_called_once_with(repository_id=42)
+
     def test_get_top_contributors_public_members_only_filter(self):
         """Test public_members_only excludes opted-out users before aggregation."""
         with patch(REPOSITORY_CONTRIBUTOR_OBJECTS_PATH) as mock_objects:
