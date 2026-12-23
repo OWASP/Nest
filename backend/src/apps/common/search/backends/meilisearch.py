@@ -233,9 +233,9 @@ class MeilisearchSearchBackend(SearchBackend):
             # contradict the pages before it.
             #
             # "last" drops query words from the end, so a query whose last word is the one
-            # that would have matched still comes back empty. "frequency" drops the least
-            # frequent words instead, which is the closest Meilisearch gets to Algolia's
-            # allOptional, so it is the second fallback.
+            # that would have matched still comes back empty. "frequency" drops the most
+            # frequent words first, keeping the rarer ones, which is the closest Meilisearch
+            # gets to Algolia's allOptional, so it is the second fallback.
             for strategy in ("last", "frequency"):
                 body["matchingStrategy"] = strategy
                 result = self.search_index(index_uid, body)
