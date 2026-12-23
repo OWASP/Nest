@@ -56,7 +56,9 @@ class Command(BaseCommand):
                     gh_repository = gh.get_repo(repository_path)
                 except UnknownObjectException as e:
                     if e.data["status"] == "404" and "Not Found" in e.data["message"]:
-                        project.invalid_urls.add(repository_url)
+                        project.invalid_urls = sorted(
+                            {*(project.invalid_urls or []), repository_url}
+                        )
                         project.related_urls.remove(repository_url)
                         project.save(update_fields=("invalid_urls", "related_urls"))
                     else:
