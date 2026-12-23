@@ -14,12 +14,6 @@ variable "common_tags" {
   default     = {}
 }
 
-variable "enable_nat_gateway" {
-  description = "Whether to enable a NAT Gateway."
-  type        = bool
-  default     = true
-}
-
 variable "enable_vpc_cloudwatch_logs_endpoint" {
   description = "Whether to create CloudWatch Logs VPC endpoint."
   type        = bool
@@ -70,6 +64,12 @@ variable "log_retention_in_days" {
   description = "The number of days to retain log events."
   type        = number
   default     = 90
+}
+
+variable "permissions_boundary_arn" {
+  description = "The ARN of the permissions boundary to set on the IAM roles."
+  type        = string
+  default     = null
 }
 
 variable "private_subnet_cidrs" {

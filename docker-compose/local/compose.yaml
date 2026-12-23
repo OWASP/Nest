@@ -32,7 +32,7 @@ services:
       '
     container_name: nest-cache
     env_file: ../../backend/.env
-    image: redis:8.8.0-alpine3.23@sha256:9d317178eceac8454a2284a9e6df2466b93c745529947f0cd42a0fa9609d7005
+    image: redis:8.12.0-alpine3.23@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
     healthcheck:
       interval: 5s
       retries: 5
@@ -46,7 +46,7 @@ services:
   db:
     container_name: nest-db
     env_file: ../../backend/.env
-    image: pgvector/pgvector:pg16@sha256:131dcf7ff6a900545df8e7e092c270aa8c6db2f2c818e408cb45ec21316b74e6
+    image: pgvector/pgvector:pg16@sha256:ccc6e83d6e35e931dc7c5def2022729d5a6c370318d099181995567ff1fb4d6b
     healthcheck:
       interval: 5s
       retries: 5
@@ -59,10 +59,7 @@ services:
 
   docs:
     container_name: nest-docs
-    command: >
-      sh -c '
-        mkdocs serve -a 0.0.0.0:8001 -f .mkdocs.yaml
-      '
+    command: python docs/serve.py
     build:
       context: ../../
       dockerfile: docker/docs/Dockerfile.local
@@ -71,13 +68,13 @@ services:
     ports:
       - 8001:8001
     volumes:
-      - ../../docs:/home/owasp/docs
       - ../../backend:/home/owasp/backend:ro
-      - ../../frontend:/home/owasp/frontend:ro
-      - ../../README.md:/home/owasp/README.md:ro
       - ../../CODE_OF_CONDUCT.md:/home/owasp/CODE_OF_CONDUCT.md:ro
       - ../../CONTRIBUTING.md:/home/owasp/CONTRIBUTING.md:ro
-      - docs-venv:/home/owasp/.venv
+      - ../../docs:/home/owasp/docs
+      - ../../frontend:/home/owasp/frontend:ro
+      - ../../README.md:/home/owasp/README.md:ro
+      - ../../.zensical.toml:/home/owasp/.zensical.toml:ro
 
   frontend:
     container_name: nest-frontend
@@ -106,7 +103,7 @@ services:
     container_name: nest-worker
     command: >
       sh -c '
-        python manage.py rqworker ai --with-scheduler
+        python manage.py rqworker ai emails --with-scheduler
       '
     image: nest-local-backend
     depends_on:
@@ -130,6 +127,5 @@ volumes:
   backend-venv:
   cache-data:
   db-data:
-  docs-venv:
   frontend-next:
   frontend-node-modules:

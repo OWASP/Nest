@@ -63,7 +63,7 @@ const mockAccessData = {
 
 const mockIssueData = {
   managementModule: {
-    issueByNumber: {
+    issueById: {
       id: '1',
       title: 'Test Issue Title',
       body: 'This is the issue body.',
@@ -97,6 +97,10 @@ const mockIssueData = {
         },
       ],
     },
+    userRole: 'mentor',
+    menteeCanManageDeadlines: false,
+    startedAt: null,
+    endedAt: null,
     taskAssignedAt: new Date().toISOString(),
     taskDeadline: null,
     interestedUsers: [
@@ -109,10 +113,53 @@ const mockIssueData = {
   },
 }
 
-function setupQueryMock(
-  issueData: typeof mockIssueData = mockIssueData,
-  accessData: typeof mockAccessData = mockAccessData
-) {
+// Builds the single role-aware query (managementModule) response for a mentee.
+const menteeIssueView = (
+  issueOverrides: Record<string, unknown> = {},
+  moduleOverrides: Record<string, unknown> = {}
+) => ({
+  managementModule: {
+    userRole: 'mentee',
+    menteeCanManageDeadlines: false,
+    startedAt: null,
+    endedAt: null,
+    taskDeadline: null,
+    taskAssignedAt: null,
+    interestedUsers: [],
+    issueMentees: [],
+    ...moduleOverrides,
+    issueById: {
+      id: '1',
+      number: 42,
+      title: 'Mentee Issue',
+      body: '',
+      url: 'https://github.com/issue/42',
+      state: 'open',
+      isMerged: false,
+      organizationName: 'OWASP',
+      repositoryName: 'Nest',
+      labels: [],
+      assignees: [
+        {
+          id: '1',
+          login: 'mentee1',
+          name: 'Mentee',
+          avatarUrl: 'https://github.com/mentee1.png',
+        },
+      ],
+      pullRequests: [],
+      ...issueOverrides,
+    },
+  },
+})
+
+// A GraphQL error carrying the FORBIDDEN extension, as the backend returns for
+// a user with no role on the module.
+const forbiddenError = {
+  graphQLErrors: [{ message: 'Forbidden', extensions: { code: 'FORBIDDEN' } }],
+}
+
+function setupQueryMock(issueData: unknown = mockIssueData, accessData: unknown = mockAccessData) {
   mockUseQuery.mockImplementation((query) => {
     if (query === GetManagementProgramAdminsAndModulesDocument) {
       return { data: accessData, loading: false, error: undefined }
@@ -154,7 +201,7 @@ describe('ModuleIssueDetailsPage', () => {
     mockUseParams.mockReturnValue({
       programKey: 'prog1',
       moduleKey: 'mod1',
-      issueId: '123',
+      issueId: 'SXNzdWVOb2RlOjEyMw%3D%3D',
     })
     mockUseIssueMutations.mockReturnValue({
       assignIssue: mockAssignIssue,
@@ -173,6 +220,51 @@ describe('ModuleIssueDetailsPage', () => {
 
     setupQueryMock()
   })
+
+  it.each([
+    ['SXNzdWVOb2RlOjEyMw%3D%3D', 'SXNzdWVOb2RlOjEyMw=='],
+    ['SXNzdWVOb2RlOjE%3D', 'SXNzdWVOb2RlOjE='],
+    ['SXNzdWVOb2RlOjEy', 'SXNzdWVOb2RlOjEy'],
+    ['SXNzdWVOb2RlOjEyMw==', 'SXNzdWVOb2RlOjEyMw=='],
+  ])('passes the decoded route ID %s to the query and mutation hook', (routeId, issueId) => {
+    mockUseParams.mockReturnValue({ programKey: 'prog1', moduleKey: 'mod1', issueId: routeId })
+
+    render(<ModuleIssueDetailsPage />)
+
+    expect(mockUseQuery).toHaveBeenCalledWith(
+      GetManagementModuleIssueViewDocument,
+      expect.objectContaining({
+        variables: { programKey: 'prog1', moduleKey: 'mod1', issueId, limit: 4, offset: 0 },
+        skip: false,
+      })
+    )
+    expect(mockUseIssueMutations).toHaveBeenCalledWith({
+      programKey: 'prog1',
+      moduleKey: 'mod1',
+      issueId,
+    })
+  })
+
+  it.each([undefined, '%', '%GG', '%E0%A4%A'])(
+    'skips an invalid encoded route ID %s',
+    (issueId) => {
+      mockUseParams.mockReturnValue({ programKey: 'prog1', moduleKey: 'mod1', issueId })
+      setupQueryMock(null)
+
+      render(<ModuleIssueDetailsPage />)
+
+      expect(mockUseQuery).toHaveBeenCalledWith(
+        GetManagementModuleIssueViewDocument,
+        expect.objectContaining({ skip: true })
+      )
+      expect(mockUseIssueMutations).toHaveBeenCalledWith({
+        programKey: 'prog1',
+        moduleKey: 'mod1',
+        issueId: '',
+      })
+      expect(screen.getByText('Issue Not Found')).toBeInTheDocument()
+    }
+  )
 
   it('renders a loading spinner while data is being fetched', () => {
     setupQueryMockLoading()
@@ -212,7 +304,7 @@ describe('ModuleIssueDetailsPage', () => {
     setupQueryMock({
       managementModule: {
         ...mockIssueData.managementModule,
-        issueByNumber: null,
+        issueById: null,
       },
     })
     render(<ModuleIssueDetailsPage />)
@@ -246,7 +338,7 @@ describe('ModuleIssueDetailsPage', () => {
         variables: {
           programKey: 'prog1',
           moduleKey: 'mod1',
-          issueNumber: 123,
+          issueId: 'SXNzdWVOb2RlOjEyMw==',
           userLogin: 'user2',
         },
       })
@@ -264,7 +356,7 @@ describe('ModuleIssueDetailsPage', () => {
         variables: {
           programKey: 'prog1',
           moduleKey: 'mod1',
-          issueNumber: 123,
+          issueId: 'SXNzdWVOb2RlOjEyMw==',
           userLogin: 'user1',
         },
       })
@@ -275,8 +367,8 @@ describe('ModuleIssueDetailsPage', () => {
     const noPrData = {
       managementModule: {
         ...mockIssueData.managementModule,
-        issueByNumber: {
-          ...mockIssueData.managementModule.issueByNumber,
+        issueById: {
+          ...mockIssueData.managementModule.issueById,
           pullRequests: [],
         },
       },
@@ -340,8 +432,8 @@ describe('ModuleIssueDetailsPage', () => {
         ...mockIssueData,
         managementModule: {
           ...mockIssueData.managementModule,
-          issueByNumber: {
-            ...mockIssueData.managementModule.issueByNumber,
+          issueById: {
+            ...mockIssueData.managementModule.issueById,
             assignees: [],
           },
         },
@@ -419,7 +511,7 @@ describe('ModuleIssueDetailsPage', () => {
 
   describe('issue states', () => {
     it.each([
-      { state: 'closed', isMerged: true, expectedText: 'Closed' },
+      { state: 'closed', isMerged: true, expectedText: 'Merged' },
       { state: 'closed', isMerged: false, expectedText: 'Closed' },
       { state: 'open', isMerged: false, expectedText: 'Open' },
     ])('renders issue state as "$expectedText"', ({ state, isMerged, expectedText }) => {
@@ -427,8 +519,8 @@ describe('ModuleIssueDetailsPage', () => {
         ...mockIssueData,
         managementModule: {
           ...mockIssueData.managementModule,
-          issueByNumber: {
-            ...mockIssueData.managementModule.issueByNumber,
+          issueById: {
+            ...mockIssueData.managementModule.issueById,
             state,
             isMerged,
           },
@@ -445,8 +537,8 @@ describe('ModuleIssueDetailsPage', () => {
       managementModule: {
         ...mockIssueData.managementModule,
         taskAssignedAt: null,
-        issueByNumber: {
-          ...mockIssueData.managementModule.issueByNumber,
+        issueById: {
+          ...mockIssueData.managementModule.issueById,
           body: null,
           assignees: [{ id: 'a1', login: 'user1', name: null, avatarUrl: null }],
           pullRequests: [
@@ -493,7 +585,7 @@ describe('ModuleIssueDetailsPage', () => {
         variables: {
           programKey: 'prog1',
           moduleKey: 'mod1',
-          issueNumber: 123,
+          issueId: 'SXNzdWVOb2RlOjEyMw==',
         },
       })
     })
@@ -521,7 +613,7 @@ describe('ModuleIssueDetailsPage', () => {
     const fetchMoreMock = jest.fn().mockResolvedValue({
       data: {
         managementModule: {
-          issueByNumber: {
+          issueById: {
             pullRequests: [
               {
                 id: 'pr-new',
@@ -546,10 +638,10 @@ describe('ModuleIssueDetailsPage', () => {
         return {
           data: {
             managementModule: {
-              issueByNumber: {
-                ...mockIssueData.managementModule.issueByNumber,
+              issueById: {
+                ...mockIssueData.managementModule.issueById,
                 pullRequests: Array.from({ length: 4 }, (_, i) => ({
-                  ...mockIssueData.managementModule.issueByNumber.pullRequests[0],
+                  ...mockIssueData.managementModule.issueById.pullRequests[0],
                   id: `pr-${i}`,
                 })),
               },
@@ -617,8 +709,8 @@ describe('ModuleIssueDetailsPage', () => {
       ...mockIssueData,
       managementModule: {
         ...mockIssueData.managementModule,
-        issueByNumber: {
-          ...mockIssueData.managementModule.issueByNumber,
+        issueById: {
+          ...mockIssueData.managementModule.issueById,
           pullRequests: Array.from({ length: 6 }, (_, i) => ({
             id: `pr${i + 1}`,
             title: `Pull Request ${i + 1}`,
@@ -669,8 +761,8 @@ describe('ModuleIssueDetailsPage', () => {
       ...mockIssueData,
       managementModule: {
         ...mockIssueData.managementModule,
-        issueByNumber: {
-          ...mockIssueData.managementModule.issueByNumber,
+        issueById: {
+          ...mockIssueData.managementModule.issueById,
           assignees: [
             {
               id: 'assignee1',
@@ -692,8 +784,8 @@ describe('ModuleIssueDetailsPage', () => {
       ...mockIssueData,
       managementModule: {
         ...mockIssueData.managementModule,
-        issueByNumber: {
-          ...mockIssueData.managementModule.issueByNumber,
+        issueById: {
+          ...mockIssueData.managementModule.issueById,
           assignees: [
             {
               id: 'assignee1',
@@ -716,8 +808,8 @@ describe('ModuleIssueDetailsPage', () => {
       ...mockIssueData,
       managementModule: {
         ...mockIssueData.managementModule,
-        issueByNumber: {
-          ...mockIssueData.managementModule.issueByNumber,
+        issueById: {
+          ...mockIssueData.managementModule.issueById,
           pullRequests: null,
         },
       },
@@ -754,8 +846,8 @@ describe('ModuleIssueDetailsPage', () => {
       managementModule: {
         ...mockIssueData.managementModule,
         interestedUsers: null,
-        issueByNumber: {
-          ...mockIssueData.managementModule.issueByNumber,
+        issueById: {
+          ...mockIssueData.managementModule.issueById,
           assignees: null,
           labels: null,
         },
@@ -842,8 +934,8 @@ describe('ModuleIssueDetailsPage', () => {
       ...mockIssueData,
       managementModule: {
         ...mockIssueData.managementModule,
-        issueByNumber: {
-          ...mockIssueData.managementModule.issueByNumber,
+        issueById: {
+          ...mockIssueData.managementModule.issueById,
           assignees: [],
         },
       },
@@ -857,141 +949,468 @@ describe('ModuleIssueDetailsPage', () => {
   })
 
   describe('Authorization', () => {
-    it('denies access for unauthenticated users', () => {
-      mockUseSession.mockReturnValue({
-        data: null,
-        status: 'unauthenticated',
-      })
-
-      const deniedAccessData = {
-        managementProgram: {
-          admins: [],
-        },
-        managementModule: {
-          mentors: [],
-        },
-      }
-      setupQueryMock(mockIssueData, deniedAccessData)
-      render(<ModuleIssueDetailsPage />)
-
-      expect(screen.getByText('Access Denied')).toBeInTheDocument()
-      expect(
-        screen.getByText('Only program admins and module mentors can access this page.')
-      ).toBeInTheDocument()
-      const assignButtons = screen.queryAllByRole('button', { name: /Assign/i })
-      expect(assignButtons.length).toBe(0)
-    })
-
-    it('denies access for authenticated user who is not an admin or mentor', () => {
-      mockUseSession.mockReturnValue({
-        data: {
-          user: {
-            login: 'unauthorized-user',
-            email: 'unauth@example.com',
-            name: 'Unauthorized User',
-          },
-        },
-        status: 'authenticated',
-      })
-
-      const deniedAccessData = {
-        managementProgram: {
-          admins: [{ login: 'other-admin' }],
-        },
-        managementModule: {
-          mentors: [{ login: 'other-mentor' }],
-        },
-      }
-      setupQueryMock(mockIssueData, deniedAccessData)
-      render(<ModuleIssueDetailsPage />)
-
-      expect(screen.getByText('Access Denied')).toBeInTheDocument()
-      expect(
-        screen.getByText('Only program admins and module mentors can access this page.')
-      ).toBeInTheDocument()
-      const assignButtons = screen.queryAllByRole('button', { name: /Assign/i })
-      expect(assignButtons.length).toBe(0)
-    })
-
-    it('grants access for authenticated user who is a program admin', () => {
-      mockUseSession.mockReturnValue({
-        data: {
-          user: {
-            login: 'admin-user',
-            email: 'admin@example.com',
-            name: 'Admin User',
-          },
-        },
-        status: 'authenticated',
-      })
-
-      const adminAccessData = {
-        managementProgram: {
-          admins: [{ login: 'admin-user' }],
-        },
-        managementModule: {
-          mentors: [],
-        },
-      }
-      setupQueryMock(mockIssueData, adminAccessData)
+    it('renders the issue for a user with access', () => {
+      setupQueryMock()
       render(<ModuleIssueDetailsPage />)
 
       expect(screen.getByText('Test Issue Title')).toBeInTheDocument()
     })
 
-    it('grants access for authenticated user who is a module mentor', () => {
-      mockUseSession.mockReturnValue({
-        data: {
-          user: {
-            login: 'mentor-user',
-            email: 'mentor@example.com',
-            name: 'Mentor User',
-          },
-        },
-        status: 'authenticated',
-      })
-
-      const mentorAccessData = {
-        managementProgram: {
-          admins: [],
-        },
-        managementModule: {
-          mentors: [{ login: 'mentor-user' }],
-        },
-      }
-      setupQueryMock(mockIssueData, mentorAccessData)
-      render(<ModuleIssueDetailsPage />)
-
-      expect(screen.getByText('Test Issue Title')).toBeInTheDocument()
-    })
-
-    it('displays Access Denied when user authorization is revoked', () => {
-      mockUseSession.mockReturnValue({
-        data: {
-          user: {
-            login: 'revoked-user',
-            email: 'revoked@example.com',
-            name: 'Revoked User',
-          },
-        },
-        status: 'authenticated',
-      })
-
-      const revokedAccessData = {
-        managementProgram: {
-          admins: [],
-        },
-        managementModule: {
-          mentors: [],
-        },
-      }
-      setupQueryMock(mockIssueData, revokedAccessData)
+    it('denies access when the query is forbidden', () => {
+      setupQueryMockError(forbiddenError as unknown as Error)
       render(<ModuleIssueDetailsPage />)
 
       expect(screen.getByText('Access Denied')).toBeInTheDocument()
-      expect(
-        screen.getByText('Only program admins and module mentors can access this page.')
-      ).toBeInTheDocument()
+      expect(screen.getByText('You do not have permission to view this issue.')).toBeInTheDocument()
+      const assignButtons = screen.queryAllByRole('button', { name: /Assign/i })
+      expect(assignButtons.length).toBe(0)
     })
+  })
+  describe('Mentee view', () => {
+    beforeEach(() => {
+      mockUseSession.mockReturnValue({
+        data: {
+          user: { login: 'mentee1', isLeader: false, isMentor: false },
+          expires: '2099-01-01T00:00:00.000Z',
+        },
+        status: 'authenticated',
+      })
+    })
+
+    it('renders the issue view for a mentee without management controls', async () => {
+      setupQueryMock(menteeIssueView({ title: 'My Issue', body: 'Issue body' }))
+      render(<ModuleIssueDetailsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('My Issue')).toBeInTheDocument()
+      })
+      expect(screen.queryByRole('button', { name: /Unassign/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: /Interested Users/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: /Pull Requests/i })).not.toBeInTheDocument()
+    })
+
+    it('shows issue not found for a mentee when issueById is null', async () => {
+      setupQueryMock({
+        managementModule: { ...menteeIssueView().managementModule, issueById: null },
+      })
+      render(<ModuleIssueDetailsPage />)
+      await waitFor(() => {
+        expect(screen.getByText('Issue Not Found')).toBeInTheDocument()
+      })
+    })
+  })
+})
+it('renders mentee issue view for merged issue', async () => {
+  setupQueryMock(menteeIssueView({ title: 'Merged Issue', state: 'closed', isMerged: true }))
+  render(<ModuleIssueDetailsPage />)
+  await waitFor(() => {
+    expect(screen.getByText('Merged Issue')).toBeInTheDocument()
+  })
+})
+
+it('renders mentee issue view with deadline management enabled', async () => {
+  setupQueryMock(
+    menteeIssueView(
+      { title: 'Deadline Issue' },
+      {
+        menteeCanManageDeadlines: true,
+        taskDeadline: '2026-12-01T00:00:00Z',
+        taskAssignedAt: '2026-01-01T00:00:00Z',
+      }
+    )
+  )
+  render(<ModuleIssueDetailsPage />)
+  await waitFor(() => {
+    expect(screen.getByText('Deadline Issue')).toBeInTheDocument()
+  })
+})
+
+describe('Mentee deadline management', () => {
+  beforeEach(() => {
+    mockUseSession.mockReturnValue({
+      data: {
+        user: { login: 'mentee1', isLeader: false, isMentor: false },
+        expires: '2099-01-01T00:00:00.000Z',
+      },
+      status: 'authenticated',
+    })
+  })
+
+  it('enables the deadline control when the module allows it and the mentee is assigned', async () => {
+    setupQueryMock(
+      menteeIssueView({ title: 'Editable Deadline Issue' }, { menteeCanManageDeadlines: true })
+    )
+    render(<ModuleIssueDetailsPage />)
+    await waitFor(() => {
+      expect(screen.getByText('Editable Deadline Issue')).toBeInTheDocument()
+    })
+    expect(screen.getByRole('button', { name: /No deadline set/i })).not.toBeDisabled()
+  })
+
+  it('keeps the deadline read-only for a mentee on an issue with multiple assignees', async () => {
+    setupQueryMock(
+      menteeIssueView(
+        {
+          title: 'Shared Deadline Issue',
+          assignees: [
+            { id: '1', login: 'mentee1', name: 'Mentee', avatarUrl: '' },
+            { id: '2', login: 'mentee2', name: 'Other Mentee', avatarUrl: '' },
+          ],
+        },
+        { menteeCanManageDeadlines: true }
+      )
+    )
+    render(<ModuleIssueDetailsPage />)
+    await waitFor(() => {
+      expect(screen.getByText('Shared Deadline Issue')).toBeInTheDocument()
+    })
+    expect(screen.getByRole('button', { name: /No deadline set/i })).toBeDisabled()
+    expect(
+      screen.getByText(/only a mentor or program admin can change its deadline/i)
+    ).toBeInTheDocument()
+  })
+
+  it('does not show the shared-issue hint to a sole-assignee mentee', async () => {
+    setupQueryMock(
+      menteeIssueView({ title: 'Solo Deadline Issue' }, { menteeCanManageDeadlines: true })
+    )
+    render(<ModuleIssueDetailsPage />)
+    await waitFor(() => {
+      expect(screen.getByText('Solo Deadline Issue')).toBeInTheDocument()
+    })
+    expect(
+      screen.queryByText(/only a mentor or program admin can change its deadline/i)
+    ).not.toBeInTheDocument()
+  })
+
+  it('keeps the deadline control disabled when the module disallows it', async () => {
+    setupQueryMock(menteeIssueView({ title: 'Locked Deadline Issue' }))
+    render(<ModuleIssueDetailsPage />)
+    await waitFor(() => {
+      expect(screen.getByText('Locked Deadline Issue')).toBeInTheDocument()
+    })
+    expect(screen.getByRole('button', { name: /No deadline set/i })).toBeDisabled()
+  })
+
+  it('enters edit mode when an allowed mentee clicks the deadline', async () => {
+    const setIsEditingDeadline = jest.fn()
+    const setDeadlineInput = jest.fn()
+    const baseMocks = (useIssueMutations as jest.Mock)()
+    mockUseIssueMutations.mockReturnValue({
+      ...baseMocks,
+      setIsEditingDeadline,
+      setDeadlineInput,
+    })
+    setupQueryMock(
+      menteeIssueView({ title: 'Edit Deadline Issue' }, { menteeCanManageDeadlines: true })
+    )
+    render(<ModuleIssueDetailsPage />)
+    await waitFor(() => {
+      expect(screen.getByText('Edit Deadline Issue')).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByRole('button', { name: /No deadline set/i }))
+    await waitFor(() => {
+      expect(setIsEditingDeadline).toHaveBeenCalledWith(true)
+    })
+  })
+
+  it('does not let a mentee clear the deadline', async () => {
+    const clearTaskDeadlineMutation = jest.fn()
+    const baseMocks = (useIssueMutations as jest.Mock)()
+    mockUseIssueMutations.mockReturnValue({
+      ...baseMocks,
+      isEditingDeadline: true,
+      deadlineInput: '2026-12-25',
+      clearTaskDeadlineMutation,
+    })
+    setupQueryMock(
+      menteeIssueView(
+        { title: 'No Clear Issue' },
+        { menteeCanManageDeadlines: true, taskDeadline: '2026-12-25T00:00:00Z' }
+      )
+    )
+    render(<ModuleIssueDetailsPage />)
+    await waitFor(() => {
+      expect(screen.getByText('No Clear Issue')).toBeInTheDocument()
+    })
+    fireEvent.change(screen.getByDisplayValue('2026-12-25'), { target: { value: '' } })
+    expect(clearTaskDeadlineMutation).not.toHaveBeenCalled()
+  })
+
+  it('saves the deadline when the mentee picks a date', async () => {
+    const setTaskDeadlineMutation = jest.fn()
+    const baseMocks = (useIssueMutations as jest.Mock)()
+    mockUseIssueMutations.mockReturnValue({
+      ...baseMocks,
+      isEditingDeadline: true,
+      deadlineInput: '',
+      setTaskDeadlineMutation,
+    })
+    setupQueryMock(
+      menteeIssueView({ title: 'Save Deadline Issue' }, { menteeCanManageDeadlines: true })
+    )
+    render(<ModuleIssueDetailsPage />)
+    await waitFor(() => {
+      expect(screen.getByText('Save Deadline Issue')).toBeInTheDocument()
+    })
+    fireEvent.change(screen.getByDisplayValue(''), { target: { value: '2026-12-25' } })
+    await waitFor(() => {
+      expect(setTaskDeadlineMutation).toHaveBeenCalledWith({
+        variables: expect.objectContaining({
+          deadlineAt: new Date(Date.UTC(2026, 11, 25, 23, 59, 59, 999)).toISOString(),
+        }),
+      })
+    })
+  })
+  it('updates the deadline input as the mentee types', async () => {
+    const setDeadlineInput = jest.fn()
+    const baseMocks = (useIssueMutations as jest.Mock)()
+    mockUseIssueMutations.mockReturnValue({
+      ...baseMocks,
+      isEditingDeadline: true,
+      deadlineInput: '',
+      setDeadlineInput,
+    })
+    setupQueryMock(
+      menteeIssueView({ title: 'Date Input Issue' }, { menteeCanManageDeadlines: true })
+    )
+    render(<ModuleIssueDetailsPage />)
+    await waitFor(() => expect(screen.getByText('Date Input Issue')).toBeInTheDocument())
+    const dateInput = screen.getByDisplayValue('')
+    fireEvent.change(dateInput, { target: { value: '2026-12-01' } })
+    expect(setDeadlineInput).toHaveBeenCalledWith('2026-12-01')
+  })
+})
+
+it('shows deadline in gray for mentee view when issue is closed', async () => {
+  mockUseSession.mockReturnValue({
+    data: {
+      user: { login: 'mentee1', isLeader: false, isMentor: false },
+      expires: '2099-01-01T00:00:00.000Z',
+    },
+    status: 'authenticated',
+  })
+  setupQueryMock(
+    menteeIssueView(
+      { title: 'Closed Deadline Issue', state: 'closed' },
+      { taskDeadline: '2025-01-01T00:00:00Z', taskAssignedAt: '2024-01-01T00:00:00Z' }
+    )
+  )
+  render(<ModuleIssueDetailsPage />)
+  await waitFor(() => expect(screen.getByText('Closed Deadline Issue')).toBeInTheDocument())
+  const deadlineEl = document.querySelector('.text-gray-600')
+  expect(deadlineEl).toBeInTheDocument()
+})
+
+describe('PR pagination edge cases', () => {
+  const makePRs = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      id: `pr-${i}`,
+      title: `PR ${i + 1}`,
+      url: `https://github.com/pr/${i}`,
+      state: 'open',
+      mergedAt: null,
+      createdAt: new Date().toISOString(),
+      author: { login: `user${i}`, avatarUrl: 'https://github.com/avatar.png' },
+    }))
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    mockUseParams.mockReturnValue({
+      programKey: 'prog1',
+      moduleKey: 'mod1',
+      issueId: 'SXNzdWVOb2RlOjEyMw%3D%3D',
+    })
+    mockUseIssueMutations.mockReturnValue({
+      assignIssue: jest.fn(),
+      unassignIssue: jest.fn(),
+      setTaskDeadlineMutation: jest.fn(),
+      clearTaskDeadlineMutation: jest.fn(),
+      assigning: false,
+      unassigning: false,
+      settingDeadline: false,
+      clearingDeadline: false,
+      isEditingDeadline: false,
+      setIsEditingDeadline: jest.fn(),
+      deadlineInput: '',
+      setDeadlineInput: jest.fn(),
+    })
+    mockUseSession.mockReturnValue({
+      data: {
+        user: { login: 'test-user', isLeader: true, isMentor: false },
+        expires: '2099-01-01T00:00:00.000Z',
+      },
+      status: 'authenticated',
+    })
+  })
+
+  const setupPRMock = (
+    prs: object[],
+    fetchMore: (opts: {
+      updateQuery: (prev: unknown, next: { fetchMoreResult: unknown }) => unknown
+    }) => Promise<unknown>
+  ) => {
+    mockUseQuery.mockImplementation((query: unknown) => {
+      if (query === GetManagementProgramAdminsAndModulesDocument)
+        return { data: mockAccessData, loading: false, error: undefined }
+      if (query === GetManagementModuleIssueViewDocument)
+        return {
+          data: {
+            managementModule: {
+              ...mockIssueData.managementModule,
+              issueById: { ...mockIssueData.managementModule.issueById, pullRequests: prs },
+            },
+          },
+          loading: false,
+          error: undefined,
+          fetchMore,
+        }
+      return { data: undefined, loading: false, error: undefined }
+    })
+  }
+
+  it('does not append PRs when fetchMore returns empty list', async () => {
+    const prs = makePRs(4)
+    setupPRMock(
+      prs,
+      (opts: { updateQuery: (prev: unknown, next: { fetchMoreResult: unknown }) => unknown }) => {
+        opts.updateQuery(
+          {
+            managementModule: {
+              ...mockIssueData.managementModule,
+              issueById: { ...mockIssueData.managementModule.issueById, pullRequests: prs },
+            },
+          },
+          { fetchMoreResult: { managementModule: { issueById: { pullRequests: [] } } } }
+        )
+        return Promise.resolve({})
+      }
+    )
+    render(<ModuleIssueDetailsPage />)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Show more/i }))
+    })
+    expect(screen.queryByText('PR 5')).not.toBeInTheDocument()
+  })
+
+  it('hides Show more when fetchMore returns fewer than limit PRs', async () => {
+    const prs = makePRs(4)
+    const extraPRs = [{ ...makePRs(1)[0], id: 'extra-0', title: 'Extra PR' }]
+    let currentPRs = prs
+    mockUseQuery.mockImplementation((query: unknown) => {
+      if (query === GetManagementProgramAdminsAndModulesDocument)
+        return { data: mockAccessData, loading: false, error: undefined }
+      if (query === GetManagementModuleIssueViewDocument)
+        return {
+          data: {
+            managementModule: {
+              ...mockIssueData.managementModule,
+              issueById: {
+                ...mockIssueData.managementModule.issueById,
+                pullRequests: currentPRs,
+              },
+            },
+          },
+          loading: false,
+          error: undefined,
+          fetchMore: (opts: {
+            updateQuery: (prev: unknown, next: { fetchMoreResult: unknown }) => unknown
+          }) => {
+            currentPRs = [...prs, ...extraPRs]
+            opts.updateQuery(
+              {
+                managementModule: {
+                  ...mockIssueData.managementModule,
+                  issueById: {
+                    ...mockIssueData.managementModule.issueById,
+                    pullRequests: prs,
+                  },
+                },
+              },
+              {
+                fetchMoreResult: {
+                  managementModule: { issueById: { pullRequests: extraPRs } },
+                },
+              }
+            )
+            return Promise.resolve({})
+          },
+        }
+      return { data: undefined, loading: false, error: undefined }
+    })
+    render(<ModuleIssueDetailsPage />)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Show more/i }))
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /Show more/i })).not.toBeInTheDocument()
+    })
+  })
+
+  it('collapses PR list when Show less is clicked', async () => {
+    setupPRMock(makePRs(6), jest.fn().mockResolvedValue({}))
+    render(<ModuleIssueDetailsPage />)
+    expect(screen.queryByText('PR 5')).not.toBeInTheDocument()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Show more/i }))
+    })
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Show less/i })).toBeInTheDocument()
+    )
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Show less/i }))
+    })
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Show more/i })).toBeInTheDocument()
+    )
+  })
+})
+
+describe('Mentee issue status badges', () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+    mockUseParams.mockReturnValue({
+      programKey: 'prog1',
+      moduleKey: 'mod1',
+      issueId: 'SXNzdWVOb2RlOjEyMw%3D%3D',
+    })
+    mockUseIssueMutations.mockReturnValue({
+      assignIssue: jest.fn(),
+      unassignIssue: jest.fn(),
+      setTaskDeadlineMutation: jest.fn(),
+      clearTaskDeadlineMutation: jest.fn(),
+      assigning: false,
+      unassigning: false,
+      settingDeadline: false,
+      clearingDeadline: false,
+      isEditingDeadline: false,
+      setIsEditingDeadline: jest.fn(),
+      deadlineInput: '',
+      setDeadlineInput: jest.fn(),
+    })
+    mockUseSession.mockReturnValue({
+      data: {
+        user: { login: 'mentee1', isLeader: false, isMentor: false },
+        expires: '2099-01-01T00:00:00.000Z',
+      },
+      status: 'authenticated',
+    })
+  })
+
+  const setupMenteeIssueMock = (state: string, isMerged: boolean) => {
+    setupQueryMock(menteeIssueView({ title: 'Status Issue', state, isMerged }))
+  }
+
+  it('shows Merged badge for mentee view when issue is merged', async () => {
+    setupMenteeIssueMock('closed', true)
+    render(<ModuleIssueDetailsPage />)
+    await waitFor(() => expect(screen.getByText('Status Issue')).toBeInTheDocument())
+    expect(screen.getByText('Merged')).toBeInTheDocument()
+  })
+
+  it('shows Closed badge for mentee view when issue is closed and not merged', async () => {
+    setupMenteeIssueMock('closed', false)
+    render(<ModuleIssueDetailsPage />)
+    await waitFor(() => expect(screen.getByText('Status Issue')).toBeInTheDocument())
+    expect(screen.getAllByText('Closed')[0]).toBeInTheDocument()
   })
 })

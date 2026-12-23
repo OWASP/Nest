@@ -13,6 +13,24 @@ jest.mock('framer-motion', () => {
   }
 })
 
+// react-leaflet-cluster is ESM-only; Jest CJS interop leaves the default export as
+// a module namespace object, which React rejects as an invalid element type.
+jest.mock('react-leaflet-cluster', () => {
+  return {
+    __esModule: true,
+    default: ({ children }: { children?: React.ReactNode }) =>
+      React.createElement('div', { 'data-testid': 'marker-cluster-group' }, children),
+  }
+})
+
+// ApexCharts 7.0 CJS switched from `module.exports = ApexCharts` to
+// `exports.default = ApexCharts`. react-apexcharts 2.1.1 constructs
+// `new require('apexcharts/client')()` without unwrapping `.default`.
+jest.mock('apexcharts/client', () => {
+  const actual = jest.requireActual('apexcharts/client') as { default?: unknown }
+  return actual.default ?? actual
+})
+
 jest.mock('next-auth/react', () => {
   return {
     ...jest.requireActual('next-auth/react'),
@@ -102,10 +120,6 @@ jest.mock('next/image', () => ({
 
 beforeAll(() => {
   if (globalThis !== undefined) {
-    jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
-      return setTimeout(cb, 0)
-    })
-
     Object.defineProperty(globalThis, 'runAnimationFrameCallbacks', {
       value: () => {},
       configurable: true,
@@ -121,6 +135,14 @@ beforeAll(() => {
 })
 
 beforeEach(() => {
+  // Installed before every test so a jest.restoreAllMocks() call can't leave them unpaired.
+  jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
+    return setTimeout(cb, 0)
+  })
+  jest.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation((id) => {
+    clearTimeout(id)
+  })
+
   jest.spyOn(console, 'error').mockImplementation((...args) => {
     throw new Error(`Console error: ${args.join(' ')}`)
   })
@@ -171,10 +193,15 @@ jest.mock('@apollo/client/react', () => {
     jest.fn().mockResolvedValue({ data: {} }),
     { data: null, loading: false, error: null, called: false },
   ])
+  const mockUseLazyQuery = jest.fn(() => [
+    jest.fn().mockResolvedValue({ data: {} }),
+    { data: null, loading: false, error: null, called: false },
+  ])
 
   return {
     ...actual,
     useMutation: mockUseMutation,
+    useLazyQuery: mockUseLazyQuery,
   }
 })
 

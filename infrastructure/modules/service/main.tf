@@ -1,10 +1,10 @@
 terraform {
-  required_version = "~> 1.14.0"
+  required_version = "~> 1.13.0"
 
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "~> 6.36.0"
+      version = "~> 6.73.0"
     }
   }
 }
@@ -39,7 +39,7 @@ locals {
           protocol      = "tcp"
         }
       ]
-      secrets = [for name, valueFrom in var.parameters_arns : {
+      secrets = [for name, valueFrom in var.secrets_refs : {
         name      = name
         valueFrom = valueFrom
       }]
@@ -133,6 +133,8 @@ resource "aws_ecs_task_definition" "main" {
 }
 
 resource "aws_ecs_service" "main" {
+  depends_on = [aws_iam_role_policy_attachment.ecs_task_execution_ssm_policy_attachment]
+
   cluster                           = aws_ecs_cluster.main.id
   desired_count                     = var.desired_count
   force_new_deployment              = var.force_new_deployment
@@ -149,6 +151,11 @@ resource "aws_ecs_service" "main" {
     weight            = 1
   }
 
+  deployment_circuit_breaker {
+    enable   = true
+    rollback = true
+  }
+
   load_balancer {
     container_name   = var.service_name
     container_port   = var.container_port
@@ -156,9 +163,9 @@ resource "aws_ecs_service" "main" {
   }
 
   network_configuration {
-    assign_public_ip = var.assign_public_ip
+    assign_public_ip = false
     security_groups  = [var.security_group_id]
-    subnets          = var.subnet_ids
+    subnets          = var.private_subnet_ids
   }
 }
 
@@ -203,8 +210,9 @@ resource "aws_iam_role" "ecs_task_role" {
       }
     ]
   })
-  name = "${local.name_prefix}-task-role"
-  tags = var.common_tags
+  name                 = "${local.name_prefix}-task-role"
+  permissions_boundary = var.permissions_boundary_arn
+  tags                 = var.common_tags
 }
 
 resource "aws_iam_role" "ecs_task_execution_role" {
@@ -220,8 +228,9 @@ resource "aws_iam_role" "ecs_task_execution_role" {
       }
     ]
   })
-  name = "${local.name_prefix}-execution-role"
-  tags = var.common_tags
+  name                 = "${local.name_prefix}-execution-role"
+  permissions_boundary = var.permissions_boundary_arn
+  tags                 = var.common_tags
 }
 
 resource "aws_iam_policy" "ecs_task_execution_policy" {
@@ -265,7 +274,7 @@ resource "aws_iam_policy" "ecs_task_execution_ssm_policy" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         Action = [
           "ssm:GetParameter",
@@ -274,7 +283,24 @@ resource "aws_iam_policy" "ecs_task_execution_ssm_policy" {
         Effect   = "Allow"
         Resource = "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/${var.project_name}/${var.environment}/*"
       }
-    ]
+      ], length(var.secret_arns) > 0 ? [
+      {
+        Action   = ["secretsmanager:GetSecretValue"]
+        Effect   = "Allow"
+        Resource = var.secret_arns
+      }
+      ] : [], length(var.secret_arns) > 0 ? [
+      {
+        Action = ["kms:Decrypt"]
+        Condition = {
+          StringEquals = {
+            "kms:ViaService" = "secretsmanager.${var.aws_region}.amazonaws.com"
+          }
+        }
+        Effect   = "Allow"
+        Resource = [var.kms_key_arn]
+      }
+    ] : [])
   })
 }
 

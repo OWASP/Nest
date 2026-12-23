@@ -1,7 +1,6 @@
-FROM node:24.18-alpine3.23@sha256:595398b0081eacda8e1c4c5b97b76cd1020e4d58a8ebcb4843b9bca1e79e7436
+FROM node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f
 
-ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
-    FORCE_COLOR=1 \
+ENV FORCE_COLOR=1 \
     NPM_CONFIG_CACHE="/app/.npm" \
     PNPM_HOME="/pnpm"
 
@@ -9,11 +8,18 @@ ENV PATH="$PNPM_HOME:$PATH" \
     PNPM_CONFIG_FETCH_RETRIES=5 \
     PNPM_CONFIG_FETCH_TIMEOUT=30000
 
+# Install the pnpm version pinned in package.json (Node 26 images no longer bundle corepack).
+# pnpm's own install.js links its native binary; --ignore-scripts skips it, so it is run explicitly.
+RUN --mount=type=bind,source=package.json,target=/tmp/package.json \
+    npm install -g --ignore-scripts \
+    "pnpm@$(node -p "require('/tmp/package.json').packageManager.split('@')[1].split('+')[0]")" && \
+    node "$(npm root -g)/pnpm/install.js"
+
 WORKDIR /app
 
 COPY --chmod=444 --chown=root:root package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    corepack install && corepack enable pnpm && \
     pnpm install --frozen-lockfile && \
     chown node:node /app
 

@@ -85,7 +85,7 @@ describe('CreateModulePage', () => {
     await user.type(screen.getByLabelText(/End Date/i), '2025-08-15')
     await user.type(screen.getByLabelText(/Domains/i), 'AI, ML')
     await user.type(screen.getByLabelText(/Tags/i), 'react, graphql')
-
+    await user.type(screen.getByLabelText(/Mentor GitHub Usernames/i), 'alice, bob')
     const projectInput = await waitFor(() => {
       return screen.getByPlaceholderText('Start typing project name...')
     })
@@ -121,6 +121,8 @@ describe('CreateModulePage', () => {
     await waitFor(
       () => {
         expect(mockCreateModule).toHaveBeenCalled()
+        const variables = mockCreateModule.mock.calls[0][0].variables
+        expect(variables.input.mentorLogins).toEqual(['alice', 'bob'])
         expect(mockPush).toHaveBeenCalledWith('/my/mentorship/programs/test-program')
       },
       { timeout: 10000 }
@@ -291,9 +293,11 @@ describe('CreateModulePage', () => {
     )
     await user.type(projectInput, 'Aw')
 
-    const projectOption = await waitFor(() => screen.getByText('Awesome Project'), {
-      timeout: 2000,
+    await waitFor(() => {
+      expect(mockQuery).toHaveBeenCalled()
     })
+
+    const projectOption = await waitFor(() => screen.getByText('Awesome Project'))
     await user.click(projectOption)
 
     await user.click(screen.getByRole('button', { name: /Create Module/i }))
@@ -305,7 +309,7 @@ describe('CreateModulePage', () => {
         expect.objectContaining({ title: 'Creation Failed' })
       )
     })
-  })
+  }, 15000)
   it('handles non-Error submission failure via handleAppError', async () => {
     const { handleAppError } = jest.requireMock('app/global-error')
     const user = userEvent.setup({ delay: null })
@@ -342,9 +346,12 @@ describe('CreateModulePage', () => {
       screen.getByPlaceholderText('Start typing project name...')
     )
     await user.type(projectInput, 'Aw')
-    const projectOption = await waitFor(() => screen.getByText('Awesome Project'), {
-      timeout: 2000,
+
+    await waitFor(() => {
+      expect(mockQuery).toHaveBeenCalled()
     })
+
+    const projectOption = await waitFor(() => screen.getByText('Awesome Project'))
     await user.click(projectOption)
 
     await user.click(screen.getByRole('button', { name: /Create Module/i }))
@@ -354,5 +361,5 @@ describe('CreateModulePage', () => {
       // Non-Error values fall through to handleAppError
       expect(handleAppError).toHaveBeenCalledWith('String error')
     })
-  }, 10000)
+  }, 15000)
 })

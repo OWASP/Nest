@@ -1,11 +1,39 @@
 version: 2
+
+# The Playwright image (docker/e2e) and @playwright/test (e2e) must be the same
+# version, so both are updated in one pull request. `make check-playwright-version`
+# keeps that pull request red until both sides match.
+multi-ecosystem-groups:
+  e2e:
+    schedule:
+      day: thursday
+      interval: weekly
+    target-branch: main
+
+# HashiCorp release keys were compromised, so hashicorp/* updates are blocked:
+# https://www.aikido.dev/blog/stolen-hashicorp-release-keys-users-at-risk
 updates:
   - package-ecosystem: docker
     cooldown:
       default-days: 21
+    # Listed explicitly because docker/e2e belongs to the e2e group below
+    # and directories must not overlap between entries. Add new docker/* here.
     directories:
-      - docker/*
+      - .clusterfuzzlite
+      - docker/backend
+      - docker/code-checks
+      - docker/docksec
+      - docker/docs
+      - docker/frontend
+      - docker/infrastructure
+      - docker/localstack
+      - docker/osv-scanner
+      - docker/semgrep
+      - docker/tools
+      - docker/trivy
+      - docker/zap
     ignore:
+      - dependency-name: hashicorp/*
       - dependency-name: node
         update-types:
           - version-update:semver-major
@@ -19,8 +47,17 @@ updates:
         patterns:
           - '*'
     schedule:
-      interval: daily
+      day: thursday
+      interval: weekly
     target-branch: main
+
+  - package-ecosystem: docker
+    cooldown:
+      default-days: 21
+    directory: docker/e2e
+    multi-ecosystem-group: e2e
+    patterns:
+      - '*'
 
   - package-ecosystem: docker-compose
     cooldown:
@@ -33,7 +70,8 @@ updates:
         patterns:
           - '*'
     schedule:
-      interval: daily
+      day: thursday
+      interval: weekly
     target-branch: main
 
   - package-ecosystem: github-actions
@@ -41,46 +79,62 @@ updates:
       default-days: 21
     directories:
       - /
+      - .github/actions/*
+    ignore:
+      - dependency-name: hashicorp/*
     groups:
       version-updates:
         applies-to: version-updates
         patterns:
           - '*'
     schedule:
-      interval: daily
+      day: thursday
+      interval: weekly
     target-branch: main
 
   - package-ecosystem: npm
     cooldown:
       default-days: 21
     directories:
-      - cspell
-      - e2e
-      - frontend
+      - /
+      - /cspell
+      - /frontend
     groups:
       version-updates:
         applies-to: version-updates
-        group-by: dependency-name
         patterns:
           - '*'
     schedule:
-      interval: daily
+      day: thursday
+      interval: weekly
     target-branch: main
+
+  - package-ecosystem: npm
+    cooldown:
+      default-days: 21
+    directory: /e2e
+    multi-ecosystem-group: e2e
+    patterns:
+      - '*'
 
   - package-ecosystem: pip
     cooldown:
       default-days: 21
     directories:
+      - .github/requirements
       - backend
+      - backend/requirements
       - docs
+      - infrastructure
+      - tools/requirements
     groups:
       version-updates:
         applies-to: version-updates
-        group-by: dependency-name
         patterns:
           - '*'
     schedule:
-      interval: daily
+      day: thursday
+      interval: weekly
     target-branch: main
 
   - package-ecosystem: pre-commit
@@ -91,9 +145,46 @@ updates:
     groups:
       version-updates:
         applies-to: version-updates
-        group-by: dependency-name
         patterns:
           - '*'
     schedule:
-      interval: daily
+      day: thursday
+      interval: weekly
+    target-branch: main
+
+  - package-ecosystem: opentofu
+    cooldown:
+      default-days: 21
+    directories:
+      - infrastructure/bootstrap
+      - infrastructure/live
+      - infrastructure/modules/**/*
+    ignore:
+      - dependency-name: hashicorp/*
+    groups:
+      version-updates:
+        applies-to: version-updates
+        patterns:
+          - '*'
+    schedule:
+      day: thursday
+      interval: weekly
+    target-branch: main
+
+  # Kept separate from the OpenTofu entry above: Dependabot update PRs skip this
+  # directory when it is part of the shared update, leaving its provider versions stale.
+  - package-ecosystem: opentofu
+    cooldown:
+      default-days: 21
+    directory: infrastructure/state
+    ignore:
+      - dependency-name: hashicorp/*
+    groups:
+      version-updates:
+        applies-to: version-updates
+        patterns:
+          - '*'
+    schedule:
+      day: thursday
+      interval: weekly
     target-branch: main

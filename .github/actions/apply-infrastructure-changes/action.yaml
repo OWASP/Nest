@@ -3,50 +3,38 @@ description: Run IaC plan and apply steps
 
 inputs:
   plugin-cache-dir:
-    description: Directory to store Terraform plugin cache
+    description: Directory to store OpenTofu plugin cache
     required: false
     default: /home/runner/.terraform.d/plugin-cache
   summary-title:
     description: Title used for the plan output summary
     required: false
-    default: Terraform Plan Output
+    default: OpenTofu Plan Output
   tfbackend-path:
-    description: Path to write Terraform backend config
+    description: Path to write OpenTofu backend config
     required: true
   tfbackend-content:
-    description: Content for Terraform backend config
+    description: Content for OpenTofu backend config
     required: true
   tfvars-path:
-    description: Path to write Terraform variables
+    description: Path to write OpenTofu variables
     required: true
   tfvars-content:
-    description: Content for Terraform variables
+    description: Content for OpenTofu variables
     required: true
   working-directory:
-    description: Terraform working directory
+    description: OpenTofu working directory
     required: true
 
 runs:
   using: composite
   steps:
-    - name: Install Terraform
-      uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e  # v4.0.1
-      with:
-        terraform_version: 1.14
-
-    - name: Create plugin cache directory
+    - name: Set up OpenTofu environment
+      uses: ./.github/actions/setup-opentofu-environment
       env:
         TF_PLUGIN_CACHE_DIR: ${{ inputs.plugin-cache-dir }}
-      run: mkdir -p "${TF_PLUGIN_CACHE_DIR}"
-      shell: bash
 
-    - name: Cache Terraform plugins
-      uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
-      with:
-        key: ${{ runner.os }}-${{ runner.arch }}-infrastructure-${{ hashFiles('infrastructure/**/.terraform.lock.hcl') }}
-        path: ${{ inputs.plugin-cache-dir }}
-
-    - name: Prepare Terraform backend
+    - name: Prepare OpenTofu backend
       env:
         TF_BACKEND_CONTENT: ${{ inputs.tfbackend-content }}
         TF_BACKEND_PATH: ${{ inputs.tfbackend-path }}
@@ -55,7 +43,7 @@ runs:
         printf '%s\n' "$TF_BACKEND_CONTENT" > "$TF_BACKEND_PATH"
       shell: bash
 
-    - name: Prepare Terraform variables
+    - name: Prepare OpenTofu variables
       env:
         TF_VARS_CONTENT: ${{ inputs.tfvars-content }}
         TF_VARS_PATH: ${{ inputs.tfvars-path }}
@@ -64,20 +52,20 @@ runs:
         printf '%s\n' "$TF_VARS_CONTENT" > "$TF_VARS_PATH"
       shell: bash
 
-    - name: Initialize Terraform
+    - name: Initialize OpenTofu
       env:
         TF_PLUGIN_CACHE_DIR: ${{ inputs.plugin-cache-dir }}
-      run: terraform init -backend-config=terraform.tfbackend
+      run: tofu init -backend-config=terraform.tfbackend
       shell: bash
       working-directory: ${{ inputs.working-directory }}
 
-    - name: Validate Terraform configuration
-      run: terraform validate
+    - name: Validate OpenTofu configuration
+      run: tofu validate
       shell: bash
       working-directory: ${{ inputs.working-directory }}
 
-    - name: Plan Terraform changes
-      run: terraform plan -out=tfplan
+    - name: Plan OpenTofu changes
+      run: tofu plan -out=tfplan
       shell: bash
       working-directory: ${{ inputs.working-directory }}
 
@@ -87,12 +75,12 @@ runs:
       run: |
         echo "## $SUMMARY_TITLE" >> $GITHUB_STEP_SUMMARY
         echo '```' >> $GITHUB_STEP_SUMMARY
-        terraform show -no-color tfplan >> $GITHUB_STEP_SUMMARY
+        tofu show -no-color tfplan >> $GITHUB_STEP_SUMMARY
         echo '```' >> $GITHUB_STEP_SUMMARY
       shell: bash
       working-directory: ${{ inputs.working-directory }}
 
-    - name: Apply Terraform changes
-      run: terraform apply -auto-approve tfplan
+    - name: Apply OpenTofu changes
+      run: tofu apply -auto-approve tfplan
       shell: bash
       working-directory: ${{ inputs.working-directory }}

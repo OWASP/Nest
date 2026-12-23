@@ -171,6 +171,138 @@ class TestModuleQuery:
         assert result is None
 
     @patch("apps.mentorship.api.internal.queries.module.Module.objects.filter")
+    def test_get_project_modules_success(
+        self,
+        mock_module_filter: MagicMock,
+        mock_info: MagicMock,
+        api_module_queries,
+    ) -> None:
+        """Test successful retrieval of published modules by project key."""
+        mock_program = MagicMock(spec=Program)
+        mock_program.status = Program.ProgramStatus.PUBLISHED
+
+        mock_module = MagicMock(spec=Module)
+        mock_module.program = mock_program
+
+        mock_chain = mock_module_filter.return_value.select_related.return_value
+        mock_chain.prefetch_related.return_value.order_by.return_value = [mock_module]
+
+        result = api_module_queries.get_project_modules(info=mock_info, project_key="project1")
+
+        assert result == [mock_module]
+        mock_module_filter.assert_called_once_with(project__key="project1")
+
+    @patch("apps.mentorship.api.internal.queries.module.Module.objects.filter")
+    def test_get_project_modules_empty(
+        self,
+        mock_module_filter: MagicMock,
+        mock_info: MagicMock,
+        api_module_queries,
+    ) -> None:
+        """Test retrieval of project modules returns empty list when none exist."""
+        mock_chain = mock_module_filter.return_value.select_related.return_value
+        mock_chain.prefetch_related.return_value.order_by.return_value = []
+
+        result = api_module_queries.get_project_modules(
+            info=mock_info, project_key="nonexistent_project"
+        )
+
+        assert result == []
+        mock_module_filter.assert_called_once_with(project__key="nonexistent_project")
+
+    @patch("apps.mentorship.api.internal.queries.module.Module.published_modules.filter")
+    def test_get_project_modules_hidden_for_draft_program(
+        self,
+        mock_published_module_filter: MagicMock,
+        mock_anonymous_info: MagicMock,
+        api_module_queries,
+    ) -> None:
+        """Test that anonymous callers query only published modules."""
+        mock_chain = mock_published_module_filter.return_value.select_related.return_value
+        mock_chain.prefetch_related.return_value.order_by.return_value = []
+
+        result = api_module_queries.get_project_modules(
+            info=mock_anonymous_info, project_key="project1"
+        )
+
+        assert result == []
+        mock_published_module_filter.assert_called_once_with(project__key="project1")
+
+    @patch("apps.mentorship.api.internal.queries.module.Module.objects.filter")
+    def test_get_project_modules_hidden_for_draft_program_unauthorized(
+        self,
+        mock_module_filter: MagicMock,
+        mock_info: MagicMock,
+        api_module_queries,
+    ) -> None:
+        """Test that draft program modules are hidden from unauthorized users."""
+        mock_program = MagicMock(spec=Program)
+        mock_program.status = Program.ProgramStatus.DRAFT
+        mock_program.user_has_access.return_value = False
+
+        mock_module = MagicMock(spec=Module)
+        mock_module.program = mock_program
+
+        mock_chain = mock_module_filter.return_value.select_related.return_value
+        mock_chain.prefetch_related.return_value.order_by.return_value = [mock_module]
+
+        result = api_module_queries.get_project_modules(info=mock_info, project_key="project1")
+
+        assert result == []
+        mock_program.user_has_access.assert_called_once_with(mock_info.context.request.user)
+
+    @patch("apps.mentorship.api.internal.queries.module.Module.objects.filter")
+    def test_get_project_modules_visible_for_draft_program_authorized(
+        self,
+        mock_module_filter: MagicMock,
+        mock_info: MagicMock,
+        api_module_queries,
+    ) -> None:
+        """Test that draft program modules are visible to authorized users."""
+        mock_program = MagicMock(spec=Program)
+        mock_program.status = Program.ProgramStatus.DRAFT
+        mock_program.user_has_access.return_value = True
+
+        mock_module = MagicMock(spec=Module)
+        mock_module.program = mock_program
+
+        mock_chain = mock_module_filter.return_value.select_related.return_value
+        mock_chain.prefetch_related.return_value.order_by.return_value = [mock_module]
+
+        result = api_module_queries.get_project_modules(info=mock_info, project_key="project1")
+
+        assert result == [mock_module]
+        mock_program.user_has_access.assert_called_once_with(mock_info.context.request.user)
+
+    @patch("apps.mentorship.api.internal.queries.module.Module.objects.filter")
+    def test_get_project_modules_draft_program_caches_access_check(
+        self,
+        mock_module_filter: MagicMock,
+        mock_info: MagicMock,
+        api_module_queries,
+    ) -> None:
+        """Test that access check is cached across multiple modules of the same draft program."""
+        mock_program = MagicMock(spec=Program)
+        mock_program.status = Program.ProgramStatus.DRAFT
+        mock_program.user_has_access.return_value = True
+
+        mock_module_1 = MagicMock(spec=Module)
+        mock_module_1.program = mock_program
+        mock_module_2 = MagicMock(spec=Module)
+        mock_module_2.program = mock_program
+
+        mock_chain = mock_module_filter.return_value.select_related.return_value
+        mock_chain.prefetch_related.return_value.order_by.return_value = [
+            mock_module_1,
+            mock_module_2,
+        ]
+
+        result = api_module_queries.get_project_modules(info=mock_info, project_key="project1")
+
+        assert result == [mock_module_1, mock_module_2]
+        mock_program.user_has_access.assert_called_once_with(mock_info.context.request.user)
+
+    @patch("apps.mentorship.api.internal.queries.module.Module.objects.filter")
     @patch("apps.mentorship.api.internal.queries.module.Program.objects.get")
     def test_management_program_modules_admin_sees_all(
         self,
@@ -305,18 +437,44 @@ class TestModuleQuery:
         assert result == mock_module
 
     @patch("apps.mentorship.api.internal.queries.module.Module.objects.select_related")
+    def test_management_module_enrolled_mentee_success(
+        self,
+        mock_module_select_related: MagicMock,
+        mock_info: MagicMock,
+        api_module_queries,
+    ) -> None:
+        """A mentee enrolled in the module receives it (read-only) with user_role set."""
+        mock_program = MagicMock(spec=Program)
+        mock_program.has_admin.return_value = False
+        mock_module = MagicMock(spec=Module)
+        mock_module.program = mock_program
+        mock_module.has_mentor.return_value = False
+        mock_module.has_mentee.return_value = True
+        mock_module_select_related.return_value.prefetch_related.return_value.get.return_value = (
+            mock_module
+        )
+
+        result = api_module_queries.get_management_module(
+            info=mock_info, module_key="module1", program_key="program1"
+        )
+
+        assert result == mock_module
+        assert result.user_role == "mentee"
+
+    @patch("apps.mentorship.api.internal.queries.module.Module.objects.select_related")
     def test_management_module_unassigned_mentor_forbidden(
         self,
         mock_module_select_related: MagicMock,
         mock_info: MagicMock,
         api_module_queries,
     ) -> None:
-        """A mentor not assigned to this module cannot load it, even with program access."""
+        """A user who is neither admin, mentor, nor mentee of this module is forbidden."""
         mock_program = MagicMock(spec=Program)
         mock_program.has_admin.return_value = False
         mock_module = MagicMock(spec=Module)
         mock_module.program = mock_program
         mock_module.has_mentor.return_value = False
+        mock_module.has_mentee.return_value = False
         mock_module_select_related.return_value.prefetch_related.return_value.get.return_value = (
             mock_module
         )

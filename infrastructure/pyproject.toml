@@ -1,0 +1,20 @@
+[build-system]
+build-backend = "poetry.core.masonry.api"
+requires = [ "poetry-core" ]
+
+[tool.poetry]
+name = "owasp-nest-infrastructure"
+version = "0.1.0"
+description = "OWASP Nest infrastructure tooling"
+license = "MIT"
+authors = [ "Arkadii Yakovets <arkadii.yakovets@owasp.org>" ]
+packages = [ { include = "scripts" } ]
+
+[tool.poetry.dependencies]
+python = "^3.13"
+
+[tool.poetry.group.test.dependencies]
+pytest = "9.2.0"
+
+[tool.pytest]
+ini_options.testpaths = [ "tests" ]

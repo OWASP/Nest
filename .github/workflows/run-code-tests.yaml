@@ -2,6 +2,9 @@ name: Code tests
 
 on:
   workflow_call:
+    secrets:
+      LOCALSTACK_AUTH_TOKEN:
+        required: false
 
 permissions: {}
 
@@ -12,7 +15,6 @@ jobs:
   run-backend-tests:
     name: Backend tests
     permissions:
-      actions: write
       contents: read
     uses: ./.github/workflows/run-backend-tests.yaml
 
@@ -35,7 +37,6 @@ jobs:
   run-frontend-tests:
     name: Frontend tests
     permissions:
-      actions: write
       contents: read
     uses: ./.github/workflows/run-frontend-tests.yaml
 
@@ -74,4 +75,36 @@ jobs:
     name: Infrastructure tests
     permissions:
       contents: read
+    secrets:
+      LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
     uses: ./.github/workflows/run-infrastructure-tests.yaml
+
+  run-docs-tests:
+    name: Documentation tests
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04-arm
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run documentation tests
+        run: make test-docs
+    timeout-minutes: 10
+
+  run-tools-tests:
+    name: Tools tests
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04-arm
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run tools tests
+        run: make test-tools
+    timeout-minutes: 10

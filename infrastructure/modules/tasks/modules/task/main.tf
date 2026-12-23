@@ -1,10 +1,10 @@
 terraform {
-  required_version = "~> 1.14.0"
+  required_version = "~> 1.13.0"
 
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "~> 6.36.0"
+      version = "~> 6.73.0"
     }
   }
 }
@@ -39,7 +39,7 @@ resource "aws_ecs_task_definition" "task" {
         }
       }
       name = "backend"
-      secrets = [for name, valueFrom in var.container_parameters_arns : {
+      secrets = [for name, valueFrom in var.container_secrets_refs : {
         name      = name
         valueFrom = valueFrom
       }]
@@ -84,9 +84,9 @@ resource "aws_cloudwatch_event_target" "task" {
     }
 
     network_configuration {
-      assign_public_ip = var.assign_public_ip
+      assign_public_ip = false
       security_groups  = var.security_group_ids
-      subnets          = var.subnet_ids
+      subnets          = var.private_subnet_ids
     }
   }
 }
