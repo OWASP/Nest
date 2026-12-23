@@ -64,7 +64,7 @@ services:
     ports:
       - 7700:7700
     volumes:
-      - meilisearch-data:/meili_data
+      - search-data:/meili_data
 
   db:
     container_name: nest-db
@@ -150,6 +150,6 @@ volumes:
   backend-venv:
   cache-data:
   db-data:
-  meilisearch-data:
+  search-data:
   frontend-next:
   frontend-node-modules:
