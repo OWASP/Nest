@@ -16,6 +16,8 @@ services:
         condition: service_healthy
       db:
         condition: service_healthy
+      meilisearch:
+        condition: service_healthy
     env_file: ../../backend/.env
     networks:
       - nest-network
@@ -51,6 +53,11 @@ services:
       '
     container_name: nest-meilisearch
     env_file: ../../backend/.env
+    healthcheck:
+      interval: 5s
+      retries: 5
+      test: [CMD-SHELL, wget -q -O /dev/null http://127.0.0.1:7700/health || exit 1]
+      timeout: 5s
     image: getmeili/meilisearch:v1.60.1@sha256:886ac790377daf1aa13a837c59591bd763c3d4917c22e098fa86d684dfdba9e3
     networks:
       - nest-network
