@@ -156,13 +156,19 @@ class UserMutations:
 
             nest_user = User.objects.filter(github_user=github_user).first()
             if nest_user is None:
-                nest_user, created = User.objects.get_or_create(
-                    defaults={
-                        "email": gh_user_email,
-                        "github_user": github_user,
-                    },
-                    username=gh_user.login,
-                )
+                try:
+                    nest_user, created = User.objects.get_or_create(
+                        defaults={
+                            "email": gh_user_email,
+                            "github_user": github_user,
+                        },
+                        username=gh_user.login,
+                    )
+                except IntegrityError:
+                    nest_user = User.objects.filter(github_user=github_user).first()
+                    if nest_user is None:
+                        raise
+                    created = False
                 if (
                     not created
                     and nest_user.github_user_id is not None
@@ -176,35 +182,42 @@ class UserMutations:
 
             if not created:
                 if nest_user.github_user_id is None:
-                    with transaction.atomic():
-                        linked = User.objects.filter(
-                            pk=nest_user.pk,
-                            github_user__isnull=True,
-                        ).update(github_user=github_user)
-                        if linked:
-                            nest_user.github_user = github_user
-                            nest_user.github_user_id = github_user.id
-                            UserMutations._sync_existing_user(
-                                nest_user, gh_user.login, gh_user_email
-                            )
-                        else:
-                            refreshed_user = User.objects.filter(pk=nest_user.pk).first()
-                            if (
-                                refreshed_user is not None
-                                and refreshed_user.github_user_id == github_user.id
-                            ):
-                                nest_user = refreshed_user
+                    try:
+                        with transaction.atomic():
+                            linked = User.objects.filter(
+                                pk=nest_user.pk,
+                                github_user__isnull=True,
+                            ).update(github_user=github_user)
+                            if linked:
+                                nest_user.github_user = github_user
+                                nest_user.github_user_id = github_user.id
                                 UserMutations._sync_existing_user(
                                     nest_user, gh_user.login, gh_user_email
                                 )
                             else:
-                                nest_user, created = UserMutations._create_fallback_user(
-                                    github_user, gh_user.login, gh_user_email
-                                )
-                                if not created:
+                                refreshed_user = User.objects.filter(pk=nest_user.pk).first()
+                                if (
+                                    refreshed_user is not None
+                                    and refreshed_user.github_user_id == github_user.id
+                                ):
+                                    nest_user = refreshed_user
                                     UserMutations._sync_existing_user(
                                         nest_user, gh_user.login, gh_user_email
                                     )
+                                else:
+                                    nest_user, created = UserMutations._create_fallback_user(
+                                        github_user, gh_user.login, gh_user_email
+                                    )
+                                    if not created:
+                                        UserMutations._sync_existing_user(
+                                            nest_user, gh_user.login, gh_user_email
+                                        )
+                    except IntegrityError:
+                        linked_user = User.objects.filter(github_user=github_user).first()
+                        if linked_user is None:
+                            raise
+                        nest_user = linked_user
+                        UserMutations._sync_existing_user(nest_user, gh_user.login, gh_user_email)
                 else:
                     UserMutations._sync_existing_user(nest_user, gh_user.login, gh_user_email)
 

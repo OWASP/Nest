@@ -100,7 +100,9 @@ class TestUserMutations:
         fallback_created_user=None,
         create_side_effect=None,
         filter_first_side_effect=None,
+        get_or_create_side_effect=None,
         unlinked_update_count: int = 1,
+        unlinked_update_side_effect=None,
     ):
         """Return the authentication result and test doubles for the supplied account state."""
         with (
@@ -132,8 +134,15 @@ class TestUserMutations:
             mock_user_objects.filter.return_value.exclude.return_value.exists.return_value = (
                 username_exists
             )
-            mock_user_objects.filter.return_value.update.return_value = unlinked_update_count
-            if get_or_create_return is not None:
+            if unlinked_update_side_effect is not None:
+                mock_user_objects.filter.return_value.update.side_effect = (
+                    unlinked_update_side_effect
+                )
+            else:
+                mock_user_objects.filter.return_value.update.return_value = unlinked_update_count
+            if get_or_create_side_effect is not None:
+                mock_user_objects.get_or_create.side_effect = get_or_create_side_effect
+            elif get_or_create_return is not None:
                 mock_user_objects.get_or_create.return_value = get_or_create_return
             if create_side_effect is not None:
                 mock_user_objects.create.side_effect = create_side_effect
@@ -317,6 +326,57 @@ class TestUserMutations:
         )
         unlinked_user.save.assert_not_called()
         assert mock_login.call_args.args[1] is fallback_user
+
+    def test_github_auth_get_or_create_integrity_error_recovers_linked_user(self, user_mutations):
+        """Test IntegrityError on initial get_or_create recovers concurrently linked user."""
+        concurrent_user = MagicMock(
+            pk=9,
+            username="new-handle",
+            email="user@example.com",
+            github_user_id=42,
+        )
+        result, _, _, mock_login = self._run_github_auth(
+            user_mutations,
+            login="new-handle",
+            email="user@example.com",
+            get_or_create_side_effect=IntegrityError("duplicate github_user"),
+            filter_first_side_effect=[None, concurrent_user],
+        )
+        assert result.ok
+        assert result.user is concurrent_user
+        concurrent_user.save.assert_not_called()
+        mock_login.assert_called_once()
+
+    def test_github_auth_unlinked_update_integrity_error_recovers_linked_user(
+        self, user_mutations
+    ):
+        """Test IntegrityError on conditional link update recovers linked account."""
+        unlinked_user = MagicMock(
+            pk=5,
+            username="legacy-user",
+            email="legacy@example.com",
+            github_user=None,
+            github_user_id=None,
+        )
+        concurrent_user = MagicMock(
+            pk=10,
+            username="new-handle",
+            email="user@example.com",
+            github_user_id=42,
+        )
+        result, _, _, mock_login = self._run_github_auth(
+            user_mutations,
+            login="new-handle",
+            email="user@example.com",
+            get_or_create_return=(unlinked_user, False),
+            filter_first_side_effect=[None, concurrent_user],
+            unlinked_update_side_effect=IntegrityError("duplicate github_user"),
+        )
+        assert result.ok
+        assert result.user is concurrent_user
+        unlinked_user.save.assert_not_called()
+        concurrent_user.save.assert_not_called()
+        assert mock_login.call_args.args[1] is concurrent_user
 
     def test_github_auth_fallback_mismatched_github_user_creates_fallback(self, user_mutations):
         """Test fallback match linked to another GitHub user creates a fallback account."""
