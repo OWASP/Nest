@@ -286,6 +286,10 @@ class MeilisearchSearchBackend(SearchBackend):
         except MeilisearchError as error:
             message = f"Meilisearch request failed: {error.message}"
             raise SearchBackendError(message) from error
+        except ValueError as error:
+            # A 2xx answer that is not JSON cannot be decoded by the client.
+            message = f"Meilisearch returned a non-JSON body for GET /tasks/{task_uid}."
+            raise SearchBackendError(message) from error
 
         if task.status in {"failed", "canceled"}:
             message = f"Meilisearch task {task_uid} ended {task.status}: {task.error}"

@@ -310,6 +310,9 @@ class TestIndexProjects:
             "test_projects",
             chapter_index.PROJECT_INDEX_SETTINGS,
         )
+        assert backend.update_synonyms.call_args.args == ("test_projects", {})
+        assert backend.add_documents.call_args.args[0] == "test_projects"
+        assert backend.wait_for_task.call_count == 3
 
 
 class TestSortedIndexes:

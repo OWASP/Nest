@@ -495,12 +495,12 @@ class TestIndexOperations:
 
     def test_get_document_keys_reads_the_primary_key(self, backend, index):
         index.get_documents.return_value = DocumentsResults(
-            {"results": [{"id": "1"}, {"id": "2"}], "offset": 0, "limit": 2, "total": 2},
+            {"results": [{"id": "1"}, {"id": "2"}], "offset": 0, "limit": 3, "total": 2},
         )
 
-        keys = backend.get_document_keys("test_chapters", 2)
+        keys = backend.get_document_keys("test_chapters", 3)
 
-        index.get_documents.assert_called_once_with({"fields": ["id"], "limit": 2, "offset": 0})
+        index.get_documents.assert_called_once_with({"fields": ["id"], "limit": 3, "offset": 0})
         assert keys == {"1", "2"}
 
     def test_get_document_keys_pages_until_the_last_batch(self, backend, index):
@@ -579,4 +579,10 @@ class TestWaitForTask:
         client.wait_for_task.side_effect = api_error(500)
 
         with pytest.raises(SearchBackendError):
+            backend.wait_for_task(7)
+
+    def test_raises_a_backend_error_when_the_task_answer_is_not_json(self, backend, client):
+        client.wait_for_task.side_effect = ValueError("Expecting value")
+
+        with pytest.raises(SearchBackendError, match="non-JSON body"):
             backend.wait_for_task(7)
