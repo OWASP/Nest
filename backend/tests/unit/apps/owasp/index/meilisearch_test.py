@@ -4,7 +4,7 @@ import pytest
 from django.core.cache import cache
 
 from apps.common.search.backends.base import SearchBackendError
-from apps.common.search.translation import SORTABLE_FIELDS
+from apps.common.search.translation import SORTABLE_FIELDS, SORT_ORDERS
 from apps.owasp.index import meilisearch as chapter_index
 
 
@@ -305,14 +305,22 @@ class TestIndexProjects:
 
 class TestSortedIndexes:
     def test_chapters_have_one_sorted_index_per_sort_option(self):
-        assert set(SORTABLE_FIELDS["chapters"]) <= {
-            replica.rsplit("_", 1)[0] for replica in chapter_index.CHAPTER_SORT_REPLICAS
+        expected = {
+            f"{field}_{order}"
+            for field in SORTABLE_FIELDS["chapters"]
+            for order in SORT_ORDERS
         }
 
+        assert set(chapter_index.CHAPTER_SORT_REPLICAS) == expected
+
     def test_projects_have_one_sorted_index_per_sort_option(self):
-        assert set(SORTABLE_FIELDS["projects"]) <= {
-            replica.rsplit("_", 1)[0] for replica in chapter_index.PROJECT_SORT_REPLICAS
+        expected = {
+            f"{field}_{order}"
+            for field in SORTABLE_FIELDS["projects"]
+            for order in SORT_ORDERS
         }
+
+        assert set(chapter_index.PROJECT_SORT_REPLICAS) == expected
 
     def test_sorted_index_names_match_the_frontend(self):
         assert chapter_index.sorted_index_name("chapters", "created_at_desc") == (
