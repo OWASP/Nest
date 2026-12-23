@@ -65,6 +65,10 @@ class Command(BaseCommand):
                         logger.exception("Unexpected error fetching repository %s", repository_url)
                     continue
 
+                project.invalid_urls = [
+                    url for url in project.invalid_urls or [] if url != repository_url
+                ]
+
                 try:
                     organization, repository = sync_repository(gh_repository)
                     if organization is not None:

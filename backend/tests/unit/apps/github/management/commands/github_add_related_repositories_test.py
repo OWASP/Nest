@@ -63,6 +63,10 @@ class TestGithubAddRelatedRepositories:
         mock_repository = mock.Mock()
         mock_sync_repository.return_value = (mock_organization, mock_repository)
 
+        mock_project.invalid_urls = [
+            "https://github.com/OWASP/old-repo",
+            "https://github.com/OWASP/test-repo",
+        ]
         mock_projects_list = [mock_project] * projects
 
         mock_active_projects = mock.MagicMock()
@@ -89,6 +93,7 @@ class TestGithubAddRelatedRepositories:
 
             assert mock_organization.save.called
             assert mock_project.repositories.add.called
+            assert mock_project.invalid_urls == ["https://github.com/OWASP/old-repo"]
 
             assert mock_sync_repository.call_count == projects - offset
 
