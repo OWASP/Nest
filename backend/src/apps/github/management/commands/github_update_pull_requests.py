@@ -115,14 +115,16 @@ class Command(BaseCommand):
                 else (previously_linked_ids & desired_issue_ids) | new_ids
             )
 
-            aggregate_issue_ids = manual_issue_ids | tracked_issue_ids
-            obsolete_ids = existing_ids - aggregate_issue_ids
+            obsolete_ids = previously_linked_ids - tracked_issue_ids - manual_issue_ids
 
             if previously_linked_ids != tracked_issue_ids:
                 pr.closing_keyword_issues.set(tracked_issue_ids)
 
-            if existing_ids != aggregate_issue_ids:
-                pr.related_issues.set(aggregate_issue_ids)
+            if new_ids:
+                pr.related_issues.add(*new_ids)
+
+            if obsolete_ids:
+                pr.related_issues.remove(*obsolete_ids)
 
             if new_ids or obsolete_ids:
                 updated_prs.append(pr)

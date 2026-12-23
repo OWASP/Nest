@@ -62,7 +62,7 @@ class TestMigrateIssueRelationships:
         ]
 
         pr.closing_keyword_issues.set.assert_called_once_with({10, 20})
-        pr.manually_related_issues.set.assert_called_once_with({30})
+        pr.manually_related_issues.set.assert_called_once_with({10, 20, 30})
 
         pr.related_issues.set.assert_not_called()
         pr.related_issues.add.assert_not_called()

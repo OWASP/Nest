@@ -73,7 +73,8 @@ class TestGithubUpdatePullRequests:
             repository=target_repo,
             number__in={123},
         )
-        pr.related_issues.set.assert_called_once_with({20})
+        pr.related_issues.add.assert_called_once_with(20)
+        pr.related_issues.remove.assert_not_called()
 
     def test_handle_links_issues(self, mocker):
         repository = mocker.Mock(name="Repository", id=1)
@@ -91,7 +92,7 @@ class TestGithubUpdatePullRequests:
             repository=repository,
             number__in={123},
         )
-        pr.related_issues.set.assert_called_once_with({10})
+        pr.related_issues.add.assert_called_once_with(10)
         pr.closing_keyword_issues.set.assert_called_once_with({10})
 
     def test_handle_no_repo_skipped(self, mocker):
@@ -144,7 +145,8 @@ class TestGithubUpdatePullRequests:
             manual_issue_ids=[10, 20],
         )
 
-        pr.closing_keyword_issues.set.assert_called_once_with(set())
+        pr.related_issues.remove.assert_not_called()
+        pr.related_issues.add.assert_not_called()
         pr.related_issues.set.assert_not_called()
 
     def test_handle_removes_stale_closing_keyword_issue(self, mocker):
@@ -158,7 +160,8 @@ class TestGithubUpdatePullRequests:
             previously_linked_ids=[10],
         )
 
-        pr.related_issues.set.assert_called_once_with(set())
+        pr.related_issues.remove.assert_called_once_with(10)
+        pr.related_issues.add.assert_not_called()
         pr.closing_keyword_issues.set.assert_called_once_with(set())
 
     @pytest.mark.parametrize(
@@ -191,6 +194,7 @@ class TestGithubUpdatePullRequests:
         else:
             issue_queryset.filter.assert_not_called()
 
+        pr.related_issues.set.assert_not_called()
         pr.related_issues.remove.assert_not_called()
         pr.related_issues.add.assert_not_called()
         pr.closing_keyword_issues.set.assert_not_called()
@@ -223,7 +227,7 @@ class TestGithubUpdatePullRequests:
             number__in={123},
         )
         pr.related_issues.set.assert_not_called()
-        valid_pr.related_issues.set.assert_called_once_with({10})
+        valid_pr.related_issues.add.assert_called_once_with(10)
 
     def test_handle_links_local_and_cross_repository_issues(self, mocker):
         source_repo = mocker.Mock(name="SourceRepository", id=1)
@@ -245,7 +249,8 @@ class TestGithubUpdatePullRequests:
             mocker.call(repository=target_repo, number__in={123}),
         ]
 
-        pr.related_issues.set.assert_called_once_with({10, 20})
+        assert pr.related_issues.add.call_count == 1
+        assert set(pr.related_issues.add.call_args.args) == {10, 20}
 
     def test_handle_skips_issue_from_unknown_repository(self, mocker):
         repository = mocker.Mock(name="Repository", id=1)
@@ -327,6 +332,7 @@ class TestGithubUpdatePullRequests:
             issues=[issue],
             existing_ids=[10],
             previously_linked_ids=[],
+            manual_issue_ids=[10],
         )
 
         pr.related_issues.add.assert_not_called()
@@ -348,7 +354,7 @@ class TestGithubUpdatePullRequests:
             issues=[issue],
         )
 
-        pr.related_issues.set.assert_called_once_with({30})
+        pr.related_issues.add.assert_called_once_with(30)
 
     def test_pattern_rejects_issue_number_followed_by_letters(self):
         match = Command.pattern.search("Fixes OWASP/repo#12x")

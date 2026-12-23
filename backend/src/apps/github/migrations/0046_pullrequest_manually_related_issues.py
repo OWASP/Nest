@@ -16,11 +16,11 @@ MAX_ISSUE_NUMBER_DIGITS = 19
 
 
 def migrate_issue_relationships(apps, schema_editor):
-    """Backfill issue relationships using existing PR closing-keyword references.
+    """Backfill manual and closing-keyword issue relationships.
 
-    Existing data does not record whether an association was manual or automatic.
-    Therefore, existing associations matching closing keywords are classified as
-    automatic; all remaining associations are preserved as manual.
+    Historical data does not record association provenance, so all existing
+    relationships are preserved as manual. Closing-keyword matches are also
+    recorded separately for future automatic relationship updates.
     """
     PullRequest = apps.get_model("github", "PullRequest")
     Repository = apps.get_model("github", "Repository")
@@ -28,11 +28,11 @@ def migrate_issue_relationships(apps, schema_editor):
 
     database = schema_editor.connection.alias
 
+    repositories = {}
+
     for pr in PullRequest.objects.using(database).select_related("repository").iterator():
         existing_issue_ids = set(pr.related_issues.using(database).values_list("id", flat=True))
-
         issue_numbers_by_repository = {}
-        repositories = {}
 
         for match in CLOSING_KEYWORD_PATTERN.finditer(pr.body or ""):
             number_text = match.group("number")
@@ -79,7 +79,7 @@ def migrate_issue_relationships(apps, schema_editor):
 
             keyword_issue_ids.update(issues.values_list("id", flat=True))
 
-        manual_issue_ids = existing_issue_ids - keyword_issue_ids
+        manual_issue_ids = existing_issue_ids
 
         pr.closing_keyword_issues.set(keyword_issue_ids)
         pr.manually_related_issues.set(manual_issue_ids)
