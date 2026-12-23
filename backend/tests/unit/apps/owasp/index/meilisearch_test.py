@@ -5,8 +5,20 @@ import pytest
 from django.core.cache import cache
 
 from apps.common.search.backends.base import SearchBackendError
-from apps.common.search.translation import SORTABLE_FIELDS, SORT_ORDERS
+from apps.common.search.translation import SORT_ORDERS, SORTABLE_FIELDS
 from apps.owasp.index import meilisearch as chapter_index
+
+
+def build_backend(index_uid="test_chapters"):
+    """Return a backend mock whose writes answer with a task."""
+    backend = Mock()
+    backend.index_uid.return_value = index_uid
+    backend.update_settings.return_value = Mock(task_uid=1)
+    backend.update_synonyms.return_value = Mock(task_uid=2)
+    backend.get_document_keys.return_value = set()
+    backend.add_documents.return_value = Mock(task_uid=3)
+    backend.delete_documents.return_value = Mock(task_uid=4)
+    return backend
 
 
 def build_chapter(**kwargs):
@@ -88,9 +100,7 @@ class TestGetSynonyms:
 
 class TestIndexChapters:
     def test_sends_settings_synonyms_and_documents(self):
-        backend = Mock()
-        backend.index_uid.return_value = "test_chapters"
-        backend.request.return_value = {"taskUid": 1}
+        backend = build_backend()
 
         with (
             patch.object(
@@ -104,19 +114,21 @@ class TestIndexChapters:
             count = chapter_index.index_chapters(backend=backend)
 
         assert count == 1
-        assert [call.args[:2] for call in backend.request.call_args_list] == [
-            ("PATCH", "/indexes/test_chapters/settings"),
-            ("PUT", "/indexes/test_chapters/settings/synonyms"),
-            ("POST", "/indexes/test_chapters/documents/fetch"),
-            ("POST", f"/indexes/test_chapters/documents?primaryKey={chapter_index.PRIMARY_KEY}"),
-        ]
-        assert backend.request.call_args_list[0].args[2] == chapter_index.CHAPTER_INDEX_SETTINGS
+        assert backend.update_settings.call_args.args == (
+            "test_chapters",
+            chapter_index.CHAPTER_INDEX_SETTINGS,
+        )
+        assert backend.update_synonyms.call_args.args == ("test_chapters", {})
+        assert backend.add_documents.call_args.args[0] == "test_chapters"
         assert backend.wait_for_task.call_count == 3
 
     def test_pushes_synonyms_when_the_index_has_them(self):
         backend = Mock()
         backend.index_uid.return_value = "test_chapters"
-        backend.request.return_value = {"taskUid": 1}
+        backend.update_settings.return_value = Mock(task_uid=1)
+        backend.update_synonyms.return_value = Mock(task_uid=2)
+        backend.get_document_keys.return_value = set()
+        backend.add_documents.return_value = Mock(task_uid=3)
 
         with (
             patch.object(chapter_index, "get_chapter_documents", return_value=[]),
@@ -125,16 +137,15 @@ class TestIndexChapters:
         ):
             chapter_index.index_chapters(backend=backend)
 
-        assert backend.request.call_args_list[1].args == (
-            "PUT",
-            "/indexes/test_chapters/settings/synonyms",
-            {"a": ["b"]},
-        )
+        assert backend.update_synonyms.call_args.args == ("test_chapters", {"a": ["b"]})
 
     def test_clears_synonyms_when_the_index_has_none(self):
         backend = Mock()
         backend.index_uid.return_value = "test_chapters"
-        backend.request.return_value = {"taskUid": 1}
+        backend.update_settings.return_value = Mock(task_uid=1)
+        backend.update_synonyms.return_value = Mock(task_uid=2)
+        backend.get_document_keys.return_value = set()
+        backend.add_documents.return_value = Mock(task_uid=3)
 
         with (
             patch.object(chapter_index, "get_chapter_documents", return_value=[]),
@@ -143,22 +154,11 @@ class TestIndexChapters:
         ):
             chapter_index.index_chapters(backend=backend)
 
-        assert backend.request.call_args_list[1].args == (
-            "PUT",
-            "/indexes/test_chapters/settings/synonyms",
-            {},
-        )
+        assert backend.update_synonyms.call_args.args == ("test_chapters", {})
 
     def test_deletes_the_documents_that_left_the_index(self):
-        backend = Mock()
-        backend.index_uid.return_value = "test_chapters"
-        backend.request.return_value = {
-            "taskUid": 1,
-            "results": [
-                {chapter_index.PRIMARY_KEY: "1"},
-                {chapter_index.PRIMARY_KEY: "2"},
-            ],
-        }
+        backend = build_backend()
+        backend.get_document_keys.return_value = {"1", "2"}
 
         with (
             patch.object(
@@ -171,16 +171,15 @@ class TestIndexChapters:
         ):
             chapter_index.index_chapters(backend=backend)
 
-        assert backend.request.call_args_list[-1].args == (
-            "POST",
-            "/indexes/test_chapters/documents/delete-batch",
-            ["2"],
-        )
+        assert backend.delete_documents.call_args.args == ("test_chapters", ["2"])
 
     def test_does_not_release_a_lock_another_run_took_over(self):
         backend = Mock()
         backend.index_uid.return_value = "test_chapters"
-        backend.request.return_value = {"taskUid": 1}
+        backend.update_settings.return_value = Mock(task_uid=1)
+        backend.update_synonyms.return_value = Mock(task_uid=2)
+        backend.get_document_keys.return_value = set()
+        backend.add_documents.return_value = Mock(task_uid=3)
 
         try:
             with (
@@ -206,7 +205,7 @@ class TestIndexChapters:
         finally:
             cache.delete("meilisearch-reindex-lock:chapters")
 
-        backend.request.assert_not_called()
+        backend.update_settings.assert_not_called()
 
     def test_renews_the_lock_while_the_reindex_runs(self, monkeypatch):
         monkeypatch.setattr(chapter_index, "REINDEX_LOCK_RENEW_IN_SECONDS", 0.01)
@@ -293,9 +292,7 @@ class TestGetProjectDocuments:
 
 class TestIndexProjects:
     def test_sends_settings_synonyms_and_documents(self):
-        backend = Mock()
-        backend.index_uid.return_value = "test_projects"
-        backend.request.return_value = {"taskUid": 1}
+        backend = build_backend("test_projects")
 
         with (
             patch.object(
@@ -309,13 +306,10 @@ class TestIndexProjects:
             count = chapter_index.index_projects(backend=backend)
 
         assert count == 1
-        assert [call.args[:2] for call in backend.request.call_args_list] == [
-            ("PATCH", "/indexes/test_projects/settings"),
-            ("PUT", "/indexes/test_projects/settings/synonyms"),
-            ("POST", "/indexes/test_projects/documents/fetch"),
-            ("POST", f"/indexes/test_projects/documents?primaryKey={chapter_index.PRIMARY_KEY}"),
-        ]
-        assert backend.request.call_args_list[0].args[2] == chapter_index.PROJECT_INDEX_SETTINGS
+        assert backend.update_settings.call_args.args == (
+            "test_projects",
+            chapter_index.PROJECT_INDEX_SETTINGS,
+        )
 
 
 class TestSortedIndexes:
@@ -353,7 +347,10 @@ class TestSortedIndexes:
     def test_index_chapters_writes_every_sorted_index(self):
         backend = Mock()
         backend.index_uid.side_effect = lambda name: f"test_{name}"
-        backend.request.return_value = {"taskUid": 1}
+        backend.update_settings.return_value = Mock(task_uid=1)
+        backend.update_synonyms.return_value = Mock(task_uid=2)
+        backend.get_document_keys.return_value = set()
+        backend.add_documents.return_value = Mock(task_uid=3)
 
         with (
             patch.object(
@@ -365,16 +362,19 @@ class TestSortedIndexes:
         ):
             chapter_index.index_chapters(backend=backend)
 
-        written = {call.args[1].split("/")[2] for call in backend.request.call_args_list}
+        written = {call.args[0] for call in backend.update_settings.call_args_list}
         for replica in chapter_index.CHAPTER_SORT_REPLICAS:
             assert f"test_chapters_{replica}" in written
 
     def test_sorted_indexes_take_the_base_synonyms(self):
         backend = Mock()
         backend.index_uid.side_effect = lambda name: f"test_{name}"
-        backend.request.return_value = {"taskUid": 1}
+        backend.update_settings.return_value = Mock(task_uid=1)
+        backend.update_synonyms.return_value = Mock(task_uid=2)
+        backend.get_document_keys.return_value = set()
+        backend.add_documents.return_value = Mock(task_uid=3)
         synonyms = {"js": ["javascript"]}
-        base_put = f"/indexes/test_{chapter_index.PROJECT_INDEX_NAME}/settings/synonyms"
+        base_put = f"test_{chapter_index.PROJECT_INDEX_NAME}"
 
         with (
             patch.object(chapter_index, "get_project_documents", return_value=[]),
@@ -387,11 +387,7 @@ class TestSortedIndexes:
             chapter_index.PROJECT_INDEX_NAME
         }
 
-        puts = {
-            call.args[1]: call.args[2]
-            for call in backend.request.call_args_list
-            if call.args[1].endswith("/settings/synonyms")
-        }
+        puts = {call.args[0]: call.args[1] for call in backend.update_synonyms.call_args_list}
         assert puts[base_put] == synonyms
         sorted_puts = {path: body for path, body in puts.items() if path != base_put}
         assert len(sorted_puts) == len(chapter_index.PROJECT_SORT_REPLICAS)

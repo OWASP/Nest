@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import logging
-import time
+from functools import partial
 from http import HTTPStatus
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import requests
+import meilisearch
 from django.conf import settings
+from meilisearch.errors import (
+    MeilisearchApiError,
+    MeilisearchCommunicationError,
+    MeilisearchError,
+    MeilisearchTimeoutError,
+)
 
 from apps.common.search.backends.base import (
     SearchBackend,
@@ -23,6 +29,12 @@ from apps.common.search.translation import (
 )
 from apps.core.utils.index import deep_camelize, get_params_for_index
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from meilisearch.index import Index
+    from meilisearch.models.task import Task, TaskInfo
+
 DEFAULT_TIMEOUT_IN_SECONDS = 10
 DEFAULT_TASK_TIMEOUT_IN_SECONDS = 60
 TASK_POLL_INTERVAL_IN_SECONDS = 0.5
@@ -34,7 +46,7 @@ logger = logging.getLogger(__name__)
 
 
 class MeilisearchSearchBackend(SearchBackend):
-    """Meilisearch backend, talking to the HTTP API directly."""
+    """Meilisearch backend, talking to Meilisearch through its official client."""
 
     name = "meilisearch"
 
@@ -58,11 +70,65 @@ class MeilisearchSearchBackend(SearchBackend):
         self.url = configured_url.rstrip("/")
         self.api_key = str(configured_key)
         self.timeout = timeout
+        self.client = meilisearch.Client(self.url, self.api_key or None, timeout=timeout)
 
-    @property
-    def headers(self) -> dict[str, str]:
-        """Return the request headers."""
-        return {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
+    def index(self, index_uid: str) -> Index:
+        """Return the client handle for an index.
+
+        Args:
+            index_uid (str): The Meilisearch index name.
+
+        Returns:
+            Index: The client handle for that index.
+
+        """
+        return self.client.index(index_uid)
+
+    def call(self, operation: str, request: Callable[[], Any]) -> Any:
+        """Run a client call, translating its errors into backend errors.
+
+        Args:
+            operation (str): What the call does, for the error messages.
+            request (Callable): The client call to run.
+
+        Returns:
+            Any: Whatever the client call returned.
+
+        Raises:
+            SearchBackendError: If the backend is not configured or the call fails.
+            SearchBackendRequestError: If Meilisearch rejects the request itself.
+
+        """
+        if not self.url:
+            message = "MEILISEARCH_URL is not set."
+            raise SearchBackendError(message)
+
+        try:
+            return request()
+        except MeilisearchApiError as error:
+            message = f"Meilisearch returned {error.status_code} for {operation}."
+
+            if error.status_code < HTTPStatus.INTERNAL_SERVER_ERROR:
+                # A rejected request, such as a filter on a field that is not filterable
+                # or an index that does not exist yet, is the caller's problem. It keeps
+                # the engine's status code so the view can answer 4xx instead of 500.
+                raise SearchBackendRequestError(
+                    message,
+                    status_code=error.status_code,
+                    code=error.code,
+                ) from error
+
+            raise SearchBackendError(message) from error
+        except MeilisearchTimeoutError as error:
+            message = f"Meilisearch request timed out for {operation}: {error.message}"
+            raise SearchBackendError(message) from error
+        except (MeilisearchCommunicationError, MeilisearchError) as error:
+            message = f"Meilisearch request failed: {error.message}"
+            raise SearchBackendError(message) from error
+        except ValueError as error:
+            # A 2xx answer that is not JSON cannot be decoded by the client.
+            message = f"Meilisearch returned a non-JSON body for {operation}."
+            raise SearchBackendError(message) from error
 
     def index_uid(self, index_name: str) -> str:
         """Return the Meilisearch index name for a request.
@@ -83,73 +149,111 @@ class MeilisearchSearchBackend(SearchBackend):
         """
         return f"{settings.ENVIRONMENT.lower()}_{index_name}"
 
-    def request(self, method: str, path: str, payload: dict | list | None = None) -> Any:
-        """Send a request to Meilisearch.
+    def update_settings(self, index_uid: str, settings_body: dict[str, Any]) -> TaskInfo:
+        """Apply index settings.
 
         Args:
-            method (str): The HTTP method.
-            path (str): The path, starting with a slash.
-            payload (dict, optional): The JSON body.
+            index_uid (str): The Meilisearch index name.
+            settings_body (dict): The settings to apply.
 
         Returns:
-            Any: The decoded JSON response.
-
-        Raises:
-            SearchBackendError: If the backend is not configured or the call fails.
-            SearchBackendRequestError: If Meilisearch rejects the request itself.
+            TaskInfo: The task Meilisearch enqueued for the settings update.
 
         """
-        if not self.url:
-            message = "MEILISEARCH_URL is not set."
-            raise SearchBackendError(message)
+        return self.call(
+            f"PATCH /indexes/{index_uid}/settings",
+            lambda: self.index(index_uid).update_settings(settings_body),
+        )
 
-        try:
-            response = requests.request(
-                method,
-                f"{self.url}{path}",
-                json=payload,
-                headers=self.headers,
-                timeout=self.timeout,
+    def update_synonyms(self, index_uid: str, synonyms: dict[str, list[str]]) -> TaskInfo:
+        """Replace the synonyms of an index.
+
+        Args:
+            index_uid (str): The Meilisearch index name.
+            synonyms (dict): The synonyms to send, empty to clear them.
+
+        Returns:
+            TaskInfo: The task Meilisearch enqueued for the synonyms update.
+
+        """
+        return self.call(
+            f"PUT /indexes/{index_uid}/settings/synonyms",
+            lambda: self.index(index_uid).update_synonyms(synonyms),
+        )
+
+    def get_document_keys(self, index_uid: str, batch_size: int) -> set[str]:
+        """Return the primary keys of the documents already in an index.
+
+        Args:
+            index_uid (str): The Meilisearch index name.
+            batch_size (int): How many documents to read per request.
+
+        Returns:
+            set: The document keys currently in the index.
+
+        """
+        keys: set[str] = set()
+        offset = 0
+
+        while True:
+            page = self.call(
+                f"POST /indexes/{index_uid}/documents/fetch",
+                partial(
+                    self.index(index_uid).get_documents,
+                    {"fields": [PRIMARY_KEY], "limit": batch_size, "offset": offset},
+                ),
             )
-        except requests.RequestException as error:
-            message = f"Meilisearch request failed: {error}"
-            raise SearchBackendError(message) from error
+            documents = [dict(document) for document in page.results]
+            keys.update(
+                str(document[PRIMARY_KEY]) for document in documents if PRIMARY_KEY in document
+            )
 
-        if response.status_code >= HTTPStatus.BAD_REQUEST:
-            message = f"Meilisearch returned {response.status_code} for {method} {path}."
+            if len(documents) < batch_size:
+                return keys
 
-            if response.status_code < HTTPStatus.INTERNAL_SERVER_ERROR:
-                # A rejected request, such as a filter on a field that is not filterable
-                # or an index that does not exist yet, is the caller's problem. It keeps
-                # the engine's status code so the view can answer 4xx instead of 500.
-                try:
-                    body = response.json()
-                except ValueError:
-                    body = {}
+            offset += batch_size
 
-                raise SearchBackendRequestError(
-                    message,
-                    status_code=response.status_code,
-                    code=body.get("code") if isinstance(body, dict) else None,
-                )
+    def add_documents(self, index_uid: str, documents: list[dict]) -> TaskInfo:
+        """Send a batch of documents to an index.
 
-            raise SearchBackendError(message)
+        Args:
+            index_uid (str): The Meilisearch index name.
+            documents (list): The documents to index.
 
-        try:
-            return response.json()
-        except ValueError as error:
-            message = f"Meilisearch returned a non-JSON body for {method} {path}."
-            raise SearchBackendError(message) from error
+        Returns:
+            TaskInfo: The task Meilisearch enqueued for the upload.
+
+        """
+        return self.call(
+            f"POST /indexes/{index_uid}/documents",
+            lambda: self.index(index_uid).add_documents(documents, primary_key=PRIMARY_KEY),
+        )
+
+    def delete_documents(self, index_uid: str, keys: list[str]) -> TaskInfo:
+        """Delete documents from an index by their primary keys.
+
+        Args:
+            index_uid (str): The Meilisearch index name.
+            keys (list): The primary keys to delete.
+
+        Returns:
+            TaskInfo: The task Meilisearch enqueued for the deletion.
+
+        """
+        return self.call(
+            f"POST /indexes/{index_uid}/documents/delete-batch",
+            lambda: self.index(index_uid).delete_documents(keys),
+        )
 
     def wait_for_task(
         self,
         task_uid: int,
         timeout: int = DEFAULT_TASK_TIMEOUT_IN_SECONDS,
-    ) -> dict[str, Any]:
+    ) -> Task:
         """Wait until an asynchronous Meilisearch task finishes.
 
         Settings and document updates are tasks, so without this a reindex reports
-        success before anything is searchable.
+        success before anything is searchable. The waiting is the client's own.
 
         Args:
             task_uid (int): The task uid returned by the write request.
@@ -157,30 +261,37 @@ class MeilisearchSearchBackend(SearchBackend):
                 seconds.
 
         Returns:
-            dict: The finished task.
+            Task: The finished task.
 
         Raises:
             SearchBackendError: If the task fails, is canceled, or times out.
 
         """
-        deadline = time.monotonic() + timeout
+        if not self.url:
+            message = "MEILISEARCH_URL is not set."
+            raise SearchBackendError(message)
 
-        while True:
-            # Checked before every poll so the wait cannot run past the deadline.
-            if time.monotonic() >= deadline:
-                message = f"Meilisearch task {task_uid} did not finish within {timeout}s."
-                raise SearchBackendError(message)
+        try:
+            task = self.client.wait_for_task(
+                task_uid,
+                timeout_in_ms=timeout * 1000,
+                interval_in_ms=int(TASK_POLL_INTERVAL_IN_SECONDS * 1000),
+            )
+        except MeilisearchTimeoutError as error:
+            message = f"Meilisearch task {task_uid} did not finish within {timeout}s."
+            raise SearchBackendError(message) from error
+        except MeilisearchApiError as error:
+            message = f"Meilisearch returned {error.status_code} for GET /tasks/{task_uid}."
+            raise SearchBackendError(message) from error
+        except MeilisearchError as error:
+            message = f"Meilisearch request failed: {error.message}"
+            raise SearchBackendError(message) from error
 
-            task = self.request("GET", f"/tasks/{task_uid}")
-            status = task.get("status")
+        if task.status in {"failed", "canceled"}:
+            message = f"Meilisearch task {task_uid} ended {task.status}: {task.error}"
+            raise SearchBackendError(message)
 
-            if status == "succeeded":
-                return task
-            if status in {"failed", "canceled"}:
-                message = f"Meilisearch task {task_uid} ended {status}: {task.get('error')}"
-                raise SearchBackendError(message)
-
-            time.sleep(TASK_POLL_INTERVAL_IN_SECONDS)
+        return task
 
     def search(
         self,
@@ -278,7 +389,13 @@ class MeilisearchSearchBackend(SearchBackend):
 
         """
         try:
-            return self.request("POST", f"/indexes/{index_uid}/search", body)
+            return self.call(
+                f"POST /indexes/{index_uid}/search",
+                lambda: self.index(index_uid).search(
+                    body.get("q") or "",
+                    {key: value for key, value in body.items() if key != "q"},
+                ),
+            )
         except SearchBackendRequestError as error:
             if error.code != INDEX_NOT_FOUND:
                 raise
@@ -339,7 +456,13 @@ class MeilisearchSearchBackend(SearchBackend):
             body["filter"] = filter_expression
 
         try:
-            result = self.request("POST", f"/indexes/{self.index_uid(index_name)}/search", body)
+            result = self.call(
+                f"POST /indexes/{self.index_uid(index_name)}/search",
+                lambda: self.index(self.index_uid(index_name)).search(
+                    "",
+                    {key: value for key, value in body.items() if key != "q"},
+                ),
+            )
         except SearchBackendRequestError as error:
             if error.code != INDEX_NOT_FOUND:
                 raise

@@ -352,14 +352,14 @@ def _configure_index(
     """
     index_uid = backend.index_uid(index_name)
 
-    task = backend.request("PATCH", f"/indexes/{index_uid}/settings", index_settings)
-    backend.wait_for_task(task["taskUid"])
+    task = backend.update_settings(index_uid, index_settings)
+    backend.wait_for_task(task.task_uid)
 
     # Sent even when empty: the settings patch leaves synonyms alone, so a deleted or
     # emptied synonyms file has to clear the ones an earlier reindex pushed.
     synonyms = get_synonyms(synonyms_index_name or index_name)
-    task = backend.request("PUT", f"/indexes/{index_uid}/settings/synonyms", synonyms)
-    backend.wait_for_task(task["taskUid"])
+    task = backend.update_synonyms(index_uid, synonyms)
+    backend.wait_for_task(task.task_uid)
 
 
 def _indexed_keys(
@@ -367,23 +367,7 @@ def _indexed_keys(
     index_name: str,
 ) -> set[str]:
     """Return the primary keys of the documents already in an index."""
-    index_uid = backend.index_uid(index_name)
-    keys: set[str] = set()
-    offset = 0
-
-    while True:
-        page = backend.request(
-            "POST",
-            f"/indexes/{index_uid}/documents/fetch",
-            {"fields": [PRIMARY_KEY], "limit": DOCUMENTS_PER_BATCH, "offset": offset},
-        )
-        results = page.get("results") or []
-        keys.update(str(result[PRIMARY_KEY]) for result in results if PRIMARY_KEY in result)
-
-        if len(results) < DOCUMENTS_PER_BATCH:
-            return keys
-
-        offset += DOCUMENTS_PER_BATCH
+    return backend.get_document_keys(backend.index_uid(index_name), DOCUMENTS_PER_BATCH)
 
 
 def _send_documents(
@@ -397,12 +381,8 @@ def _send_documents(
 
     for start in range(0, len(documents), DOCUMENTS_PER_BATCH):
         batch = documents[start : start + DOCUMENTS_PER_BATCH]
-        task = backend.request(
-            "POST",
-            f"/indexes/{index_uid}/documents?primaryKey={PRIMARY_KEY}",
-            batch,
-        )
-        backend.wait_for_task(task["taskUid"])
+        task = backend.add_documents(index_uid, batch)
+        backend.wait_for_task(task.task_uid)
 
     # A chapter that stopped being indexable, or a deleted project, is not part of the
     # snapshot any more but its old document is still in the index and still matches
@@ -412,12 +392,8 @@ def _send_documents(
     }
     stale_keys = sorted(indexed_keys - current_keys)
     if stale_keys:
-        task = backend.request(
-            "POST",
-            f"/indexes/{index_uid}/documents/delete-batch",
-            stale_keys,
-        )
-        backend.wait_for_task(task["taskUid"])
+        task = backend.delete_documents(index_uid, stale_keys)
+        backend.wait_for_task(task.task_uid)
 
     return len(documents)
 
