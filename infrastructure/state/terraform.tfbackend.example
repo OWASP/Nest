@@ -1,0 +1,4 @@
+bucket     = "REPLACE_WITH_TF_STATE_BUCKET_NAME"
+key        = "terraform.tfstate"
+kms_key_id = "alias/nest-meta-state"
+region     = "us-east-2"
