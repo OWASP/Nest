@@ -24,9 +24,7 @@ import LoadingSpinner from 'components/LoadingSpinner'
 const ProgramDetailsPage = () => {
   const { programKey } = useParams<{ programKey: string }>()
 
-  const [updateProgram] = useMutation(UpdateProgramStatusDocument, {
-    onError: handleAppError,
-  })
+  const [updateProgram] = useMutation(UpdateProgramStatusDocument)
 
   const {
     data,

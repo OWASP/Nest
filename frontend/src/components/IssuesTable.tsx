@@ -58,7 +58,12 @@ const IssuesTable: React.FC<IssuesTableProps> = ({
       closed: { text: 'Closed', class: 'bg-[#DA3633]' },
     }
 
-    const statusKey = isMerged ? 'merged' : state.toLowerCase()
+    const normalizedState = state.toLowerCase()
+    // An open issue can have a merged pull request linked; its own state wins.
+    let statusKey = isMerged ? 'merged' : normalizedState
+    if (normalizedState === 'open') {
+      statusKey = 'open'
+    }
     const status = statusMap[statusKey] || statusMap.closed
 
     return (

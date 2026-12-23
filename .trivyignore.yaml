@@ -105,32 +105,18 @@ misconfigurations:
   - id: AVD-AWS-0176  # IAM DB auth deferred; app uses Secrets Manager credentials today
     paths:
       - infrastructure/modules/database/main.tf
-  - id: AVD-AWS-0342  # EventBridge PassRole required to run ECS tasks
+  - id: AVD-AWS-0342  # EventBridge PassRole required to run ECS tasks; the permissions boundary must allow it too
     paths:
+      - infrastructure/bootstrap/main.tf
       - infrastructure/modules/tasks/main.tf
 
 vulnerabilities:
-  # pip ships an embedded CycloneDX SBOM (pip/_vendor/bom.cdx.json); Trivy
-  # synthesizes packages with no PkgPath — scope by versioned PURL only.
-  # Upstream: https://github.com/pypa/pip/issues/14224
-  - id: CVE-2025-47273
+  # No fixed Pillow release yet (fix merged upstream, python-pillow/Pillow#10641). Remove
+  # once a patched release is out.
+  - id: CVE-2026-137940
     purls:
-      - pkg:pypi/setuptools@70.3.0
-    statement: >-
-      setuptools PackageIndex path traversal; pip vendors only pkg_resources, not
-      package_index. False positive for pip's vendor tree.
-  - id: CVE-2026-59890
-    purls:
-      - pkg:pypi/setuptools@70.3.0
-    statement: >-
-      setuptools MANIFEST.in / Unicode sdist issue; pip vendors only pkg_resources.
-      False positive for pip's vendor tree.
-  # Alpine ships the CVE-2026-119586 fix (3.54.1-r1) only for x86_64; aarch64 3.24 is
-  # still on 3.54.1-r0. Remove once aarch64 has r1 and raise the Dockerfile floor.
-  - id: CVE-2026-119586
-    purls:
-      - pkg:apk/alpine/sqlite-libs@3.54.1-r0
+      - pkg:pypi/pillow@13.0.0
     expired_at: 2027-01-31
     statement: >-
-      sqlite3 CLI .recover command; the image ships only sqlite-libs (no CLI), and the
-      library has no recover code. Loaded only by slack_bolt's unused OAuth stores.
+      ImageMath integer divide/modulo crash on a crafted TIFF; nothing in the backend,
+      reportlab or weasyprint calls ImageMath.
