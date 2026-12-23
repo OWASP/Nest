@@ -5,6 +5,7 @@ from collections.abc import Callable
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
+from apps.common.search.backends import MeilisearchSearchBackend
 from apps.common.search.backends.base import SearchBackendError
 from apps.core.utils.index import clear_index_cache
 from apps.owasp.index.meilisearch import index_chapters, index_projects
@@ -39,10 +40,11 @@ class Command(BaseCommand):
             )
             raise CommandError(message)
 
-        if (settings.SEARCH_BACKEND or "").lower() != "meilisearch":
+        if (settings.SEARCH_BACKEND or "").lower() != MeilisearchSearchBackend.name:
             message = (
                 f"SEARCH_BACKEND is {settings.SEARCH_BACKEND!r}. "
-                "Set SEARCH_BACKEND=meilisearch to reindex into Meilisearch."
+                f"Set SEARCH_BACKEND={MeilisearchSearchBackend.name} "
+                "to reindex into Meilisearch."
             )
             raise CommandError(message)
 
