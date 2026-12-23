@@ -37,8 +37,9 @@ resource "aws_ecs_cluster_capacity_providers" "main" {
 }
 
 resource "aws_iam_role" "ecs_tasks_execution_role" {
-  name = "${var.project_name}-${var.environment}-ecs-tasks-execution-role"
-  tags = var.common_tags
+  name                 = "${var.project_name}-${var.environment}-ecs-tasks-execution-role"
+  permissions_boundary = var.permissions_boundary_arn
+  tags                 = var.common_tags
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -151,8 +152,9 @@ resource "aws_iam_role" "ecs_task_role" {
       }
     ]
   })
-  name = "${var.project_name}-${var.environment}-ecs-task-role"
-  tags = var.common_tags
+  name                 = "${var.project_name}-${var.environment}-ecs-task-role"
+  permissions_boundary = var.permissions_boundary_arn
+  tags                 = var.common_tags
 }
 
 resource "aws_iam_role_policy_attachment" "ecs_task_role_fixtures_s3_access" {
@@ -197,8 +199,9 @@ resource "aws_iam_role" "event_bridge_role" {
       }
     ]
   })
-  name = "${var.project_name}-${var.environment}-event-bridge-role"
-  tags = var.common_tags
+  name                 = "${var.project_name}-${var.environment}-event-bridge-role"
+  permissions_boundary = var.permissions_boundary_arn
+  tags                 = var.common_tags
 }
 
 resource "aws_iam_policy" "event_bridge_ecs_policy" {

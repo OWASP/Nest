@@ -99,6 +99,7 @@ export const level = {
 export const urlMappings = [
   { key: 'youtube.com', title: 'YouTube', icon: FaYoutube },
   { key: 'x.com', title: 'X (formerly Twitter)', icon: FaXTwitter },
+  { key: 'twitter.com', title: 'X (formerly Twitter)', icon: FaXTwitter },
   { key: 'google.com', title: 'Google', icon: FaGoogle },
   { key: 'meetup.com', title: 'Meetup', icon: FaMeetup },
   { key: 'linkedin.com', title: 'LinkedIn', icon: FaLinkedin },
