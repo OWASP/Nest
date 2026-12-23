@@ -30,7 +30,9 @@ test.describe('User Details Page', () => {
   })
 
   test('keeps contribution cells square when the viewport or theme changes', async ({ page }) => {
-    const cells = page.locator('.contribution-heatmap .apexcharts-heatmap-rect[val]')
+    const cells = page.locator(
+      '.contribution-heatmap .apexcharts-heatmap-rect[val], .contribution-heatmap button[aria-label]'
+    )
 
     for (const width of [390, 768, 1280]) {
       await page.setViewportSize({ width, height: 900 })
