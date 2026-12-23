@@ -30,17 +30,29 @@ searches simply run without a distance sort, so the stack still works. A failed 
 is remembered for the life of the process, and an opened one is cached by path, so
 restart the backend container after adding the file if it was already running, and
 again after replacing it with a newer release: until it restarts, the process keeps
-reading the copy it opened first.
+reading the copy it opened first. A restart only helps with the file itself. Changing
+`DJANGO_SEARCH_GEOIP_DB_PATH` or the other GeoIP settings in `backend/.env` needs the
+container recreated, because those are read when it starts.
 
 ## Searching through Meilisearch
 
 The database only matters when chapters are searched through Meilisearch. The default
 backend is Algolia, which resolves the visitor's address itself, so with
-`DJANGO_SEARCH_BACKEND` left at `algolia` nothing here is used. Set
-`DJANGO_SEARCH_BACKEND=meilisearch` in `backend/.env` and build the chapter index with
-`python manage.py search_reindex chapters`, and the same for `projects`, before
-testing: a Meilisearch instance without the chapter index answers a chapter search
-with empty results rather than falling back to anything.
+`DJANGO_SEARCH_BACKEND` left at `algolia` nothing here is used.
+
+Set `DJANGO_SEARCH_BACKEND=meilisearch` in `backend/.env`, then build both indexes from
+inside the backend container: the Meilisearch host name and the database are only
+reachable on the Compose network, so the command has to run where the backend runs.
+
+```text
+docker compose -f docker-compose/local/compose.yaml exec -w /home/owasp backend \
+    python manage.py search_reindex chapters
+docker compose -f docker-compose/local/compose.yaml exec -w /home/owasp backend \
+    python manage.py search_reindex projects
+```
+
+Build them before testing. A Meilisearch instance without the chapter index answers a
+chapter search with empty results rather than falling back to anything.
 
 ## Seeing the distance sort locally
 
