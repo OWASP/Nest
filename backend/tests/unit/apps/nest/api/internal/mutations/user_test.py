@@ -100,6 +100,7 @@ class TestUserMutations:
         fallback_created_user=None,
         create_side_effect=None,
         filter_first_side_effect=None,
+        unlinked_update_count: int = 1,
     ):
         """Return the authentication result and test doubles for the supplied account state."""
         with (
@@ -108,6 +109,7 @@ class TestUserMutations:
             patch(
                 "apps.nest.api.internal.mutations.user.GithubUser.update_data"
             ) as mock_update_data,
+            patch("apps.nest.api.internal.mutations.user.transaction.atomic"),
             patch("apps.nest.api.internal.mutations.user.login") as mock_login,
         ):
             mock_gh_user = MagicMock(spec=AuthenticatedUser, login=login)
@@ -130,6 +132,7 @@ class TestUserMutations:
             mock_user_objects.filter.return_value.exclude.return_value.exists.return_value = (
                 username_exists
             )
+            mock_user_objects.filter.return_value.update.return_value = unlinked_update_count
             if get_or_create_return is not None:
                 mock_user_objects.get_or_create.return_value = get_or_create_return
             if create_side_effect is not None:
@@ -242,12 +245,13 @@ class TestUserMutations:
     def test_github_auth_unlinked_existing_user(self, user_mutations):
         """Test existing user without github_user gets linked on fallback username lookup."""
         unlinked_user = MagicMock(
+            pk=5,
             username="legacy-user",
             email="legacy@example.com",
             github_user=None,
             github_user_id=None,
         )
-        result, mock_gh_model, _, _ = self._run_github_auth(
+        result, mock_gh_model, mock_user_objects, _ = self._run_github_auth(
             user_mutations,
             login="legacy-user",
             email="legacy@example.com",
@@ -255,7 +259,51 @@ class TestUserMutations:
         )
         assert result.ok
         assert unlinked_user.github_user is mock_gh_model
-        unlinked_user.save.assert_called_once_with(update_fields=["github_user"])
+        mock_user_objects.filter.assert_any_call(pk=5, github_user__isnull=True)
+        mock_user_objects.filter.return_value.update.assert_called_once_with(
+            github_user=mock_gh_model
+        )
+        unlinked_user.save.assert_not_called()
+
+    def test_github_auth_unlinked_existing_user_concurrent_link_creates_fallback(
+        self, user_mutations
+    ):
+        """Test concurrent link on unlinked user falls back instead of overwriting."""
+        other_gh_user = MagicMock(spec=GitHubUser, id=99)
+        unlinked_user = MagicMock(
+            pk=5,
+            username="legacy-user",
+            email="legacy@example.com",
+            github_user=None,
+            github_user_id=None,
+        )
+        refreshed_user = MagicMock(
+            pk=5,
+            username="legacy-user",
+            email="other@example.com",
+            github_user=other_gh_user,
+            github_user_id=99,
+        )
+        fallback_user = MagicMock(username="legacy-user_42")
+        result, mock_gh_model, mock_user_objects, mock_login = self._run_github_auth(
+            user_mutations,
+            login="legacy-user",
+            email="newowner@example.com",
+            get_or_create_return=(unlinked_user, False),
+            filter_first_side_effect=[None, refreshed_user],
+            unlinked_update_count=0,
+            fallback_created_user=fallback_user,
+        )
+        assert result.ok
+        assert result.user is fallback_user
+        mock_user_objects.filter.assert_any_call(pk=5, github_user__isnull=True)
+        mock_user_objects.create.assert_called_once_with(
+            email="newowner@example.com",
+            github_user=mock_gh_model,
+            username="legacy-user_42",
+        )
+        unlinked_user.save.assert_not_called()
+        assert mock_login.call_args.args[1] is fallback_user
 
     def test_github_auth_fallback_mismatched_github_user_creates_fallback(self, user_mutations):
         """Test fallback match linked to another GitHub user creates a fallback account."""
@@ -415,16 +463,17 @@ class TestUserMutations:
             github_user=other_gh_user,
             github_user_id=99,
         )
+        create_side_effect = [
+            IntegrityError("duplicate username"),
+            IntegrityError("persistent conflict"),
+        ]
         with pytest.raises(IntegrityError, match="persistent conflict"):
             self._run_github_auth(
                 user_mutations,
                 login="reused-handle",
                 email="newowner@example.com",
                 get_or_create_return=(mismatched_user, False),
-                create_side_effect=[
-                    IntegrityError("duplicate username"),
-                    IntegrityError("persistent conflict"),
-                ],
+                create_side_effect=create_side_effect,
                 filter_first_side_effect=[None, None, None],
             )
 
