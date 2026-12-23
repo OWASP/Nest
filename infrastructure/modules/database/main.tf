@@ -107,7 +107,8 @@ resource "aws_iam_role" "rds_proxy" {
       }
     ]
   })
-  name = "${var.project_name}-${var.environment}-rds-proxy-role"
+  name                 = "${var.project_name}-${var.environment}-rds-proxy-role"
+  permissions_boundary = var.permissions_boundary_arn
   tags = merge(var.common_tags, {
     Name = "${var.project_name}-${var.environment}-rds-proxy-role"
   })

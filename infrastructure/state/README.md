@@ -1,7 +1,6 @@
 > [!NOTE]
 > Each environment has two state buckets: `nest-<environment>-terraform-state-*` for the main infrastructure and `nest-bootstrap-<environment>-terraform-state-*` for its bootstrap resources, see [infrastructure/bootstrap/README.md](../bootstrap/README.md).
 > This stack keeps its own state in the `nest-meta-terraform-state-*` bucket.
-> The shared `nest-bootstrap-terraform-state-*` bucket is the former location of the bootstrap state and is no longer used.
 
 Besides the state buckets and their KMS keys, this stack creates what the CI/CD pipeline needs to authenticate without access keys:
 
@@ -210,7 +209,7 @@ Use the following inline permissions for the `nest-state` IAM User
 | <a name="input_github_repository"></a> [github\_repository](#input\_github\_repository) | The GitHub repository (owner/name) whose workflows may assume the bootstrap roles through OIDC. | `string` | `"OWASP/Nest"` | no |
 | <a name="input_noncurrent_version_expiration_days"></a> [noncurrent\_version\_expiration\_days](#input\_noncurrent\_version\_expiration\_days) | The number of days an object is noncurrent before it is expired. | `number` | `30` | no |
 | <a name="input_project_name"></a> [project\_name](#input\_project\_name) | The name of the project. | `string` | `"nest"` | no |
-| <a name="input_state_environments"></a> [state\_environments](#input\_state\_environments) | A list of environments to create separate state buckets for; `meta` holds this stack's own state. | `list(string)` | <pre>[<br/>  "bootstrap",<br/>  "meta",<br/>  "production",<br/>  "staging"<br/>]</pre> | no |
+| <a name="input_state_environments"></a> [state\_environments](#input\_state\_environments) | A list of environments to create separate state buckets for; `meta` holds this stack's own state. | `list(string)` | <pre>[<br/>  "meta",<br/>  "production",<br/>  "staging"<br/>]</pre> | no |
 
 ## Outputs
 
