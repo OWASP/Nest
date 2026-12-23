@@ -554,6 +554,24 @@ files = [
 ]
 
 [[package]]
+name = "camel-converter"
+version = "6.0.2"
+description = "Converts a string from snake case to camel case or camel case to snake case"
+optional = false
+python-versions = ">=3.11"
+groups = ["main"]
+files = [
+    {file = "camel_converter-6.0.2-py3-none-any.whl", hash = "sha256:d4f777c6cad8e925c3480ff4751d1fffd660e9db557e7ac568f1f59b71d3cf81"},
+    {file = "camel_converter-6.0.2.tar.gz", hash = "sha256:db59a70a2dbc86edf21f2853b393346c54b2810d5b4d9f718cf17e9aede7f04f"},
+]
+
+[package.dependencies]
+pydantic = {version = ">=2.0.0", optional = true, markers = "extra == \"pydantic\""}
+
+[package.extras]
+pydantic = ["pydantic (>=2.0.0)"]
+
+[[package]]
 name = "certifi"
 version = "2026.10.19"
 description = "Python package for providing Mozilla's CA Bundle."
@@ -2804,6 +2822,22 @@ files = [
     {file = "mdurl-0.1.2-py3-none-any.whl", hash = "sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8"},
     {file = "mdurl-0.1.2.tar.gz", hash = "sha256:bb413d29f5eea38f31dd4754dd7377d4465116fb207585f97bf925588687c1ba"},
 ]
+
+[[package]]
+name = "meilisearch"
+version = "0.43.2"
+description = "The python client for Meilisearch API."
+optional = false
+python-versions = ">=3.10"
+groups = ["main"]
+files = [
+    {file = "meilisearch-0.43.2-py3-none-any.whl", hash = "sha256:ed526e82b3e4d2aa0ab629c32d8778873ba5a77c5fe11609cd5aea74bb4b7a41"},
+    {file = "meilisearch-0.43.2.tar.gz", hash = "sha256:86bb14a3e8bb148575275dbe60cf539cbba377b38cdc5590278f79e5b966f626"},
+]
+
+[package.dependencies]
+camel-converter = {version = "*", extras = ["pydantic"]}
+requests = "*"
 
 [[package]]
 name = "meteorjson"
@@ -5582,4 +5616,4 @@ cffi = ["cffi (>=1.17,<2.0) ; platform_python_implementation != \"PyPy\" and pyt
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.13"
-content-hash = "3180a41039ea45f2ac4c20f5aabee22e68ee589933e19fcc550643c8a6b6f519"
+content-hash = "9e7d26eb2b36b621a8d9e618c63f502f5b34b98d23fbc4f9266e2420038f676e"
