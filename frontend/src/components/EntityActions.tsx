@@ -306,7 +306,7 @@ const EntityActions: React.FC<EntityActionsProps> = ({
                 color="default"
                 variant="light"
                 onPress={() => setDeleteModalOpen(false)}
-                disabled={isDeleting}
+                isDisabled={isDeleting}
               >
                 Cancel
               </Button>
@@ -314,7 +314,7 @@ const EntityActions: React.FC<EntityActionsProps> = ({
                 color="danger"
                 onPress={handleDeleteConfirm}
                 isLoading={isDeleting}
-                disabled={isDeleting}
+                isDisabled={isDeleting}
                 className="text-white"
               >
                 Delete
