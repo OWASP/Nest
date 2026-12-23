@@ -27,8 +27,20 @@ history cannot keep to.
 The local Compose file mounts this directory read-only at `/geoip` in the backend
 container. When the file is missing, the lookup logs an error with a traceback and
 searches simply run without a distance sort, so the stack still works. A failed path
-is remembered for the life of the process, so restart the backend container after
-adding the file if it was already running.
+is remembered for the life of the process, and an opened one is cached by path, so
+restart the backend container after adding the file if it was already running, and
+again after replacing it with a newer release: until it restarts, the process keeps
+reading the copy it opened first.
+
+## Searching through Meilisearch
+
+The database only matters when chapters are searched through Meilisearch. The default
+backend is Algolia, which resolves the visitor's address itself, so with
+`DJANGO_SEARCH_BACKEND` left at `algolia` nothing here is used. Set
+`DJANGO_SEARCH_BACKEND=meilisearch` in `backend/.env` and build the chapter index with
+`python manage.py search_reindex chapters`, and the same for `projects`, before
+testing: a Meilisearch instance without the chapter index answers a chapter search
+with empty results rather than falling back to anything.
 
 ## Seeing the distance sort locally
 
