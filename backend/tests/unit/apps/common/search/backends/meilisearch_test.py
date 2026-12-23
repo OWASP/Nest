@@ -218,6 +218,32 @@ class TestMeilisearchSearchBackend:
         assert body["matchingStrategy"] == "all"
         assert mock_request.call_count == 1
 
+    def test_a_sorted_request_reads_its_own_index(self, backend, mock_request):
+        mock_request.return_value.json.return_value = {"hits": [], "totalPages": 0}
+
+        backend.search(
+            index_name="chapters_created_at_desc",
+            query="security",
+            page=1,
+            hits_per_page=25,
+            facet_filters=[],
+        )
+
+        assert mock_request.call_args.args[1].endswith("_chapters_created_at_desc/search")
+
+    def test_an_unsorted_request_reads_the_base_index(self, backend, mock_request):
+        mock_request.return_value.json.return_value = {"hits": [], "totalPages": 0}
+
+        backend.search(
+            index_name="chapters",
+            query="security",
+            page=1,
+            hits_per_page=25,
+            facet_filters=[],
+        )
+
+        assert mock_request.call_args.args[1].endswith("_chapters/search")
+
     def test_relaxes_the_matching_strategy_when_nothing_matches(self, backend, mock_request):
         strict = Mock()
         strict.status_code = 200

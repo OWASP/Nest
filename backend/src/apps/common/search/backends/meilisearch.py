@@ -65,13 +65,17 @@ class MeilisearchSearchBackend(SearchBackend):
         return {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
 
     def index_uid(self, index_name: str) -> str:
-        """Return the Meilisearch index name for an index.
+        """Return the Meilisearch index name for a request.
 
         Mirrors the ``{environment}_{index}`` naming Algolia uses, so both engines can
-        hold the same indexes side by side.
+        hold the same indexes side by side. The name passed in is the one the frontend
+        asked for, which is the base index or a sorted one such as
+        ``chapters_created_at_desc``; the sorted names are indexes of their own, the way
+        Algolia keeps them as replicas, so this is the only place that decides which
+        index a request reads.
 
         Args:
-            index_name (str): The base index name.
+            index_name (str): The requested index name, base or sorted.
 
         Returns:
             str: The prefixed index name.
@@ -220,7 +224,9 @@ class MeilisearchSearchBackend(SearchBackend):
         if sort := self.get_sort(sort_field, sort_order, params, ip_address):
             body["sort"] = sort
 
-        index_uid = self.index_uid(base_index)
+        # The requested name is passed through rather than the base one: a sorted
+        # request reads its own index, where sort is the only ranking rule.
+        index_uid = self.index_uid(index_name)
         result = self.search_index(index_uid, body)
 
         if result is None:
