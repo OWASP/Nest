@@ -316,6 +316,18 @@ class TestSortableAttributes:
         assert set(SORTABLE_FIELDS["projects"]) <= sortable
 
 
+class TestTypoTolerance:
+    def test_thresholds_match_the_algolia_defaults(self):
+        for settings in (
+            chapter_index.CHAPTER_INDEX_SETTINGS,
+            chapter_index.PROJECT_INDEX_SETTINGS,
+        ):
+            assert settings["typoTolerance"]["minWordSizeForTypos"] == {
+                "oneTypo": 4,
+                "twoTypos": 8,
+            }
+
+
 class TestRankingRules:
     def test_an_explicit_sort_outranks_the_relevance_rules(self):
         assert chapter_index.CHAPTER_INDEX_SETTINGS["rankingRules"][0] == "sort"

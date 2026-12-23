@@ -71,7 +71,7 @@ CHAPTER_INDEX_SETTINGS = {
     ],
     "typoTolerance": {
         "enabled": True,
-        "minWordSizeForTypos": {"oneTypo": 5, "twoTypos": 9},
+        "minWordSizeForTypos": {"oneTypo": 4, "twoTypos": 8},
     },
 }
 
@@ -132,7 +132,7 @@ PROJECT_INDEX_SETTINGS = {
     ],
     "typoTolerance": {
         "enabled": True,
-        "minWordSizeForTypos": {"oneTypo": 5, "twoTypos": 9},
+        "minWordSizeForTypos": {"oneTypo": 4, "twoTypos": 8},
     },
 }
 
