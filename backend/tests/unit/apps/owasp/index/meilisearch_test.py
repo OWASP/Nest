@@ -1,3 +1,4 @@
+import time
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
@@ -206,6 +207,20 @@ class TestIndexChapters:
             cache.delete("meilisearch-reindex-lock:chapters")
 
         backend.request.assert_not_called()
+
+    def test_renews_the_lock_while_the_reindex_runs(self, monkeypatch):
+        monkeypatch.setattr(chapter_index, "REINDEX_LOCK_RENEW_IN_SECONDS", 0.01)
+
+        with patch.object(chapter_index.cache, "touch") as touch:
+            with chapter_index._reindex_lock("projects"):
+                deadline = time.time() + 2
+                while not touch.called and time.time() < deadline:
+                    time.sleep(0.01)
+
+            touch.assert_called_with(
+                "meilisearch-reindex-lock:projects",
+                chapter_index.REINDEX_LOCK_TIMEOUT_IN_SECONDS,
+            )
 
 
 def build_project(**kwargs):

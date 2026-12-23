@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,7 @@ DOCUMENTS_PER_BATCH = 500
 # document id, and project keys may contain periods, so the model primary key is used.
 PRIMARY_KEY = "id"
 REINDEX_LOCK_TIMEOUT_IN_SECONDS = 900
+REINDEX_LOCK_RENEW_IN_SECONDS = REINDEX_LOCK_TIMEOUT_IN_SECONDS / 3
 
 CHAPTER_INDEX_NAME = "chapters"
 
@@ -443,11 +445,28 @@ def _reindex_lock(index_name: str):
         message = f"A reindex of {index_name} is already running."
         raise SearchBackendError(message)
 
+    # Renewed for as long as the run is alive. A lock that quietly expired would let a
+    # second run start, and the two would then delete each other's documents, because
+    # each removes the keys its own snapshot does not hold.
+    stop_renewing = threading.Event()
+
+    def renew() -> None:
+        while not stop_renewing.wait(REINDEX_LOCK_RENEW_IN_SECONDS):
+            if cache.get(lock_key) != lock_value:
+                return
+
+            cache.touch(lock_key, REINDEX_LOCK_TIMEOUT_IN_SECONDS)
+
+    renewer = threading.Thread(target=renew, daemon=True)
+    renewer.start()
+
     try:
         yield
     finally:
-        # Only the run that still holds the lock releases it: a run that outlives the
-        # timeout must not delete the lock a newer run has taken in the meantime.
+        stop_renewing.set()
+        renewer.join(timeout=1)
+        # Only the run that still holds the lock releases it: a run that lost it must
+        # not delete the lock a newer run has taken in the meantime.
         if cache.get(lock_key) == lock_value:
             cache.delete(lock_key)
 
