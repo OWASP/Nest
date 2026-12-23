@@ -1,3 +1,5 @@
+from contextlib import nullcontext
+
 import pytest
 
 from apps.github.management.commands.github_update_pull_requests import Command
@@ -58,6 +60,12 @@ class TestGithubUpdatePullRequests:
 
         command = Command()
         command.stdout = mocker.Mock()
+
+        mocker.patch(
+            f"{self.command_path}.transaction.atomic",
+            return_value=nullcontext(),
+        )
+
         command.handle()
 
         return pr, issue_queryset, repository_filter
@@ -148,6 +156,7 @@ class TestGithubUpdatePullRequests:
         pr.related_issues.remove.assert_not_called()
         pr.related_issues.add.assert_not_called()
         pr.related_issues.set.assert_not_called()
+        pr.closing_keyword_issues.set.assert_called_once_with(set())
 
     def test_handle_removes_stale_closing_keyword_issue(self, mocker):
         repository = mocker.Mock(name="Repository", id=1)

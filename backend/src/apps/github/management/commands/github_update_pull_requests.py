@@ -4,6 +4,7 @@ import logging
 import re
 
 from django.core.management.base import BaseCommand
+from django.db import transaction
 
 from apps.github.models.issue import Issue
 from apps.github.models.pull_request import PullRequest
@@ -103,29 +104,35 @@ class Command(BaseCommand):
 
                 desired_issue_ids.update(issue.id for issue in issues)
 
-            existing_ids = set(pr.related_issues.values_list("id", flat=True))
-            previously_linked_ids = set(pr.closing_keyword_issues.values_list("id", flat=True))
-            manual_issue_ids = set(pr.manually_related_issues.values_list("id", flat=True))
+            with transaction.atomic():
+                existing_ids = set(pr.related_issues.values_list("id", flat=True))
+                previously_linked_ids = set(
+                    pr.closing_keyword_issues.values_list("id", flat=True)
+                )
+                manual_issue_ids = set(
+                    pr.manually_related_issues.values_list("id", flat=True)
+                )
 
-            new_ids = desired_issue_ids - existing_ids
+                new_ids = desired_issue_ids - existing_ids
 
-            tracked_issue_ids = (
-                previously_linked_ids | new_ids
-                if has_unresolved_references
-                else (previously_linked_ids & desired_issue_ids) | new_ids
-            )
+                tracked_issue_ids = (
+                    previously_linked_ids | new_ids
+                    if has_unresolved_references
+                    else (previously_linked_ids & desired_issue_ids) | new_ids
+                )
 
-            obsolete_ids = previously_linked_ids - tracked_issue_ids - manual_issue_ids
+                obsolete_ids = (
+                    previously_linked_ids - tracked_issue_ids - manual_issue_ids
+                )
 
-            if previously_linked_ids != tracked_issue_ids:
-                pr.closing_keyword_issues.set(tracked_issue_ids)
+                if previously_linked_ids != tracked_issue_ids:
+                    pr.closing_keyword_issues.set(tracked_issue_ids)
 
-            if new_ids:
-                pr.related_issues.add(*new_ids)
+                if new_ids:
+                    pr.related_issues.add(*new_ids)
 
-            if obsolete_ids:
-                pr.related_issues.remove(*obsolete_ids)
-
+                if obsolete_ids:
+                    pr.related_issues.remove(*obsolete_ids)
             if new_ids or obsolete_ids:
                 updated_prs.append(pr)
                 linked_prs_count += len(new_ids)
