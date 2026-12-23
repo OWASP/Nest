@@ -98,7 +98,7 @@ class TestIndexChapters:
                 return_value=[{chapter_index.PRIMARY_KEY: "1", "idx_key": "a"}],
             ),
             patch.object(chapter_index, "get_synonyms", return_value={}),
-            patch.object(chapter_index, "_index_sorted_indexes", ),
+            patch.object(chapter_index, "_index_sorted_indexes"),
         ):
             count = chapter_index.index_chapters(backend=backend)
 
@@ -120,7 +120,7 @@ class TestIndexChapters:
         with (
             patch.object(chapter_index, "get_chapter_documents", return_value=[]),
             patch.object(chapter_index, "get_synonyms", return_value={"a": ["b"]}),
-            patch.object(chapter_index, "_index_sorted_indexes", ),
+            patch.object(chapter_index, "_index_sorted_indexes"),
         ):
             chapter_index.index_chapters(backend=backend)
 
@@ -138,7 +138,7 @@ class TestIndexChapters:
         with (
             patch.object(chapter_index, "get_chapter_documents", return_value=[]),
             patch.object(chapter_index, "get_synonyms", return_value={}),
-            patch.object(chapter_index, "_index_sorted_indexes", ),
+            patch.object(chapter_index, "_index_sorted_indexes"),
         ):
             chapter_index.index_chapters(backend=backend)
 
@@ -166,7 +166,7 @@ class TestIndexChapters:
                 return_value=[{chapter_index.PRIMARY_KEY: "1", "idx_key": "a"}],
             ),
             patch.object(chapter_index, "get_synonyms", return_value={}),
-            patch.object(chapter_index, "_index_sorted_indexes", ),
+            patch.object(chapter_index, "_index_sorted_indexes"),
         ):
             chapter_index.index_chapters(backend=backend)
 
@@ -185,8 +185,7 @@ class TestIndexChapters:
             with (
                 patch.object(chapter_index, "get_chapter_documents", return_value=[]),
                 patch.object(chapter_index, "get_synonyms", return_value={}),
-                patch.object(chapter_index, "_index_sorted_indexes", ),
-            patch.object(chapter_index, "_index_sorted_indexes", ),
+                patch.object(chapter_index, "_index_sorted_indexes"),
                 patch.object(chapter_index.cache, "get", return_value="another-run"),
                 patch.object(chapter_index.cache, "delete") as delete,
             ):
@@ -290,7 +289,7 @@ class TestIndexProjects:
                 return_value=[{chapter_index.PRIMARY_KEY: "1", "idx_key": "a"}],
             ),
             patch.object(chapter_index, "get_synonyms", return_value={}),
-            patch.object(chapter_index, "_index_sorted_indexes", ),
+            patch.object(chapter_index, "_index_sorted_indexes"),
         ):
             count = chapter_index.index_projects(backend=backend)
 
@@ -346,6 +345,35 @@ class TestSortedIndexes:
         written = {call.args[1].split("/")[2] for call in backend.request.call_args_list}
         for replica in chapter_index.CHAPTER_SORT_REPLICAS:
             assert f"test_chapters_{replica}" in written
+
+    def test_sorted_indexes_take_the_base_synonyms(self):
+        backend = Mock()
+        backend.index_uid.side_effect = lambda name: f"test_{name}"
+        backend.request.return_value = {"taskUid": 1}
+        synonyms = {"js": ["javascript"]}
+        base_put = f"/indexes/test_{chapter_index.PROJECT_INDEX_NAME}/settings/synonyms"
+
+        with (
+            patch.object(chapter_index, "get_project_documents", return_value=[]),
+            patch.object(chapter_index, "get_synonyms", return_value=synonyms) as mock_synonyms,
+        ):
+            chapter_index.index_projects(backend=backend)
+
+        # A sorted index reads the synonyms of its base index, never its own name.
+        assert {call.args[0] for call in mock_synonyms.call_args_list} == {
+            chapter_index.PROJECT_INDEX_NAME
+        }
+
+        puts = {
+            call.args[1]: call.args[2]
+            for call in backend.request.call_args_list
+            if call.args[1].endswith("/settings/synonyms")
+        }
+        assert puts[base_put] == synonyms
+        sorted_puts = {path: body for path, body in puts.items() if path != base_put}
+        assert len(sorted_puts) == len(chapter_index.PROJECT_SORT_REPLICAS)
+        for body in sorted_puts.values():
+            assert body == synonyms
 
 
 class TestSortableAttributes:

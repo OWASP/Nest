@@ -323,7 +323,7 @@ def _index_sorted_indexes(
 
     for replica in replicas:
         name = sorted_index_name(index_name, replica)
-        _configure_index(backend, name, sorted_settings)
+        _configure_index(backend, name, sorted_settings, synonyms_index_name=index_name)
         _send_documents(backend, name, documents)
 
 
@@ -331,8 +331,23 @@ def _configure_index(
     backend: MeilisearchSearchBackend,
     index_name: str,
     index_settings: dict[str, Any],
+    synonyms_index_name: str | None = None,
 ) -> None:
-    """Apply the index settings and the synonyms of an index."""
+    """Apply the index settings and the synonyms of an index.
+
+    A sorted index is configured with the synonyms of its base index: synonyms describe
+    the documents, not the order they come back in, and an Algolia replica inherits them
+    for the same reason. Deriving them from the sorted name would look for a synonyms
+    file that does not exist and quietly leave the index without any.
+
+    Args:
+        backend (MeilisearchSearchBackend): The backend to configure the index through.
+        index_name (str): The index to configure.
+        index_settings (dict): The settings to apply.
+        synonyms_index_name (str | None): The index whose synonyms file to read, when it
+            is not the index being configured.
+
+    """
     index_uid = backend.index_uid(index_name)
 
     task = backend.request("PATCH", f"/indexes/{index_uid}/settings", index_settings)
@@ -340,7 +355,7 @@ def _configure_index(
 
     # Sent even when empty: the settings patch leaves synonyms alone, so a deleted or
     # emptied synonyms file has to clear the ones an earlier reindex pushed.
-    synonyms = get_synonyms(index_name)
+    synonyms = get_synonyms(synonyms_index_name or index_name)
     task = backend.request("PUT", f"/indexes/{index_uid}/settings/synonyms", synonyms)
     backend.wait_for_task(task["taskUid"])
 
