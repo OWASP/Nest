@@ -140,7 +140,7 @@ class TestUserMutations:
             elif fallback_created_user is not None:
                 mock_user_objects.create.return_value = fallback_created_user
 
-            result = user_mutations.github_auth(mock_info(), "valid_token")
+            result = UserMutations.github_auth(user_mutations, mock_info(), "valid_token")
             return result, mock_gh_model, mock_user_objects, mock_login
 
     def test_github_auth_renamed_username_syncs_user(self, user_mutations):
@@ -229,6 +229,19 @@ class TestUserMutations:
                 email="new@example.com",
                 existing_user=existing_user,
             )
+
+    def test_github_auth_returning_user_without_root_value(self):
+        """Test returning user succeeds when Strawberry passes root_value=None as self."""
+        existing_user = MagicMock(pk=1, username="same-handle", email="same@example.com")
+        result, _, _, mock_login = self._run_github_auth(
+            None,
+            login="same-handle",
+            email="same@example.com",
+            existing_user=existing_user,
+        )
+        assert result.ok
+        assert result.user is existing_user
+        mock_login.assert_called_once()
 
     def test_github_auth_returning_user_no_changes(self, user_mutations):
         """Test returning user with unchanged username and email does not trigger save."""

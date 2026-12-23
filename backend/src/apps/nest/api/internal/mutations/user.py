@@ -57,27 +57,29 @@ class UserMutations:
         if User.objects.filter(username=fallback_username).exists():
             fallback_username = f"{login}_{github_user.id}_{uuid.uuid4().hex[:8]}"
         try:
-            return (
-                User.objects.create(
-                    email=email,
-                    github_user=github_user,
-                    username=fallback_username,
-                ),
-                True,
-            )
+            with transaction.atomic():
+                return (
+                    User.objects.create(
+                        email=email,
+                        github_user=github_user,
+                        username=fallback_username,
+                    ),
+                    True,
+                )
         except IntegrityError:
             existing_user = User.objects.filter(github_user=github_user).first()
             if existing_user is not None:
                 return existing_user, False
             try:
-                return (
-                    User.objects.create(
-                        email=email,
-                        github_user=github_user,
-                        username=f"{login}_{github_user.id}_{uuid.uuid4().hex[:8]}",
-                    ),
-                    True,
-                )
+                with transaction.atomic():
+                    return (
+                        User.objects.create(
+                            email=email,
+                            github_user=github_user,
+                            username=f"{login}_{github_user.id}_{uuid.uuid4().hex[:8]}",
+                        ),
+                        True,
+                    )
             except IntegrityError:
                 existing_user = User.objects.filter(github_user=github_user).first()
                 if existing_user is None:
@@ -166,7 +168,7 @@ class UserMutations:
                     and nest_user.github_user_id is not None
                     and nest_user.github_user_id != github_user.id
                 ):
-                    nest_user, created = self._create_fallback_user(
+                    nest_user, created = UserMutations._create_fallback_user(
                         github_user, gh_user.login, gh_user_email
                     )
             else:
@@ -182,7 +184,9 @@ class UserMutations:
                         if linked:
                             nest_user.github_user = github_user
                             nest_user.github_user_id = github_user.id
-                            self._sync_existing_user(nest_user, gh_user.login, gh_user_email)
+                            UserMutations._sync_existing_user(
+                                nest_user, gh_user.login, gh_user_email
+                            )
                         else:
                             refreshed_user = User.objects.filter(pk=nest_user.pk).first()
                             if (
@@ -190,17 +194,19 @@ class UserMutations:
                                 and refreshed_user.github_user_id == github_user.id
                             ):
                                 nest_user = refreshed_user
-                                self._sync_existing_user(nest_user, gh_user.login, gh_user_email)
+                                UserMutations._sync_existing_user(
+                                    nest_user, gh_user.login, gh_user_email
+                                )
                             else:
-                                nest_user, created = self._create_fallback_user(
+                                nest_user, created = UserMutations._create_fallback_user(
                                     github_user, gh_user.login, gh_user_email
                                 )
                                 if not created:
-                                    self._sync_existing_user(
+                                    UserMutations._sync_existing_user(
                                         nest_user, gh_user.login, gh_user_email
                                     )
                 else:
-                    self._sync_existing_user(nest_user, gh_user.login, gh_user_email)
+                    UserMutations._sync_existing_user(nest_user, gh_user.login, gh_user_email)
 
             # Log the user in and attach it to a session.
             # https://docs.djangoproject.com/en/5.2/topics/auth/default/#django.contrib.auth.login
