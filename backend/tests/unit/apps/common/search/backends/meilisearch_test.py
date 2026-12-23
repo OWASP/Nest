@@ -96,7 +96,7 @@ class TestMeilisearchSearchBackend:
         _, url = mock_request.call_args.args
         body = mock_request.call_args.kwargs["json"]
 
-        assert url == f"{MEILISEARCH_URL}/indexes/{INDEX_PREFIX}_chapters/search"
+        assert url == f"{MEILISEARCH_URL}/indexes/{INDEX_PREFIX}_chapters_created_at_desc/search"
         assert body["sort"] == ["idx_created_at:desc"]
 
     def test_search_drops_the_algolia_geo_attribute(self, backend, mock_request):
