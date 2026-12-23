@@ -525,17 +525,17 @@ Release Notes: https://github.com/OWASP/www-project-machine-learning-security-to
         mock_open_ai.set_input.return_value = mock_open_ai
         mock_open_ai.set_max_tokens.return_value = mock_open_ai
         mock_open_ai.set_prompt.return_value = mock_open_ai
-        mock_open_ai.complete.return_value = "Generated summary"
+        mock_open_ai.complete.return_value = "Generated summary\n"
 
         with patch("apps.owasp.models.common.get_repository_file_content", return_value="content"):
             model.generate_summary(prompt="Generate a summary", open_ai=mock_open_ai)
 
-        assert model.summary == "Generated summary"
+        assert model.summary == "Generated summary\n"
         mock_open_ai.set_input.assert_called_once_with("content")
         mock_open_ai.set_max_tokens.assert_called_once_with(500)
         mock_open_ai.set_prompt.assert_called_once_with("Generate a summary")
 
-    @pytest.mark.parametrize("completion", [None, ""])
+    @pytest.mark.parametrize("completion", [None, "", " \t\n"])
     def test_generate_summary_preserves_summary_on_empty_completion(self, completion):
         """Keep the existing summary when OpenAI returns no content."""
         model = EntityModel()

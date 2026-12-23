@@ -190,7 +190,7 @@ class RepositoryBasedEntityModel(models.Model):
         open_ai = open_ai or OpenAi()
         open_ai.set_input(content)
         open_ai.set_max_tokens(max_tokens).set_prompt(prompt)
-        if summary := open_ai.complete():
+        if (summary := open_ai.complete()) and summary.strip():
             self.summary = summary
 
     def get_audience(self):
