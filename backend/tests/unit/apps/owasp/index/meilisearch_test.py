@@ -2,7 +2,7 @@ import time
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
-from django.core.cache import cache
+from django.core.cache import cache, caches
 
 from apps.common.search.backends.base import SearchBackendError
 from apps.common.search.translation import SORT_ORDERS, SORTABLE_FIELDS
@@ -210,16 +210,20 @@ class TestIndexChapters:
     def test_renews_the_lock_while_the_reindex_runs(self, monkeypatch):
         monkeypatch.setattr(chapter_index, "REINDEX_LOCK_RENEW_IN_SECONDS", 0.01)
 
-        with patch.object(chapter_index.cache, "touch") as touch:
+        # The cache proxy resolves per thread, so a patch on it is invisible to the
+        # renewal thread. Patching the backend class covers every thread, and the test
+        # fails the moment the renewal stops happening.
+        with patch.object(type(caches["default"]), "touch") as touch:
             with chapter_index._reindex_lock("projects"):
                 deadline = time.time() + 2
-                while not touch.called and time.time() < deadline:
+                while touch.call_count < 2 and time.time() < deadline:
                     time.sleep(0.01)
 
-            touch.assert_called_with(
-                "meilisearch-reindex-lock:projects",
-                chapter_index.REINDEX_LOCK_TIMEOUT_IN_SECONDS,
-            )
+        touch.assert_called_with(
+            "meilisearch-reindex-lock:projects",
+            chapter_index.REINDEX_LOCK_TIMEOUT_IN_SECONDS,
+        )
+        assert touch.call_count >= 2
 
 
 def build_project(**kwargs):
