@@ -24,6 +24,7 @@ def mock_common_deps(mocker):
         "check_owasp": mocker.patch(
             "apps.github.common.check_owasp_site_repository", return_value=False
         ),
+        "transaction": mocker.patch("apps.github.common.transaction"),
         "logger": mocker.patch("apps.github.common.logger"),
     }
 
@@ -227,6 +228,7 @@ class TestSyncRepository:
             gh_release,
             author=mock_common_deps["User"].update_data.return_value,
             repository=mock_repo,
+            save=False,
         )
         mock_common_deps["Release"].bulk_save.assert_called_once_with([mock_updated_release])
 
@@ -391,31 +393,178 @@ class TestSyncRepository:
             "Couldn't get GitHub pull request label %s", pr_url_mock
         )
 
-    def test_release_sync_stops_at_existing_release(
+    def test_release_sync_updates_existing_and_subsequent_releases(
         self, mock_common_deps, mock_gh_repository, mock_repo
     ):
-        """Tests that release syncing stops when an existing release is found."""
-        existing_node_id = "existing_release_node_id"
-        mock_common_deps["Release"].objects.filter.return_value.values_list.return_value = {
-            existing_node_id
-        }
-        gh_release_new = MagicMock()
-        mock_common_deps["Release"].get_node_id.side_effect = ["new_node_id", existing_node_id]
-        gh_release_existing = MagicMock()
-        mock_gh_repository.get_releases.return_value = [gh_release_new, gh_release_existing]
+        """Tests that release syncing batch-loads existing releases and continues to later ones."""
+        gh_release_new = MagicMock(name="gh_release_new")
+        gh_release_existing = MagicMock(name="gh_release_existing")
+        gh_release_backport = MagicMock(name="gh_release_backport")
+        mock_gh_repository.get_releases.return_value = [
+            gh_release_new,
+            gh_release_existing,
+            gh_release_backport,
+        ]
+        mock_common_deps["Release"].get_node_id.side_effect = [
+            "new_id",
+            "existing_id",
+            "backport_id",
+            "new_id",
+            "existing_id",
+            "backport_id",
+        ]
+        existing_release = MagicMock(node_id="existing_id", nest_updated_at=None)
+        mock_common_deps["Release"].objects.filter.return_value = [existing_release]
+        new_release = MagicMock()
+        backport_release = MagicMock()
+        mock_common_deps["Release"].update_data.side_effect = [new_release, backport_release]
 
         sync_repository(mock_gh_repository)
 
-        mock_common_deps["Release"].update_data.assert_called_once_with(
-            gh_release_new,
+        mock_common_deps["Release"].objects.filter.assert_called_once_with(
+            node_id__in=["new_id", "existing_id", "backport_id"]
+        )
+        existing_release.from_github.assert_called_once_with(
+            gh_release_existing,
             author=mock_common_deps["User"].update_data.return_value,
             repository=mock_repo,
         )
-        assert (
-            mock_common_deps["Release"].bulk_save.call_args[0][0][0]
-            == mock_common_deps["Release"].update_data.return_value
+        assert existing_release.nest_updated_at is not None
+        assert mock_common_deps["Release"].update_data.call_count == 2
+        for gh_release in (gh_release_new, gh_release_backport):
+            mock_common_deps["Release"].update_data.assert_any_call(
+                gh_release,
+                author=mock_common_deps["User"].update_data.return_value,
+                repository=mock_repo,
+                save=False,
+            )
+        mock_common_deps["Release"].bulk_save.assert_called_once_with(
+            [new_release, existing_release, backport_release]
         )
-        assert len(mock_common_deps["Release"].bulk_save.call_args[0][0]) == 1
+
+    def test_issue_sync_passes_since_parameter(
+        self, mock_common_deps, mock_gh_repository, mock_repo
+    ):
+        """Tests that get_issues receives an inclusive 1s-offset since=until."""
+        until = timezone.now() - td(days=3)
+        mock_repo.latest_updated_issue = MagicMock(updated_at=until)
+
+        sync_repository(mock_gh_repository)
+
+        mock_gh_repository.get_issues.assert_called_once_with(
+            direction="desc",
+            since=until - td(seconds=1),
+            sort="updated",
+            state="all",
+        )
+
+    def test_issue_sync_processes_oldest_first_on_partial_failure(
+        self, mock_common_deps, mock_gh_repository, mock_repo, gh_item_factory
+    ):
+        """Tests that issues are persisted oldest-first on mid-loop failure."""
+        now = timezone.now()
+        mock_repo.latest_updated_issue = MagicMock(updated_at=now - td(days=10))
+        gh_issue_newest = gh_item_factory(updated_at=now - td(days=1))
+        gh_issue_older = gh_item_factory(updated_at=now - td(days=5))
+        mock_gh_repository.get_issues.return_value = [gh_issue_newest, gh_issue_older]
+
+        mock_issue_older = MagicMock()
+        mock_common_deps["Issue"].update_data.side_effect = [
+            mock_issue_older,
+            RuntimeError("OpenAI failure"),
+        ]
+
+        with pytest.raises(RuntimeError, match="OpenAI failure"):
+            sync_repository(mock_gh_repository)
+
+        calls = mock_common_deps["Issue"].update_data.call_args_list
+        assert [c[0][0] for c in calls] == [gh_issue_older, gh_issue_newest]
+        assert mock_common_deps["transaction"].atomic.call_count == 2
+
+    def test_issue_sync_api_failure_writes_nothing(
+        self, mock_common_deps, mock_gh_repository, mock_repo, gh_item_factory
+    ):
+        """Tests that an API pagination failure before collection finishes saves no issues."""
+        now = timezone.now()
+        mock_repo.latest_updated_issue = MagicMock(updated_at=now - td(days=10))
+        gh_issue_newest = gh_item_factory(updated_at=now - td(days=1))
+
+        def failing_pages():
+            yield gh_issue_newest
+            raise RuntimeError
+
+        mock_gh_repository.get_issues.return_value = failing_pages()
+
+        with pytest.raises(RuntimeError):
+            sync_repository(mock_gh_repository)
+
+        mock_common_deps["Issue"].update_data.assert_not_called()
+
+    def test_milestone_sync_processes_oldest_first(
+        self, mock_common_deps, mock_gh_repository, mock_repo, gh_item_factory
+    ):
+        """Tests that collected milestones are processed oldest-first."""
+        now = timezone.now()
+        mock_repo.latest_updated_milestone = MagicMock(updated_at=now - td(days=10))
+        gh_milestone_newest = gh_item_factory(updated_at=now - td(days=1))
+        gh_milestone_older = gh_item_factory(updated_at=now - td(days=5))
+        mock_gh_repository.get_milestones.return_value = [gh_milestone_newest, gh_milestone_older]
+
+        sync_repository(mock_gh_repository)
+
+        calls = mock_common_deps["Milestone"].update_data.call_args_list
+        assert [c[0][0] for c in calls] == [gh_milestone_older, gh_milestone_newest]
+
+    def test_pull_request_sync_processes_oldest_first(
+        self, mock_common_deps, mock_gh_repository, mock_repo, gh_item_factory
+    ):
+        """Tests that collected pull requests are processed oldest-first."""
+        now = timezone.now()
+        mock_repo.latest_updated_pull_request = MagicMock(updated_at=now - td(days=10))
+        gh_pr_newest = gh_item_factory(updated_at=now - td(days=1))
+        gh_pr_older = gh_item_factory(updated_at=now - td(days=5))
+        mock_gh_repository.get_pulls.return_value = [gh_pr_newest, gh_pr_older]
+
+        sync_repository(mock_gh_repository)
+
+        calls = mock_common_deps["PullRequest"].update_data.call_args_list
+        assert [c[0][0] for c in calls] == [gh_pr_older, gh_pr_newest]
+
+    def test_pull_request_sync_caps_refreshed_updated_at(
+        self, mock_common_deps, mock_gh_repository, mock_repo, gh_item_factory
+    ):
+        """Tests that updated_at is capped at listing time if detail fetch advances it."""
+        now = timezone.now()
+        listing_time = now - td(days=2)
+        refreshed_time = now - td(hours=1)
+        mock_repo.latest_updated_pull_request = MagicMock(updated_at=now - td(days=10))
+        gh_pr = gh_item_factory(updated_at=listing_time)
+        mock_gh_repository.get_pulls.return_value = [gh_pr]
+        pr_instance = mock_common_deps["PullRequest"].update_data.return_value
+        pr_instance.updated_at = refreshed_time
+
+        sync_repository(mock_gh_repository)
+
+        assert pr_instance.updated_at == listing_time
+        pr_instance.save.assert_called_once_with(update_fields=("updated_at",))
+
+    def test_issue_linked_milestone_caps_updated_at_at_milestone_watermark(
+        self, mock_common_deps, mock_gh_repository, mock_repo, gh_item_factory
+    ):
+        """Tests that inline milestone writes do not advance latest_updated_milestone."""
+        now = timezone.now()
+        milestone_watermark = now - td(days=2)
+        concurrent_time = now - td(hours=1)
+        mock_repo.latest_updated_milestone = MagicMock(updated_at=milestone_watermark)
+        gh_issue = gh_item_factory(milestone=gh_item_factory())
+        mock_gh_repository.get_issues.return_value = [gh_issue]
+        milestone_instance = mock_common_deps["Milestone"].update_data.return_value
+        milestone_instance.updated_at = concurrent_time
+
+        sync_repository(mock_gh_repository)
+
+        assert milestone_instance.updated_at == milestone_watermark
+        milestone_instance.save.assert_called_once_with(update_fields=("updated_at",))
 
     def test_sync_repository_full_scenario(
         self, mock_common_deps, mock_gh_repository, mock_repo, gh_item_factory
