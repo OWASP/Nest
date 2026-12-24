@@ -9,13 +9,16 @@ from apps.github.models.pull_request import PullRequest
 class PullRequestAdmin(admin.ModelAdmin):
     """Admin for PullRequest model."""
 
+    exclude = ("related_issues", "closing_keyword_issues")
+
     autocomplete_fields = (
         "assignees",
         "author",
         "labels",
-        "related_issues",
+        "manually_related_issues",
         "repository",
     )
+
     list_display = (
         "repository",
         "title",
@@ -24,15 +27,25 @@ class PullRequestAdmin(admin.ModelAdmin):
         "created_at",
         "updated_at",
     )
+
     list_filter = (
         "state",
         "merged_at",
     )
+
     search_fields = (
         "author__login",
         "repository__name",
         "title",
     )
+
+    def save_related(self, request, form, formsets, change):
+        """Synchronize aggregate issue links after saving manual associations."""
+        super().save_related(request, form, formsets, change)
+
+        pr = form.instance
+        issue_queryset = pr.manually_related_issues.all() | pr.closing_keyword_issues.all()
+        pr.related_issues.set(issue_queryset)
 
     def custom_field_github_url(self, obj: PullRequest) -> str:
         """Pull Request GitHub URL.
