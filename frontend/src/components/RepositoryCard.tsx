@@ -6,23 +6,23 @@ import { FaCodeFork, FaStar } from 'react-icons/fa6'
 import { HiUserGroup } from 'react-icons/hi'
 import type { RepositoryCardListProps, RepositoryCardProps } from 'types/project'
 import InfoItem from 'components/InfoItem'
-import ShowMoreButton from 'components/ShowMoreButton'
+import PaginationButtons from 'components/PaginationButtons'
 import StatusBadge from 'components/StatusBadge'
 import { TruncatedText } from 'components/TruncatedText'
+
+// Each click reveals this many more repositories, the way the pull request lists page.
+const REPOSITORIES_PER_PAGE = 8
 
 const RepositoryCard: React.FC<RepositoryCardListProps> = ({
   maxInitialDisplay = 4,
   repositories,
 }) => {
-  const [showAllRepositories, setShowAllRepositories] = useState(false)
-
-  const toggleRepositories = () => setShowAllRepositories(!showAllRepositories)
+  const [visibleCount, setVisibleCount] = useState(maxInitialDisplay)
 
   if (!repositories) return null
 
-  const displayedRepositories = showAllRepositories
-    ? repositories
-    : repositories.slice(0, maxInitialDisplay)
+  const displayedRepositories = repositories.slice(0, visibleCount)
+
   return (
     <div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
@@ -35,7 +35,13 @@ const RepositoryCard: React.FC<RepositoryCardListProps> = ({
           )
         })}
       </div>
-      {repositories.length > maxInitialDisplay && <ShowMoreButton onToggle={toggleRepositories} />}
+      <PaginationButtons
+        isLoading={false}
+        onShowLess={() => setVisibleCount(maxInitialDisplay)}
+        onShowMore={() => setVisibleCount((count) => count + REPOSITORIES_PER_PAGE)}
+        showLess={visibleCount > maxInitialDisplay}
+        showMore={visibleCount < repositories.length}
+      />
     </div>
   )
 }
