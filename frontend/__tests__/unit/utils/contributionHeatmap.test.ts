@@ -35,13 +35,13 @@ describe('buildContributionCalendar', () => {
 
     expect(calendar.weeksCount).toBe(2)
     expect(calendar.heatmapSeries.map((day) => day.name)).toEqual([
-      'Sun',
-      'Sat',
-      'Fri',
-      'Thu',
-      'Wed',
-      'Tue',
       'Mon',
+      'Tue',
+      'Wed',
+      'Thu',
+      'Fri',
+      'Sat',
+      'Sun',
     ])
     expect(calendar.heatmapSeries.map((day) => day.data.length)).toEqual([2, 2, 2, 2, 2, 2, 2])
     const monday = calendar.heatmapSeries.find((day) => day.name === 'Mon')

@@ -13,7 +13,7 @@ jest.mock('components/LineChart', () => {
   return {
     __esModule: true,
     default: () => {
-      return <div data-testid="mock-line_chart">Mock ApexChart</div>
+      return <div data-testid="mock-line_chart">Mock LineChart</div>
     },
   }
 })

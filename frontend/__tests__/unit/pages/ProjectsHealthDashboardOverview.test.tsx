@@ -2,6 +2,7 @@ import { useQuery } from '@apollo/client/react'
 import { mockProjectsDashboardOverviewData } from '@mockData/mockProjectsDashboardOverviewData'
 import { render, screen, waitFor } from '@testing-library/react'
 import millify from 'millify'
+import type { ReactNode } from 'react'
 import ProjectsDashboardPage from 'app/projects/dashboard/page'
 
 jest.mock('@apollo/client/react', () => ({
@@ -19,14 +20,14 @@ jest.mock('hooks/useDjangoSession', () => ({
   }),
 }))
 
-jest.mock('react-apexcharts', () => {
-  return {
-    __esModule: true,
-    default: () => {
-      return <div data-testid="mock-apexcharts">Mock ApexChart</div>
-    },
-  }
-})
+jest.mock('recharts', () => ({
+  ...jest.requireActual('recharts'),
+  ResponsiveContainer: ({ children }: { children: ReactNode }) => (
+    <div data-testid="mock-chart" style={{ width: 500, height: 300 }}>
+      {children}
+    </div>
+  ),
+}))
 
 const mockError = {
   error: new Error('GraphQL error'),

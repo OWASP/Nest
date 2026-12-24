@@ -4,54 +4,6 @@ import { useTheme } from 'next-themes'
 
 import ContributionHeatmap from 'components/ContributionHeatmap'
 
-jest.mock('react-apexcharts', () => {
-  return function MockChart(props: {
-    options: unknown
-    series: unknown
-    height: string | number
-    type: string
-  }) {
-    const mockSeries = props.series as Array<{
-      name: string
-      data: Array<{ x: string; y: number; date: string }>
-    }>
-    const mockOptions = props.options as Record<string, unknown>
-
-    if (mockOptions.tooltip && typeof mockOptions.tooltip === 'object') {
-      const tooltip = mockOptions.tooltip as { custom?: (...args: unknown[]) => unknown }
-      if (tooltip.custom) {
-        if (mockSeries[0]?.data.length > 0) {
-          tooltip.custom({
-            seriesIndex: 0,
-            dataPointIndex: 0,
-            w: { config: { series: mockSeries } },
-          })
-        }
-        tooltip.custom({
-          seriesIndex: 0,
-          dataPointIndex: 999,
-          w: { config: { series: mockSeries } },
-        })
-      }
-    }
-
-    return (
-      <div
-        data-testid="mock-heatmap-chart"
-        data-type={props.type}
-        data-height={props.height}
-        data-series-length={mockSeries.length}
-      >
-        {mockSeries.map((series) => (
-          <div key={series.name} data-testid={`series-${series.name}`}>
-            {series.name}: {series.data.length} data points
-          </div>
-        ))}
-      </div>
-    )
-  }
-})
-
 const mockData: Record<string, number> = {
   '2024-01-01': 5,
   '2024-01-02': 8,
@@ -82,7 +34,7 @@ describe.each([
         <ContributionHeatmap {...defaultProps} variant={variant} unit="message" />
       )
 
-      await screen.findByTestId('mock-heatmap-chart')
+      await screen.findByRole('region', { name: /Activity calendar/i })
       expect(screen.getByText('Displayed period:')).toBeInTheDocument()
       expect(screen.getByText('Jan 1 — 31, 2024')).toBeInTheDocument()
       expect(

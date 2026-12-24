@@ -1,33 +1,20 @@
 import { render } from '@testing-library/react'
 import { axe } from 'jest-axe'
 import { useTheme } from 'next-themes'
-import { ApexLineChartSeries } from 'types/healthMetrics'
+import type { ReactNode } from 'react'
+import type { LineChartSeries } from 'types/healthMetrics'
 import LineChart from 'components/LineChart'
 
-jest.mock('next/dynamic', () => {
-  return jest.fn().mockImplementation(() => {
-    const MockChart = ({ options, series, height }) => {
-      return (
-        <div
-          data-testid="mock-chart"
-          data-options={JSON.stringify({
-            ...options,
-            yaxis: {
-              ...options.yaxis,
-              labels: {
-                ...options.yaxis?.labels,
-                // Don't serialize the function, just indicate it exists
-                formatter: 'function',
-              },
-            },
-          })}
-          data-series={JSON.stringify(series)}
-          data-height={height}
-        />
-      )
-    }
-    return MockChart
-  })
+jest.mock('recharts', () => {
+  const actual = jest.requireActual('recharts')
+  return {
+    ...actual,
+    ResponsiveContainer: ({ children }: { children: ReactNode }) => (
+      <actual.ResponsiveContainer width={500} height={200}>
+        {children}
+      </actual.ResponsiveContainer>
+    ),
+  }
 })
 
 const defaultProps = {
@@ -37,7 +24,7 @@ const defaultProps = {
       name: 'Test Series',
       data: [10, 20, 30, 40, 50],
     },
-  ] as ApexLineChartSeries[],
+  ] as LineChartSeries[],
 }
 
 describe.each([
@@ -51,6 +38,7 @@ describe.each([
   it('should not have any accessibility violations', async () => {
     const { container } = render(<LineChart {...defaultProps} />)
 
+    expect(container.querySelector('svg.recharts-surface')).toBeInTheDocument()
     const results = await axe(container)
 
     expect(results).toHaveNoViolations()
