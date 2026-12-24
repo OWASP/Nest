@@ -13,6 +13,7 @@ variables {
   environment          = "test"
   fixtures_bucket_name = "nest-fixtures"
   kms_key_arn          = "arn:aws:kms:us-east-1:000000000000:key/1234abcd-12ab-34cd-56ef-1234567890ab"
+  prevent_destroy      = false
   project_name         = "nest"
 }
 

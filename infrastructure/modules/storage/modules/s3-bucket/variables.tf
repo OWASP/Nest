@@ -27,6 +27,12 @@ variable "noncurrent_version_expiration_days" {
   default     = 30
 }
 
+variable "prevent_destroy" {
+  description = "Whether to prevent accidental destruction of the S3 bucket."
+  type        = bool
+  default     = true
+}
+
 variable "tags" {
   description = "A map of tags to apply to all resources."
   type        = map(string)
