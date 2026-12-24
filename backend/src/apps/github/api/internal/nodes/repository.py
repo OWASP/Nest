@@ -4,6 +4,8 @@ from typing import TYPE_CHECKING, Annotated
 
 import strawberry
 import strawberry_django
+from django.db.models import Prefetch
+from strawberry.types import Info
 
 from apps.common.utils import normalize_limit
 from apps.github.api.internal.nodes.issue import IssueNode
@@ -11,6 +13,8 @@ from apps.github.api.internal.nodes.milestone import MilestoneNode
 from apps.github.api.internal.nodes.organization import OrganizationNode
 from apps.github.api.internal.nodes.release import ReleaseNode
 from apps.github.api.internal.nodes.repository_contributor import RepositoryContributorNode
+from apps.github.api.internal.nodes.user import USER_BADGES_PREFETCH
+from apps.github.models.milestone import Milestone
 from apps.github.models.repository import Repository
 
 if TYPE_CHECKING:
@@ -18,7 +22,45 @@ if TYPE_CHECKING:
 
 MAX_LIMIT = 1000
 RECENT_ISSUES_LIMIT = 5
+RECENT_MILESTONES_LIMIT = 5
 RECENT_RELEASES_LIMIT = 5
+
+
+def get_recent_milestones_prefetch(info: Info) -> Prefetch:
+    """Build a recent milestones prefetch capped at the requested limit.
+
+    Args:
+        info (Info): GraphQL resolve info for the recentMilestones field.
+
+    Returns:
+        Prefetch: Prefetch configured for the requested recentMilestones limit.
+
+    """
+    limit = (
+        normalize_limit(
+            getattr(info.selected_fields[0], "arguments", {}).get(
+                "limit", RECENT_MILESTONES_LIMIT
+            ),
+            MAX_LIMIT,
+        )
+        or RECENT_MILESTONES_LIMIT
+    )
+    return Prefetch(
+        "milestones",
+        queryset=Milestone.objects.select_related(
+            "author__owasp_profile",
+            "repository__organization",
+        )
+        .prefetch_related(
+            Prefetch(
+                "author__user_badges",
+                queryset=USER_BADGES_PREFETCH.queryset,
+                to_attr="user_badges_list",
+            )
+        )
+        .order_by("-created_at")[:limit],
+        to_attr="prefetched_recent_milestones",
+    )
 
 
 @strawberry_django.type(
@@ -67,13 +109,20 @@ class RepositoryNode(strawberry.relay.Node):
         """Resolve recent issues."""
         return root.issues.order_by("-created_at")[:RECENT_ISSUES_LIMIT]
 
-    @strawberry_django.field(prefetch_related=["milestones"])
-    def recent_milestones(self, root: Repository, limit: int = 5) -> list[MilestoneNode]:
+    @strawberry_django.field(prefetch_related=[get_recent_milestones_prefetch])
+    def recent_milestones(
+        self, root: Repository, limit: int = RECENT_MILESTONES_LIMIT
+    ) -> list[MilestoneNode]:
         """Resolve recent milestones."""
         if (normalized_limit := normalize_limit(limit, MAX_LIMIT)) is None:
             return []
 
-        return root.recent_milestones.order_by("-created_at")[:normalized_limit]
+        if (milestones := getattr(root, "prefetched_recent_milestones", None)) is not None:
+            return milestones[:normalized_limit]
+
+        # Fallback is required for repository() (.get()) and topContributedRepositories (list),
+        # since strawberry-django's optimizer only applies prefetch hints to querysets.
+        return root.recent_milestones[:normalized_limit]
 
     @strawberry_django.field(prefetch_related=["releases"])
     def releases(self, root: Repository) -> list[ReleaseNode]:
