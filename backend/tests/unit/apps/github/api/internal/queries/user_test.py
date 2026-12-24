@@ -86,9 +86,9 @@ class TestUserQuery:
                 user__login="test-user", user__has_public_member_page=True
             )
             mock_queryset.filter.return_value.order_by.assert_called_once_with(
-                "-contributions_count"
+                "-contributions_count", "repository_id"
             )
-            mock_ordered.__getitem__.assert_called_once_with(slice(None, 15, None))
+            mock_ordered.__getitem__.assert_called_once_with(slice(None, 100, None))
 
     def test_top_contributed_repositories_skips_opted_out_members(self):
         """Test that a member who opted out of a public page returns nothing."""
