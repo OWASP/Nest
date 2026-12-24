@@ -16,7 +16,11 @@ services:
         condition: service_healthy
       db:
         condition: service_healthy
-    env_file: ../../backend/.env
+      meilisearch:
+        condition: service_healthy
+    env_file:
+      - ../../backend/.env
+      - ../../backend/.env.search
     networks:
       - nest-network
     ports:
@@ -24,6 +28,7 @@ services:
     volumes:
       - ../../backend:/home/owasp
       - backend-venv:/home/owasp/.venv
+      - ../../geoip:/geoip:ro
 
   cache:
     command: >
@@ -42,6 +47,30 @@ services:
       - nest-network
     volumes:
       - cache-data:/data
+
+  meilisearch:
+    command: >
+      sh -c '
+        meilisearch --master-key "$$DJANGO_MEILISEARCH_API_KEY" --env development --http-addr 0.0.0.0:7700 --db-path /meili_data
+      '
+    container_name: nest-meilisearch
+    # Only the engine key: this container has no business holding the database and Redis
+    # passwords or the Algolia key that backend/.env carries.
+    env_file: ../../backend/.env.search
+    healthcheck:
+      interval: 5s
+      retries: 5
+      test: [CMD-SHELL, wget -q -O /dev/null http://127.0.0.1:7700/health || exit 1]
+      timeout: 5s
+    image: getmeili/meilisearch:v1.60.1@sha256:886ac790377daf1aa13a837c59591bd763c3d4917c22e098fa86d684dfdba9e3
+    networks:
+      - nest-network
+    ports:
+      # Loopback only: the backend reaches the engine over the Compose network, so the
+      # host port is for a person on this machine, not for the network it sits on.
+      - 127.0.0.1:7700:7700
+    volumes:
+      - search-data:/meili_data
 
   db:
     container_name: nest-db
@@ -127,5 +156,6 @@ volumes:
   backend-venv:
   cache-data:
   db-data:
+  search-data:
   frontend-next:
   frontend-node-modules:
