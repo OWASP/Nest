@@ -40,3 +40,27 @@ class TestBulkSaveModel:
         mock_model.objects.bulk_update.assert_called_once()
 
         assert len(mock_objects) == 0
+
+    def test_bulk_save_does_not_update_new_objects(self, mock_model, mock_objects):
+        """Test that newly created objects are not redundantly updated."""
+        new_object, existing_object = mock_objects
+        created_objects = []
+        updated_objects = []
+
+        def bulk_create(objects, _batch_size):
+            for obj in objects:
+                created_objects.append(obj)
+                # Simulate Django assigning a primary key after insertion.
+                obj.id = 2
+
+        def bulk_update(objects, **_kwargs):
+            updated_objects.extend(objects)
+
+        mock_model.objects.bulk_create.side_effect = bulk_create
+        mock_model.objects.bulk_update.side_effect = bulk_update
+
+        BulkSaveModel.bulk_save(mock_model, mock_objects, fields=["field1"])
+
+        assert created_objects == [new_object]
+        assert updated_objects == [existing_object]
+        assert not mock_objects

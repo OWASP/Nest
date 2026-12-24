@@ -25,9 +25,12 @@ class BulkSaveModel(models.Model):
             fields (list, optional): List of fields to update.
 
         """
-        model.objects.bulk_create((o for o in objects if not o.id), BATCH_SIZE)
+        # Partition objects before bulk_create assigns IDs to new objects.
+        objects_to_create = [o for o in objects if not o.id]
+        objects_to_update = [o for o in objects if o.id]
+        model.objects.bulk_create(objects_to_create, BATCH_SIZE)
         model.objects.bulk_update(
-            (o for o in objects if o.id),
+            objects_to_update,
             fields=fields or [field.name for field in model._meta.fields if not field.primary_key],
             batch_size=BATCH_SIZE,
         )
