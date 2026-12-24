@@ -815,4 +815,23 @@ describe('<SearchPageLayout />', () => {
     expect(filterSkeleton).toHaveClass('h-12', 'w-60', 'rounded-lg')
     expect(filterSkeleton).not.toHaveClass('rounded-r-none')
   })
+
+  it('renders sort skeleton during initial loading when totalPages is 0', () => {
+    const { container } = render(
+      <SearchPageLayout
+        isLoaded={false}
+        totalPages={0}
+        currentPage={1}
+        searchQuery=""
+        onSearch={() => {}}
+        onPageChange={() => {}}
+        searchPlaceholder="Search..."
+        empty="No results"
+        indexName="projects"
+        sortChildren={<div>Sort Options</div>}
+      />
+    )
+
+    expect(container.querySelector('[data-testid="sort-below-skeleton"]')).toBeInTheDocument()
+  })
 })

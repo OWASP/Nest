@@ -196,6 +196,42 @@ describe('useSearchPage', () => {
     })
   })
 
+  it.each(['name', 'started_at', 'ended_at'])(
+    'uses the correct Algolia replica for %s sorting',
+    async (sortBy) => {
+      const { result } = await renderSearchPage('', {
+        indexName: 'programs',
+      })
+      act(() => {
+        result.current.handleSortChange(sortBy)
+      })
+      await waitFor(() => {
+        expect(mockFetchAlgoliaData).toHaveBeenCalledWith(
+          `programs_${sortBy}_desc`,
+          '',
+          1,
+          undefined,
+          [],
+          expect.any(AbortSignal)
+        )
+      })
+      act(() => {
+        result.current.handleOrderChange('asc')
+      })
+
+      await waitFor(() => {
+        expect(mockFetchAlgoliaData).toHaveBeenCalledWith(
+          `programs_${sortBy}_asc`,
+          '',
+          1,
+          undefined,
+          [],
+          expect.any(AbortSignal)
+        )
+      })
+    }
+  )
+
   it('synchronizes state from URL on back/forward without pushing', async () => {
     const { result, rerender } = await renderSearchPage('page=3')
 
