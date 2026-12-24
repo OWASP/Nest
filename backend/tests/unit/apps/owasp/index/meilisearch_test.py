@@ -324,18 +324,14 @@ class TestIndexProjects:
 class TestSortedIndexes:
     def test_chapters_have_one_sorted_index_per_sort_option(self):
         expected = {
-            f"{field}_{order}"
-            for field in SORTABLE_FIELDS["chapters"]
-            for order in SORT_ORDERS
+            f"{field}_{order}" for field in SORTABLE_FIELDS["chapters"] for order in SORT_ORDERS
         }
 
         assert set(chapter_index.CHAPTER_SORT_REPLICAS) == expected
 
     def test_projects_have_one_sorted_index_per_sort_option(self):
         expected = {
-            f"{field}_{order}"
-            for field in SORTABLE_FIELDS["projects"]
-            for order in SORT_ORDERS
+            f"{field}_{order}" for field in SORTABLE_FIELDS["projects"] for order in SORT_ORDERS
         }
 
         assert set(chapter_index.PROJECT_SORT_REPLICAS) == expected
@@ -349,8 +345,9 @@ class TestSortedIndexes:
         settings = chapter_index.get_sorted_index_settings(chapter_index.CHAPTER_INDEX_SETTINGS)
 
         assert settings["rankingRules"] == ["sort"]
-        assert settings["filterableAttributes"] == (
-            chapter_index.CHAPTER_INDEX_SETTINGS["filterableAttributes"]
+        assert (
+            settings["filterableAttributes"]
+            == (chapter_index.CHAPTER_INDEX_SETTINGS["filterableAttributes"])
         )
 
     def test_index_chapters_writes_every_sorted_index(self):
