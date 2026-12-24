@@ -18,7 +18,9 @@ services:
         condition: service_healthy
       meilisearch:
         condition: service_healthy
-    env_file: ../../backend/.env
+    env_file:
+      - ../../backend/.env
+      - ../../backend/.env.search
     networks:
       - nest-network
     ports:
@@ -52,7 +54,9 @@ services:
         meilisearch --master-key "$$DJANGO_MEILISEARCH_API_KEY" --env development --http-addr 0.0.0.0:7700 --db-path /meili_data
       '
     container_name: nest-meilisearch
-    env_file: ../../backend/.env
+    # Only the engine key: this container has no business holding the database and Redis
+    # passwords or the Algolia key that backend/.env carries.
+    env_file: ../../backend/.env.search
     healthcheck:
       interval: 5s
       retries: 5

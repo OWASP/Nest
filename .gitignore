@@ -8,6 +8,7 @@ __pycache__
 .DS_Store
 .env*
 !.env.example
+!.env.search.example
 !.env.e2e
 !.env.e2e-tests
 !.env.fuzz-tests
