@@ -10,7 +10,7 @@ from github.GithubException import GithubException
 
 from apps.common.models import TimestampedModel
 from apps.github.constants import OWASP_LOGIN
-from apps.github.models.common import NodeModel
+from apps.github.models.common import NodeModel, update_clearable_fields
 from apps.github.models.mixins import RepositoryIndexMixin
 from apps.github.utils import (
     check_funding_policy_compliance,
@@ -216,14 +216,12 @@ class Repository(NodeModel, RepositoryIndexMixin, TimestampedModel):
         field_mapping = {
             "created_at": "created_at",
             "default_branch": "default_branch",
-            "description": "description",
             "forks_count": "forks_count",
             "has_downloads": "has_downloads",
             "has_issues": "has_issues",
             "has_pages": "has_pages",
             "has_projects": "has_projects",
             "has_wiki": "has_wiki",
-            "homepage": "homepage",
             "is_archived": "archived",
             "is_fork": "fork",
             "is_template": "is_template",
@@ -243,6 +241,10 @@ class Repository(NodeModel, RepositoryIndexMixin, TimestampedModel):
             value = getattr(gh_repository, gh_field)
             if value is not None:
                 setattr(self, model_field, value)
+
+        update_clearable_fields(
+            self, gh_repository, {"description": "description", "homepage": "homepage"}
+        )
 
         # Key and OWASP repository flags.
         self.key = self.name.lower()
