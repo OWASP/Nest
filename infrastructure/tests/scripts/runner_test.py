@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from scripts.commands import CommandRunner
-from scripts.localstack import LOCALSTACK_PORT, LocalStack, OverrideManager
+from scripts.localstack import LOCALSTACK_PORT, LocalStack
 from scripts.opentofu_tests import ExecutionMode, OpenTofuTests
 from scripts.runner import InfrastructureTestRunner
 
@@ -41,10 +41,9 @@ def integration_runner(
     api_url: str = LOCALSTACK_ENDPOINT_URL,
     image: tuple[str, str] = ("localstack/localstack:1.0", "1.0"),
     root_dir: Path = Path("/repo"),
-    cleanup_error: BaseException | None = None,
+    test_error: BaseException | None = None,
 ) -> tuple[
     InfrastructureTestRunner,
-    MagicMock,
     MagicMock,
     MagicMock,
     MagicMock,
@@ -59,20 +58,24 @@ def integration_runner(
     localstack.can_start_container = can_start_container
     localstack.healthy.return_value = healthy
     localstack.image_info.return_value = image
-    overrides = MagicMock(spec=OverrideManager)
-    if cleanup_error is not None:
-        overrides.cleanup.side_effect = cleanup_error
     opentofu_tests = MagicMock(spec=OpenTofuTests)
     captured = capture_endpoint_url(opentofu_tests)
+    if test_error is not None:
+        capture = opentofu_tests.discover_and_run.side_effect
+
+        def capture_and_raise(*args: object, **kwargs: object) -> None:
+            capture(*args, **kwargs)
+            raise test_error
+
+        opentofu_tests.discover_and_run.side_effect = capture_and_raise
 
     runner = InfrastructureTestRunner(
         root_dir=root_dir,
         commands=commands,
         localstack=localstack,
-        overrides=overrides,
         opentofu_tests=opentofu_tests,
     )
-    return runner, commands, localstack, overrides, opentofu_tests, captured
+    return runner, commands, localstack, opentofu_tests, captured
 
 
 class TestInfrastructureTestRunner:
@@ -130,22 +133,20 @@ class TestInfrastructureTestRunner:
 
     @patch.dict(os.environ, {}, clear=True)
     def test_run_integration_uses_existing_localstack(self) -> None:
-        runner, _, localstack, overrides, opentofu_tests, captured = integration_runner()
+        runner, _, localstack, opentofu_tests, captured = integration_runner()
 
         runner.run_integration()
 
         localstack.start.assert_not_called()
         localstack.wait_ready.assert_called_once()
-        overrides.write.assert_called_once()
         opentofu_tests.discover_and_run.assert_called_once_with(ExecutionMode.INTEGRATION)
-        overrides.cleanup.assert_called_once()
         localstack.stop.assert_not_called()
         assert captured["AWS_ENDPOINT_URL"] == LOCALSTACK_ENDPOINT_URL
         assert "AWS_ENDPOINT_URL" not in os.environ
 
     @patch.dict(os.environ, {}, clear=True)
     def test_run_integration_starts_localstack_when_docker_available(self) -> None:
-        runner, _, localstack, _, opentofu_tests, captured = integration_runner(healthy=False)
+        runner, _, localstack, opentofu_tests, captured = integration_runner(healthy=False)
 
         runner.run_integration()
 
@@ -157,25 +158,24 @@ class TestInfrastructureTestRunner:
         assert "AWS_ENDPOINT_URL" not in os.environ
 
     @patch.dict(os.environ, {}, clear=True)
-    def test_run_integration_stops_localstack_when_cleanup_fails(self) -> None:
-        runner, _, localstack, overrides, _, captured = integration_runner(
+    def test_run_integration_stops_localstack_when_tests_fail(self) -> None:
+        runner, _, localstack, _, captured = integration_runner(
             healthy=False,
             image=("localstack/localstack:1.0-alt", "1.0"),
             root_dir=Path("/repo-alt"),
-            cleanup_error=RuntimeError("cleanup failed"),
+            test_error=RuntimeError("tests failed"),
         )
 
-        with pytest.raises(RuntimeError, match="cleanup failed"):
+        with pytest.raises(RuntimeError, match="tests failed"):
             runner.run_integration()
 
-        overrides.cleanup.assert_called_once()
         localstack.stop.assert_called_once()
         assert captured["AWS_ENDPOINT_URL"] == LOCALSTACK_ENDPOINT_URL
         assert "AWS_ENDPOINT_URL" not in os.environ
 
     @patch.dict(os.environ, {}, clear=True)
     def test_run_integration_waits_for_external_localstack(self) -> None:
-        runner, commands, localstack, _, opentofu_tests, captured = integration_runner(
+        runner, commands, localstack, opentofu_tests, captured = integration_runner(
             healthy=False,
             can_start_container=False,
             host="localstack",
@@ -195,7 +195,7 @@ class TestInfrastructureTestRunner:
 
     @patch.dict(os.environ, {"AWS_ENDPOINT_URL": PRIOR_ENDPOINT_URL}, clear=True)
     def test_run_integration_restores_previous_endpoint_url(self) -> None:
-        runner, _, _, _, _, captured = integration_runner()
+        runner, _, _, _, captured = integration_runner()
 
         runner.run_integration()
 

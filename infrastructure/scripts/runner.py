@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from scripts.commands import CommandRunner
-from scripts.localstack import LocalStack, OverrideManager
+from scripts.localstack import LocalStack
 from scripts.opentofu_tests import ExecutionMode, OpenTofuTests
 
 if TYPE_CHECKING:
@@ -42,7 +42,6 @@ class InfrastructureTestRunner:
         *,
         commands: CommandRunner | None = None,
         localstack: LocalStack | None = None,
-        overrides: OverrideManager | None = None,
         opentofu_tests: OpenTofuTests | None = None,
     ) -> None:
         """Initialize the infrastructure test runner.
@@ -54,8 +53,6 @@ class InfrastructureTestRunner:
                 a new CommandRunner instance.
             localstack (LocalStack, optional): LocalStack manager instance. Defaults to
                 a new LocalStack instance.
-            overrides (OverrideManager, optional): OpenTofu override manager instance.
-                Defaults to a new OverrideManager instance.
             opentofu_tests (OpenTofuTests, optional): OpenTofu test discovery and
                 execution instance. Defaults to a new OpenTofuTests instance.
 
@@ -63,7 +60,6 @@ class InfrastructureTestRunner:
         self.root_dir = root_dir or Path(__file__).resolve().parent.parent.parent
         self.commands = commands or CommandRunner()
         self.localstack = localstack or LocalStack(self.commands)
-        self.overrides = overrides or OverrideManager()
         self.opentofu_tests = opentofu_tests or OpenTofuTests(self.commands)
 
     def configure_environment(self) -> None:
@@ -96,7 +92,6 @@ class InfrastructureTestRunner:
     def run_integration(self) -> None:
         """Run OpenTofu integration tests against LocalStack."""
         self.commands.require("tofu")
-        self.overrides.check_absent()
 
         localstack_started = False
         try:
@@ -122,12 +117,8 @@ class InfrastructureTestRunner:
             # Always wait: /_localstack/info can succeed before the Pro license activates.
             self.localstack.wait_ready()
             with temporary_env("AWS_ENDPOINT_URL", self.localstack.api_url):
-                self.overrides.write()
                 self.opentofu_tests.discover_and_run(ExecutionMode.INTEGRATION)
                 logger.info("All integration tests executed successfully!")
         finally:
-            try:
-                self.overrides.cleanup()
-            finally:
-                if localstack_started:
-                    self.localstack.stop()
+            if localstack_started:
+                self.localstack.stop()
