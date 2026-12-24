@@ -3,95 +3,121 @@ import React from 'react'
 import { FaFire } from 'react-icons/fa'
 import '@testing-library/jest-dom'
 
-// Mock react-apexcharts completely
-jest.mock('react-apexcharts', () => {
-  return function MockChart(props: {
-    options: unknown
-    series: unknown
-    height: number
-    type: string
-  }) {
-    const mockOptions = props.options as Record<string, unknown>
+interface MockBarDatum {
+  name: string
+  value: number
+  requirement?: number
+  fill: string
+  labelText: string
+}
 
-    if (
-      mockOptions.colors &&
-      Array.isArray(mockOptions.colors) &&
-      typeof mockOptions.colors[0] === 'function'
-    ) {
-      const colorFunction = mockOptions.colors[0] as (params: {
-        value: number
-        dataPointIndex: number
-      }) => string
-      colorFunction({ value: 50, dataPointIndex: 0 })
-      colorFunction({ value: 80, dataPointIndex: 0 })
-      colorFunction({ value: 120, dataPointIndex: 0 })
-    }
+let latestBarChartData: MockBarDatum[] = []
 
-    if (
-      mockOptions.dataLabels &&
-      typeof mockOptions.dataLabels === 'object' &&
-      mockOptions.dataLabels !== null
-    ) {
-      const dataLabels = mockOptions.dataLabels as Record<string, unknown>
-      if (dataLabels.formatter && typeof dataLabels.formatter === 'function') {
-        const formatter = dataLabels.formatter as (value: number, opts: unknown) => string
-        try {
-          const mockOpts = {
-            w: {
-              config: {
-                series: [
-                  {
-                    data: [
-                      {
-                        goals: [{ value: 100 }],
-                      },
-                    ],
-                  },
-                ],
-              },
-            },
-            seriesIndex: 0,
-            dataPointIndex: 0,
-          }
-          formatter(50, mockOpts)
-          formatter(100, mockOpts)
+const getUniqueMockKeys = (items: MockBarDatum[]) => {
+  const counts = new Map<string, number>()
+  return items.map((item) => {
+    const base = `${item.name}-${item.value}-${item.requirement ?? ''}`
+    const n = (counts.get(base) ?? 0) + 1
+    counts.set(base, n)
+    return `${base}-${n}`
+  })
+}
 
-          // Test with undefined goals
-          const mockOptsNoGoals = {
-            w: {
-              config: {
-                series: [
-                  {
-                    data: [{}],
-                  },
-                ],
-              },
-            },
-            seriesIndex: 0,
-            dataPointIndex: 0,
-          }
-          formatter(50, mockOptsNoGoals)
-        } catch {
-          // Ignore errors in mock execution
+jest.mock('recharts', () => {
+  const actual = jest.requireActual('recharts')
+  return {
+    ...actual,
+    ResponsiveContainer: ({ children }: { children: React.ReactNode }) => (
+      <div data-testid="responsive-container" style={{ width: 600, height: 300 }}>
+        {children}
+      </div>
+    ),
+    ComposedChart: ({ data, children }: { data?: MockBarDatum[]; children: React.ReactNode }) => {
+      latestBarChartData = data ?? []
+      const keys = getUniqueMockKeys(latestBarChartData)
+      return (
+        <div data-testid="recharts-bar-chart" data-chart-data={JSON.stringify(data)}>
+          {data?.map((item) => (
+            <div key={keys.shift()} data-testid={`bar-row-${item.name}`} data-fill={item.fill}>
+              <span>{item.name}</span>
+              <span>{item.labelText}</span>
+            </div>
+          ))}
+          {children}
+        </div>
+      )
+    },
+    Bar: ({ children }: { children?: React.ReactNode }) => {
+      const cellKeys: Array<string | null> = []
+      const childList = Array.isArray(children) ? children.flat() : [children]
+      for (const child of childList) {
+        if (React.isValidElement(child) && child.key !== null) {
+          cellKeys.push(String(child.key))
         }
       }
-    }
-
-    return (
-      <div
-        data-testid="mock-chart"
-        data-options={JSON.stringify(mockOptions)}
-        data-series={JSON.stringify(props.series)}
-        data-height={props.height}
-        data-type={props.type}
-      />
-    )
-  }
-})
-
-jest.mock('next/dynamic', () => {
-  return function mockDynamic() {
-    return jest.requireMock('react-apexcharts')
+      return (
+        <div data-testid="recharts-bar" data-cell-keys={JSON.stringify(cellKeys)}>
+          {children}
+        </div>
+      )
+    },
+    Cell: ({ fill }: { fill?: string }) => <div data-testid="recharts-cell" data-fill={fill} />,
+    LabelList: ({
+      dataKey,
+      content,
+    }: {
+      dataKey?: string
+      content?: (props: {
+        x?: number
+        y?: number
+        width?: number
+        height?: number
+        value?: string
+        index?: number
+      }) => React.ReactNode
+    }) => (
+      <svg data-testid="recharts-label-list" data-key={dataKey}>
+        {content?.({ x: 0, y: 10, width: 100, height: 24, value: '200 / 180', index: 0 })}
+      </svg>
+    ),
+    Scatter: ({
+      dataKey,
+      shape,
+    }: {
+      dataKey?: string
+      shape?: (props: { cx?: number; cy?: number; payload?: MockBarDatum }) => React.ReactNode
+    }) => {
+      const keys = getUniqueMockKeys(latestBarChartData)
+      return (
+        <svg data-testid="recharts-scatter" data-key={dataKey}>
+          {latestBarChartData.map((item) => (
+            <g key={keys.shift()}>{shape?.({ cx: 100, cy: 40, payload: item })}</g>
+          ))}
+          {shape?.({})}
+        </svg>
+      )
+    },
+    Tooltip: ({
+      content,
+    }: {
+      content?: (props: {
+        active?: boolean
+        payload?: Array<{ payload?: MockBarDatum }>
+      }) => React.ReactNode
+    }) => (
+      <div data-testid="recharts-tooltip">
+        {content?.({ active: false, payload: [] })}
+        {content?.({ active: true, payload: [{ payload: undefined }] })}
+        {latestBarChartData[0] &&
+          content?.({ active: true, payload: [{ payload: latestBarChartData[0] }] })}
+      </div>
+    ),
+    XAxis: ({ tickCount }: { tickCount?: number }) => (
+      <div data-testid="recharts-xaxis" data-tick-count={tickCount ?? ''} />
+    ),
+    YAxis: ({ width }: { width?: number }) => (
+      <div data-testid="recharts-yaxis" data-width={width ?? ''} />
+    ),
   }
 })
 
@@ -138,11 +164,9 @@ import BarChart from 'components/BarChart'
 
 const renderWithTheme = (ui: React.ReactElement, theme: 'light' | 'dark' = 'light') => {
   mockUseTheme.mockReturnValue({ theme, resolvedTheme: theme })
-
   return render(ui)
 }
 
-// Common test props
 const mockProps = {
   title: 'Calories Burned',
   labels: ['Mon', 'Tue', 'Wed'],
@@ -150,654 +174,166 @@ const mockProps = {
   requirements: [180, 170, 90],
 }
 
-describe('<BarChart />', () => {
+describe('BarChart Component', () => {
   beforeEach(() => {
+    jest.clearAllMocks()
+    latestBarChartData = []
     mockUseTheme.mockReturnValue({ theme: 'light', resolvedTheme: 'light' })
   })
 
-  afterEach(() => {
-    jest.clearAllMocks()
-  })
-
-  it('renders without crashing with minimal props', () => {
-    renderWithTheme(<BarChart {...mockProps} />)
-    expect(screen.getByTestId('anchor-title')).toHaveTextContent('Calories Burned')
-    expect(screen.getByTestId('mock-chart')).toBeInTheDocument()
-  })
-
-  it('renders with custom icon when provided', () => {
+  it('renders title, legend, series values, and requirement markers', () => {
     renderWithTheme(<BarChart {...mockProps} icon={FaFire} />)
+
+    expect(screen.getByTestId('secondary-card')).toBeInTheDocument()
     expect(screen.getByTestId('anchor-title')).toHaveTextContent('Calories Burned')
     expect(screen.getByTestId('card-icon')).toBeInTheDocument()
+    expect(screen.getByText('Actual')).toBeInTheDocument()
+    expect(screen.getByText('Requirement')).toBeInTheDocument()
+    expect(screen.getByTestId('bar-row-Mon')).toHaveTextContent('200 / 180')
+    expect(screen.getByText('150 / 170')).toBeInTheDocument()
+    expect(screen.getByText('100 / 90')).toBeInTheDocument()
+
+    const chart = screen.getByTestId('recharts-bar-chart')
+    expect(JSON.parse(chart.dataset.chartData || '[]')).toEqual([
+      { name: 'Mon', value: 200, requirement: 180, fill: '#FF7875', labelText: '200 / 180' },
+      { name: 'Tue', value: 150, requirement: 170, fill: '#FFBB33', labelText: '150 / 170' },
+      { name: 'Wed', value: 100, requirement: 90, fill: '#FF7875', labelText: '100 / 90' },
+    ])
+
+    const cells = screen.getAllByTestId('recharts-cell')
+    expect(cells.map((cell) => cell.getAttribute('data-fill'))).toEqual([
+      '#FF7875',
+      '#FFBB33',
+      '#FF7875',
+    ])
+    expect(screen.getByTestId('recharts-label-list')).toHaveAttribute('data-key', 'labelText')
+
+    const scatter = screen.getByTestId('recharts-scatter')
+    expect(scatter).toHaveAttribute('data-key', 'requirement')
+    const markers = scatter.querySelectorAll('line')
+    expect(markers).toHaveLength(3)
+    expect(markers[0]).toHaveAttribute('stroke', '#FF7875')
+
+    const tooltip = screen.getByTestId('recharts-tooltip')
+    expect(tooltip).toHaveTextContent('Actual: 200')
+    expect(tooltip).toHaveTextContent('Requirement: 180')
   })
 
-  it('renders with default icon when icon prop not provided', () => {
-    renderWithTheme(<BarChart {...mockProps} />)
-    expect(screen.getByTestId('anchor-title')).toHaveTextContent('Calories Burned')
-    expect(screen.queryByTestId('card-icon')).not.toBeInTheDocument()
+  it('applies light mode threshold colors correctly', () => {
+    renderWithTheme(
+      <BarChart
+        title="Thresholds"
+        labels={['Under', 'Warning', 'Over']}
+        days={[50, 80, 120]}
+        requirements={[100, 100, 100]}
+      />,
+      'light'
+    )
+
+    expect(screen.getByTestId('bar-row-Under')).toHaveAttribute('data-fill', '#73D13D')
+    expect(screen.getByTestId('bar-row-Warning')).toHaveAttribute('data-fill', '#FFBB33')
+    expect(screen.getByTestId('bar-row-Over')).toHaveAttribute('data-fill', '#FF7875')
   })
 
-  it('renders correctly in light mode with proper theme colors', () => {
-    renderWithTheme(<BarChart {...mockProps} />, 'light')
-    const chartElement = screen.getByTestId('mock-chart')
-    const options = JSON.parse(chartElement.dataset.options || '{}')
+  it('applies dark mode threshold colors and reverseColors correctly', () => {
+    renderWithTheme(
+      <BarChart
+        title="Reverse Thresholds"
+        labels={['Low', 'Mid', 'High']}
+        days={[50, 80, 120]}
+        requirements={[100, 100, 100]}
+        reverseColors={[true, true, true]}
+      />,
+      'dark'
+    )
 
-    expect(options.chart.foreColor).toBe('#1E1E2C')
-    expect(options.tooltip.theme).toBe('light')
-    expect(options.legend.markers.fillColors).toEqual(['#73D13D', '#FF7875'])
-  })
-
-  it('renders correctly in dark mode with proper theme colors', () => {
-    renderWithTheme(<BarChart {...mockProps} />, 'dark')
-    const chartElement = screen.getByTestId('mock-chart')
-    const options = JSON.parse(chartElement.dataset.options || '{}')
-
-    expect(options.chart.foreColor).toBe('#ECECEC')
-    expect(options.tooltip.theme).toBe('dark')
-    expect(options.legend.markers.fillColors).toEqual(['#52C41A', '#FF4D4F'])
+    expect(screen.getByTestId('bar-row-Low')).toHaveAttribute('data-fill', '#FAAD14')
+    expect(screen.getByTestId('bar-row-Mid')).toHaveAttribute('data-fill', '#FF4D4F')
+    expect(screen.getByTestId('bar-row-High')).toHaveAttribute('data-fill', '#52C41A')
   })
 
   it('uses dark mode colors when the system theme resolves to dark', () => {
     mockUseTheme.mockReturnValue({ theme: 'system', resolvedTheme: 'dark' })
-    render(<BarChart {...mockProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const options = JSON.parse(chartElement.dataset.options || '{}')
 
-    expect(options.chart.foreColor).toBe('#ECECEC')
-    expect(options.legend.markers.fillColors).toEqual(['#52C41A', '#FF4D4F'])
+    render(
+      <BarChart
+        title="System Dark"
+        labels={['Under', 'Over']}
+        days={[50, 120]}
+        requirements={[100, 100]}
+      />
+    )
+
+    expect(screen.getByTestId('bar-row-Under')).toHaveAttribute('data-fill', '#52C41A')
+    expect(screen.getByTestId('bar-row-Over')).toHaveAttribute('data-fill', '#FF4D4F')
+    const cells = screen.getAllByTestId('recharts-cell')
+    expect(cells.map((cell) => cell.getAttribute('data-fill'))).toEqual([
+      '#52C41A',
+      '#FF4D4F',
+    ])
+    expect(screen.getByTestId('recharts-label-list')).toHaveAttribute('data-key', 'labelText')
+
+    const scatter = screen.getByTestId('recharts-scatter')
+    expect(scatter).toHaveAttribute('data-key', 'requirement')
+    const markers = scatter.querySelectorAll('line')
+    expect(markers[0]).toHaveAttribute('stroke', '#FF4D4F')
   })
 
-  it('configures chart options correctly', () => {
-    renderWithTheme(<BarChart {...mockProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const options = JSON.parse(chartElement.dataset.options || '{}')
+  it('omits requirement markers and treats missing requirements as green', () => {
+    renderWithTheme(
+      <BarChart
+        title="No Requirements"
+        labels={['Mon', 'Tue']}
+        days={[50, 120]}
+        requirements={[]}
+      />
+    )
 
-    expect(options.chart.animations.enabled).toBe(true)
-    expect(options.chart.animations.speed).toBe(1000)
-    expect(options.chart.toolbar.show).toBe(false)
-    expect(options.plotOptions.bar.horizontal).toBe(true)
-    expect(options.plotOptions.bar.columnWidth).toBe('70%')
-    expect(options.xaxis).toBeUndefined()
-    expect(options.responsive).toEqual([{ breakpoint: 768, options: { xaxis: { tickAmount: 4 } } }])
-    expect(options.legend.show).toBe(true)
-    expect(options.legend.showForSingleSeries).toBe(true)
-    expect(options.legend.customLegendItems).toEqual(['Actual', 'Requirement'])
+    const chart = screen.getByTestId('recharts-bar-chart')
+    expect(JSON.parse(chart.dataset.chartData || '[]')).toEqual([
+      { name: 'Mon', value: 50, fill: '#73D13D', labelText: '50' },
+      { name: 'Tue', value: 120, fill: '#73D13D', labelText: '120' },
+    ])
+    expect(screen.getByTestId('recharts-scatter').querySelectorAll('line')).toHaveLength(0)
+    expect(screen.getByTestId('recharts-tooltip')).not.toHaveTextContent('Requirement:')
   })
 
-  it('sets correct chart type and height', () => {
+  it('uses 4 X-axis ticks on mobile viewports', () => {
+    ;(globalThis.matchMedia as jest.Mock).mockImplementation((query: string) => ({
+      matches: query.includes('max-width'),
+      media: query,
+      onchange: null,
+      addEventListener: jest.fn(),
+      addListener: jest.fn(),
+      dispatchEvent: jest.fn(),
+      removeEventListener: jest.fn(),
+      removeListener: jest.fn(),
+    }))
+
     renderWithTheme(<BarChart {...mockProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-
-    expect(chartElement.dataset.type).toBe('bar')
-    expect(chartElement.dataset.height).toBe('300')
-  })
-
-  it('creates correct series data structure', () => {
-    renderWithTheme(<BarChart {...mockProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const series = JSON.parse(chartElement.dataset.series || '[]')
-
-    expect(series).toHaveLength(1)
-    expect(series[0].name).toBe('Actual')
-    expect(series[0].data).toHaveLength(3)
-
-    for (const [index, dataPoint] of series[0].data.entries()) {
-      expect(dataPoint.x).toBe(mockProps.labels[index])
-      expect(dataPoint.y).toBe(mockProps.days[index])
-      expect(dataPoint.goals).toHaveLength(1)
-      expect(dataPoint.goals[0].name).toBe('Requirement')
-      expect(dataPoint.goals[0].value).toBe(mockProps.requirements[index])
-      expect(dataPoint.goals[0].strokeWidth).toBe(5)
-      expect(dataPoint.goals[0].strokeHeight).toBe(15)
-      expect(dataPoint.goals[0].strokeLineCap).toBe('round')
-    }
-  })
-
-  it('configures colors array correctly', () => {
-    renderWithTheme(<BarChart {...mockProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const options = JSON.parse(chartElement.dataset.options || '{}')
-
-    expect(options.colors).toBeDefined()
-    expect(Array.isArray(options.colors)).toBe(true)
-    expect(options.colors).toHaveLength(1)
-  })
-
-  it('configures dataLabels correctly', () => {
-    renderWithTheme(<BarChart {...mockProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const options = JSON.parse(chartElement.dataset.options || '{}')
-
-    expect(options.dataLabels).toBeDefined()
+    expect(screen.getByTestId('recharts-xaxis')).toHaveAttribute('data-tick-count', '4')
+    expect(screen.getByTestId('recharts-yaxis')).toHaveAttribute('data-width', '96')
   })
 
   it('handles empty data arrays without crashing', () => {
-    const emptyProps = {
-      title: 'Empty Chart',
-      labels: [],
-      days: [],
-      requirements: [],
-    }
-    renderWithTheme(<BarChart {...emptyProps} />)
-    expect(screen.getByTestId('anchor-title')).toHaveTextContent('Empty Chart')
-    expect(screen.getByTestId('mock-chart')).toBeInTheDocument()
+    renderWithTheme(<BarChart title="Empty" labels={[]} days={[]} requirements={[]} />)
+
+    const chart = screen.getByTestId('recharts-bar-chart')
+    expect(JSON.parse(chart.dataset.chartData || '[]')).toEqual([])
   })
 
-  it('handles mismatched array lengths gracefully', () => {
-    const mismatchedProps = {
-      title: 'Mismatched Arrays',
-      labels: ['Mon', 'Tue', 'Wed'],
-      days: [200, 150],
-      requirements: [180],
-    }
-    renderWithTheme(<BarChart {...mismatchedProps} />)
-
-    const chartElement = screen.getByTestId('mock-chart')
-    const series = JSON.parse(chartElement.dataset.series || '[]')
-
-    expect(series[0].data).toHaveLength(2)
-  })
-
-  it('handles theme changes and re-renders correctly', () => {
-    mockUseTheme.mockReturnValue({ theme: 'light', resolvedTheme: 'light' })
-    const { rerender } = render(<BarChart {...mockProps} />)
-
-    let chartElement = screen.getByTestId('mock-chart')
-    let options = JSON.parse(chartElement.dataset.options || '{}')
-    expect(options.chart.foreColor).toBe('#1E1E2C')
-    expect(options.tooltip.theme).toBe('light')
-
-    mockUseTheme.mockReturnValue({ theme: 'dark', resolvedTheme: 'dark' })
-    rerender(<BarChart {...mockProps} />)
-
-    chartElement = screen.getByTestId('mock-chart')
-    options = JSON.parse(chartElement.dataset.options || '{}')
-    expect(options.chart.foreColor).toBe('#ECECEC')
-    expect(options.tooltip.theme).toBe('dark')
-  })
-
-  it('includes strokeColor in goals data', () => {
-    renderWithTheme(<BarChart {...mockProps} />, 'light')
-    const chartElement = screen.getByTestId('mock-chart')
-    const series = JSON.parse(chartElement.dataset.series || '[]')
-
-    expect(series[0].data[0].goals[0].strokeColor).toBe('#FF7875')
-  })
-
-  it('includes strokeColor in goals data for dark mode', () => {
-    renderWithTheme(<BarChart {...mockProps} />, 'dark')
-    const chartElement = screen.getByTestId('mock-chart')
-    const series = JSON.parse(chartElement.dataset.series || '[]')
-
-    expect(series[0].data[0].goals[0].strokeColor).toBe('#FF4D4F')
-  })
-
-  it('integrates correctly with SecondaryCard and AnchorTitle', () => {
-    renderWithTheme(<BarChart {...mockProps} />)
-
-    expect(screen.getByTestId('anchor-title')).toHaveTextContent('Calories Burned')
-    expect(screen.getByTestId('mock-chart')).toBeInTheDocument()
-  })
-
-  it('handles zero values in days array', () => {
-    const zeroProps = {
-      title: 'Zero Values',
-      labels: ['Zero'],
-      days: [0],
-      requirements: [100],
-    }
-
-    renderWithTheme(<BarChart {...zeroProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const series = JSON.parse(chartElement.dataset.series || '[]')
-
-    expect(series[0].data[0].y).toBe(0)
-  })
-
-  it('handles negative values in days array', () => {
-    const negativeProps = {
-      title: 'Negative Values',
-      labels: ['Negative'],
-      days: [-50],
-      requirements: [100],
-    }
-
-    renderWithTheme(<BarChart {...negativeProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const series = JSON.parse(chartElement.dataset.series || '[]')
-
-    expect(series[0].data[0].y).toBe(-50)
-  })
-
-  it('handles decimal values in days array', () => {
-    const decimalProps = {
-      title: 'Decimal Values',
-      labels: ['Decimal'],
-      days: [99.5],
-      requirements: [100],
-    }
-
-    renderWithTheme(<BarChart {...decimalProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const series = JSON.parse(chartElement.dataset.series || '[]')
-
-    expect(series[0].data[0].y).toBe(99.5)
-    expect(series[0].data[0].goals[0].value).toBe(100)
-  })
-
-  it('handles large numbers in days array', () => {
-    const largeProps = {
-      title: 'Large Numbers',
-      labels: ['Large'],
-      days: [999999],
-      requirements: [1000000],
-    }
-
-    renderWithTheme(<BarChart {...largeProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const series = JSON.parse(chartElement.dataset.series || '[]')
-
-    expect(series[0].data[0].y).toBe(999999)
-    expect(series[0].data[0].goals[0].value).toBe(1000000)
-  })
-
-  it('handles undefined theme gracefully', () => {
-    mockUseTheme.mockReturnValue({ theme: undefined })
-    renderWithTheme(<BarChart {...mockProps} />)
-
-    const chartElement = screen.getByTestId('mock-chart')
-    const options = JSON.parse(chartElement.dataset.options || '{}')
-
-    expect(options.chart.foreColor).toBe('#1E1E2C')
-  })
-
-  it('handles requirements array with zero values', () => {
-    const zeroReqProps = {
-      title: 'Zero Requirements',
-      labels: ['Zero'],
-      days: [100],
-      requirements: [0],
-    }
-
-    renderWithTheme(<BarChart {...zeroReqProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const series = JSON.parse(chartElement.dataset.series || '[]')
-
-    expect(series[0].data[0].goals[0].value).toBe(0)
-  })
-
-  it('handles mixed positive and negative values', () => {
-    const mixedProps = {
-      title: 'Mixed Values',
-      labels: ['Negative', 'Positive'],
-      days: [-50, 150],
-      requirements: [100, 100],
-    }
-
-    renderWithTheme(<BarChart {...mixedProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const series = JSON.parse(chartElement.dataset.series || '[]')
-
-    expect(series[0].data[0].y).toBe(-50)
-    expect(series[0].data[1].y).toBe(150)
-  })
-
-  it('handles very small decimal values', () => {
-    const smallProps = {
-      title: 'Small Decimals',
-      labels: ['Small'],
-      days: [0.001],
-      requirements: [0.002],
-    }
-
-    renderWithTheme(<BarChart {...smallProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const series = JSON.parse(chartElement.dataset.series || '[]')
-
-    expect(series[0].data[0].y).toBe(0.001)
-    expect(series[0].data[0].goals[0].value).toBe(0.002)
-  })
-
-  it('configures dataLabels formatter with proper structure', () => {
-    renderWithTheme(<BarChart {...mockProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const options = JSON.parse(chartElement.dataset.options || '{}')
-
-    expect(options.dataLabels).toBeDefined()
-  })
-
-  it('configures colors function with proper structure and parameters', () => {
-    renderWithTheme(<BarChart {...mockProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const options = JSON.parse(chartElement.dataset.options || '{}')
-
-    expect(options.colors).toBeDefined()
-    expect(Array.isArray(options.colors)).toBe(true)
-    expect(options.colors).toHaveLength(1)
-    expect(options.colors[0]).toBeDefined()
-  })
-
-  it('configures legend with proper structure and values', () => {
-    renderWithTheme(<BarChart {...mockProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const options = JSON.parse(chartElement.dataset.options || '{}')
-
-    expect(options.legend).toBeDefined()
-    expect(options.legend.show).toBe(true)
-    expect(options.legend.showForSingleSeries).toBe(true)
-    expect(options.legend.customLegendItems).toEqual(['Actual', 'Requirement'])
-    expect(options.legend.markers).toBeDefined()
-    expect(options.legend.markers.fillColors).toBeDefined()
-    expect(Array.isArray(options.legend.markers.fillColors)).toBe(true)
-    expect(options.legend.markers.fillColors).toHaveLength(2)
-  })
-
-  it('handles reverseColors prop correctly in chart configuration', () => {
-    const reverseProps = {
-      title: 'Reverse Colors Test',
-      labels: ['Test1', 'Test2'],
-      days: [50, 120],
-      requirements: [100, 100],
-      reverseColors: [true, false],
-    }
-
-    renderWithTheme(<BarChart {...reverseProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const options = JSON.parse(chartElement.dataset.options || '{}')
-
-    expect(options.colors).toBeDefined()
-    expect(Array.isArray(options.colors)).toBe(true)
-    expect(options.colors).toHaveLength(1)
-    expect(options.colors[0]).toBeDefined()
-  })
-
-  it('handles undefined reverseColors prop in chart configuration', () => {
-    const noReverseProps = {
-      title: 'No Reverse Colors',
-      labels: ['Test'],
-      days: [75],
-      requirements: [100],
-    }
-
-    renderWithTheme(<BarChart {...noReverseProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const options = JSON.parse(chartElement.dataset.options || '{}')
-
-    expect(options.colors).toBeDefined()
-    expect(Array.isArray(options.colors)).toBe(true)
-    expect(options.colors).toHaveLength(1)
-    expect(options.colors[0]).toBeDefined()
-  })
-
-  it('configures chart options with proper structure for all properties', () => {
-    renderWithTheme(<BarChart {...mockProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const options = JSON.parse(chartElement.dataset.options || '{}')
-
-    // Test chart configuration
-    expect(options.chart).toBeDefined()
-    expect(options.chart.animations).toBeDefined()
-    expect(options.chart.animations.enabled).toBe(true)
-    expect(options.chart.animations.speed).toBe(1000)
-    expect(options.chart.toolbar).toBeDefined()
-    expect(options.chart.toolbar.show).toBe(false)
-    expect(options.chart.foreColor).toBeDefined()
-
-    // Test plotOptions
-    expect(options.plotOptions).toBeDefined()
-    expect(options.plotOptions.bar).toBeDefined()
-    expect(options.plotOptions.bar.horizontal).toBe(true)
-    expect(options.plotOptions.bar.columnWidth).toBe('70%')
-
-    expect(options.tooltip).toBeDefined()
-    expect(options.tooltip.theme).toBeDefined()
-
-    expect(options.dataLabels).toBeDefined()
-
-    expect(options.colors).toBeDefined()
-    expect(Array.isArray(options.colors)).toBe(true)
-    // Test legend
-    expect(options.legend).toBeDefined()
-    expect(options.legend.show).toBe(true)
-    expect(options.legend.showForSingleSeries).toBe(true)
-    expect(options.legend.customLegendItems).toBeDefined()
-    expect(options.legend.markers).toBeDefined()
-  })
-
-  it('handles edge case with empty arrays and undefined values', () => {
-    const edgeCaseProps = {
-      title: 'Edge Case',
-      labels: [],
-      days: [],
-      requirements: [],
-    }
-
-    renderWithTheme(<BarChart {...edgeCaseProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const options = JSON.parse(chartElement.dataset.options || '{}')
-
-    expect(options.chart).toBeDefined()
-    expect(options.dataLabels).toBeDefined()
-    expect(options.colors).toBeDefined()
-    expect(options.legend).toBeDefined()
-  })
-
-  it('handles single data point correctly', () => {
-    const singleProps = {
-      title: 'Single Data Point',
-      labels: ['Single'],
-      days: [100],
-      requirements: [100],
-    }
-
-    renderWithTheme(<BarChart {...singleProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const series = JSON.parse(chartElement.dataset.series || '[]')
-
-    expect(series[0].data).toHaveLength(1)
-    expect(series[0].data[0].x).toBe('Single')
-    expect(series[0].data[0].y).toBe(100)
-    expect(series[0].data[0].goals[0].value).toBe(100)
-  })
-
-  it('handles very large numbers correctly', () => {
-    const largeProps = {
-      title: 'Very Large Numbers',
-      labels: ['Large'],
-      days: [Number.MAX_SAFE_INTEGER],
-      requirements: [Number.MAX_SAFE_INTEGER],
-    }
-
-    renderWithTheme(<BarChart {...largeProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const series = JSON.parse(chartElement.dataset.series || '[]')
-
-    expect(series[0].data[0].y).toBe(Number.MAX_SAFE_INTEGER)
-    expect(series[0].data[0].goals[0].value).toBe(Number.MAX_SAFE_INTEGER)
-  })
-
-  it('handles special characters in labels', () => {
-    const specialProps = {
-      title: 'Special Characters',
-      labels: ['Test & More', '100%', 'Price: $50'],
-      days: [50, 75, 100],
-      requirements: [100, 100, 100],
-    }
-
-    renderWithTheme(<BarChart {...specialProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const series = JSON.parse(chartElement.dataset.series || '[]')
-
-    expect(series[0].data).toHaveLength(3)
-    expect(series[0].data[0].x).toBe('Test & More')
-    expect(series[0].data[1].x).toBe('100%')
-    expect(series[0].data[2].x).toBe('Price: $50')
-  })
-
-  it('handles reverseColors array with mixed boolean values', () => {
-    const mixedReverseProps = {
-      title: 'Mixed Reverse Colors',
-      labels: ['A', 'B', 'C'],
-      days: [50, 75, 100],
-      requirements: [100, 100, 100],
-      reverseColors: [true, false, true],
-    }
-
-    renderWithTheme(<BarChart {...mixedReverseProps} />)
-    const chartElement = screen.getByTestId('mock-chart')
-    const options = JSON.parse(chartElement.dataset.options || '{}')
-
-    expect(options.colors).toBeDefined()
-    expect(Array.isArray(options.colors)).toBe(true)
-    expect(options.colors).toHaveLength(1)
-  })
-
-  it('tests color function logic with reverseColors true and value < 75% of requirement', () => {
-    const reverseLowProps = {
-      title: 'Reverse Low Value',
-      labels: ['Low'],
-      days: [50],
-      requirements: [100],
-      reverseColors: [true],
-    }
-
-    renderWithTheme(<BarChart {...reverseLowProps} />)
-    expect(screen.getByTestId('mock-chart')).toBeInTheDocument()
-  })
-
-  it('tests color function logic with reverseColors true and value between 75% and requirement', () => {
-    const reverseMediumProps = {
-      title: 'Reverse Medium Value',
-      labels: ['Medium'],
-      days: [80],
-      requirements: [100],
-      reverseColors: [true],
-    }
-
-    renderWithTheme(<BarChart {...reverseMediumProps} />)
-    expect(screen.getByTestId('mock-chart')).toBeInTheDocument()
-  })
-
-  it('tests color function logic with reverseColors true and value >= requirement', () => {
-    const reverseHighProps = {
-      title: 'Reverse High Value',
-      labels: ['High'],
-      days: [100],
-      requirements: [100],
-      reverseColors: [true],
-    }
-
-    renderWithTheme(<BarChart {...reverseHighProps} />)
-    expect(screen.getByTestId('mock-chart')).toBeInTheDocument()
-  })
-
-  it('tests color function logic without reverseColors and value > requirement', () => {
-    const normalHighProps = {
-      title: 'Normal High Value',
-      labels: ['High'],
-      days: [120],
-      requirements: [100],
-    }
-
-    renderWithTheme(<BarChart {...normalHighProps} />)
-    expect(screen.getByTestId('mock-chart')).toBeInTheDocument()
-  })
-
-  it('tests color function logic without reverseColors and value between 75% and requirement', () => {
-    const normalMediumProps = {
-      title: 'Normal Medium Value',
-      labels: ['Medium'],
-      days: [80],
-      requirements: [100],
-    }
-
-    renderWithTheme(<BarChart {...normalMediumProps} />)
-    expect(screen.getByTestId('mock-chart')).toBeInTheDocument()
-  })
-
-  it('tests color function logic without reverseColors and value <= 75% of requirement', () => {
-    const normalLowProps = {
-      title: 'Normal Low Value',
-      labels: ['Low'],
-      days: [50],
-      requirements: [100],
-    }
-
-    renderWithTheme(<BarChart {...normalLowProps} />)
-    expect(screen.getByTestId('mock-chart')).toBeInTheDocument()
-  })
-
-  it('tests dataLabels formatter logic with goals present', () => {
-    const withGoalsProps = {
-      title: 'With Goals',
-      labels: ['Test'],
-      days: [100],
-      requirements: [100],
-    }
-
-    renderWithTheme(<BarChart {...withGoalsProps} />)
-    expect(screen.getByTestId('mock-chart')).toBeInTheDocument()
-  })
-
-  it('tests dataLabels formatter logic without goals', () => {
-    const withoutGoalsProps = {
-      title: 'Without Goals',
-      labels: ['Test'],
-      days: [100],
-      requirements: [100],
-    }
-
-    renderWithTheme(<BarChart {...withoutGoalsProps} />)
-    expect(screen.getByTestId('mock-chart')).toBeInTheDocument()
-  })
-
-  it('tests edge case with exactly 75% of requirement', () => {
-    const edgeCaseProps = {
-      title: 'Exactly 75%',
-      labels: ['Edge'],
-      days: [75],
-      requirements: [100],
-    }
-
-    renderWithTheme(<BarChart {...edgeCaseProps} />)
-    expect(screen.getByTestId('mock-chart')).toBeInTheDocument()
-  })
-
-  it('tests edge case with exactly 75% of requirement and reverse colors', () => {
-    const edgeCaseReverseProps = {
-      title: 'Exactly 75% Reverse',
-      labels: ['Edge'],
-      days: [75],
-      requirements: [100],
-      reverseColors: [true],
-    }
-
-    renderWithTheme(<BarChart {...edgeCaseReverseProps} />)
-    expect(screen.getByTestId('mock-chart')).toBeInTheDocument()
-  })
-
-  it('tests dataLabels formatter with edge case data structure', () => {
-    const edgeCaseDataProps = {
-      title: 'Edge Case Data Structure',
-      labels: ['Edge'],
-      days: [100],
-      requirements: [100],
-    }
-
-    renderWithTheme(<BarChart {...edgeCaseDataProps} />)
-    expect(screen.getByTestId('mock-chart')).toBeInTheDocument()
-  })
-
-  it('tests with very specific edge case values to maximize coverage', () => {
-    const maxCoverageProps = {
-      title: 'Maximum Coverage Test',
-      labels: ['A', 'B', 'C', 'D'],
-      days: [25, 50, 75, 100],
-      requirements: [100, 100, 100, 100],
-      reverseColors: [true, false, true, false],
-    }
-
-    renderWithTheme(<BarChart {...maxCoverageProps} />)
-    expect(screen.getByTestId('mock-chart')).toBeInTheDocument()
+  it('assigns unique cell keys when rows share identical labels, values, and requirements', () => {
+    renderWithTheme(
+      <BarChart
+        title="Duplicates"
+        labels={['Same', 'Same']}
+        days={[10, 10]}
+        requirements={[5, 5]}
+      />
+    )
+
+    const bar = screen.getByTestId('recharts-bar')
+    expect(JSON.parse(bar.dataset.cellKeys || '[]')).toEqual(['Same-10-5-1', 'Same-10-5-2'])
+    expect(screen.getAllByTestId('bar-row-Same')).toHaveLength(2)
   })
 })

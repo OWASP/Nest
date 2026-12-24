@@ -3,18 +3,22 @@ import { mockProjectsDashboardMetricsDetailsData } from '@mockData/mockProjectsD
 import { render, screen, waitFor } from '@testing-library/react'
 import { axe } from 'jest-axe'
 import { useTheme } from 'next-themes'
+import type { ReactNode } from 'react'
 import ProjectHealthMetricsDetails from 'app/projects/dashboard/metrics/[projectKey]/page'
 
 jest.mock('@apollo/client/react', () => ({
   useQuery: jest.fn(),
 }))
 
-jest.mock('react-apexcharts', () => {
+jest.mock('recharts', () => {
+  const actual = jest.requireActual('recharts')
   return {
-    __esModule: true,
-    default: () => {
-      return <div data-testid="mock-apexcharts">Mock ApexChart</div>
-    },
+    ...actual,
+    ResponsiveContainer: ({ children }: { children: ReactNode }) => (
+      <actual.ResponsiveContainer width={500} height={300}>
+        {children}
+      </actual.ResponsiveContainer>
+    ),
   }
 })
 
@@ -59,9 +63,10 @@ describe.each([
       }
       expect(screen.getByText(metrics.projectName)).toBeInTheDocument()
       expect(screen.getByText(metrics.score.toString())).toBeInTheDocument()
+      expect(container.querySelectorAll('svg.recharts-surface').length).toBeGreaterThan(0)
     })
 
     const results = await axe(container)
     expect(results).toHaveNoViolations()
-  })
+  }, 15000)
 })

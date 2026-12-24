@@ -4,14 +4,14 @@ import { render, screen, waitFor } from '@testing-library/react'
 import React from 'react'
 import ProjectHealthMetricsDetails from 'app/projects/dashboard/metrics/[projectKey]/page'
 
-jest.mock('react-apexcharts', () => {
-  return {
-    __esModule: true,
-    default: () => {
-      return <div data-testid="mock-apexcharts">Mock ApexChart</div>
-    },
-  }
-})
+jest.mock('recharts', () => ({
+  ...jest.requireActual('recharts'),
+  ResponsiveContainer: ({ children }: { children: React.ReactNode }) => (
+    <div data-testid="mock-chart" style={{ width: 500, height: 300 }}>
+      {children}
+    </div>
+  ),
+}))
 
 jest.mock('@heroui/tooltip', () => ({
   Tooltip: ({ children, content }: { children: React.ReactNode; content: string }) => (
@@ -180,7 +180,7 @@ describe('ProjectHealthMetricsDetails', () => {
       expect(screen.getByText('Stars')).toBeInTheDocument()
       expect(screen.getByText('Forks')).toBeInTheDocument()
       expect(screen.getByText('Issues')).toBeInTheDocument()
-      const charts = screen.getAllByTestId('mock-apexcharts')
+      const charts = screen.getAllByTestId('mock-chart')
       expect(charts.length).toBeGreaterThan(0)
     })
   })
@@ -282,7 +282,7 @@ describe('ProjectHealthMetricsDetails', () => {
     render(<ProjectHealthMetricsDetails />)
 
     await waitFor(() => {
-      expect(screen.getAllByTestId('mock-apexcharts').length).toBeGreaterThan(0)
+      expect(screen.getAllByTestId('mock-chart').length).toBeGreaterThan(0)
     })
   })
 })

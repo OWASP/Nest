@@ -1,43 +1,48 @@
-import type { ApexTooltipCustomOpts, ChartState } from 'apexcharts'
-import dynamic from 'next/dynamic'
-import { useTheme } from 'next-themes'
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  buildContributionCalendar,
-  type ContributionHeatmapSeries,
-} from 'utils/contributionHeatmap'
+'use client'
+
+import React, { useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { buildContributionCalendar } from 'utils/contributionHeatmap'
 import { formatCompactDateRange } from 'utils/dateFormatter'
 import { pluralize } from 'utils/pluralize'
 
-const Chart = dynamic(() => import('react-apexcharts'), {
-  ssr: false,
-})
-
 const MIN_WIDTH_BY_VARIANT = { compact: 400, medium: 500, default: 600 } as const
 const MAX_HEIGHT_BY_VARIANT = { compact: 150, medium: 172, default: 195 } as const
+const VISIBLE_WEEKDAYS = new Set(['Mon', 'Wed', 'Fri'])
 
-interface ChartSize {
-  height: number
-  maxWidth?: number
+interface ColorRange {
+  from: number
+  to: number
+  className: string
+  name: string
 }
 
-interface HeatmapChart {
-  getState: () => ChartState
+interface ActiveTooltip {
+  date: string
+  count: number
+  left: number
+  top: number
+  placeAbove: boolean
 }
 
 /** Share activity thresholds and theme colors between calendar cells and the legend. */
-const getColorRanges = (isDarkMode: boolean) => [
-  { from: 0, to: 0, color: isDarkMode ? '#2C3A4D' : '#E7E7E6', name: 'No activity' },
-  { from: 1, to: 4, color: isDarkMode ? '#4A5F7A' : '#7BA3C0', name: 'Low' },
-  { from: 5, to: 8, color: isDarkMode ? '#5A6F8A' : '#6C8EAB', name: 'Medium' },
-  { from: 9, to: 12, color: isDarkMode ? '#6A7F9A' : '#5C7BA2', name: 'High' },
+const COLOR_RANGES: ColorRange[] = [
+  { from: 0, to: 0, className: 'bg-[#E7E7E6] dark:bg-[#2C3A4D]', name: 'No activity' },
+  { from: 1, to: 4, className: 'bg-[#7BA3C0] dark:bg-[#4A5F7A]', name: 'Low' },
+  { from: 5, to: 8, className: 'bg-[#6C8EAB] dark:bg-[#5A6F8A]', name: 'Medium' },
+  { from: 9, to: 12, className: 'bg-[#5C7BA2] dark:bg-[#6A7F9A]', name: 'High' },
   {
     from: 13,
     to: Number.MAX_SAFE_INTEGER,
-    color: isDarkMode ? '#7A8FAA' : '#567498',
+    className: 'bg-[#567498] dark:bg-[#7A8FAA]',
     name: 'Very High',
   },
 ]
+
+const getCellColorClass = (count: number): string => {
+  const matched = COLOR_RANGES.find((range) => count >= range.from && count <= range.to)
+  return matched?.className ?? COLOR_RANGES[0].className
+}
 
 /** Format zero activity, bounded activity bands, and the open-ended highest band. */
 const formatRangeBounds = (from: number, to: number): string => {
@@ -46,160 +51,15 @@ const formatRangeBounds = (from: number, to: number): string => {
   return `${from}–${to}`
 }
 
-/** Configure calendar labels, padding tooltips, and theme updates without label movement. */
-const getChartOptions = (
-  isDarkMode: boolean,
-  unit: string,
-  colorRanges: ReturnType<typeof getColorRanges>,
-  monthLabels: Record<string, string>,
-  fitSquareCells: (chart: HeatmapChart) => void
-) => ({
-  chart: {
-    type: 'heatmap' as const,
-    fontFamily: 'inherit',
-    parentHeightOffset: 0,
-    events: { mounted: fitSquareCells, updated: fitSquareCells },
-    animations: {
-      // Color updates must not move repeated month labels between calendar columns.
-      dynamicAnimation: { enabled: false },
-    },
-    toolbar: {
-      show: false,
-    },
-    background: 'transparent',
-  },
-  dataLabels: {
-    enabled: false,
-  },
-  legend: {
-    show: false,
-  },
-  colors: ['#008FFB'],
-  plotOptions: {
-    heatmap: {
-      colorScale: {
-        ranges: colorRanges,
-      },
-      radius: 2,
-      distributed: false,
-      useFillColorAsStroke: false,
-      enableShades: false,
-    },
-  },
-  states: {
-    hover: {
-      filter: {
-        type: 'none' as const,
-      },
-    },
-    active: {
-      filter: {
-        type: 'none' as const,
-      },
-    },
-  },
-  stroke: {
-    show: true,
-    width: 2,
-    colors: [isDarkMode ? '#1F2937' : '#FFFFFF'],
-  },
-  grid: {
-    show: false,
-    padding: {
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0,
-    },
-  },
-  tooltip: {
-    enabled: true,
-    shared: false,
-    intersect: true,
-    followCursor: true,
-    offsetY: -10,
-    style: {
-      fontSize: '12px',
-    },
-    custom: ({ seriesIndex, dataPointIndex, w }: ApexTooltipCustomOpts) => {
-      const series = w.config.series as ContributionHeatmapSeries
-      const data = series?.[seriesIndex]?.data?.[dataPointIndex]
-      if (data?.y == null) return ''
-
-      const count = data.y
-      const date = data.date
-      const parsedDate = new Date(date + 'T00:00:00Z')
-      const formattedDate = parsedDate.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        timeZone: 'UTC',
-      })
-
-      const bgColor = isDarkMode ? '#1F2937' : '#FFFFFF'
-      const textColor = isDarkMode ? '#F3F4F6' : '#111827'
-      const secondaryColor = isDarkMode ? '#9CA3AF' : '#6B7280'
-      const unitLabel = pluralize(count, unit)
-
-      return `
-        <div style="
-          background: ${bgColor} !important;
-          border: 1px solid ${isDarkMode ? '#374151' : '#E5E7EB'} !important;
-          border-radius: 8px !important;
-          padding: 10px 14px !important;
-          box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.3), 0 4px 6px -4px rgb(0 0 0 / 0.2) !important;
-        ">
-          <div style="color: ${textColor} !important; font-weight: 600; margin-bottom: 4px; font-size: 14px;">${formattedDate}</div>
-          <div style="color: ${secondaryColor} !important; font-size: 12px;">${count} ${unitLabel}</div>
-        </div>
-      `
-    },
-  },
-  xaxis: {
-    type: 'category' as const,
-    position: 'top' as const,
-    labels: {
-      show: true,
-      rotate: 0,
-      hideOverlappingLabels: true,
-      showDuplicates: true,
-      trim: false,
-      offsetY: 2,
-      style: { colors: isDarkMode ? '#D1D5DB' : '#4B5563', fontSize: '11px' },
-      formatter: (value: string) => monthLabels[value] ?? '',
-    },
-    axisBorder: {
-      show: false,
-    },
-    axisTicks: {
-      show: false,
-    },
-    tooltip: {
-      enabled: false,
-    },
-  },
-  yaxis: {
-    labels: {
-      show: true,
-      minWidth: 36,
-      maxWidth: 36,
-      offsetX: -10,
-      offsetY: 1,
-      style: { colors: isDarkMode ? '#D1D5DB' : '#4B5563', fontSize: '11px' },
-      formatter: (value: string | number) =>
-        ['Mon', 'Wed', 'Fri'].includes(String(value)) ? String(value) : '',
-    },
-    axisBorder: {
-      show: false,
-    },
-    axisTicks: {
-      show: false,
-    },
-    tooltip: {
-      enabled: false,
-    },
-  },
-})
+const formatCellDate = (date: string): string => {
+  const parsedDate = new Date(`${date}T00:00:00Z`)
+  return parsedDate.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+}
 
 interface ContributionHeatmapProps {
   contributionData: Record<string, number>
@@ -219,8 +79,32 @@ const ContributionHeatmap: React.FC<ContributionHeatmapProps> = ({
   unit = 'contribution',
   variant = 'default',
 }) => {
-  const { theme, resolvedTheme } = useTheme()
-  const isDarkMode = (resolvedTheme ?? theme) === 'dark'
+  const [activeTooltip, setActiveTooltip] = useState<ActiveTooltip | null>(null)
+  const [hoveredDate, setHoveredDate] = useState<string | null>(null)
+
+  const showCellTooltip = (
+    element: HTMLDivElement,
+    rawDate: string,
+    formattedDate: string,
+    count: number,
+    dayIndex: number
+  ) => {
+    const cellRect = element.getBoundingClientRect()
+    const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 375
+    const placeAbove = dayIndex >= 3 && cellRect.top > 72
+    const left = Math.min(
+      Math.max(8, cellRect.left + cellRect.width / 2 - 70),
+      Math.max(8, viewportWidth - 160)
+    )
+    const top = placeAbove ? cellRect.top - 6 : cellRect.bottom + 6
+    setHoveredDate(rawDate)
+    setActiveTooltip({ date: formattedDate, count, left, top, placeAbove })
+  }
+
+  const clearTooltip = () => {
+    setHoveredDate(null)
+    setActiveTooltip(null)
+  }
 
   const {
     heatmapSeries,
@@ -233,106 +117,162 @@ const ContributionHeatmap: React.FC<ContributionHeatmapProps> = ({
     [contributionData, startDate, endDate]
   )
 
-  const colorRanges = useMemo(() => getColorRanges(isDarkMode), [isDarkMode])
-  const maxHeight = MAX_HEIGHT_BY_VARIANT[variant]
-  const [chartSize, setChartSize] = useState<ChartSize>({ height: maxHeight })
-  const chartContainer = useRef<HTMLDivElement>(null)
-  const chartInstance = useRef<HeatmapChart | null>(null)
-  const rowCount = heatmapSeries.length
-
-  /** Fit square cells within the variant's height budget, accounting for measured label space. */
-  const fitSquareCells = useCallback(
-    (chart: HeatmapChart) => {
-      chartInstance.current = chart
-      const { svgWidth: width, svgHeight: height, gridWidth, gridHeight } = chart.getState()
-      if (
-        [width, height, gridWidth, gridHeight].some((size) => !Number.isFinite(size) || size <= 0)
-      ) {
-        return
+  const { totalCount, activeDays } = useMemo(() => {
+    let total = 0
+    let active = 0
+    for (const dayRow of heatmapSeries) {
+      for (const cell of dayRow.data) {
+        if (cell.y !== null) {
+          total += cell.y
+          if (cell.y > 0) active++
+        }
       }
+    }
+    return { totalCount: total, activeDays: active }
+  }, [heatmapSeries])
 
-      const labelHeight = height - gridHeight
-      const labelWidth = width - gridWidth
-      const containerWidth = chartContainer.current?.getBoundingClientRect().width || width
-      const cellWidth = (containerWidth - labelWidth) / weeksCount
-      const nextSize = {
-        height: Math.min(maxHeight, Math.round(labelHeight + cellWidth * rowCount)),
-        maxWidth: Math.floor(((maxHeight - labelHeight) / rowCount) * weeksCount + labelWidth),
-      }
-      setChartSize((current) =>
-        current.height === nextSize.height && current.maxWidth === nextSize.maxWidth
-          ? current
-          : nextSize
-      )
-    },
-    [maxHeight, rowCount, weeksCount]
-  )
-
-  useEffect(() => {
-    const container = chartContainer.current
-    if (!container) return
-
-    const observer = new ResizeObserver(() => {
-      if (chartInstance.current) fitSquareCells(chartInstance.current)
-    })
-    observer.observe(container)
-    return () => observer.disconnect()
-  }, [fitSquareCells])
-
-  const options = useMemo(
-    () => getChartOptions(isDarkMode, unit, colorRanges, monthLabels, fitSquareCells),
-    [isDarkMode, unit, colorRanges, monthLabels, fitSquareCells]
-  )
-
-  // Fit the container, but keep at least 10px per week when scrolling is necessary.
+  const maxCellSize = Math.floor((MAX_HEIGHT_BY_VARIANT[variant] - 28) / 7)
+  const maxChartWidth = Math.max(weeksCount, 1) * maxCellSize + Math.max(weeksCount - 1, 0) * 3 + 36
   const minChartWidth = Math.min(
     Math.max(MIN_WIDTH_BY_VARIANT[variant], weeksCount * 10 + 40),
-    chartSize.maxWidth ?? Number.POSITIVE_INFINITY
+    maxChartWidth
   )
+  const weekColumns = useMemo(
+    () => Array.from({ length: weeksCount }, (_, index) => `W${index + 1}`),
+    [weeksCount]
+  )
+  const monthHeaders = useMemo(() => {
+    const labeledIndices = weekColumns.reduce<number[]>((acc, weekLabel, index) => {
+      if (monthLabels[weekLabel]) acc.push(index)
+      return acc
+    }, [])
+    return labeledIndices.map((startIndex, position) => ({
+      key: weekColumns[startIndex],
+      label: monthLabels[weekColumns[startIndex]],
+      startCol: startIndex + 1,
+      endCol: (labeledIndices[position + 1] ?? weeksCount) + 1,
+    }))
+  }, [monthLabels, weekColumns, weeksCount])
+
+  const summaryText = `${totalCount} ${pluralize(totalCount, unit)} across ${activeDays} active ${pluralize(activeDays, 'day')} (${formatCompactDateRange(calendarStart, calendarEnd)}).`
 
   return (
-    <div className="contribution-heatmap w-full">
+    <div className="contribution-heatmap relative w-full">
       {title && (
         <h3 className="mb-4 text-sm font-semibold text-gray-800 dark:text-gray-200">{title}</h3>
       )}
 
-      {/* scroll wrapper for small screens */}
-      <div className="scrollbar-default w-full overflow-x-auto overflow-y-hidden">
-        <style>
-          {`
-            /* ApexCharts omits the value attribute for null padding cells. */
-            .contribution-heatmap .apexcharts-heatmap-rect:not([val]) {
-              visibility: hidden;
-              pointer-events: none;
-            }
-            .apexcharts-tooltip {
-              background: ${isDarkMode ? '#1F2937' : '#FFFFFF'} !important;
-              border: 1px solid ${isDarkMode ? '#374151' : '#E5E7EB'} !important;
-              box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.3), 0 4px 6px -4px rgb(0 0 0 / 0.2) !important;
-            }
-            .apexcharts-tooltip * {
-              border: none !important;
-            }
-            .scrollbar-default {
-              scrollbar-width: thin;
-            }
+      <p className="sr-only">{summaryText}</p>
 
-          `}
-        </style>
-
+      <div className="w-full overflow-x-auto overflow-y-hidden pb-1" onScroll={clearTooltip}>
         <div
-          ref={chartContainer}
-          style={{ width: '100%', minWidth: minChartWidth, maxWidth: chartSize.maxWidth }}
+          className="relative"
+          style={{ width: '100%', minWidth: minChartWidth, maxWidth: maxChartWidth }}
+          onMouseLeave={clearTooltip}
         >
-          <Chart
-            height={chartSize.height}
-            options={options}
-            series={heatmapSeries}
-            type="heatmap"
-            width="100%"
-          />
+          {/* Month headers aligned with week columns */}
+          <div className="mb-1 flex items-center" aria-hidden="true">
+            <div className="w-9 shrink-0" />
+            <div
+              className="grid flex-1 gap-[3px] overflow-hidden text-[11px] text-gray-600 dark:text-gray-300"
+              style={{ gridTemplateColumns: `repeat(${weeksCount}, minmax(0, 1fr))` }}
+            >
+              {monthHeaders.map(({ key, label, startCol, endCol }) => (
+                <div
+                  key={key}
+                  className="min-w-0 truncate leading-none"
+                  style={{ gridColumn: `${startCol} / ${endCol}`, gridRow: 1 }}
+                >
+                  {label}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Weekday labels + 7-row CSS grid */}
+          <div className="flex items-stretch">
+            <div
+              className="grid w-9 shrink-0 grid-rows-7 gap-[3px] pr-2 text-right text-[11px] text-gray-600 dark:text-gray-300"
+              aria-hidden="true"
+            >
+              {heatmapSeries.map((dayRow) => (
+                <div key={dayRow.name} className="flex items-center justify-end leading-none">
+                  {VISIBLE_WEEKDAYS.has(dayRow.name) ? dayRow.name : ''}
+                </div>
+              ))}
+            </div>
+
+            <div className="relative flex-1">
+              <section
+                className="grid grid-flow-col grid-rows-7 gap-[3px]"
+                style={{ gridTemplateColumns: `repeat(${weeksCount}, minmax(0, 1fr))` }}
+                aria-label={`${title ?? 'Activity'} calendar from ${calendarStart} to ${calendarEnd}`}
+              >
+                {weekColumns.map((weekLabel, weekIndex) =>
+                  heatmapSeries.map((dayRow, dayIndex) => {
+                    const cell = dayRow.data[weekIndex]
+                    if (cell?.y == null) {
+                      return (
+                        <div
+                          key={`${weekLabel}-${dayRow.name}`}
+                          aria-hidden="true"
+                          className="pointer-events-none invisible aspect-square w-full rounded-xs"
+                        />
+                      )
+                    }
+
+                    const formattedDate = formatCellDate(cell.date)
+                    const isHovered = hoveredDate === cell.date
+
+                    return (
+                      <div
+                        key={cell.date}
+                        aria-hidden="true"
+                        data-date={cell.date}
+                        data-count={cell.y}
+                        className={`aspect-square w-full rounded-xs transition-transform ${getCellColorClass(
+                          cell.y
+                        )} ${isHovered ? 'scale-110 ring-1 ring-gray-500 dark:ring-gray-300' : ''}`}
+                        onMouseEnter={(e) =>
+                          showCellTooltip(
+                            e.currentTarget,
+                            cell.date,
+                            formattedDate,
+                            cell.y as number,
+                            dayIndex
+                          )
+                        }
+                      />
+                    )
+                  })
+                )}
+              </section>
+            </div>
+          </div>
         </div>
       </div>
+
+      {activeTooltip &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <output
+            className="pointer-events-none fixed z-50 rounded-lg border border-gray-200 bg-white px-3.5 py-2.5 text-xs whitespace-nowrap shadow-lg dark:border-gray-700 dark:bg-gray-800"
+            style={{
+              left: activeTooltip.left,
+              top: activeTooltip.top,
+              transform: activeTooltip.placeAbove ? 'translateY(-100%)' : undefined,
+            }}
+          >
+            <span className="mb-1 block text-sm font-semibold text-gray-900 dark:text-gray-100">
+              {activeTooltip.date}
+            </span>
+            <span className="block text-gray-500 dark:text-gray-400">
+              {activeTooltip.count} {pluralize(activeTooltip.count, unit)}
+            </span>
+          </output>,
+          document.body
+        )}
+
       <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-2 text-xs text-gray-600 dark:text-gray-300">
         <p>
           <span className="sr-only">Displayed period: </span>
@@ -341,15 +281,11 @@ const ContributionHeatmap: React.FC<ContributionHeatmapProps> = ({
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <span aria-hidden="true">Less</span>
           <ul aria-label={`Daily ${unit} counts, from less to more`} className="flex gap-1">
-            {colorRanges.map(({ from, to, color, name }) => {
+            {COLOR_RANGES.map(({ from, to, className, name }) => {
               const description = `${formatRangeBounds(from, to)} ${pluralize(to, unit)} per day`
               return (
                 <li key={name} title={description}>
-                  <span
-                    aria-hidden="true"
-                    className="block h-3 w-3 rounded-xs"
-                    style={{ backgroundColor: color }}
-                  />
+                  <span aria-hidden="true" className={`block h-3 w-3 rounded-xs ${className}`} />
                   <span className="sr-only">{description}</span>
                 </li>
               )

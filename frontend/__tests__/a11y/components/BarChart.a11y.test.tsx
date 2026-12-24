@@ -11,30 +11,15 @@ const mockProps = {
   requirements: [180, 170, 90],
 }
 
-jest.mock('react-apexcharts', () => {
-  return function MockChart(props: {
-    options: unknown
-    series: unknown
-    height: number
-    type: string
-  }) {
-    const mockOptions = props.options as Record<string, unknown>
-
-    return (
-      <div
-        data-testid="mock-chart"
-        data-options={JSON.stringify(mockOptions)}
-        data-series={JSON.stringify(props.series)}
-        data-height={props.height}
-        data-type={props.type}
-      />
-    )
-  }
-})
-
-jest.mock('next/dynamic', () => {
-  return function mockDynamic() {
-    return jest.requireMock('react-apexcharts')
+jest.mock('recharts', () => {
+  const actual = jest.requireActual('recharts')
+  return {
+    ...actual,
+    ResponsiveContainer: ({ children }: { children: ReactNode }) => (
+      <actual.ResponsiveContainer width={500} height={300}>
+        {children}
+      </actual.ResponsiveContainer>
+    ),
   }
 })
 
@@ -75,6 +60,7 @@ describe.each([
   it('should not have any accessibility violations', async () => {
     const { container } = render(<BarChart {...mockProps} />)
 
+    expect(container.querySelector('svg.recharts-surface')).toBeInTheDocument()
     const results = await axe(container)
 
     expect(results).toHaveNoViolations()
