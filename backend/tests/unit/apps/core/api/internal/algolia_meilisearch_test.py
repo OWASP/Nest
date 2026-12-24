@@ -3,9 +3,10 @@ from http import HTTPStatus
 from unittest.mock import Mock, patch
 
 import pytest
+import requests
 from django.core.cache import cache
 from django.test import override_settings
-from requests import RequestException
+from meilisearch.errors import MeilisearchApiError, MeilisearchCommunicationError
 
 from apps.core.api.internal.algolia import algolia_search, get_search_results
 
@@ -28,6 +29,14 @@ def build_request(index_name, *, query="", page=1, hits_per_page=25, facet_filte
     return request
 
 
+def api_error(status_code, code=None, message="boom"):
+    """Build the error the client raises for an answer it did not accept."""
+    response = requests.Response()
+    response.status_code = status_code
+    response._content = json.dumps({"message": message, "code": code}).encode()
+    return MeilisearchApiError(message, response)
+
+
 @pytest.fixture(autouse=True)
 def clear_cache():
     cache.clear()
@@ -37,15 +46,22 @@ def clear_cache():
 
 @pytest.fixture
 def mock_meilisearch():
-    with patch("apps.common.search.backends.meilisearch.requests.request") as mock:
-        response = Mock()
-        response.status_code = 200
-        response.json.return_value = {
+    with patch("apps.common.search.backends.meilisearch.meilisearch.Client") as client_class:
+        client_class.return_value.index.return_value.search.return_value = {
             "hits": [{"idx_name": "OWASP London", "idx_is_active": True}],
             "totalPages": 2,
         }
-        mock.return_value = response
-        yield mock
+        yield client_class
+
+
+@pytest.fixture
+def index(mock_meilisearch):
+    return mock_meilisearch.return_value.index
+
+
+@pytest.fixture
+def search(index):
+    return index.return_value.search
 
 
 @pytest.fixture(autouse=True)
@@ -56,7 +72,7 @@ def meilisearch_settings(settings):
 
 
 class TestAlgoliaSearchViewWithMeilisearch:
-    def test_serves_chapters_from_meilisearch(self, mock_meilisearch):
+    def test_serves_chapters_from_meilisearch(self, index, search):
         response = algolia_search(
             build_request("chapters", query="london", facet_filters=["idx_is_active:true"])
         )
@@ -67,26 +83,22 @@ class TestAlgoliaSearchViewWithMeilisearch:
             "nbPages": 2,
         }
 
-        _, url = mock_meilisearch.call_args.args
-        body = mock_meilisearch.call_args.kwargs["json"]
+        index.assert_called_with("test_chapters")
+        query, params = search.call_args.args
+        assert query == "london"
+        assert params["filter"] == "idx_is_active = true"
 
-        assert url.endswith("/indexes/test_chapters/search")
-        assert body["filter"] == "idx_is_active = true"
-        assert body["q"] == "london"
-
-    def test_translates_a_chapter_sort_replica(self, mock_meilisearch):
+    def test_translates_a_chapter_sort_replica(self, search):
         algolia_search(build_request("chapters_updated_at_asc"))
 
-        body = mock_meilisearch.call_args.kwargs["json"]
+        _, params = search.call_args.args
 
-        assert body["sort"] == ["idx_updated_at:asc"]
+        assert params["sort"] == ["idx_updated_at:asc"]
 
-    def test_a_backend_failure_returns_a_clean_error_response(self):
-        with patch(
-            "apps.common.search.backends.meilisearch.requests.request",
-            side_effect=RequestException("boom"),
-        ):
-            response = algolia_search(build_request("chapters", query="london"))
+    def test_a_backend_failure_returns_a_clean_error_response(self, search):
+        search.side_effect = MeilisearchCommunicationError("boom")
+
+        response = algolia_search(build_request("chapters", query="london"))
 
         assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
         assert json.loads(response.content) == {
@@ -104,13 +116,13 @@ class TestAlgoliaSearchViewWithMeilisearch:
         assert result == {"hits": [], "nbPages": 0}
         algolia_results.assert_called_once()
 
-    def test_get_search_results_uses_the_configured_backend(self, mock_meilisearch):
+    def test_get_search_results_uses_the_configured_backend(self, search):
         result = get_search_results("chapters", "london", 1, 25, [])
 
         assert result["nbPages"] == 2
-        mock_meilisearch.assert_called_once()
+        search.assert_called_once()
 
-    def test_an_unmigrated_index_stays_on_algolia(self, mock_meilisearch):
+    def test_an_unmigrated_index_stays_on_algolia(self, search):
         with patch(
             "apps.core.api.internal.algolia._algolia_search_results",
             return_value={"hits": [], "nbPages": 0},
@@ -119,9 +131,9 @@ class TestAlgoliaSearchViewWithMeilisearch:
 
         assert result == {"hits": [], "nbPages": 0}
         algolia_results.assert_called_once()
-        mock_meilisearch.assert_not_called()
+        search.assert_not_called()
 
-    def test_an_unmigrated_sort_replica_stays_on_algolia(self, mock_meilisearch):
+    def test_an_unmigrated_sort_replica_stays_on_algolia(self, search):
         with patch(
             "apps.core.api.internal.algolia._algolia_search_results",
             return_value={"hits": [], "nbPages": 0},
@@ -129,26 +141,20 @@ class TestAlgoliaSearchViewWithMeilisearch:
             get_search_results("chapters_unknown_asc", "london", 1, 25, [])
 
         algolia_results.assert_called_once()
-        mock_meilisearch.assert_not_called()
+        search.assert_not_called()
 
-    def test_a_rejected_query_returns_a_bad_request(self, mock_meilisearch):
-        mock_meilisearch.return_value.status_code = 400
-        mock_meilisearch.return_value.json.return_value = {
-            "message": "Attribute `idx_region` is not filterable.",
-            "code": "invalid_search_filter",
-        }
+    def test_a_rejected_query_returns_a_bad_request(self, search):
+        search.side_effect = api_error(
+            400, "invalid_search_filter", "Attribute `idx_region` is not filterable."
+        )
 
         response = algolia_search(build_request("chapters", query="london"))
 
         assert response.status_code == HTTPStatus.BAD_REQUEST
         assert json.loads(response.content) == {"error": "Invalid search request."}
 
-    def test_a_rejected_api_key_returns_a_server_error(self, mock_meilisearch):
-        mock_meilisearch.return_value.status_code = 401
-        mock_meilisearch.return_value.json.return_value = {
-            "message": "The provided API key is invalid.",
-            "code": "invalid_api_key",
-        }
+    def test_a_rejected_api_key_returns_a_server_error(self, search):
+        search.side_effect = api_error(401, "invalid_api_key", "The provided API key is invalid.")
 
         response = algolia_search(build_request("chapters", query="london"))
 
@@ -157,23 +163,15 @@ class TestAlgoliaSearchViewWithMeilisearch:
             "error": "An internal error occurred. Please try again later."
         }
 
-    def test_a_rate_limited_engine_returns_a_server_error(self, mock_meilisearch):
-        mock_meilisearch.return_value.status_code = 429
-        mock_meilisearch.return_value.json.return_value = {
-            "message": "Too many requests.",
-            "code": "too_many_requests",
-        }
+    def test_a_rate_limited_engine_returns_a_server_error(self, search):
+        search.side_effect = api_error(429, "too_many_requests", "Too many requests.")
 
         response = algolia_search(build_request("chapters", query="london"))
 
         assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
 
-    def test_a_missing_index_returns_empty_results(self, mock_meilisearch):
-        mock_meilisearch.return_value.status_code = 404
-        mock_meilisearch.return_value.json.return_value = {
-            "message": "Index `test_chapters` not found.",
-            "code": "index_not_found",
-        }
+    def test_a_missing_index_returns_empty_results(self, search):
+        search.side_effect = api_error(404, "index_not_found", "Index `test_chapters` not found.")
 
         response = algolia_search(build_request("chapters", query="london"))
 
