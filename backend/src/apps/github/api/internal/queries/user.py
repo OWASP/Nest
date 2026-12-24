@@ -27,13 +27,13 @@ class UserQuery:
     def top_contributed_repositories(
         self,
         login: str,
-        limit: int = 15,
+        limit: int = 100,
     ) -> list[RepositoryNode]:
         """Resolve user top repositories.
 
         Args:
             login (str): The login of the user.
-            limit (int): Maximum number of repositories to return. Defaults to 15.
+            limit (int): Maximum number of repositories to return. Defaults to 100.
 
         Returns:
             list: List of repositories the user has contributed to, or an empty list for a
@@ -50,7 +50,9 @@ class UserQuery:
                 "repository__organization",
             )
             .filter(user__login=login, user__has_public_member_page=True)
-            .order_by("-contributions_count")[:normalized_limit]
+            # The repository id breaks ties so the cutoff stays stable when two
+            # repositories have the same contribution count.
+            .order_by("-contributions_count", "repository_id")[:normalized_limit]
         ]
 
     @strawberry_django.field
