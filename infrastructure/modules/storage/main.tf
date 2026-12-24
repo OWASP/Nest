@@ -20,8 +20,9 @@ resource "random_id" "suffix" {
 module "fixtures_bucket" {
   source = "./modules/s3-bucket"
 
-  bucket_name = "${var.fixtures_bucket_name}-${random_id.suffix.hex}"
-  kms_key_arn = var.kms_key_arn
+  bucket_name     = "${var.fixtures_bucket_name}-${random_id.suffix.hex}"
+  kms_key_arn     = var.kms_key_arn
+  prevent_destroy = var.prevent_destroy
   tags = merge(var.common_tags, {
     Name = "${var.project_name}-${var.environment}-fixtures"
   })
@@ -48,6 +49,7 @@ module "shared_data_bucket" {
   common_tags = merge(var.common_tags, {
     Purpose = "owasp-nest-shared-data"
   })
+  prevent_destroy = var.prevent_destroy
 }
 
 module "static_bucket" {
@@ -55,6 +57,7 @@ module "static_bucket" {
 
   allow_public_read = true
   bucket_name       = "${var.project_name}-${var.environment}-static-${random_id.suffix.hex}"
+  prevent_destroy   = var.prevent_destroy
   tags = merge(var.common_tags, {
     Name = "${var.project_name}-${var.environment}-static"
   })

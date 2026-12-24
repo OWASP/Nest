@@ -14,7 +14,7 @@ resource "aws_s3_bucket" "this" { # NOSONAR
   tags   = var.tags
 
   lifecycle {
-    prevent_destroy = true
+    prevent_destroy = var.prevent_destroy
   }
 }
 
