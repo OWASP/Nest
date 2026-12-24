@@ -1,5 +1,21 @@
 mock_provider "aws" {
-  override_during = plan
+  mock_resource "aws_cloudwatch_log_group" {
+    defaults = {
+      arn = "arn:aws:logs:us-east-2:123456789012:log-group:/aws/vpc-flow-logs/nest-test"
+    }
+  }
+
+  mock_resource "aws_iam_policy" {
+    defaults = {
+      arn = "arn:aws:iam::123456789012:policy/nest-test-flow-logs-policy"
+    }
+  }
+
+  mock_resource "aws_iam_role" {
+    defaults = {
+      arn = "arn:aws:iam::123456789012:role/nest-test-flow-logs-role"
+    }
+  }
 
   mock_resource "aws_nat_gateway" {
     defaults = {
@@ -276,5 +292,18 @@ run "test_vpc_endpoint_module_created_when_enabled" {
   assert {
     condition     = length(module.vpc_endpoint) == 1
     error_message = "VPC endpoint module must be created when at least one endpoint is enabled."
+  }
+}
+
+run "test_roles_carry_permissions_boundary" {
+  command = plan
+
+  variables {
+    permissions_boundary_arn = "arn:aws:iam::123456789012:policy/nest-test-permissions-boundary-terraform"
+  }
+
+  assert {
+    condition     = aws_iam_role.flow_logs.permissions_boundary == var.permissions_boundary_arn
+    error_message = "The flow logs role must carry the permissions boundary."
   }
 }

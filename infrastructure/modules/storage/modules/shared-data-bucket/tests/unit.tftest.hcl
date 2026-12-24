@@ -42,7 +42,7 @@ run "test_lifecycle_rule_enabled" {
   command = plan
 
   assert {
-    condition     = one(aws_s3_bucket_lifecycle_configuration.nest_shared_data.rule).status == "Enabled"
+    condition     = one(aws_s3_bucket_lifecycle_configuration.nest_shared_data.rule[*].status) == "Enabled"
     error_message = "S3 lifecycle rule must be enabled."
   }
 }
@@ -51,7 +51,7 @@ run "test_lifecycle_multipart_abort_days" {
   command = plan
 
   assert {
-    condition     = one(aws_s3_bucket_lifecycle_configuration.nest_shared_data.rule).abort_incomplete_multipart_upload[0].days_after_initiation == 7
+    condition     = one(aws_s3_bucket_lifecycle_configuration.nest_shared_data.rule[*].abort_incomplete_multipart_upload[0].days_after_initiation) == 7
     error_message = "S3 lifecycle must abort incomplete multipart uploads after 7 days."
   }
 }
@@ -60,7 +60,7 @@ run "test_lifecycle_noncurrent_expiration_days" {
   command = plan
 
   assert {
-    condition     = one(aws_s3_bucket_lifecycle_configuration.nest_shared_data.rule).noncurrent_version_expiration[0].noncurrent_days == 120
+    condition     = one(aws_s3_bucket_lifecycle_configuration.nest_shared_data.rule[*].noncurrent_version_expiration[0].noncurrent_days) == 120
     error_message = "S3 lifecycle must expire noncurrent versions after 120 days."
   }
 }
@@ -79,8 +79,7 @@ run "test_bucket_policy_includes_public_read_and_https_deny" {
 
   # Policy JSON embeds the bucket ARN; override ARN so the policy string is known during plan.
   override_resource {
-    target          = aws_s3_bucket.nest_shared_data
-    override_during = plan
+    target = aws_s3_bucket.nest_shared_data
     values = {
       arn = "arn:aws:s3:::test-owasp-nest-shared-data"
       id  = "test-owasp-nest-shared-data"
