@@ -9,23 +9,6 @@ jest.mock('next/navigation', () => ({
   useRouter: jest.fn(),
 }))
 
-jest.mock('components/ShowMoreButton', () => {
-  return function MockShowMoreButton({ onToggle }: { onToggle: () => void }) {
-    const [isExpanded, setIsExpanded] = React.useState(false)
-
-    const handleToggle = () => {
-      setIsExpanded(!isExpanded)
-      onToggle()
-    }
-
-    return (
-      <button type="button" onClick={handleToggle} data-testid="show-more-button">
-        {isExpanded ? 'Show less' : 'Show more'}
-      </button>
-    )
-  }
-})
-
 jest.mock('components/TruncatedText', () => ({
   TruncatedText: ({ text }: { text: string }) => <span>{text}</span>,
 }))
@@ -103,7 +86,7 @@ describe('RepositoryCard', () => {
     expect(screen.getByText('Repository 2')).toBeInTheDocument()
   })
 
-  it('displays ShowMoreButton when there are more than 4 repositories', () => {
+  it('shows Show more when there are more than 4 repositories', () => {
     const repositories = Array.from({ length: 6 }, (_, i) => createMockRepository(i))
 
     render(<RepositoryCard repositories={repositories} />)
@@ -111,7 +94,7 @@ describe('RepositoryCard', () => {
     expect(screen.getByRole('button', { name: /Show/ })).toBeInTheDocument()
   })
 
-  it('does not display ShowMoreButton when there are 4 or fewer repositories', () => {
+  it('shows no pagination buttons when there are 4 or fewer repositories', () => {
     const repositories = Array.from({ length: 4 }, (_, i) => createMockRepository(i))
 
     render(<RepositoryCard repositories={repositories} />)
@@ -141,6 +124,40 @@ describe('RepositoryCard', () => {
     // Back to showing first 4
     expect(screen.queryByText('Repository 4')).not.toBeInTheDocument()
     expect(screen.queryByText('Repository 5')).not.toBeInTheDocument()
+  })
+
+  it('reveals 8 more repositories on each Show more click', () => {
+    const repositories = Array.from({ length: 20 }, (_, i) => createMockRepository(i))
+
+    render(<RepositoryCard repositories={repositories} />)
+
+    expect(screen.getByText('Repository 3')).toBeInTheDocument()
+    expect(screen.queryByText('Repository 4')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Show more/ }))
+
+    expect(screen.getByText('Repository 11')).toBeInTheDocument()
+    expect(screen.queryByText('Repository 12')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Show more/ }))
+
+    expect(screen.getByText('Repository 19')).toBeInTheDocument()
+  })
+
+  it('hides Show more once every repository is shown', () => {
+    const repositories = Array.from({ length: 20 }, (_, i) => createMockRepository(i))
+
+    render(<RepositoryCard repositories={repositories} />)
+
+    expect(screen.getByRole('button', { name: /Show more/ })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Show more/ }))
+    expect(screen.getByRole('button', { name: /Show more/ })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Show more/ }))
+
+    expect(screen.queryByRole('button', { name: /Show more/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Show less/ })).toBeInTheDocument()
   })
 
   it('renders repository items with correct information', () => {
