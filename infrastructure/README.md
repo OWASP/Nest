@@ -7,7 +7,7 @@ This document provides instructions on how to setup the infrastructure for this 
 Ensure you have the following setup/installed:
 
 - Setup Project: [CONTRIBUTING.md](https://github.com/OWASP/Nest/blob/main/CONTRIBUTING.md)
-- Terraform: [Terraform Documentation](https://developer.hashicorp.com/terraform/docs)
+- OpenTofu: [OpenTofu Documentation](https://opentofu.org/docs/)
 - AWS CLI: [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html)
 - An AWS account.
 Note: Refer to the respective `README.md` files for more information.
@@ -36,21 +36,45 @@ Follow these steps to set up the infrastructure:
   > [!NOTE]
   > Optionally change the region: set `aws_region` in a `.tfvars` file.
 
-- Initialize Terraform if needed:
+- Copy the example backend file into your local configuration file:
 
     ```bash
-    terraform init
+    cp terraform.tfbackend.example terraform.tfbackend
+    ```
+
+  > [!NOTE]
+  > - Update `REPLACE_WITH_TF_STATE_BUCKET_NAME` in `terraform.tfbackend` with the name of the stack's own state bucket (`state_bucket_names["meta"]`).
+  > - The stack keeps its own state in a bucket it creates. When that bucket does not exist yet, follow the first-time steps below instead.
+
+- Initialize OpenTofu if needed:
+
+    ```bash
+    tofu init -backend-config=terraform.tfbackend
     ```
 
 - Apply the changes to create the state resources:
 
     ```bash
-    terraform apply
+    tofu apply
     ```
 
   > [!NOTE]
-  > Copy the state bucket names from the output.
+  > Copy the state bucket names from the output: they are used in the backend files and in the CI/CD workflow inputs.
   > It is recommended to not destroy the state resources unless absolutely necessary.
+
+- First-time setup only, when the state buckets do not exist yet:
+
+    ```bash
+    mv backend.tf backend.tf.disabled
+    tofu init
+    tofu apply
+    mv backend.tf.disabled backend.tf
+    tofu init -migrate-state -backend-config=terraform.tfbackend
+    ```
+
+  > [!NOTE]
+  > Before the last command, set the bucket name in `terraform.tfbackend` and add the `S3StateLock` and `KMSStateAccess` statements to the `nest-state` policy.
+  > Delete the local `terraform.tfstate*` files once the migration succeeds.
 
 1. **Bootstrap IAM Role**:
 
@@ -73,52 +97,46 @@ Follow these steps to set up the infrastructure:
     ```
 
   > [!NOTE]
-  > - Update `REPLACE_WITH_TF_STATE_BUCKET_NAME` in `terraform.tfbackend` with the name of the state bucket (`state_bucket_names["bootstrap"]`) created in the state creation step.
-  > - Update `AWS_ROLE_EXTERNAL_ID` in `terraform.tfvars` with a randomly generated ID of your choice.
-  > - This ID is required when configuring the main infrastructure profile in the next step.
+  > - Update `REPLACE_WITH_TF_STATE_BUCKET_NAME` in `terraform.tfbackend` with the name of the environment's bootstrap state bucket (`state_bucket_names["bootstrap-staging"]`) created in the state creation step.
 
-- Initialize Terraform if needed:
+- Initialize OpenTofu if needed:
 
     ```bash
-    terraform init -backend-config=terraform.tfbackend
+    tofu init -backend-config=terraform.tfbackend
     ```
 
 - Apply the changes to create the bootstrap resources:
 
     ```bash
-    terraform apply
+    tofu apply
     ```
+
+1. **GitHub OIDC for CI/CD**:
+
+The CI/CD image and deploy jobs assume the `nest-<environment>-terraform` role with short-lived GitHub OIDC tokens, so no AWS access keys for it are stored in GitHub.
+
+- The state step above creates the account's GitHub OIDC provider and a `nest-<environment>-bootstrap` role per environment.
+  The CI/CD bootstrap job assumes that role; the `nest-bootstrap` IAM user is only needed to run the bootstrap step locally.
+- The bootstrap step makes the `nest-<environment>-terraform` role trust only workflow jobs of this repository that run in the matching GitHub environment.
+  No IAM user can assume the role.
+- Create a GitHub environment named after each environment (`staging`, `production`).
+- Set the environment's values as inputs in its `.github/workflows/ci-cd-*.yaml`: `aws_account_id`, `aws_region`, `availability_zones`, `domain_name`, `bootstrap_tf_state_bucket_name`, `tf_state_bucket_name` and the `next_public_*` build values.
+  None of them is a secret.
+- The pipeline needs no AWS credentials in GitHub. The only secrets it reads are `SENTRY_AUTH_TOKEN` (required) and `LOCALSTACK_AUTH_TOKEN` (optional, for the integration tests).
+
+> [!IMPORTANT]
+> For a new environment, apply the bootstrap step locally before the first CI/CD run.
+> The image build runs before the bootstrap job and cannot authenticate until the trust exists.
+> Restrict which branches and tags may deploy to the GitHub environment: anything allowed to run there can assume the role.
 
 1. **Setup Main Infrastructure (staging)**:
 
 > [!NOTE]
 > This document has steps to deploy the `staging` environment.
 
-Prerequisite: Create a `nest-staging` IAM user with the policies defined in `infrastructure/live/README.md`.
-This user must assume the role `nest-staging-terraform` created in the bootstrap step.
-To do this locally:
-
-- Create a new profile at `~/.aws/credentials`:
-
-    ```bash
-    [nest-staging-identity]
-    aws_access_key_id = AWS_ACCESS_KEY_ID
-    aws_secret_access_key = AWS_SECRET_ACCESS_KEY
-    ```
-
-- Create a new profile at `~/.aws/config`:
-
-    > [!NOTE]
-    > Use the previously generated `AWS_ROLE_EXTERNAL_ID`.
-
-    ```bash
-    [profile nest-staging]
-    external_id = AWS_ROLE_EXTERNAL_ID
-    role_arn = arn:aws:iam::AWS_ACCOUNT_ID:role/nest-staging-terraform
-    source_profile = nest-staging-identity
-    ```
-
-    Use this profile for all `staging` related terraform commands.
+The CI/CD pipeline applies the main infrastructure on every deployment, and the `nest-staging-terraform` role can only be assumed by it.
+The local steps in the rest of this document (applying `live`, pushing images, running ECS tasks) are only needed to bring up a new environment or to recover one.
+They need credentials an account administrator grants for the purpose, for example a temporary trust statement on the role.
 
 - Navigate to the main infrastructure directory:
 
@@ -143,22 +161,30 @@ To do this locally:
   > Update `backend_image_tag` and `frontend_image_tag` variables with a unique tag (for example, a commit SHA or timestamp); do not reuse `latest` when tags are immutable.
   > Update defaults (e.g. `region`) as needed.
 
-- Initialize Terraform with the backend configuration:
+- Initialize OpenTofu with the backend configuration:
 
     ```bash
-    terraform init -backend-config=terraform.tfbackend
+    tofu init -backend-config=terraform.tfbackend
     ```
 
 - Apply the changes to create the main infrastructure using the command:
 
     ```bash
-    terraform apply
+    tofu apply
     ```
 
 1. **Populate Secrets**
 
+- Visit the AWS Console > Secrets Manager.
+- Set a value for every secret under `/nest/<environment>/` that has none (API keys, tokens, and the GitHub OAuth client secret).
+  OpenTofu creates these secrets empty and never manages their values.
 - Visit the AWS Console > Systems Manager > Parameter Store.
-- Populate all `DJANGO_*` secrets that have `to-be-set-in-aws-console` value.
+- Populate all parameters that have `to-be-set-in-aws-console` value.
+
+> [!IMPORTANT]
+> Secrets Manager is the source of truth for runtime credentials, and Parameter Store holds non-secret configuration only.
+> ECS reads both when a task starts, and a task cannot start while one of its secrets has no value.
+> After changing a secret or a parameter, force a new deployment.
 
 ## Populate ECR Repositories
 
@@ -241,7 +267,7 @@ Migrate and load data into the new database.
 - **CLI** (after `cd infrastructure/live`):
 
     ```bash
-    aws s3 cp ../../backend/data/nest.dump "s3://$(terraform output -raw fixtures_bucket_name)/nest.dump"
+    aws s3 cp ../../backend/data/nest.dump "s3://$(tofu output -raw fixtures_bucket_name)/nest.dump"
     ```
 
 1. **Run ECS Tasks**:
@@ -251,15 +277,15 @@ Run the following commands to execute ECS tasks with the correct network configu
 > [!NOTE]
 > Ensure you are in the `infrastructure/live` directory.
 
-1. Set variables from Terraform outputs
+1. Set variables from OpenTofu outputs
 
 > [!NOTE]
 > Ensure you have `jq` installed.
 
 ```bash
-CLUSTER=$(terraform output -raw tasks_cluster_name)
-SECURITY_GROUP=$(terraform output -raw tasks_security_group_id)
-SUBNETS=$(terraform output -json tasks_subnet_ids | jq -r 'join(",")')
+CLUSTER=$(tofu output -raw tasks_cluster_name)
+SECURITY_GROUP=$(tofu output -raw tasks_security_group_id)
+SUBNETS=$(tofu output -json tasks_subnet_ids | jq -r 'join(",")')
 ```
 
 > [!NOTE]
@@ -327,15 +353,15 @@ aws ecs run-task \
 - Get the DNS validation records:
 
     ```bash
-    terraform output acm_certificate_domain_validation_options
+    tofu output acm_certificate_domain_validation_options
     ```
 
 - Add the CNAME records to your DNS provider.
 
-- Wait some time and run `terraform apply` to check if the certificate status has changed to `ISSUED`:
+- Wait some time and run `tofu apply` to check if the certificate status has changed to `ISSUED`:
 
     ```bash
-    terraform apply
+    tofu apply
     ```
 
 - Add a CNAME record and point the domain to the frontend ALB.
@@ -344,8 +370,8 @@ aws ecs run-task \
 
 1. **Configure Frontend Parameters**:
 
-- Update the frontend server (`NEXT_SERVER_*`) parameters using the backend ALB URL from Terraform outputs.
-- Populate all `DJANGO_*` parameters that have `to-be-set-in-aws-console` value.
+- OpenTofu derives the frontend server URLs (`NEXT_SERVER_CSRF_URL`, `NEXT_SERVER_GRAPHQL_URL`) from `domain_name`; do not edit them by hand.
+- Make sure no parameter still has the `to-be-set-in-aws-console` value and no secret is empty (see **Populate Secrets**).
 
 1. **Restart Backend ECS Tasks**:
 
@@ -373,24 +399,24 @@ aws ecs run-task \
 
 ## Testing
 
-Local Make targets use Docker (like backend). CI runs Poetry + Terraform directly on the runner for speed (cached plugins/venv, no image build).
+Local Make targets use Docker (like backend). CI runs Poetry + OpenTofu directly on the runner for speed (cached plugins/venv, no image build).
 
-The Terraform CLI version is pinned via the `hashicorp/terraform` image digest in `docker/code-checks/Dockerfile` and `docker/infrastructure/Dockerfile.tests` (keep those in sync; Dependabot tracks both). CI installs the same tag via `setup-terraform-environment`. Run `make check-terraform-version` to verify module `required_version` constraints match the pin.
+The OpenTofu CLI version is pinned via the `ghcr.io/opentofu/opentofu` image digest in `docker/code-checks/Dockerfile` and `docker/infrastructure/Dockerfile.tests` (keep those in sync; Dependabot tracks both). CI installs the same tag via `setup-opentofu-environment`. Run `make check-opentofu-version` to verify module `required_version` constraints match the pin.
 
 ### Unit Testing
 
 These tests use a mock AWS provider and validate variable constraints, name formatting, and structure without creating actual cloud resources or contacting any APIs.
 
-Locally, `make test-infrastructure-unit` builds the shared `nest-test-infrastructure` image from `docker/infrastructure/Dockerfile.tests` (Poetry + Terraform), mounts `bootstrap`, `live`, `modules`, `scripts`, `state`, and `tests` from the host, and runs:
+Locally, `make test-infrastructure-unit` builds the shared `nest-test-infrastructure` image from `docker/infrastructure/Dockerfile.tests` (Poetry + OpenTofu), mounts `bootstrap`, `live`, `modules`, `scripts`, `state`, and `tests` from the host, and runs:
 
 1. The runner's pytest suite
-2. Terraform unit tests via `python -m scripts.run_tests --unit`
+2. OpenTofu unit tests via `python -m scripts.run_tests --unit`
 
 ```bash
 make test-infrastructure-unit
 ```
 
-Rebuild the image when `infrastructure/poetry.lock` (or Terraform version) changes; source edits do not require a rebuild.
+Rebuild the image when `infrastructure/poetry.lock` (or OpenTofu version) changes; source edits do not require a rebuild.
 
 ### Integration Testing (with LocalStack)
 
@@ -421,15 +447,15 @@ make test-infrastructure
 > [!NOTE]
 > Some resources have `prevent_destroy` set to `true`. Please set it to `false` before destruction.
 
-- To destroy Terraform infrastructure:
+- To destroy OpenTofu infrastructure:
 
   ```bash
-  terraform destroy
+  tofu destroy
   ```
 
 ## Provider version pins
 
-Every Terraform module under `infrastructure/` (roots and children) declares
+Every OpenTofu module under `infrastructure/` (roots and children) declares
 specific provider version constraints in `required_providers` using pessimistic
 pins (for example `~> 6.53.0`), matching Nest's explicit dependency style
 elsewhere. Dependabot updates these pins across `infrastructure/**/*`; keep

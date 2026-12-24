@@ -1,4 +1,28 @@
-mock_provider "aws" {}
+mock_provider "aws" {
+  mock_resource "aws_ecs_cluster" {
+    defaults = {
+      arn = "arn:aws:ecs:us-east-2:123456789012:cluster/nest-test-observability-cluster"
+    }
+  }
+
+  mock_resource "aws_ecs_task_definition" {
+    defaults = {
+      arn = "arn:aws:ecs:us-east-2:123456789012:task-definition/nest-test-observability:1"
+    }
+  }
+
+  mock_resource "aws_iam_policy" {
+    defaults = {
+      arn = "arn:aws:iam::123456789012:policy/nest-test-observability-policy"
+    }
+  }
+
+  mock_resource "aws_iam_role" {
+    defaults = {
+      arn = "arn:aws:iam::123456789012:role/nest-test-observability-role"
+    }
+  }
+}
 
 variables {
   app_security_group_ids = ["sg-backend", "sg-frontend", "sg-tasks"]

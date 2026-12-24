@@ -13,12 +13,12 @@ group.test.optional = true
 
 [tool.poetry.dependencies]
 python = "^3.13"
-click = "8.3.3"
-pymdown-extensions = "^11.0.0"
-zensical = "0.0.72"
+click = "8.5.1"
+pymdown-extensions = ">=11,<14"
+zensical = "0.1.4"
 
 [tool.poetry.group.test.dependencies]
-pytest = "9.0.3"
+pytest = "9.2.0"
 
 [tool.pytest]
 ini_options.testpaths = [ "tests" ]
