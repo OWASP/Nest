@@ -12,8 +12,8 @@ class ActiveChapterManager(models.Manager):
         return super().get_queryset().filter(is_active=True)
 
     @property
-    def without_geo_data(self) -> models.QuerySet:
-        """Return chapters that don't have geo data."""
+    def needing_enrichment(self) -> models.QuerySet:
+        """Return active chapters missing a summary or coordinates."""
         return self.get_queryset().filter(
-            Q(latitude__isnull=True) | Q(longitude__isnull=True),
+            Q(summary="") | Q(latitude__isnull=True) | Q(longitude__isnull=True),
         )

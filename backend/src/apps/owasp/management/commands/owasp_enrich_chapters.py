@@ -25,7 +25,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options) -> None:
         """Handle the command execution."""
-        active_chapters = Chapter.active_chapters.without_geo_data.order_by("id")
+        active_chapters = Chapter.active_chapters.needing_enrichment.order_by("id")
         active_chapters_count = active_chapters.count()
 
         chapters = []
@@ -39,12 +39,10 @@ class Command(BaseCommand):
             if not chapter.summary and (prompt := Prompt.get_owasp_chapter_summary()):
                 chapter.generate_summary(prompt=prompt)
 
-            # Suggested location.
-            if not chapter.suggested_location:
-                chapter.generate_suggested_location()
+            if chapter.latitude is None or chapter.longitude is None:
+                if not chapter.suggested_location:
+                    chapter.generate_suggested_location()
 
-            # Geo location.
-            if not chapter.latitude or not chapter.longitude:
                 try:
                     chapter.generate_geo_location()
                     time.sleep(5)

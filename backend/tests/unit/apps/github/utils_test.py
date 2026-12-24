@@ -1,7 +1,9 @@
 from datetime import UTC, datetime
+from io import BytesIO
 from unittest.mock import MagicMock
 
 import pytest
+from requests import Request, Response
 from requests.exceptions import RequestException
 
 from apps.github.utils import (
@@ -73,11 +75,44 @@ class TestUtils:
     def test_get_repository_file_content(self, mocker):
         url = "https://example.com/file.txt"
         content = "Hello, World!"
-        response = MagicMock()
-        response.text = content
+        response = MagicMock(status_code=200, text=content)
         mocker.patch("requests.get", return_value=response)
         result = get_repository_file_content(url)
         assert result == content
+
+    def test_get_repository_file_content_follows_redirect(self, mocker, caplog):
+        url = "https://example.com/file.txt"
+        redirect = Response()
+        redirect.request = Request("GET", url).prepare()
+        redirect.url = url
+        redirect.status_code = 302
+        redirect.headers["Location"] = "https://example.com/moved.txt"
+        redirect.raw = BytesIO(b"Found")
+        final = Response()
+        final.status_code = 200
+        final.raw = BytesIO(b"File content")
+        send = mocker.patch("requests.adapters.HTTPAdapter.send", side_effect=[redirect, final])
+
+        assert get_repository_file_content(url) == "File content"
+        assert send.call_args.args[0].url == redirect.headers["Location"]
+        assert not any(record.name == "apps.github.utils" for record in caplog.records)
+
+    @pytest.mark.parametrize(
+        ("status_code", "body"),
+        [
+            (300, "Multiple Choices"),
+            (403, "Forbidden"),
+            (404, "404: Not Found"),
+            (500, "Internal Server Error"),
+        ],
+    )
+    def test_get_repository_file_content_non_2xx(self, mocker, caplog, status_code, body):
+        url = "https://example.com/file.txt"
+        response = MagicMock(status_code=status_code, text=body)
+        mocker.patch("requests.get", return_value=response)
+
+        assert get_repository_file_content(f"{url}?token=secret") == ""
+        assert f"Failed to fetch file {url} (HTTP {status_code})" in caplog.messages
 
     def test_get_repository_file_content_exception(self, mocker):
         url = "https://example.com/file.txt"

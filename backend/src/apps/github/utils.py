@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+from http import HTTPStatus
 from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
@@ -67,6 +68,8 @@ def check_funding_policy_compliance(platform: str, target: str | None) -> bool:
 def get_repository_file_content(url: str, *, timeout: float | None = 30) -> str:
     """Get the content of a file from a repository.
 
+    Follow redirects and return content only if the final response is 2xx.
+
     Args:
         url (str): The URL of the file.
         timeout (float, optional): The request timeout in seconds.
@@ -76,10 +79,17 @@ def get_repository_file_content(url: str, *, timeout: float | None = 30) -> str:
 
     """
     try:
-        return requests.get(url, timeout=timeout).text
+        response = requests.get(url, timeout=timeout)
     except RequestException as e:
         logger.exception("Failed to fetch file", extra={"URL": url, "error": str(e)})
         return ""
+
+    if not HTTPStatus.OK <= response.status_code < HTTPStatus.MULTIPLE_CHOICES:
+        file_url = requests.utils.urldefragauth(url).partition("?")[0]
+        logger.warning("Failed to fetch file %s (HTTP %s)", file_url, response.status_code)
+        return ""
+
+    return response.text
 
 
 def get_repository_path(url: str) -> str | None:
