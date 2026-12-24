@@ -1064,9 +1064,7 @@ describe('Mentee deadline management', () => {
       expect(screen.getByText('Shared Deadline Issue')).toBeInTheDocument()
     })
     expect(screen.getByRole('button', { name: /No deadline set/i })).toBeDisabled()
-    expect(
-      screen.getByText(/only a mentor or program admin can change its deadline/i)
-    ).toBeInTheDocument()
+    expect(screen.getByText(/only a mentor can change its deadline/i)).toBeInTheDocument()
   })
 
   it('does not show the shared-issue hint to a sole-assignee mentee', async () => {
@@ -1077,9 +1075,7 @@ describe('Mentee deadline management', () => {
     await waitFor(() => {
       expect(screen.getByText('Solo Deadline Issue')).toBeInTheDocument()
     })
-    expect(
-      screen.queryByText(/only a mentor or program admin can change its deadline/i)
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText(/only a mentor can change its deadline/i)).not.toBeInTheDocument()
   })
 
   it('keeps the deadline control disabled when the module disallows it', async () => {
@@ -1412,5 +1408,91 @@ describe('Mentee issue status badges', () => {
     render(<ModuleIssueDetailsPage />)
     await waitFor(() => expect(screen.getByText('Status Issue')).toBeInTheDocument())
     expect(screen.getAllByText('Closed')[0]).toBeInTheDocument()
+  })
+
+  it('disables issue management actions for non-mentor program admins', async () => {
+    setupQueryMock(
+      menteeIssueView(
+        { title: 'Admin Read Only Issue' },
+        {
+          isMentor: false,
+          userRole: 'admin',
+          menteeCanManageDeadlines: true,
+          interestedUsers: [{ id: 'user2', login: 'user2', avatarUrl: '' }],
+        }
+      )
+    )
+    render(<ModuleIssueDetailsPage />)
+    await waitFor(() => expect(screen.getByText('Admin Read Only Issue')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /No deadline set/i })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /Unassign/i })).not.toBeInTheDocument()
+    expect(screen.queryByText('Interested Users')).not.toBeInTheDocument()
+  })
+
+  it('keeps mentor issue management actions for dual-role admin and mentor', async () => {
+    setupQueryMock(
+      menteeIssueView(
+        { title: 'Dual Role Issue' },
+        {
+          isMentor: true,
+          userRole: 'admin',
+          interestedUsers: [{ id: 'user2', login: 'user2', avatarUrl: '' }],
+        }
+      )
+    )
+    render(<ModuleIssueDetailsPage />)
+    await waitFor(() => expect(screen.getByText('Dual Role Issue')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /No deadline set/i })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /Unassign @mentee1/i })).toBeInTheDocument()
+    expect(screen.getByText('Interested Users')).toBeInTheDocument()
+  })
+
+  it('preserves mentee deadline editing for dual-role admin and sole-assignee mentee', async () => {
+    setupQueryMock(
+      menteeIssueView(
+        { title: 'Dual Role Admin Mentee Issue' },
+        {
+          isMentee: true,
+          isMentor: false,
+          userRole: 'admin',
+          menteeCanManageDeadlines: true,
+          interestedUsers: [{ id: 'user2', login: 'user2', avatarUrl: '' }],
+        }
+      )
+    )
+    render(<ModuleIssueDetailsPage />)
+    await waitFor(() => expect(screen.getByText('Dual Role Admin Mentee Issue')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /No deadline set/i })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: /Unassign/i })).not.toBeInTheDocument()
+    expect(screen.queryByText('Interested Users')).not.toBeInTheDocument()
+  })
+
+  it('keeps mentor view and omits shared-deadline lock for dual-role mentor and mentee', async () => {
+    setupQueryMock(
+      menteeIssueView(
+        {
+          title: 'Dual Role Mentor Mentee Issue',
+          assignees: [
+            { id: '1', login: 'mentee1', name: 'Mentee', avatarUrl: '' },
+            { id: '2', login: 'mentee2', name: 'Other Mentee', avatarUrl: '' },
+          ],
+        },
+        {
+          isMentee: true,
+          isMentor: true,
+          userRole: 'mentor',
+          menteeCanManageDeadlines: true,
+          interestedUsers: [{ id: 'user2', login: 'user2', avatarUrl: '' }],
+        }
+      )
+    )
+    render(<ModuleIssueDetailsPage />)
+    await waitFor(() =>
+      expect(screen.getByText('Dual Role Mentor Mentee Issue')).toBeInTheDocument()
+    )
+    expect(screen.getByRole('button', { name: /No deadline set/i })).toBeEnabled()
+    expect(screen.queryByText(/only a mentor can change its deadline/i)).not.toBeInTheDocument()
+    expect(screen.getByText('Pull Requests')).toBeInTheDocument()
+    expect(screen.getByText('Interested Users')).toBeInTheDocument()
   })
 })

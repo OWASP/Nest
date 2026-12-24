@@ -142,6 +142,8 @@ const ModuleIssueDetailsPage = () => {
 
   const mentorshipModule = data?.managementModule
   const isMentee = mentorshipModule?.userRole === 'mentee'
+  const isEnrolledMentee = Boolean(mentorshipModule?.isMentee ?? isMentee)
+  const isMentor = Boolean(mentorshipModule?.isMentor ?? mentorshipModule?.userRole === 'mentor')
   const issue = mentorshipModule?.issueById
   const taskDeadline = (mentorshipModule?.taskDeadline as string | undefined) ?? null
   const moduleStartedAt = mentorshipModule?.startedAt
@@ -184,14 +186,14 @@ const ModuleIssueDetailsPage = () => {
   const assignees = issue.assignees || []
   const labels = issue.labels || []
   const isAssignee = assignees.some((a) => a.login === currentUserLogin)
-  // Admins/mentors can set a deadline on any assigned issue; a mentee can only do
+  // Mentors can set a deadline on any assigned issue; a mentee can only do
   // so when the module allows it and the issue is assigned only to them.
   // On shared issues the deadline stays visible but read-only for mentees.
-  const canEditDeadline = isMentee
-    ? Boolean(menteeCanManageDeadlines && isAssignee && assignees.length === 1)
-    : assignees.length > 0
+  const canEditDeadline = isMentor
+    ? assignees.length > 0
+    : Boolean(isEnrolledMentee && menteeCanManageDeadlines && isAssignee && assignees.length === 1)
   const isSharedDeadlineLocked = Boolean(
-    isMentee && menteeCanManageDeadlines && isAssignee && assignees.length > 1
+    !isMentor && isEnrolledMentee && menteeCanManageDeadlines && isAssignee && assignees.length > 1
   )
 
   let issueStatusClass: string
@@ -289,8 +291,8 @@ const ModuleIssueDetailsPage = () => {
                                   deadlineAt: iso,
                                 },
                               })
-                            } else if (!isMentee) {
-                              // Clearing a deadline is a mentor/admin action only.
+                            } else if (isMentor) {
+                              // Clearing a deadline is a mentor-only action.
                               await clearTaskDeadlineMutation({
                                 variables: {
                                   programKey,
@@ -339,8 +341,7 @@ const ModuleIssueDetailsPage = () => {
                 </div>
                 {isSharedDeadlineLocked && (
                   <p className="text-xs text-gray-500 dark:text-gray-400">
-                    This issue has multiple assignees, so only a mentor or program admin can change
-                    its deadline.
+                    This issue has multiple assignees, so only a mentor can change its deadline.
                   </p>
                 )}
               </div>
@@ -397,7 +398,7 @@ const ModuleIssueDetailsPage = () => {
                       )}
                       <span className="text-sm font-medium">{a.login || a.name}</span>
                     </Link>
-                    {!isMentee && (
+                    {isMentor && (
                       <button
                         type="button"
                         aria-label={`Unassign @${a.login}`}
@@ -506,7 +507,7 @@ const ModuleIssueDetailsPage = () => {
             </SecondaryCard>
           )}
 
-          {!isMentee && (
+          {isMentor && (
             <div className="rounded-lg bg-gray-100 p-6 shadow-md dark:bg-gray-800">
               <h2 className="mb-4 text-2xl font-semibold">
                 <div className="flex items-center">

@@ -50,6 +50,16 @@ class ModuleNode:
         return getattr(self, "user_role", None)
 
     @strawberry.field
+    def is_mentor(self, info: Info) -> bool:
+        """Return whether the caller is a mentor of this module."""
+        return self.has_mentor(info.context.request.user)
+
+    @strawberry.field
+    def is_mentee(self, info: Info) -> bool:
+        """Return whether the caller is an enrolled mentee of this module."""
+        return self.has_mentee(info.context.request.user)
+
+    @strawberry.field
     def mentors(self) -> list[MentorNode]:
         """Get the list of mentors for this module."""
         return self.mentors.order_by("github_user__login")

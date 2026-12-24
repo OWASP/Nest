@@ -3,6 +3,8 @@ import { gql } from '@apollo/client'
 const MODULE_ISSUE_VIEW_FIELDS = gql`
   fragment ModuleIssueViewFields on ModuleNode {
     id
+    isMentee
+    isMentor
     userRole
     menteeCanManageDeadlines
     startedAt
