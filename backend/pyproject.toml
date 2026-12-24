@@ -11,7 +11,7 @@ readme = "README.md"
 packages = [ { include = "apps", from = "src" } ]
 group.nestbot.dependencies.crewai = { version = "^1.7.2", python = ">=3.10,<3.14", extras = [
   "bedrock",
-  "google-genai"
+  "google-genai",
 ] }
 group.nestbot.dependencies.langchain-text-splitters = "^1.1.1"
 

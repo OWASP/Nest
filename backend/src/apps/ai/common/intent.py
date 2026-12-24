@@ -6,7 +6,7 @@ from enum import Enum
 from typing import Self
 
 
-class Intent(str, Enum):
+class Intent(str, Enum):  # noqa: UP042
     """Intent classification enum."""
 
     description: str
