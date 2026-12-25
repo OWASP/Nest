@@ -31,6 +31,7 @@ from apps.owasp.models import Project
 ASSIGNEE_NOT_FOUND_MSG = "Assignee not found."
 DEADLINE_OUT_OF_RANGE_MSG = "Deadline must be within the module's start and end dates."
 ISSUE_NOT_FOUND_MSG = "Issue not found in this module."
+MAX_MODULE_NAME_LENGTH = 200
 MODULE_NOT_FOUND_MSG = "Module not found."
 NOT_MENTOR_ASSIGN_MSG = "Only mentors of this module can assign issues."
 NOT_MENTOR_CLEAR_DEADLINE_MSG = "Only mentors of this module can clear deadlines."
@@ -58,6 +59,21 @@ def resolve_mentors_from_logins(logins: list[str]) -> set[Mentor]:
             raise MentorshipValidationError(msg, field="mentorLogins") from e
 
     return mentors
+
+
+def _validate_module_name(name: str) -> None:
+    """Validate that a module name fits within the database length limit.
+
+    Args:
+        name (str): The module name to validate.
+
+    Raises:
+        MentorshipValidationError: If the module name exceeds 200 characters.
+
+    """
+    if len(name) > MAX_MODULE_NAME_LENGTH:
+        msg = f"Module name must be {MAX_MODULE_NAME_LENGTH} characters or less."
+        raise MentorshipValidationError(msg, field="name")
 
 
 def _validate_module_dates(started_at, ended_at, program_started_at, program_ended_at) -> tuple:
@@ -142,6 +158,8 @@ class ModuleMutation:
         if not program.has_admin(user):
             msg = "You must be an admin of the program to create a module."
             raise MentorshipPermissionDeniedError(msg)
+
+        _validate_module_name(input_data.name)
 
         started_at, ended_at = _validate_module_dates(
             input_data.started_at,
@@ -416,6 +434,8 @@ class ModuleMutation:
         if not module.program.has_admin(user) and not module.has_mentor(user):
             msg = "Only admins of the program or mentors of this module can edit modules."
             raise MentorshipPermissionDeniedError(msg)
+
+        _validate_module_name(input_data.name)
 
         started_at, ended_at = _validate_module_dates(
             input_data.started_at,

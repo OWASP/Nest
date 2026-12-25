@@ -14,8 +14,10 @@ from apps.mentorship.api.internal.graphql_errors import (
     MentorshipValidationError,
 )
 from apps.mentorship.api.internal.mutations.module import (
+    MAX_MODULE_NAME_LENGTH,
     ModuleMutation,
     _validate_module_dates,
+    _validate_module_name,
     resolve_mentors_from_logins,
 )
 from apps.mentorship.models.task import Task
@@ -73,6 +75,24 @@ class TestResolveMentorsFromLogins:
         """Test with empty list returns empty set."""
         result = resolve_mentors_from_logins([])
         assert result == set()
+
+
+class TestValidateModuleName:
+    """Tests for _validate_module_name."""
+
+    def test_valid_max_length_name(self):
+        """Allow module names up to MAX_MODULE_NAME_LENGTH characters."""
+        _validate_module_name("a" * MAX_MODULE_NAME_LENGTH)
+
+    def test_name_exceeding_max_length_raises_validation_error(self):
+        """Raise MentorshipValidationError when module name exceeds MAX_MODULE_NAME_LENGTH."""
+        with pytest.raises(
+            MentorshipValidationError,
+            match=rf"Module name must be {MAX_MODULE_NAME_LENGTH} characters or less\.",
+        ) as exc:
+            _validate_module_name("a" * (MAX_MODULE_NAME_LENGTH + 1))
+
+        assert exc.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
 
 class TestValidateModuleDates:
@@ -292,6 +312,28 @@ class TestModuleMutationCreateModule:
             mutation.create_module(info, input_data)
 
         assert exc.value.extensions == {"code": "VALIDATION_ERROR", "field": "projectId"}
+
+    @patch("apps.mentorship.api.internal.mutations.module.Project")
+    @patch("apps.mentorship.api.internal.mutations.module.Program")
+    def test_create_module_name_too_long(self, mock_program, mock_project):
+        """Test MentorshipValidationError with name field when module name exceeds max length."""
+        user = MagicMock()
+        info = self._make_info(user)
+        input_data = self._make_input_data(name="a" * (MAX_MODULE_NAME_LENGTH + 1))
+
+        mock_prog = MagicMock()
+        mock_prog.has_admin.return_value = True
+        mock_program.objects.get.return_value = mock_prog
+        mock_project.objects.get.return_value = MagicMock()
+
+        mutation = ModuleMutation()
+        with pytest.raises(
+            MentorshipValidationError,
+            match=rf"Module name must be {MAX_MODULE_NAME_LENGTH} characters or less\.",
+        ) as exc:
+            mutation.create_module(info, input_data)
+
+        assert exc.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
     @pytest.mark.parametrize(
         ("db_error", "expected_exc", "expected_field"),
@@ -1546,6 +1588,27 @@ class TestModuleMutationUpdateModule:
             mutation.update_module(info, input_data)
 
         assert exc.value.extensions == {"code": "VALIDATION_ERROR", "field": "projectId"}
+
+    @patch("apps.mentorship.api.internal.mutations.module.Module")
+    def test_update_module_name_too_long(self, mock_module):
+        """Test MentorshipValidationError with name field when updated module name is too long."""
+        user = MagicMock()
+        info = self._make_info(user)
+        input_data = self._make_input_data(name="a" * (MAX_MODULE_NAME_LENGTH + 1))
+
+        mock_mod = MagicMock()
+        mock_mod.program.has_admin.return_value = True
+        mod_qs = mock_module.objects.select_related.return_value
+        mod_qs.select_for_update.return_value.get.return_value = mock_mod
+
+        mutation = ModuleMutation()
+        with pytest.raises(
+            MentorshipValidationError,
+            match=rf"Module name must be {MAX_MODULE_NAME_LENGTH} characters or less\.",
+        ) as exc:
+            mutation.update_module(info, input_data)
+
+        assert exc.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
     @patch("apps.mentorship.api.internal.mutations.module.Project")
     @patch("apps.mentorship.api.internal.mutations.module.Module")
