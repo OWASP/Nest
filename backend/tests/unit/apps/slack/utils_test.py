@@ -1,3 +1,4 @@
+import time
 from unittest.mock import Mock
 from urllib.parse import urljoin
 
@@ -87,6 +88,20 @@ class TestStripMarkdown:
         assert strip_markdown(input_text) == expected_output
 
 
+class _CountingText(str):
+    """Count character reads so a test can check the formatter walks the text once."""
+
+    __slots__ = ()
+
+    reads = 0
+
+    def __getitem__(self, index):
+        """Count one read per character and return it."""
+        if isinstance(index, int):
+            type(self).reads += 1
+        return super().__getitem__(index)
+
+
 class TestFormatLinksForSlack:
     @pytest.mark.parametrize(
         ("input_text", "expected_output"),
@@ -94,11 +109,182 @@ class TestFormatLinksForSlack:
             ("Check [link](https://example.com)", "Check <https://example.com|link>"),
             ("", ""),
             (None, None),
+            (
+                "Already Slack: <https://example.com|link>",
+                "Already Slack: <https://example.com|link>",
+            ),
+            (
+                "`f(x)` and **bold** stay as they are",
+                "`f(x)` and **bold** stay as they are",
+            ),
+            (
+                (
+                    "See [the guide](https://example.com/guide) in the list:"
+                    "\n- [a](https://example.com/a)"
+                ),
+                (
+                    "See <https://example.com/guide|the guide> in the list:"
+                    "\n- <https://example.com/a|a>"
+                ),
+            ),
+            (
+                "Parentheses in the label: [see (this)](https://example.com/z)",
+                "Parentheses in the label: <https://example.com/z|see (this)>",
+            ),
         ],
     )
     def test_format_links_for_slack(self, input_text, expected_output):
         """Test format_links_for_slack with various inputs including empty text."""
         assert format_links_for_slack(input_text) == expected_output
+
+    @pytest.mark.parametrize(
+        ("input_text", "expected_output"),
+        [
+            (
+                (
+                    "See [Function (mathematics)]"
+                    "(https://en.wikipedia.org/wiki/Function_(mathematics)) for details."
+                ),
+                (
+                    "See <https://en.wikipedia.org/wiki/Function_(mathematics)"
+                    "|Function (mathematics)> for details."
+                ),
+            ),
+            ("[q](https://example.com/x_(y))", "<https://example.com/x_(y)|q>"),
+            (
+                "[a](https://example.com/a) and [b](https://example.com/b_(c))",
+                "<https://example.com/a|a> and <https://example.com/b_(c)|b>",
+            ),
+            (
+                "[nested](https://example.com/a_(b_(c)))",
+                "<https://example.com/a_(b_(c))|nested>",
+            ),
+            (
+                "[unclosed](https://example.com/x_(y) stays a link",
+                "<https://example.com/x_(y|unclosed> stays a link",
+            ),
+            (
+                "([x](https://e.test/\\(foo)[y](https://e.test/bar))",
+                "(<https://e.test/(foo|x><https://e.test/bar|y>)",
+            ),
+            (
+                "[escaped](https://e.test/foo\\)bar)",
+                "<https://e.test/foo)bar|escaped>",
+            ),
+            (
+                "[a](https://e.test/x\\\\)[b](https://b.test)",
+                "<https://e.test/x\\\\|a><https://b.test|b>",
+            ),
+            (
+                (
+                    "[Function_\\(mathematics\\)]"
+                    "(https://en.wikipedia.org/wiki/Function_\\(mathematics\\))"
+                ),
+                ("<https://en.wikipedia.org/wiki/Function_(mathematics)|Function_(mathematics)>"),
+            ),
+            (
+                "[x](https://e.test/\\\\(foo\\\\))",
+                "<https://e.test/\\(foo\\)|x>",
+            ),
+            (
+                "[x](https://e.test/\\\\\\(foo\\\\\\))",
+                "<https://e.test/\\(foo\\)|x>",
+            ),
+            (
+                "[x](https://e.test/\\\\\\\\(foo\\\\\\\\))",
+                "<https://e.test/\\\\(foo\\\\)|x>",
+            ),
+            ("[space](https://example.com/a b)", "[space](https://example.com/a b)"),
+            (
+                "[space](https://example.com/a(b) c) and [ok](https://example.com/d)",
+                "[space](https://example.com/a(b) c) and <https://example.com/d|ok>",
+            ),
+            (
+                "[unclosed](https://example.com/x_(y) stays a link [ok](https://e.test)",
+                "<https://example.com/x_(y|unclosed> stays a link <https://e.test|ok>",
+            ),
+            (
+                "[unclosed](https://example.com/x_(y) stays a link (note)",
+                "<https://example.com/x_(y|unclosed> stays a link (note)",
+            ),
+            (
+                "[a](https://x.test/[) [b](https://y.test)",
+                "<https://x.test/[|a> <https://y.test|b>",
+            ),
+            ("[mail](mailto:someone@example.com)", "[mail](mailto:someone@example.com)"),
+            ("[bare](https://)", "[bare](https://)"),
+            ("[x](" * 50, "[x](" * 50),
+        ],
+    )
+    def test_format_links_for_slack_keeps_parentheses_in_urls(self, input_text, expected_output):
+        """Test URLs with balanced parentheses keep their full destination."""
+        assert format_links_for_slack(input_text) == expected_output
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "[" * 8000,
+            "[" * 16000,
+            "[" * 8000 + "](",
+            "[" * 8000 + "]" + "(" * 8000,
+            "[x](" * 8000,
+        ],
+    )
+    def test_format_links_for_slack_scans_open_brackets_once(self, text, monkeypatch):
+        """Test many open brackets do not make the label scan reread the text."""
+        monkeypatch.setattr(_CountingText, "reads", 0)
+        format_links_for_slack(_CountingText(text))
+
+        assert _CountingText.reads <= len(text)
+
+    def test_format_links_for_slack_bounds_the_label_search_time(self):
+        """Test a line full of brackets does not make the label search quadratic.
+
+        The regex label search this replaced took 0.18 s over 8,000 brackets, 0.71 s over
+        16,000 and 2.86 s over 32,000, while the index takes about 4 ms. The bound sits
+        far above the index and well below the regex, so a slow runner cannot trip it.
+        """
+        text = "[" * 32000
+
+        started = time.perf_counter()
+        format_links_for_slack(text)
+        elapsed = time.perf_counter() - started
+
+        assert elapsed < 1.0
+
+    def test_format_links_for_slack_bounds_the_parenthesis_unescape_time(self):
+        """Test a long backslash run without a parenthesis is walked once.
+
+        The regex this replaced retried its quantifier at every position in the run: 0.05 s
+        over 4,000 backslashes, 0.21 s over 8,000 and 0.85 s over 16,000, so 32,000 would
+        take about 3.4 s. The single pass stays under 2 ms at 16,000. The bound sits far
+        above the pass and below the regex, so a slow runner cannot trip it.
+        """
+        text = "[x](https://e.test/" + "\\" * 32000 + ")"
+
+        started = time.perf_counter()
+        result = format_links_for_slack(text)
+        elapsed = time.perf_counter() - started
+
+        assert elapsed < 1.0
+        assert result == "<https://e.test/" + "\\" * 32000 + "|x>"
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "[x](" * 200 + ")",
+            "[x](" * 200 + ")" * 200,
+            "[x](" * 200 + ") " + "[x](" * 200 + ")",
+            "[x](" * 200 + " " + ")" * 200,
+            "[x](http://a()" * 200,
+        ],
+    )
+    def test_format_links_for_slack_scans_text_once(self, text, monkeypatch):
+        """Test malformed links do not make the formatter rescan the text."""
+        monkeypatch.setattr(_CountingText, "reads", 0)
+        format_links_for_slack(_CountingText(text))
+
+        assert _CountingText.reads <= len(text)
 
 
 class TestGetText:

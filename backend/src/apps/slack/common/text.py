@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from bisect import bisect_left
 from html import escape as escape_html
 from typing import TYPE_CHECKING, Any
 
@@ -17,6 +18,7 @@ SLACK_SECTION_TEXT_LIMIT = 3000
 ALERT_SECTION_HEADROOM = 100
 ALERT_SECTION_BUDGET = SLACK_SECTION_TEXT_LIMIT - ALERT_SECTION_HEADROOM
 SLACK_LINK_PATTERN = re.compile(r"<(https?://[^|]+)\|([^>]+)>")
+MARKDOWN_LINK_SCHEMES = ("http://", "https://")
 
 
 def escape(content: str) -> str:
@@ -32,8 +34,46 @@ def escape(content: str) -> str:
     return escape_html(content, quote=False)
 
 
+def _unescape_parentheses(text: str) -> str:
+    r"""Turn Markdown-escaped parentheses into the literal ones they stand for.
+
+    Markdown writes a literal parenthesis as \( and \). Slack has no such
+    escape: it keeps the backslash in the URL, and a browser reads it as a path
+    separator. A backslash that is itself escaped stays, so a run of them halves.
+    The text is walked once, so a long run costs its own length and no more.
+
+    Args:
+        text (str): The text to unescape.
+
+    Returns:
+        str: The text with each escaped parenthesis replaced by the parenthesis and
+            each pair of backslashes in front of it collapsed into one.
+
+    """
+    if "\\" not in text:
+        return text
+
+    parts: list[str] = []
+    backslashes = 0
+    for char in text:
+        if char == "\\":
+            backslashes += 1
+            continue
+        if backslashes:
+            kept = backslashes // 2 if char in "()" else backslashes
+            parts.append("\\" * kept)
+        parts.append(char)
+        backslashes = 0
+    if backslashes:
+        parts.append("\\" * backslashes)
+    return "".join(parts)
+
+
 def format_links_for_slack(text: str) -> str:
     """Convert Markdown links to Slack markdown link format.
+
+    Link destinations may contain balanced parentheses. A label ends at the first
+    closing bracket after it, which is found by walking the text once.
 
     Args:
         text (str): The input text that may include Markdown links.
@@ -45,8 +85,137 @@ def format_links_for_slack(text: str) -> str:
     if not text:
         return text
 
-    markdown_link_pattern = re.compile(r"\[([^\]]+)\]\((https?://[^\s)]+)\)")
-    return markdown_link_pattern.sub(r"<\2|\1>", text)
+    destinations = _DestinationIndex(text)
+    formatted: list[str] = []
+    position = 0
+    no_close_until = 0
+    cursor = 0
+    close = text.find("]")
+
+    while (start := text.find("[", cursor)) != -1:
+        if close <= start:
+            close = text.find("]", start + 1)
+        if close == -1:
+            break
+
+        destination_start = close + 2
+        if close == start + 1 or not text.startswith("(", close + 1):
+            cursor = start + 1
+            continue
+
+        cursor = destination_start
+        if destination_start < no_close_until:
+            continue
+        if not text.startswith(MARKDOWN_LINK_SCHEMES, destination_start):
+            continue
+
+        destination_end, stop = destinations.end(destination_start)
+        if destination_end is None:
+            no_close_until = stop
+            continue
+
+        destination = _unescape_parentheses(text[destination_start:destination_end])
+        if not destination.partition("://")[2]:
+            continue
+
+        formatted.append(text[position:start])
+        formatted.append(f"<{destination}|{_unescape_parentheses(text[start + 1 : close])}>")
+        position = destination_end + 1
+        cursor = position
+
+    formatted.append(text[position:])
+
+    return "".join(formatted)
+
+
+class _DestinationIndex:
+    """Locate where link destinations end in one text without rescanning it.
+
+    Parenthesis depths are counted once, so a destination that never closes is
+    recognised by a lookup instead of a walk to the end of the text.
+
+    Args:
+        text (str): The text that contains the links.
+
+    """
+
+    def __init__(self, text: str) -> None:
+        self._length = len(text)
+        self._depths = [0] * (self._length + 1)
+        self._closes: dict[int, list[int]] = {}
+        self._close_positions: list[int] = []
+        self._spaces: list[int] = []
+
+        backslashes = 0
+        for index in range(self._length):
+            char = text[index]
+            depth = self._depths[index]
+            if char == "\\":
+                backslashes += 1
+            else:
+                escaped = backslashes % 2 == 1
+                backslashes = 0
+                if char.isspace():
+                    self._spaces.append(index)
+                elif not escaped:
+                    if char == "(":
+                        depth += 1
+                    elif char == ")":
+                        self._closes.setdefault(depth, []).append(index)
+                        self._close_positions.append(index)
+                        depth -= 1
+            self._depths[index + 1] = depth
+
+    def end(self, start: int) -> tuple[int | None, int]:
+        """Return where the destination at start ends and how far the search reached.
+
+        The destination ends at the parenthesis that closes it, so parentheses
+        inside the URL stay part of it while they are balanced. A parenthesis
+        with an odd number of backslashes in front of it is escaped, stays part of
+        the URL, and leaves the depth alone. A destination that is never closed
+        ends at the first parenthesis, which is where it ended before; one that
+        reaches a space before the parenthesis that would close it is not a link.
+
+        Args:
+            start (int): Index of the first character of the destination.
+
+        Returns:
+            tuple[int | None, int]: Index of the closing parenthesis and the index
+                the search reached, or None and that index when the destination
+                has no closing parenthesis to use.
+
+        """
+        depth = self._depths[start]
+        close = self._first(self._closes.get(depth, ()), start)
+        space = self._first(self._spaces, start)
+
+        if close is not None and (space is None or close < space):
+            return close, close
+
+        stop = self._length if space is None else space
+        first_close = self._first(self._close_positions, start)
+        if first_close is not None and first_close >= stop:
+            first_close = None
+        if stop == self._length:
+            return first_close, stop
+        if first_close is None or close is not None:
+            return None, stop
+        return first_close, stop
+
+    @staticmethod
+    def _first(positions: Sequence[int], start: int) -> int | None:
+        """Return the first of the sorted positions at or after start.
+
+        Args:
+            positions (Sequence[int]): The positions to search.
+            start (int): The index to search from.
+
+        Returns:
+            int | None: The first position, or None when there is none.
+
+        """
+        index = bisect_left(positions, start)
+        return positions[index] if index < len(positions) else None
 
 
 def get_text(blocks: Sequence[Mapping[str, Any]]) -> str:
