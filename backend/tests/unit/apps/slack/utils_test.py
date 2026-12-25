@@ -112,6 +112,34 @@ class TestStripMarkdown:
                 "This is ***very bold*** text.",
                 "This is very bold text.",
             ),
+            (
+                "`/gsoc a _b_ c`",
+                "/gsoc a _b_ c",
+            ),
+            (
+                "_*bold*_",
+                "bold",
+            ),
+            (
+                "*first\nsecond*",
+                "first\nsecond",
+            ),
+            (
+                '"*bold*"',
+                '"bold"',
+            ),
+            (
+                "*a* *b*",
+                "a b",
+            ),
+            (
+                "<https://example.com?q=(_draft_)|guide>",
+                "guide (https://example.com?q=(_draft_))",
+            ),
+            (
+                "https://example.com/(~draft~)/intro",
+                "https://example.com/(~draft~)/intro",
+            ),
         ],
     )
     def test_process_mrkdwn(self, input_text, expected_output):

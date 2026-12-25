@@ -189,6 +189,53 @@ def sanitize_mrkdwn(text: str) -> str:
     )
 
 
+_INLINE_CODE_PATTERN = re.compile(r"`([^`]*)`")
+_BARE_URL_PATTERN = re.compile(r"https?://\S+")
+_URL_TRAILING_PUNCTUATION = frozenset(".,!?:;)")
+_FORMAT_MARKERS = frozenset("*_~")
+_BOUNDARY_WHITESPACE = frozenset(" \t\n")
+_BOUNDARY_BEFORE = _BOUNDARY_WHITESPACE | frozenset("(\"'")
+_BOUNDARY_AFTER = _BOUNDARY_WHITESPACE | frozenset(".,!?:;)\"'")
+
+
+def _strip_format_markers(text: str) -> str:
+    """Strip Slack bold/italic/strikethrough markers from already-protected text.
+
+    Markers are matched left to right and their content is stripped
+    recursively, so nesting works regardless of which marker is outermost
+    (e.g. "_*bold*_" and "**bold**" both reduce to "bold"). A span is only
+    treated as a delimiter pair when it sits at a boundary (start/end of
+    text, whitespace, or a small set of punctuation/quote characters), and
+    content may span multiple lines.
+    """
+    result = []
+    i, n = 0, len(text)
+    while i < n:
+        char = text[i]
+        if (
+            char in _FORMAT_MARKERS
+            and (i == 0 or text[i - 1] in _BOUNDARY_BEFORE)
+            and i + 1 < n
+            and text[i + 1] not in _BOUNDARY_WHITESPACE
+        ):
+            j = text.find(char, i + 1)
+            closed_at = None
+            while j != -1:
+                if text[j - 1] not in _BOUNDARY_WHITESPACE and (
+                    j + 1 == n or text[j + 1] in _BOUNDARY_AFTER
+                ):
+                    closed_at = j
+                    break
+                j = text.find(char, j + 1)
+            if closed_at is not None:
+                result.append(_strip_format_markers(text[i + 1 : closed_at]))
+                i = closed_at + 1
+                continue
+        result.append(char)
+        i += 1
+    return "".join(result)
+
+
 def strip_markdown(text: str) -> str:
     """Strip markdown formatting.
 
@@ -199,25 +246,49 @@ def strip_markdown(text: str) -> str:
         str: The text with markdown formatting removed.
 
     """
-    text = SLACK_LINK_PATTERN.sub(r"\2 (\1)", text)
+    # Protect inline code contents: drop the backtick delimiters but keep
+    # everything between them untouched by the formatting pass below, so a
+    # literal command like "/gsoc a _b_ c" survives unchanged.
+    code_spans: list[str] = []
 
-    # Remove Slack formatting markers (bold, italic, strikethrough and code).
-    # Only strip a marker pair when it sits at a word boundary surrounded by
-    # spaces or sentence punctuation, so underscores that are part of words or
-    # URLs (e.g. snake_case or https://example.com/_docs_/) are left untouched.
-    markers = ["*", "_", "~", "`"]
-    for marker in markers:
-        escaped = re.escape(marker)
-        marker_pattern = re.compile(
-            rf"(?:^|(?<=[\s(])){escaped}(\S(?:.*?\S)?){escaped}(?:$|(?=[\s.,!?:;)]))"
-        )
-        # Re-apply until stable: a single pass can leave nested/doubled markers
-        # of the same character (e.g. "**bold**") only partially stripped,
-        # since the non-greedy match can swallow an inner pair as captured text.
-        while True:
-            new_text = marker_pattern.sub(r"\1", text)
-            if new_text == text:
-                break
-            text = new_text
+    def _protect_code(match: re.Match) -> str:
+        code_spans.append(match.group(1))
+        return f"\x00{len(code_spans) - 1}\x00"
+
+    text = _INLINE_CODE_PATTERN.sub(_protect_code, text)
+
+    # Expand Slack links and protect their URL destinations, so formatting
+    # markers inside a URL (snake_case segments, "/_docs_/", parentheses in
+    # query strings, etc.) are left untouched, while labels are still
+    # processed below.
+    url_spans: list[str] = []
+
+    def _expand_link(match: re.Match) -> str:
+        url, label = match.group(1), match.group(2)
+        url_spans.append(url)
+        return f"{label} (\x01{len(url_spans) - 1}\x01)"
+
+    text = SLACK_LINK_PATTERN.sub(_expand_link, text)
+
+    # Protect any remaining bare URLs (not part of a labeled Slack link),
+    # keeping sentence-final punctuation outside the protected span so a
+    # trailing period doesn't get swallowed into the URL.
+    def _protect_bare_url(match: re.Match) -> str:
+        url = match.group(0)
+        trailing = ""
+        while url and url[-1] in _URL_TRAILING_PUNCTUATION:
+            trailing = url[-1] + trailing
+            url = url[:-1]
+        url_spans.append(url)
+        return f"\x01{len(url_spans) - 1}\x01{trailing}"
+
+    text = _BARE_URL_PATTERN.sub(_protect_bare_url, text)
+
+    text = _strip_format_markers(text)
+
+    for index, code in enumerate(code_spans):
+        text = text.replace(f"\x00{index}\x00", code)
+    for index, url in enumerate(url_spans):
+        text = text.replace(f"\x01{index}\x01", url)
 
     return text
