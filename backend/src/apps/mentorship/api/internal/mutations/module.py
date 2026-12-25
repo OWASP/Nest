@@ -9,6 +9,7 @@ from django.db.utils import IntegrityError
 from django.utils import timezone
 from strawberry.relay import GlobalID
 
+from apps.common.utils import slugify
 from apps.github.models import User as GithubUser
 from apps.mentorship.api.internal.graphql_errors import (
     MentorshipNotFoundError,
@@ -62,17 +63,22 @@ def resolve_mentors_from_logins(logins: list[str]) -> set[Mentor]:
 
 
 def _validate_module_name(name: str) -> None:
-    """Validate that a module name fits within the database length limit.
+    """Validate that a module name and derived key fit within database length limits.
 
     Args:
         name (str): The module name to validate.
 
     Raises:
-        MentorshipValidationError: If the module name exceeds 200 characters.
+        MentorshipValidationError: If the module name or derived slug exceeds
+            200 characters.
 
     """
     if len(name) > MAX_MODULE_NAME_LENGTH:
         msg = f"Module name must be {MAX_MODULE_NAME_LENGTH} characters or less."
+        raise MentorshipValidationError(msg, field="name")
+
+    if len(slugify(name)) > MAX_MODULE_NAME_LENGTH:
+        msg = f"Module name slug must be {MAX_MODULE_NAME_LENGTH} characters or less."
         raise MentorshipValidationError(msg, field="name")
 
 

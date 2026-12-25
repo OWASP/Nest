@@ -20,6 +20,7 @@ from apps.mentorship.api.internal.mutations.module import (
     _validate_module_name,
     resolve_mentors_from_logins,
 )
+from apps.mentorship.models.module import Module
 from apps.mentorship.models.task import Task
 
 
@@ -80,17 +81,35 @@ class TestResolveMentorsFromLogins:
 class TestValidateModuleName:
     """Tests for _validate_module_name."""
 
+    def test_max_length_matches_model_fields(self):
+        """Ensure MAX_MODULE_NAME_LENGTH matches Module.name and Module.key max_length."""
+        assert MAX_MODULE_NAME_LENGTH == Module._meta.get_field("name").max_length
+        assert MAX_MODULE_NAME_LENGTH == Module._meta.get_field("key").max_length
+
     def test_valid_max_length_name(self):
-        """Allow module names up to MAX_MODULE_NAME_LENGTH characters."""
-        _validate_module_name("a" * MAX_MODULE_NAME_LENGTH)
+        """Allow module names up to Module.name max_length characters."""
+        max_len = Module._meta.get_field("name").max_length
+        _validate_module_name("a" * max_len)
 
     def test_name_exceeding_max_length_raises_validation_error(self):
-        """Raise MentorshipValidationError when module name exceeds MAX_MODULE_NAME_LENGTH."""
+        """Raise MentorshipValidationError when module name exceeds Module.name max_length."""
+        max_len = Module._meta.get_field("name").max_length
         with pytest.raises(
             MentorshipValidationError,
-            match=rf"Module name must be {MAX_MODULE_NAME_LENGTH} characters or less\.",
+            match=rf"Module name must be {max_len} characters or less\.",
         ) as exc:
-            _validate_module_name("a" * (MAX_MODULE_NAME_LENGTH + 1))
+            _validate_module_name("a" * (max_len + 1))
+
+        assert exc.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+
+    def test_name_with_expanded_slug_exceeding_max_length_raises_validation_error(self):
+        """Raise MentorshipValidationError when slugified module key exceeds max_length."""
+        max_key_len = Module._meta.get_field("key").max_length
+        with pytest.raises(
+            MentorshipValidationError,
+            match=rf"Module name slug must be {max_key_len} characters or less\.",
+        ) as exc:
+            _validate_module_name("ﬀ" * (max_key_len // 2 + 1))
 
         assert exc.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
