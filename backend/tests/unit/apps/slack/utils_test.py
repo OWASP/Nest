@@ -104,6 +104,14 @@ class TestStripMarkdown:
                 "See <https://example.com/_docs_/intro|guide> here.",
                 "See guide (https://example.com/_docs_/intro) here.",
             ),
+            (
+                "This is **bold** text.",
+                "This is bold text.",
+            ),
+            (
+                "This is ***very bold*** text.",
+                "This is very bold text.",
+            ),
         ],
     )
     def test_process_mrkdwn(self, input_text, expected_output):
