@@ -575,6 +575,74 @@ describe('GlobalSearch', () => {
     }
   })
 
+  test('clears previous suggestions on query change so ArrowDown + Enter cannot open stale results or throw', async () => {
+    jest.useFakeTimers()
+    jest.mocked(debounce).mockImplementation(realDebounce as typeof debounce)
+    let resolveSecond!: (value: {
+      hits: { key: string; name: string }[]
+      totalPages: number
+    }) => void
+    const secondPromise = new Promise<{
+      hits: { key: string; name: string }[]
+      totalPages: number
+    }>((resolve) => {
+      resolveSecond = resolve
+    })
+    ;(fetchAlgoliaData as jest.Mock).mockImplementation((index: string, query: string) => {
+      if (index !== 'projects') return Promise.resolve({ hits: [], totalPages: 0 })
+      if (query === 'first') {
+        return Promise.resolve({
+          hits: [{ key: 'first-project', name: 'First Project' }],
+          totalPages: 1,
+        })
+      }
+      return secondPromise
+    })
+
+    try {
+      render(<GlobalSearch />)
+      fireEvent.click(screen.getByLabelText('Open search'))
+      const input = screen.getByPlaceholderText('Search the OWASP community...')
+
+      fireEvent.change(input, { target: { value: 'first' } })
+      await act(async () => {
+        jest.advanceTimersByTime(300)
+      })
+      expect(screen.getByText('First Project')).toBeInTheDocument()
+
+      fireEvent.change(input, { target: { value: 'second' } })
+      expect(screen.getByText('Searching...')).toBeInTheDocument()
+      expect(screen.queryByText('First Project')).not.toBeInTheDocument()
+
+      fireEvent.keyDown(document, { key: 'ArrowDown' })
+      fireEvent.keyDown(document, { key: 'Enter' })
+      expect(mockRouter.push).not.toHaveBeenCalled()
+
+      await act(async () => {
+        jest.advanceTimersByTime(300)
+      })
+
+      fireEvent.keyDown(document, { key: 'ArrowDown' })
+      expect(() => {
+        fireEvent.keyDown(document, { key: 'Enter' })
+      }).not.toThrow()
+      expect(mockRouter.push).not.toHaveBeenCalled()
+
+      await act(async () => {
+        resolveSecond({ hits: [], totalPages: 0 })
+        await secondPromise
+      })
+
+      expect(screen.getByText(/No results found/)).toBeInTheDocument()
+      expect(() => {
+        fireEvent.keyDown(document, { key: 'Enter' })
+      }).not.toThrow()
+      expect(mockRouter.push).not.toHaveBeenCalled()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   test('clears suggestions when search query becomes empty', async () => {
     ;(fetchAlgoliaData as jest.Mock).mockImplementation((index: string) => {
       if (index === 'projects') {

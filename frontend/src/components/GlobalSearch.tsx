@@ -281,9 +281,9 @@ export default function GlobalSearch() {
     searchVersionRef.current++
     setSearchQuery(newQuery)
     setIsSearching(newQuery.trim() !== '')
+    setSuggestions([])
+    setShowSuggestions(false)
     if (!newQuery.trim()) {
-      setSuggestions([])
-      setShowSuggestions(false)
       setSearchError(false)
     }
     debouncedSearch(newQuery)
