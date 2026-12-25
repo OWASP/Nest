@@ -261,7 +261,7 @@ def _strip_format_markers(text: str) -> str:
         if (
             char in _FORMAT_MARKERS
             and char not in no_closer
-            and len(stack) < _MAX_NESTING_DEPTH
+            and len(stack) <= _MAX_NESTING_DEPTH
             # `no_closer` memoizes marker characters that already failed to
             # find a valid closer in this frame's span, so a long run of
             # unmatched openers (e.g. repeated "*a ") doesn't trigger a
