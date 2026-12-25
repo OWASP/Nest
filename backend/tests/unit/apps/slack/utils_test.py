@@ -140,11 +140,29 @@ class TestStripMarkdown:
                 "https://example.com/(~draft~)/intro",
                 "https://example.com/(~draft~)/intro",
             ),
+            (
+                "*bold*\r\nnext",
+                "bold\r\nnext",
+            ),
+            (
+                "*first\r\nsecond*",
+                "first\r\nsecond",
+            ),
         ],
     )
     def test_process_mrkdwn(self, input_text, expected_output):
         """Test the _process_mrkdwn function."""
         assert strip_markdown(input_text) == expected_output
+
+    def test_deeply_nested_markers_do_not_raise_recursion_error(self):
+        """Adversarially deep nesting should not crash the conversion."""
+        text = ("*" * 2000) + "x" + ("*" * 2000)
+        assert strip_markdown(text) == "x"
+
+    def test_placeholder_like_literal_text_is_preserved(self):
+        """Literal bytes resembling an internal placeholder must survive untouched."""
+        text = "weird \x0005\x00 text with *bold*"
+        assert strip_markdown(text) == "weird \x0005\x00 text with bold"
 
 
 class TestFormatLinksForSlack:

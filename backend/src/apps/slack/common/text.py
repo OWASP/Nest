@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+import uuid
 from html import escape as escape_html
 from typing import TYPE_CHECKING, Any
 
@@ -193,7 +194,7 @@ _INLINE_CODE_PATTERN = re.compile(r"`([^`]*)`")
 _BARE_URL_PATTERN = re.compile(r"https?://\S+")
 _URL_TRAILING_PUNCTUATION = frozenset(".,!?:;)")
 _FORMAT_MARKERS = frozenset("*_~")
-_BOUNDARY_WHITESPACE = frozenset(" \t\n")
+_BOUNDARY_WHITESPACE = frozenset(" \t\n\r\f\v")
 _BOUNDARY_BEFORE = _BOUNDARY_WHITESPACE | frozenset("(\"'")
 _BOUNDARY_AFTER = _BOUNDARY_WHITESPACE | frozenset(".,!?:;)\"'")
 
@@ -201,39 +202,53 @@ _BOUNDARY_AFTER = _BOUNDARY_WHITESPACE | frozenset(".,!?:;)\"'")
 def _strip_format_markers(text: str) -> str:
     """Strip Slack bold/italic/strikethrough markers from already-protected text.
 
-    Markers are matched left to right and their content is stripped
-    recursively, so nesting works regardless of which marker is outermost
-    (e.g. "_*bold*_" and "**bold**" both reduce to "bold"). A span is only
+    Markers are matched left to right and their content is stripped,
+    so nesting works regardless of which marker is outermost (e.g.
+    "_*bold*_" and "**bold**" both reduce to "bold"). A span is only
     treated as a delimiter pair when it sits at a boundary (start/end of
     text, whitespace, or a small set of punctuation/quote characters), and
     content may span multiple lines.
+
+    Nested spans are processed with an explicit stack rather than function
+    recursion, so adversarially deep nesting in user-provided Slack text
+    cannot raise a RecursionError.
     """
-    result = []
-    i, n = 0, len(text)
-    while i < n:
-        char = text[i]
+    # Each frame is [text, position, output_parts].
+    stack = [[text, 0, []]]
+    while True:
+        cur_text, i, out = stack[-1]
+        n = len(cur_text)
+        if i >= n:
+            finished = "".join(out)
+            stack.pop()
+            if not stack:
+                return finished
+            stack[-1][2].append(finished)
+            continue
+
+        char = cur_text[i]
         if (
             char in _FORMAT_MARKERS
-            and (i == 0 or text[i - 1] in _BOUNDARY_BEFORE)
+            and (i == 0 or cur_text[i - 1] in _BOUNDARY_BEFORE)
             and i + 1 < n
-            and text[i + 1] not in _BOUNDARY_WHITESPACE
+            and cur_text[i + 1] not in _BOUNDARY_WHITESPACE
         ):
-            j = text.find(char, i + 1)
+            j = cur_text.find(char, i + 1)
             closed_at = None
             while j != -1:
-                if text[j - 1] not in _BOUNDARY_WHITESPACE and (
-                    j + 1 == n or text[j + 1] in _BOUNDARY_AFTER
+                if cur_text[j - 1] not in _BOUNDARY_WHITESPACE and (
+                    j + 1 == n or cur_text[j + 1] in _BOUNDARY_AFTER
                 ):
                     closed_at = j
                     break
-                j = text.find(char, j + 1)
+                j = cur_text.find(char, j + 1)
             if closed_at is not None:
-                result.append(_strip_format_markers(text[i + 1 : closed_at]))
-                i = closed_at + 1
+                stack[-1][1] = closed_at + 1
+                stack.append([cur_text[i + 1 : closed_at], 0, []])
                 continue
-        result.append(char)
-        i += 1
-    return "".join(result)
+
+        out.append(char)
+        stack[-1][1] = i + 1
 
 
 def strip_markdown(text: str) -> str:
@@ -246,6 +261,12 @@ def strip_markdown(text: str) -> str:
         str: The text with markdown formatting removed.
 
     """
+    # Protect inline code contents and URL destinations behind placeholders
+    # built around a per-call random token, so that even if the input text
+    # already contains literal "\x00"/"\x01"-style bytes, restoring them
+    # below can't collide with and rewrite that unrelated content.
+    nonce = uuid.uuid4().hex
+
     # Protect inline code contents: drop the backtick delimiters but keep
     # everything between them untouched by the formatting pass below, so a
     # literal command like "/gsoc a _b_ c" survives unchanged.
@@ -253,7 +274,7 @@ def strip_markdown(text: str) -> str:
 
     def _protect_code(match: re.Match) -> str:
         code_spans.append(match.group(1))
-        return f"\x00{len(code_spans) - 1}\x00"
+        return f"\x00{nonce}{len(code_spans) - 1}\x00"
 
     text = _INLINE_CODE_PATTERN.sub(_protect_code, text)
 
@@ -266,7 +287,7 @@ def strip_markdown(text: str) -> str:
     def _expand_link(match: re.Match) -> str:
         url, label = match.group(1), match.group(2)
         url_spans.append(url)
-        return f"{label} (\x01{len(url_spans) - 1}\x01)"
+        return f"{label} (\x01{nonce}{len(url_spans) - 1}\x01)"
 
     text = SLACK_LINK_PATTERN.sub(_expand_link, text)
 
@@ -280,15 +301,15 @@ def strip_markdown(text: str) -> str:
             trailing = url[-1] + trailing
             url = url[:-1]
         url_spans.append(url)
-        return f"\x01{len(url_spans) - 1}\x01{trailing}"
+        return f"\x01{nonce}{len(url_spans) - 1}\x01{trailing}"
 
     text = _BARE_URL_PATTERN.sub(_protect_bare_url, text)
 
     text = _strip_format_markers(text)
 
     for index, code in enumerate(code_spans):
-        text = text.replace(f"\x00{index}\x00", code)
+        text = text.replace(f"\x00{nonce}{index}\x00", code)
     for index, url in enumerate(url_spans):
-        text = text.replace(f"\x01{index}\x01", url)
+        text = text.replace(f"\x01{nonce}{index}\x01", url)
 
     return text
