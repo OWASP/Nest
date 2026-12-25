@@ -192,11 +192,18 @@ def sanitize_mrkdwn(text: str) -> str:
 
 _INLINE_CODE_PATTERN = re.compile(r"`([^`]*)`")
 _BARE_URL_PATTERN = re.compile(r"https?://\S+")
-_URL_TRAILING_PUNCTUATION = frozenset(".,!?:;)")
+# Trailing characters that are almost always surrounding prose rather than
+# part of the URL itself (sentence punctuation and Slack formatting markers),
+# so they're excluded from the protected span and left for later passes.
+_URL_TRAILING_PUNCTUATION = frozenset(".,!?:;)*_~>")
 _FORMAT_MARKERS = frozenset("*_~")
 _BOUNDARY_WHITESPACE = frozenset(" \t\n\r\f\v")
-_BOUNDARY_BEFORE = _BOUNDARY_WHITESPACE | frozenset("(\"'")
-_BOUNDARY_AFTER = _BOUNDARY_WHITESPACE | frozenset(".,!?:;)\"'")
+# "\x00" and "\x01" are the sentinel bytes wrapping protected code/URL
+# placeholders, so a marker immediately beside one is still at a real
+# boundary even though the placeholder's own content hasn't been restored yet.
+_PLACEHOLDER_SENTINELS = frozenset("\x00\x01")
+_BOUNDARY_BEFORE = _BOUNDARY_WHITESPACE | _PLACEHOLDER_SENTINELS | frozenset("([\"'")
+_BOUNDARY_AFTER = _BOUNDARY_WHITESPACE | _PLACEHOLDER_SENTINELS | frozenset(".,!?:;)]\"'")
 
 
 def _strip_format_markers(text: str) -> str:
@@ -213,10 +220,14 @@ def _strip_format_markers(text: str) -> str:
     recursion, so adversarially deep nesting in user-provided Slack text
     cannot raise a RecursionError.
     """
-    # Each frame is [text, position, output_parts].
-    stack = [[text, 0, []]]
+    # Each frame is [text, position, output_parts, markers_with_no_closer].
+    # The last element memoizes which marker characters already failed to
+    # find a valid closer in this frame's text, so a long run of unmatched
+    # openers (e.g. repeated "*a ") doesn't trigger a forward scan to the end
+    # of the text for every single one of them.
+    stack = [[text, 0, [], set()]]
     while True:
-        cur_text, i, out = stack[-1]
+        cur_text, i, out, no_closer = stack[-1]
         n = len(cur_text)
         if i >= n:
             finished = "".join(out)
@@ -229,6 +240,7 @@ def _strip_format_markers(text: str) -> str:
         char = cur_text[i]
         if (
             char in _FORMAT_MARKERS
+            and char not in no_closer
             and (i == 0 or cur_text[i - 1] in _BOUNDARY_BEFORE)
             and i + 1 < n
             and cur_text[i + 1] not in _BOUNDARY_WHITESPACE
@@ -242,9 +254,11 @@ def _strip_format_markers(text: str) -> str:
                     closed_at = j
                     break
                 j = cur_text.find(char, j + 1)
-            if closed_at is not None:
+            if closed_at is None:
+                no_closer.add(char)
+            else:
                 stack[-1][1] = closed_at + 1
-                stack.append([cur_text[i + 1 : closed_at], 0, []])
+                stack.append([cur_text[i + 1 : closed_at], 0, [], set()])
                 continue
 
         out.append(char)
@@ -307,9 +321,13 @@ def strip_markdown(text: str) -> str:
 
     text = _strip_format_markers(text)
 
-    for index, code in enumerate(code_spans):
-        text = text.replace(f"\x00{nonce}{index}\x00", code)
+    # Restore URLs before code: a bare URL immediately followed by an inline
+    # code span (protected first) can end up with the code placeholder
+    # captured inside the stored URL text. Restoring URLs first reveals any
+    # such nested code placeholder so the code pass that follows resolves it.
     for index, url in enumerate(url_spans):
         text = text.replace(f"\x01{nonce}{index}\x01", url)
+    for index, code in enumerate(code_spans):
+        text = text.replace(f"\x00{nonce}{index}\x00", code)
 
     return text

@@ -148,6 +148,22 @@ class TestStripMarkdown:
                 "*first\r\nsecond*",
                 "first\r\nsecond",
             ),
+            (
+                "*see https://example.com*",
+                "see https://example.com",
+            ),
+            (
+                "[*bold*]",
+                "[bold]",
+            ),
+            (
+                "*bold*`x`",
+                "boldx",
+            ),
+            (
+                "https://example.com/`x`",
+                "https://example.com/x",
+            ),
         ],
     )
     def test_process_mrkdwn(self, input_text, expected_output):
@@ -163,6 +179,15 @@ class TestStripMarkdown:
         """Literal bytes resembling an internal placeholder must survive untouched."""
         text = "weird \x0005\x00 text with *bold*"
         assert strip_markdown(text) == "weird \x0005\x00 text with bold"
+
+    def test_many_unmatched_openers_do_not_scan_quadratically(self):
+        """A long run of unclosed markers should not take quadratic time."""
+        import time
+
+        text = "*a " * 4000
+        start = time.perf_counter()
+        strip_markdown(text)
+        assert time.perf_counter() - start < 1
 
 
 class TestFormatLinksForSlack:
