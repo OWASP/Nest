@@ -1,3 +1,4 @@
+import time
 from unittest.mock import Mock
 from urllib.parse import urljoin
 
@@ -80,11 +81,134 @@ class TestStripMarkdown:
                 "Multiple links: <https://example.com|First> and <https://example.org|Second>.",
                 "Multiple links: First (https://example.com) and Second (https://example.org).",
             ),
+            (
+                "This is _italic_ text.",
+                "This is italic text.",
+            ),
+            (
+                "This is ~strikethrough~ text.",
+                "This is strikethrough text.",
+            ),
+            (
+                "This is `code` text.",
+                "This is code text.",
+            ),
+            (
+                "Mix *bold*, _italic_, ~strike~ and `code`.",
+                "Mix bold, italic, strike and code.",
+            ),
+            (
+                "Keep snake_case and a <https://example.com/a_b_c|link> intact.",
+                "Keep snake_case and a link (https://example.com/a_b_c) intact.",
+            ),
+            (
+                "See <https://example.com/_docs_/intro|guide> here.",
+                "See guide (https://example.com/_docs_/intro) here.",
+            ),
+            (
+                "This is **bold** text.",
+                "This is bold text.",
+            ),
+            (
+                "This is ***very bold*** text.",
+                "This is very bold text.",
+            ),
+            (
+                "`/gsoc a _b_ c`",
+                "/gsoc a _b_ c",
+            ),
+            (
+                "_*bold*_",
+                "bold",
+            ),
+            (
+                "*first\nsecond*",
+                "first\nsecond",
+            ),
+            (
+                '"*bold*"',
+                '"bold"',
+            ),
+            (
+                "*a* *b*",
+                "a b",
+            ),
+            (
+                "<https://example.com?q=(_draft_)|guide>",
+                "guide (https://example.com?q=(_draft_))",
+            ),
+            (
+                "https://example.com/(~draft~)/intro",
+                "https://example.com/(~draft~)/intro",
+            ),
+            (
+                "*bold*\r\nnext",
+                "bold\r\nnext",
+            ),
+            (
+                "*first\r\nsecond*",
+                "first\r\nsecond",
+            ),
+            (
+                "*see https://example.com*",
+                "see https://example.com",
+            ),
+            (
+                "[*bold*]",
+                "[bold]",
+            ),
+            (
+                "*bold*`x`",
+                "boldx",
+            ),
+            (
+                "https://example.com/`x`",
+                "https://example.com/x",
+            ),
         ],
     )
     def test_process_mrkdwn(self, input_text, expected_output):
         """Test the _process_mrkdwn function."""
         assert strip_markdown(input_text) == expected_output
+
+    def test_deeply_nested_markers_do_not_raise_recursion_error(self):
+        """Adversarially deep nesting should not crash the conversion.
+
+        Beyond the nesting-depth cap (50 pairs), remaining markers are
+        intentionally left as literal text rather than fully stripped,
+        since real formatting is never nested anywhere close to this deep.
+        """
+        text = ("*" * 2000) + "x" + ("*" * 2000)
+        result = strip_markdown(text)
+        assert result == ("*" * 1950) + "x" + ("*" * 1950)
+
+    def test_moderately_nested_markers_fully_strip(self):
+        """Nesting within the depth cap still fully resolves."""
+        text = ("*" * 20) + "x" + ("*" * 20)
+        assert strip_markdown(text) == "x"
+
+    def test_placeholder_like_literal_text_is_preserved(self):
+        """Literal bytes resembling an internal placeholder must survive untouched."""
+        text = "weird \x0005\x00 text with *bold*"
+        assert strip_markdown(text) == "weird \x0005\x00 text with bold"
+
+    def test_many_unmatched_openers_do_not_scan_quadratically(self):
+        """A long run of unclosed markers should not scale quadratically with input size."""
+        small = "*a " * 500
+        large = "*a " * 4000  # 8x the input
+
+        start = time.perf_counter()
+        strip_markdown(small)
+        small_duration = time.perf_counter() - start
+
+        start = time.perf_counter()
+        strip_markdown(large)
+        large_duration = time.perf_counter() - start
+
+        # Quadratic scaling would make this roughly (8x)^2 = 64x slower. A much
+        # looser bound catches that regression without an absolute wall-clock
+        # threshold that could flake under CI load.
+        assert large_duration < max(small_duration * 20, 0.5)
 
 
 class TestFormatLinksForSlack:

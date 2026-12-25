@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
+import uuid
+from dataclasses import dataclass, field
 from html import escape as escape_html
 from typing import TYPE_CHECKING, Any
 
@@ -189,6 +191,105 @@ def sanitize_mrkdwn(text: str) -> str:
     )
 
 
+_INLINE_CODE_PATTERN = re.compile(r"`([^`]*)`")
+_BARE_URL_PATTERN = re.compile(r"https?://\S+")
+# Trailing characters that are almost always surrounding prose rather than
+# part of the URL itself (sentence punctuation and Slack formatting markers),
+# so they're excluded from the protected span and left for later passes.
+_URL_TRAILING_PUNCTUATION = frozenset(".,!?:;)*_~>")
+_FORMAT_MARKERS = frozenset("*_~")
+_BOUNDARY_WHITESPACE = frozenset(" \t\n\r\f\v")
+# "\x00" and "\x01" are the sentinel bytes wrapping protected code/URL
+# placeholders, so a marker immediately beside one is still at a real
+# boundary even though the placeholder's own content hasn't been restored yet.
+_PLACEHOLDER_SENTINELS = frozenset("\x00\x01")
+_BOUNDARY_BEFORE = _BOUNDARY_WHITESPACE | _PLACEHOLDER_SENTINELS | frozenset("([\"'")
+_BOUNDARY_AFTER = _BOUNDARY_WHITESPACE | _PLACEHOLDER_SENTINELS | frozenset(".,!?:;)]\"'")
+# A long run of the same marker character nested around itself (e.g.
+# thousands of "*" in a row) peels one layer per scan, which costs
+# quadratic time even with the no_closer memoization below, since each
+# layer does find a valid closer. Real formatting is never nested this
+# deep, so beyond this depth any further matches are left as literal text
+# instead of recursed into, bounding the worst case to linear time.
+_MAX_NESTING_DEPTH = 50
+
+
+@dataclass
+class _ScanFrame:
+    """One level of a formatting span under evaluation, scanned iteratively.
+
+    Spans are tracked as (start, end) offsets into the single shared source
+    string rather than copied substrings, so deeply nested same-character
+    markers (e.g. thousands of "*" around one character) cost linear, not
+    quadratic, memory and time.
+    """
+
+    start: int
+    end: int
+    pos: int
+    out: list[str] = field(default_factory=list)
+    no_closer: set[str] = field(default_factory=set)
+
+
+def _strip_format_markers(text: str) -> str:
+    """Strip Slack bold/italic/strikethrough markers from already-protected text.
+
+    Markers are matched left to right and their content is stripped,
+    so nesting works regardless of which marker is outermost (e.g.
+    "_*bold*_" and "**bold**" both reduce to "bold"). A span is only
+    treated as a delimiter pair when it sits at a boundary (start/end of
+    text, whitespace, or a small set of punctuation/quote characters), and
+    content may span multiple lines.
+
+    Nested spans are processed with an explicit stack rather than function
+    recursion, so adversarially deep nesting in user-provided Slack text
+    cannot raise a RecursionError.
+    """
+    stack = [_ScanFrame(0, len(text), 0)]
+    while True:
+        frame = stack[-1]
+        i, end, out, no_closer = frame.pos, frame.end, frame.out, frame.no_closer
+        if i >= end:
+            finished = "".join(out)
+            stack.pop()
+            if not stack:
+                return finished
+            stack[-1].out.append(finished)
+            continue
+
+        char = text[i]
+        if (
+            char in _FORMAT_MARKERS
+            and char not in no_closer
+            and len(stack) <= _MAX_NESTING_DEPTH
+            # `no_closer` memoizes marker characters that already failed to
+            # find a valid closer in this frame's span, so a long run of
+            # unmatched openers (e.g. repeated "*a ") doesn't trigger a
+            # forward scan to the end of the span for every single one.
+            and (i == frame.start or text[i - 1] in _BOUNDARY_BEFORE)
+            and i + 1 < end
+            and text[i + 1] not in _BOUNDARY_WHITESPACE
+        ):
+            j = text.find(char, i + 1, end)
+            closed_at = None
+            while j != -1:
+                if text[j - 1] not in _BOUNDARY_WHITESPACE and (
+                    j + 1 == end or text[j + 1] in _BOUNDARY_AFTER
+                ):
+                    closed_at = j
+                    break
+                j = text.find(char, j + 1, end)
+            if closed_at is None:
+                no_closer.add(char)
+            else:
+                frame.pos = closed_at + 1
+                stack.append(_ScanFrame(i + 1, closed_at, i + 1))
+                continue
+
+        out.append(char)
+        frame.pos = i + 1
+
+
 def strip_markdown(text: str) -> str:
     """Strip markdown formatting.
 
@@ -199,4 +300,59 @@ def strip_markdown(text: str) -> str:
         str: The text with markdown formatting removed.
 
     """
-    return SLACK_LINK_PATTERN.sub(r"\2 (\1)", text).replace("*", "")
+    # Protect inline code contents and URL destinations behind placeholders
+    # built around a per-call random token, so that even if the input text
+    # already contains literal "\x00"/"\x01"-style bytes, restoring them
+    # below can't collide with and rewrite that unrelated content.
+    nonce = uuid.uuid4().hex
+
+    # Protect inline code contents: drop the backtick delimiters but keep
+    # everything between them untouched by the formatting pass below, so a
+    # literal command like "/gsoc a _b_ c" survives unchanged.
+    code_spans: list[str] = []
+
+    def _protect_code(match: re.Match) -> str:
+        code_spans.append(match.group(1))
+        return f"\x00{nonce}{len(code_spans) - 1}\x00"
+
+    text = _INLINE_CODE_PATTERN.sub(_protect_code, text)
+
+    # Expand Slack links and protect their URL destinations, so formatting
+    # markers inside a URL (snake_case segments, "/_docs_/", parentheses in
+    # query strings, etc.) are left untouched, while labels are still
+    # processed below.
+    url_spans: list[str] = []
+
+    def _expand_link(match: re.Match) -> str:
+        url, label = match.group(1), match.group(2)
+        url_spans.append(url)
+        return f"{label} (\x01{nonce}{len(url_spans) - 1}\x01)"
+
+    text = SLACK_LINK_PATTERN.sub(_expand_link, text)
+
+    # Protect any remaining bare URLs (not part of a labeled Slack link),
+    # keeping sentence-final punctuation outside the protected span so a
+    # trailing period doesn't get swallowed into the URL.
+    def _protect_bare_url(match: re.Match) -> str:
+        url = match.group(0)
+        trailing = ""
+        while url and url[-1] in _URL_TRAILING_PUNCTUATION:
+            trailing = url[-1] + trailing
+            url = url[:-1]
+        url_spans.append(url)
+        return f"\x01{nonce}{len(url_spans) - 1}\x01{trailing}"
+
+    text = _BARE_URL_PATTERN.sub(_protect_bare_url, text)
+
+    text = _strip_format_markers(text)
+
+    # Restore URLs before code: a bare URL immediately followed by an inline
+    # code span (protected first) can end up with the code placeholder
+    # captured inside the stored URL text. Restoring URLs first reveals any
+    # such nested code placeholder so the code pass that follows resolves it.
+    for index, url in enumerate(url_spans):
+        text = text.replace(f"\x01{nonce}{index}\x01", url)
+    for index, code in enumerate(code_spans):
+        text = text.replace(f"\x00{nonce}{index}\x00", code)
+
+    return text
