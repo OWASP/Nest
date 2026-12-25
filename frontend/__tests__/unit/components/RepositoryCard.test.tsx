@@ -160,6 +160,57 @@ describe('RepositoryCard', () => {
     expect(screen.getByRole('button', { name: /Show less/ })).toBeInTheDocument()
   })
 
+  it('resets to the first four repositories when the list changes', () => {
+    const { rerender } = render(
+      <RepositoryCard
+        repositories={Array.from({ length: 20 }, (_, i) => createMockRepository(i))}
+      />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /Show more/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Show more/ }))
+    expect(screen.getByText('Repository 19')).toBeInTheDocument()
+
+    rerender(
+      <RepositoryCard
+        repositories={Array.from({ length: 20 }, (_, i) => createMockRepository(i + 100))}
+      />
+    )
+
+    expect(screen.getByText('Repository 100')).toBeInTheDocument()
+    expect(screen.getByText('Repository 103')).toBeInTheDocument()
+    expect(screen.queryByText('Repository 104')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Show more/ })).toBeInTheDocument()
+  })
+
+  it('keeps keyboard focus in the pagination controls when Show more disappears', () => {
+    render(
+      <RepositoryCard repositories={Array.from({ length: 6 }, (_, i) => createMockRepository(i))} />
+    )
+
+    const showMore = screen.getByRole('button', { name: /Show more/ })
+    showMore.focus()
+    fireEvent.click(showMore)
+
+    expect(screen.queryByRole('button', { name: /Show more/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Show less/ })).toHaveFocus()
+  })
+
+  it('keeps keyboard focus in the pagination controls when Show less disappears', () => {
+    render(
+      <RepositoryCard repositories={Array.from({ length: 6 }, (_, i) => createMockRepository(i))} />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /Show more/ }))
+
+    const showLess = screen.getByRole('button', { name: /Show less/ })
+    showLess.focus()
+    fireEvent.click(showLess)
+
+    expect(screen.queryByRole('button', { name: /Show less/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Show more/ })).toHaveFocus()
+  })
+
   it('renders repository items with correct information', () => {
     const repositories = [createMockRepository(0)]
 
