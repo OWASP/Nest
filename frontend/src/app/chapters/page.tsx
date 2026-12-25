@@ -51,12 +51,14 @@ const ChaptersPage = () => {
   })
 
   useEffect(() => {
+    if (currentPage > 1) return
+
     const fetchData = async () => {
       const searchParams = {
         indexName: 'chapters',
         query: '',
         currentPage,
-        hitsPerPage: currentPage === 1 ? 1000 : 25,
+        hitsPerPage: 1000,
       }
       const data: AlgoliaResponse<Chapter> = await fetchAlgoliaData(
         searchParams.indexName,
@@ -146,7 +148,7 @@ const ChaptersPage = () => {
     >
       {chapters.length > 0 && (
         <ChapterMapWrapper
-          geoLocData={searchQuery || selectedCountry ? chapters : geoLocData}
+          geoLocData={currentPage > 1 || searchQuery || selectedCountry ? chapters : geoLocData}
           showLocal={true}
           showLocationSharing={true}
           style={{
