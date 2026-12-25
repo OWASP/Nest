@@ -34,9 +34,17 @@ jest.mock('next/navigation', () => ({
   useSearchParams: jest.fn(() => new URLSearchParams()),
 }))
 
+jest.mock('components/ChapterMapWrapper', () => {
+  return function MockChapterMap({ geoLocData }: { geoLocData: { name: string }[] }) {
+    const names = geoLocData.map((chapter) => chapter.name)
+    return <div data-testid="chapter-map">Map: {names.join(', ')}</div>
+  }
+})
+
 jest.mock('components/Pagination', () =>
   jest.fn(({ currentPage, onPageChange }) => (
     <div>
+      <button onClick={() => onPageChange(1)}>First Page</button>
       <button onClick={() => onPageChange(currentPage + 1)}>Next Page</button>
     </div>
   ))
@@ -60,6 +68,8 @@ jest.mock('components/SubscribeButton', () => {
 describe('ChaptersPage Component', () => {
   let mockRouter: { push: jest.Mock }
   beforeEach(() => {
+    jest.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    jest.mocked(useSearchParams).mockReturnValue(new URLSearchParams() as never)
     ;(fetchAlgoliaData as jest.Mock).mockResolvedValue({
       hits: mockChapterData.chapters,
       totalPages: 2,
@@ -69,6 +79,7 @@ describe('ChaptersPage Component', () => {
   })
 
   afterEach(() => {
+    jest.restoreAllMocks()
     jest.clearAllMocks()
   })
 
@@ -115,7 +126,6 @@ describe('ChaptersPage Component', () => {
   })
 
   test('handles page change correctly', async () => {
-    window.scrollTo = jest.fn()
     ;(fetchAlgoliaData as jest.Mock).mockResolvedValue({
       hits: mockChapterData.chapters,
       totalPages: 2,
@@ -132,7 +142,6 @@ describe('ChaptersPage Component', () => {
   })
 
   test('renders SearchBar, data, and pagination component concurrently after data is loaded', async () => {
-    window.scrollTo = jest.fn()
     ;(fetchAlgoliaData as jest.Mock).mockResolvedValue({
       hits: mockChapterData.chapters,
       totalPages: 2,
@@ -181,6 +190,32 @@ describe('ChaptersPage Component', () => {
         expect(mockRouter.push).toHaveBeenCalledWith(`/chapters/chapter_${index + 1}`)
       }
     })
+  })
+
+  test.each([2, 3])('maps sorted page %i then restores the overview', async (page) => {
+    const params = new URLSearchParams({ page: String(page), sortBy: 'created_at', order: 'desc' })
+    jest.mocked(useSearchParams).mockReturnValue(params as never)
+    const fetchChapters = jest.mocked(fetchAlgoliaData)
+    fetchChapters.mockImplementation(async (index, _, requestedPage) => ({
+      hits:
+        index === 'chapters_created_at_desc'
+          ? [{ ...mockChapterData.chapters[0], name: `Sorted chapter ${requestedPage}` }]
+          : mockChapterData.chapters,
+      totalPages: 3,
+    }))
+
+    render(<ChaptersPage />)
+
+    const title = `Sorted chapter ${page}`
+    expect(await screen.findByText(title)).toBeInTheDocument()
+    expect(screen.getByTestId('chapter-map')).toHaveTextContent(title)
+    expect(fetchChapters.mock.calls.map(([index]) => index)).not.toContain('chapters')
+
+    fireEvent.click(screen.getByText('First Page'))
+
+    expect(await screen.findByText('Sorted chapter 1')).toBeInTheDocument()
+    expect(await screen.findByText('Map: Chapter 1')).toBeInTheDocument()
+    expect(fetchChapters).toHaveBeenCalledWith('chapters', '', 1, 1000, [])
   })
 
   test('uses chapters data for map when searchQuery is present', async () => {
