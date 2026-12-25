@@ -165,19 +165,22 @@ class TestFormatLinksForSlack:
             ),
             (
                 "([x](https://e.test/\\(foo)[y](https://e.test/bar))",
-                "(<https://e.test/\\(foo|x><https://e.test/bar|y>)",
+                "(<https://e.test/(foo|x><https://e.test/bar|y>)",
             ),
             (
                 "[escaped](https://e.test/foo\\)bar)",
-                "<https://e.test/foo\\)bar|escaped>",
+                "<https://e.test/foo)bar|escaped>",
             ),
             (
                 "[a](https://e.test/x\\\\)[b](https://b.test)",
                 "<https://e.test/x\\\\|a><https://b.test|b>",
             ),
             (
-                "[x](https://e.test/\\\\(foo))",
-                "<https://e.test/\\\\(foo)|x>",
+                (
+                    "[Function_\\(mathematics\\)]"
+                    "(https://en.wikipedia.org/wiki/Function_\\(mathematics\\))"
+                ),
+                ("<https://en.wikipedia.org/wiki/Function_(mathematics)|Function_(mathematics)>"),
             ),
             ("[space](https://example.com/a b)", "[space](https://example.com/a b)"),
             (
