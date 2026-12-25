@@ -1,6 +1,6 @@
 import { useRouter } from 'next/navigation'
 import type React from 'react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { FaExclamationCircle } from 'react-icons/fa'
 import { FaCodeFork, FaStar } from 'react-icons/fa6'
 import { HiUserGroup } from 'react-icons/hi'
@@ -18,10 +18,40 @@ const RepositoryCard: React.FC<RepositoryCardListProps> = ({
   repositories,
 }) => {
   const [visibleCount, setVisibleCount] = useState(maxInitialDisplay)
+  const paginationRef = useRef<HTMLDivElement>(null)
+  const hasPaged = useRef(false)
+
+  // A different list is a different card, so it starts again at the first four.
+  const repositorySignature = (repositories ?? [])
+    .map((repository) => `${repository.organization?.login ?? ''}/${repository.key ?? ''}`)
+    .join('|')
+
+  useEffect(() => {
+    setVisibleCount(maxInitialDisplay)
+  }, [repositorySignature, maxInitialDisplay])
+
+  // A button that has nothing left to do unmounts, which drops focus to the document.
+  // Put it back on whichever button is still there.
+  useEffect(() => {
+    if (!hasPaged.current) return
+    if (document.activeElement === null || document.activeElement === document.body) {
+      paginationRef.current?.querySelector('button')?.focus()
+    }
+  }, [visibleCount])
 
   if (!repositories) return null
 
   const displayedRepositories = repositories.slice(0, visibleCount)
+
+  const showMore = () => {
+    hasPaged.current = true
+    setVisibleCount((count) => count + REPOSITORIES_PER_PAGE)
+  }
+
+  const showLess = () => {
+    hasPaged.current = true
+    setVisibleCount(maxInitialDisplay)
+  }
 
   return (
     <div>
@@ -35,13 +65,15 @@ const RepositoryCard: React.FC<RepositoryCardListProps> = ({
           )
         })}
       </div>
-      <PaginationButtons
-        isLoading={false}
-        onShowLess={() => setVisibleCount(maxInitialDisplay)}
-        onShowMore={() => setVisibleCount((count) => count + REPOSITORIES_PER_PAGE)}
-        showLess={visibleCount > maxInitialDisplay}
-        showMore={visibleCount < repositories.length}
-      />
+      <div ref={paginationRef}>
+        <PaginationButtons
+          isLoading={false}
+          onShowLess={showLess}
+          onShowMore={showMore}
+          showLess={visibleCount > maxInitialDisplay}
+          showMore={visibleCount < repositories.length}
+        />
+      </div>
     </div>
   )
 }
