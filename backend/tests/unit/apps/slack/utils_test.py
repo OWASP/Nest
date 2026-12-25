@@ -252,6 +252,23 @@ class TestFormatLinksForSlack:
 
         assert elapsed < 1.0
 
+    def test_format_links_for_slack_bounds_the_parenthesis_unescape_time(self):
+        """Test a long backslash run without a parenthesis is walked once.
+
+        The regex this replaced retried its quantifier at every position in the run: 0.05 s
+        over 4,000 backslashes, 0.21 s over 8,000 and 0.85 s over 16,000, so 32,000 would
+        take about 3.4 s. The single pass stays under 2 ms at 16,000. The bound sits far
+        above the pass and below the regex, so a slow runner cannot trip it.
+        """
+        text = "[x](https://e.test/" + "\\" * 32000 + ")"
+
+        started = time.perf_counter()
+        result = format_links_for_slack(text)
+        elapsed = time.perf_counter() - started
+
+        assert elapsed < 1.0
+        assert result == "<https://e.test/" + "\\" * 32000 + "|x>"
+
     @pytest.mark.parametrize(
         "text",
         [
