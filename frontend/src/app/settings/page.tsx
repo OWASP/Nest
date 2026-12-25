@@ -264,6 +264,7 @@ function SubscriptionCard({
   onSave,
   onDelete,
   isMutating,
+  isSaving,
 }: Readonly<{
   subscription: SnapshotSubscriptionData
   onSave: (
@@ -279,6 +280,7 @@ function SubscriptionCard({
   ) => void
   onDelete?: (id: string) => void
   isMutating: boolean
+  isSaving: boolean
 }>) {
   const [name, setName] = useState(subscription.name)
   const [frequency, setFrequency] = useState<'weekly' | 'monthly'>(
@@ -343,7 +345,7 @@ function SubscriptionCard({
 
   return (
     <SecondaryCard>
-      <div>
+      <fieldset disabled={isSaving}>
         <div className="mb-4 flex items-center justify-between gap-4">
           <div className="flex-1">
             {isActive ? (
@@ -440,6 +442,7 @@ function SubscriptionCard({
               {onDelete && (
                 <Button
                   variant="bordered"
+                  isDisabled={isMutating}
                   onPress={() => setShowDeleteModal(true)}
                   className={destructiveButtonStyles}
                 >
@@ -450,7 +453,7 @@ function SubscriptionCard({
               {isValidSubscription ? (
                 <ActionButton onClick={handleSave} isDisabled={isMutating}>
                   <FaFloppyDisk />
-                  {isMutating ? 'Saving...' : 'Save Changes'}
+                  {isSaving ? 'Saving...' : 'Save Changes'}
                 </ActionButton>
               ) : (
                 <Tooltip content="Your subscription cannot be empty. Please choose something to follow.">
@@ -465,7 +468,7 @@ function SubscriptionCard({
             </>
           ) : null}
         </div>
-      </div>
+      </fieldset>
 
       <Modal isOpen={showDeleteModal} onClose={() => setShowDeleteModal(false)} size="md">
         <ModalContent>
@@ -482,6 +485,7 @@ function SubscriptionCard({
             </Button>
             <Button
               color="danger"
+              isDisabled={isMutating}
               onPress={() => {
                 setShowDeleteModal(false)
                 onDelete?.(subscription.id)
@@ -500,14 +504,15 @@ function SubscriptionCard({
 function SubscriptionContent() {
   const { status } = useSession()
 
-  const { data, loading, error, refetch } = useQuery<{
+  const { data, previousData, loading, error, refetch } = useQuery<{
     mySnapshotSubscriptions?: SnapshotSubscriptionData[]
   }>(GET_MY_SNAPSHOT_SUBSCRIPTIONS, {
     skip: status !== 'authenticated',
     errorPolicy: 'all',
   })
 
-  const subscriptions = data?.mySnapshotSubscriptions ?? []
+  const subscriptionList = data?.mySnapshotSubscriptions ?? previousData?.mySnapshotSubscriptions
+  const subscriptions = subscriptionList ?? []
   const activeCount = subscriptions.filter((s) => s.isActive).length
 
   const [showCreateForm, setShowCreateForm] = useState(false)
@@ -552,23 +557,32 @@ function SubscriptionContent() {
     },
   })
 
-  const [updateSubscription, { loading: updating }] = useMutation<{
+  const [savingId, setSavingId] = useState<string | null>(null)
+  const [updateSubscription] = useMutation<{
     updateSnapshotSubscription: MutationResponse
   }>(UPDATE_SNAPSHOT_SUBSCRIPTION, {
-    onCompleted: (data) => {
+    onCompleted: async (data) => {
       const result = data.updateSnapshotSubscription
-      if (result.ok) {
-        addToast({
-          title: 'Updated',
-          description: 'Your preferences have been saved.',
-          color: 'success',
-        })
-        refetch()
-      } else {
+      if (!result.ok) {
+        setSavingId(null)
         addToast({ title: 'Error', description: result.message, color: 'danger' })
+        return
+      }
+      addToast({
+        title: 'Updated',
+        description: 'Your preferences have been saved.',
+        color: 'success',
+      })
+      try {
+        await refetch()
+      } catch {
+        addToast({ title: 'Could not refresh subscriptions.', color: 'warning' })
+      } finally {
+        setSavingId(null)
       }
     },
     onError: () => {
+      setSavingId(null)
       addToast({
         title: 'Error',
         description: 'Failed to update subscription.',
@@ -598,7 +612,8 @@ function SubscriptionContent() {
     },
   })
 
-  const isMutating = creating || updating || deleting
+  // Keep writes serialized until the previous list refetch has finished.
+  const isMutating = creating || savingId !== null || deleting || loading
 
   const handleSave = (
     id: string,
@@ -617,6 +632,7 @@ function SubscriptionContent() {
       return
     }
 
+    setSavingId(id)
     updateSubscription({
       variables: {
         subscriptionId,
@@ -662,11 +678,11 @@ function SubscriptionContent() {
     })
   }
 
-  if (loading) {
+  if (loading && activeCount === 0) {
     return <LoadingSpinner />
   }
 
-  if (error && subscriptions.length === 0) {
+  if (error && !subscriptionList) {
     return (
       <SecondaryCard>
         <div className="rounded-md bg-red-50 p-4 text-red-700 dark:bg-red-900/20 dark:text-red-400">
@@ -692,6 +708,10 @@ function SubscriptionContent() {
         </div>
       </SecondaryCard>
 
+      {error && (
+        <p role="alert">Could not refresh subscriptions. Displayed data may be out of date.</p>
+      )}
+
       {subscriptions
         .filter((s) => s.isActive)
         .map((sub) => (
@@ -701,13 +721,16 @@ function SubscriptionContent() {
             onSave={handleSave}
             onDelete={handleDelete}
             isMutating={isMutating}
+            isSaving={savingId === sub.id}
           />
         ))}
 
-      {subscriptions.length === 0 && !showCreateForm && (
+      {activeCount === 0 && !showCreateForm && (
         <SecondaryCard>
           <div className="py-4 text-center text-gray-500 dark:text-gray-400">
-            <p>No subscriptions yet.</p>
+            <p>
+              {subscriptions.length === 0 ? 'No subscriptions yet.' : 'No active subscriptions.'}
+            </p>
             <p className="mt-1 text-sm">
               Create one to get curated OWASP community updates delivered to your inbox.
             </p>
@@ -805,7 +828,7 @@ function SubscriptionContent() {
               Cancel
             </ActionButton>
             {isValidNewSubscription ? (
-              <ActionButton onClick={handleCreate} isDisabled={creating}>
+              <ActionButton onClick={handleCreate} isDisabled={isMutating}>
                 <FaBell />
                 {creating ? 'Creating...' : 'Create Subscription'}
               </ActionButton>
