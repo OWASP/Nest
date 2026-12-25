@@ -429,6 +429,21 @@ describe('SettingsPage Component', () => {
   })
 
   describe('Loading State', () => {
+    test('shows the spinner then the empty state when all subscriptions are inactive', () => {
+      const data = {
+        mySnapshotSubscriptions: [
+          { ...mockActiveSubscriptions.mySnapshotSubscriptions[0], isActive: false },
+        ],
+      }
+      setupMocks({ data, loading: true })
+      const { rerender } = render(<SettingsPage />)
+      expect(screen.getAllByAltText('Loading indicator').length).toBeGreaterThan(0)
+
+      setupMocks({ data })
+      rerender(<SettingsPage />)
+      expect(screen.getByText('No active subscriptions.')).toBeInTheDocument()
+    })
+
     test('shows loading spinner when query is loading', () => {
       setupMocks({ loading: true })
       render(<SettingsPage />)

@@ -662,7 +662,7 @@ function SubscriptionContent() {
     })
   }
 
-  if (loading && subscriptions.length === 0) {
+  if (loading && activeCount === 0) {
     return <LoadingSpinner />
   }
 
@@ -704,10 +704,12 @@ function SubscriptionContent() {
           />
         ))}
 
-      {subscriptions.length === 0 && !showCreateForm && (
+      {activeCount === 0 && !showCreateForm && (
         <SecondaryCard>
           <div className="py-4 text-center text-gray-500 dark:text-gray-400">
-            <p>No subscriptions yet.</p>
+            <p>
+              {subscriptions.length === 0 ? 'No subscriptions yet.' : 'No active subscriptions.'}
+            </p>
             <p className="mt-1 text-sm">
               Create one to get curated OWASP community updates delivered to your inbox.
             </p>
