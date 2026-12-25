@@ -1,6 +1,7 @@
 """Slack bot projects command."""
 
 from apps.slack.commands.command import CommandBase
+from apps.slack.common.constants import COMMAND_HELP, COMMAND_START
 from apps.slack.common.handlers.projects import get_blocks
 from apps.slack.common.presentation import EntityPresentation
 
@@ -18,8 +19,12 @@ class Projects(CommandBase):
             list: A list of Slack blocks representing the projects.
 
         """
+        command_text = command["text"].strip()
+        if command_text in COMMAND_HELP:
+            return super().render_blocks(command)
+
         return get_blocks(
-            search_query=command["text"].strip(),
+            search_query="" if command_text in COMMAND_START else command_text,
             limit=10,
             presentation=EntityPresentation(
                 include_feedback=True,

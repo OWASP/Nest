@@ -82,3 +82,22 @@ class TestUsersHandler:
         assert len(blocks) == len(mock_get_blocks.return_value)
         assert blocks[0]["text"]["text"] == "User: Test"
         assert blocks[1]["type"] == "divider"
+
+    @pytest.mark.parametrize("command_text", ["-h", "--help", " --help "])
+    @patch("apps.slack.commands.users.get_blocks")
+    def test_users_help(self, mock_get_blocks, mock_command, command_text):
+        mock_command["text"] = command_text
+
+        blocks = Users().render_blocks(mock_command)
+
+        mock_get_blocks.assert_not_called()
+        assert "/users [search term]" in blocks[0]["text"]["text"]
+
+    @pytest.mark.parametrize("command_text", ["-s", "--start"])
+    @patch("apps.slack.commands.users.get_blocks")
+    def test_users_start(self, mock_get_blocks, mock_command, command_text):
+        mock_command["text"] = command_text
+
+        Users().render_blocks(mock_command)
+
+        assert mock_get_blocks.call_args.kwargs["search_query"] == ""

@@ -82,3 +82,22 @@ class TestCommitteesHandler:
         blocks = mock_client.chat_postMessage.call_args[1]["blocks"]
         assert any("Test Committee" in str(block) for block in blocks)
         assert any("Test Summary" in str(block) for block in blocks)
+
+    @pytest.mark.parametrize("command_text", ["-h", "--help", " --help "])
+    @patch("apps.slack.commands.committees.get_blocks")
+    def test_committees_help(self, mock_get_blocks, mock_command, command_text):
+        mock_command["text"] = command_text
+
+        blocks = Committees().render_blocks(mock_command)
+
+        mock_get_blocks.assert_not_called()
+        assert "/committees [search term]" in blocks[0]["text"]["text"]
+
+    @pytest.mark.parametrize("command_text", ["-s", "--start"])
+    @patch("apps.slack.commands.committees.get_blocks")
+    def test_committees_start(self, mock_get_blocks, mock_command, command_text):
+        mock_command["text"] = command_text
+
+        Committees().render_blocks(mock_command)
+
+        assert mock_get_blocks.call_args.kwargs["search_query"] == ""
