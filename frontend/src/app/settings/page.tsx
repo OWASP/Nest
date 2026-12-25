@@ -264,6 +264,7 @@ function SubscriptionCard({
   onSave,
   onDelete,
   isMutating,
+  isSaving,
 }: Readonly<{
   subscription: SnapshotSubscriptionData
   onSave: (
@@ -279,6 +280,7 @@ function SubscriptionCard({
   ) => void
   onDelete?: (id: string) => void
   isMutating: boolean
+  isSaving: boolean
 }>) {
   const [name, setName] = useState(subscription.name)
   const [frequency, setFrequency] = useState<'weekly' | 'monthly'>(
@@ -343,7 +345,7 @@ function SubscriptionCard({
 
   return (
     <SecondaryCard>
-      <div>
+      <fieldset disabled={isSaving}>
         <div className="mb-4 flex items-center justify-between gap-4">
           <div className="flex-1">
             {isActive ? (
@@ -440,6 +442,7 @@ function SubscriptionCard({
               {onDelete && (
                 <Button
                   variant="bordered"
+                  isDisabled={isMutating}
                   onPress={() => setShowDeleteModal(true)}
                   className={destructiveButtonStyles}
                 >
@@ -450,7 +453,7 @@ function SubscriptionCard({
               {isValidSubscription ? (
                 <ActionButton onClick={handleSave} isDisabled={isMutating}>
                   <FaFloppyDisk />
-                  {isMutating ? 'Saving...' : 'Save Changes'}
+                  {isSaving ? 'Saving...' : 'Save Changes'}
                 </ActionButton>
               ) : (
                 <Tooltip content="Your subscription cannot be empty. Please choose something to follow.">
@@ -465,7 +468,7 @@ function SubscriptionCard({
             </>
           ) : null}
         </div>
-      </div>
+      </fieldset>
 
       <Modal isOpen={showDeleteModal} onClose={() => setShowDeleteModal(false)} size="md">
         <ModalContent>
@@ -482,6 +485,7 @@ function SubscriptionCard({
             </Button>
             <Button
               color="danger"
+              isDisabled={isMutating}
               onPress={() => {
                 setShowDeleteModal(false)
                 onDelete?.(subscription.id)
@@ -500,14 +504,14 @@ function SubscriptionCard({
 function SubscriptionContent() {
   const { status } = useSession()
 
-  const { data, loading, error, refetch } = useQuery<{
+  const { data, previousData, loading, error, refetch } = useQuery<{
     mySnapshotSubscriptions?: SnapshotSubscriptionData[]
   }>(GET_MY_SNAPSHOT_SUBSCRIPTIONS, {
     skip: status !== 'authenticated',
     errorPolicy: 'all',
   })
 
-  const subscriptions = data?.mySnapshotSubscriptions ?? []
+  const subscriptions = (data ?? previousData)?.mySnapshotSubscriptions ?? []
   const activeCount = subscriptions.filter((s) => s.isActive).length
 
   const [showCreateForm, setShowCreateForm] = useState(false)
@@ -552,10 +556,12 @@ function SubscriptionContent() {
     },
   })
 
-  const [updateSubscription, { loading: updating }] = useMutation<{
+  const [savingId, setSavingId] = useState<string | null>(null)
+  const [updateSubscription] = useMutation<{
     updateSnapshotSubscription: MutationResponse
   }>(UPDATE_SNAPSHOT_SUBSCRIPTION, {
     onCompleted: (data) => {
+      setSavingId(null)
       const result = data.updateSnapshotSubscription
       if (result.ok) {
         addToast({
@@ -569,6 +575,7 @@ function SubscriptionContent() {
       }
     },
     onError: () => {
+      setSavingId(null)
       addToast({
         title: 'Error',
         description: 'Failed to update subscription.',
@@ -598,7 +605,8 @@ function SubscriptionContent() {
     },
   })
 
-  const isMutating = creating || updating || deleting
+  // Keep writes serialized until the previous list refetch has finished.
+  const isMutating = creating || savingId !== null || deleting || loading
 
   const handleSave = (
     id: string,
@@ -617,6 +625,7 @@ function SubscriptionContent() {
       return
     }
 
+    setSavingId(id)
     updateSubscription({
       variables: {
         subscriptionId,
@@ -666,7 +675,7 @@ function SubscriptionContent() {
     return <LoadingSpinner />
   }
 
-  if (error && subscriptions.length === 0) {
+  if (error && activeCount === 0) {
     return (
       <SecondaryCard>
         <div className="rounded-md bg-red-50 p-4 text-red-700 dark:bg-red-900/20 dark:text-red-400">
@@ -692,6 +701,10 @@ function SubscriptionContent() {
         </div>
       </SecondaryCard>
 
+      {error && (
+        <p role="alert">Could not refresh subscriptions. Displayed data may be out of date.</p>
+      )}
+
       {subscriptions
         .filter((s) => s.isActive)
         .map((sub) => (
@@ -701,6 +714,7 @@ function SubscriptionContent() {
             onSave={handleSave}
             onDelete={handleDelete}
             isMutating={isMutating}
+            isSaving={savingId === sub.id}
           />
         ))}
 
@@ -807,7 +821,7 @@ function SubscriptionContent() {
               Cancel
             </ActionButton>
             {isValidNewSubscription ? (
-              <ActionButton onClick={handleCreate} isDisabled={creating}>
+              <ActionButton onClick={handleCreate} isDisabled={isMutating}>
                 <FaBell />
                 {creating ? 'Creating...' : 'Create Subscription'}
               </ActionButton>

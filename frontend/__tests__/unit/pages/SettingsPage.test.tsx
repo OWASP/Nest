@@ -263,7 +263,7 @@ describe('SettingsPage Component', () => {
   })
 
   describe('Update Subscription Flow', () => {
-    test('preserves unsaved edits when another subscription is saved', async () => {
+    test('preserves edits and blocks a second save until the first refetch completes', async () => {
       const [first, second] = mockMultipleSubscriptions.mySnapshotSubscriptions
       setupMocks({ data: mockMultipleSubscriptions })
       const { rerender } = render(<SettingsPage />)
@@ -272,6 +272,8 @@ describe('SettingsPage Component', () => {
       fireEvent.change(screen.getByDisplayValue(second.name), { target: { value: 'May edited' } })
       fireEvent.click(screen.getAllByRole('button', { name: 'Save Changes' })[0])
 
+      expect(screen.getByDisplayValue('Weekly edited')).toBeDisabled()
+      expect(screen.getByDisplayValue('May edited')).toBeEnabled()
       await waitFor(() => expect(mockRefetch).toHaveBeenCalled())
       expect(mockUpdateMutation).toHaveBeenCalledWith({
         variables: {
@@ -280,15 +282,44 @@ describe('SettingsPage Component', () => {
         },
       })
 
-      setupMocks({ data: mockMultipleSubscriptions, loading: true })
+      const data = { mySnapshotSubscriptions: [{ ...first, name: 'Weekly edited' }, second] }
+      setupMocks({ data, loading: true })
       rerender(<SettingsPage />)
-      setupMocks({
-        data: { mySnapshotSubscriptions: [{ ...first, name: 'Weekly edited' }, second] },
-      })
+      const secondSave = screen.getAllByRole('button', { name: 'Save Changes' })[1]
+      expect(secondSave).toBeDisabled()
+      fireEvent.click(secondSave)
+      expect(mockUpdateMutation).toHaveBeenCalledTimes(1)
+
+      setupMocks({ data })
       rerender(<SettingsPage />)
 
       expect(screen.getByDisplayValue('Weekly edited')).toBeInTheDocument()
       expect(screen.getByDisplayValue('May edited')).toBeInTheDocument()
+      expect(secondSave).toBeEnabled()
+      fireEvent.click(secondSave)
+      await waitFor(() => expect(mockRefetch).toHaveBeenCalledTimes(2))
+      expect(mockUpdateMutation).toHaveBeenLastCalledWith({
+        variables: {
+          subscriptionId: 2,
+          inputData: expect.objectContaining({ name: 'May edited' }),
+        },
+      })
+    })
+
+    test('keeps drafts visible and warns when a background refresh fails', () => {
+      setupMocks({ data: mockMultipleSubscriptions })
+      const { rerender } = render(<SettingsPage />)
+      fireEvent.change(screen.getByDisplayValue('Monthly Security'), { target: { value: 'Draft' } })
+
+      setupMocks({
+        data: undefined,
+        previousData: mockMultipleSubscriptions,
+        error: new Error('Network error'),
+      })
+      rerender(<SettingsPage />)
+
+      expect(screen.getByDisplayValue('Draft')).toBeEnabled()
+      expect(screen.getByRole('alert')).toHaveTextContent('Could not refresh subscriptions')
     })
 
     test('saves edited subscription with full update variables and refetches', async () => {
@@ -353,6 +384,7 @@ describe('SettingsPage Component', () => {
         })
       })
       expect(mockRefetch).not.toHaveBeenCalled()
+      expect(screen.getByRole('button', { name: 'Save Changes' })).toBeEnabled()
     })
 
     test('shows an error and skips the mutation when the subscription ID cannot be decoded', async () => {
