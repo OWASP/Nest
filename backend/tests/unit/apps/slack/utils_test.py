@@ -182,6 +182,18 @@ class TestFormatLinksForSlack:
                 ),
                 ("<https://en.wikipedia.org/wiki/Function_(mathematics)|Function_(mathematics)>"),
             ),
+            (
+                "[x](https://e.test/\\\\(foo\\\\))",
+                "<https://e.test/\\(foo\\)|x>",
+            ),
+            (
+                "[x](https://e.test/\\\\\\(foo\\\\\\))",
+                "<https://e.test/\\(foo\\)|x>",
+            ),
+            (
+                "[x](https://e.test/\\\\\\\\(foo\\\\\\\\))",
+                "<https://e.test/\\\\(foo\\\\)|x>",
+            ),
             ("[space](https://example.com/a b)", "[space](https://example.com/a b)"),
             (
                 "[space](https://example.com/a(b) c) and [ok](https://example.com/d)",
