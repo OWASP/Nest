@@ -205,14 +205,28 @@ _BOUNDARY_WHITESPACE = frozenset(" \t\n\r\f\v")
 _PLACEHOLDER_SENTINELS = frozenset("\x00\x01")
 _BOUNDARY_BEFORE = _BOUNDARY_WHITESPACE | _PLACEHOLDER_SENTINELS | frozenset("([\"'")
 _BOUNDARY_AFTER = _BOUNDARY_WHITESPACE | _PLACEHOLDER_SENTINELS | frozenset(".,!?:;)]\"'")
+# A long run of the same marker character nested around itself (e.g.
+# thousands of "*" in a row) peels one layer per scan, which costs
+# quadratic time even with the no_closer memoization below, since each
+# layer does find a valid closer. Real formatting is never nested this
+# deep, so beyond this depth any further matches are left as literal text
+# instead of recursed into, bounding the worst case to linear time.
+_MAX_NESTING_DEPTH = 50
 
 
 @dataclass
 class _ScanFrame:
-    """One level of a formatting span under evaluation, scanned iteratively."""
+    """One level of a formatting span under evaluation, scanned iteratively.
 
-    text: str
-    pos: int = 0
+    Spans are tracked as (start, end) offsets into the single shared source
+    string rather than copied substrings, so deeply nested same-character
+    markers (e.g. thousands of "*" around one character) cost linear, not
+    quadratic, memory and time.
+    """
+
+    start: int
+    end: int
+    pos: int
     out: list[str] = field(default_factory=list)
     no_closer: set[str] = field(default_factory=set)
 
@@ -231,12 +245,11 @@ def _strip_format_markers(text: str) -> str:
     recursion, so adversarially deep nesting in user-provided Slack text
     cannot raise a RecursionError.
     """
-    stack = [_ScanFrame(text)]
+    stack = [_ScanFrame(0, len(text), 0)]
     while True:
         frame = stack[-1]
-        cur_text, i, out, no_closer = frame.text, frame.pos, frame.out, frame.no_closer
-        n = len(cur_text)
-        if i >= n:
+        i, end, out, no_closer = frame.pos, frame.end, frame.out, frame.no_closer
+        if i >= end:
             finished = "".join(out)
             stack.pop()
             if not stack:
@@ -244,32 +257,33 @@ def _strip_format_markers(text: str) -> str:
             stack[-1].out.append(finished)
             continue
 
-        char = cur_text[i]
+        char = text[i]
         if (
             char in _FORMAT_MARKERS
             and char not in no_closer
+            and len(stack) < _MAX_NESTING_DEPTH
             # `no_closer` memoizes marker characters that already failed to
-            # find a valid closer in this frame's text, so a long run of
+            # find a valid closer in this frame's span, so a long run of
             # unmatched openers (e.g. repeated "*a ") doesn't trigger a
-            # forward scan to the end of the text for every single one.
-            and (i == 0 or cur_text[i - 1] in _BOUNDARY_BEFORE)
-            and i + 1 < n
-            and cur_text[i + 1] not in _BOUNDARY_WHITESPACE
+            # forward scan to the end of the span for every single one.
+            and (i == frame.start or text[i - 1] in _BOUNDARY_BEFORE)
+            and i + 1 < end
+            and text[i + 1] not in _BOUNDARY_WHITESPACE
         ):
-            j = cur_text.find(char, i + 1)
+            j = text.find(char, i + 1, end)
             closed_at = None
             while j != -1:
-                if cur_text[j - 1] not in _BOUNDARY_WHITESPACE and (
-                    j + 1 == n or cur_text[j + 1] in _BOUNDARY_AFTER
+                if text[j - 1] not in _BOUNDARY_WHITESPACE and (
+                    j + 1 == end or text[j + 1] in _BOUNDARY_AFTER
                 ):
                     closed_at = j
                     break
-                j = cur_text.find(char, j + 1)
+                j = text.find(char, j + 1, end)
             if closed_at is None:
                 no_closer.add(char)
             else:
                 frame.pos = closed_at + 1
-                stack.append(_ScanFrame(cur_text[i + 1 : closed_at]))
+                stack.append(_ScanFrame(i + 1, closed_at, i + 1))
                 continue
 
         out.append(char)

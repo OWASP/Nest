@@ -172,8 +172,21 @@ class TestStripMarkdown:
         assert strip_markdown(input_text) == expected_output
 
     def test_deeply_nested_markers_do_not_raise_recursion_error(self):
-        """Adversarially deep nesting should not crash the conversion."""
+        """Adversarially deep nesting should not crash or hang the conversion.
+
+        Beyond the nesting-depth cap, remaining markers are intentionally
+        left as literal text rather than fully stripped, since real
+        formatting is never nested anywhere close to this deep.
+        """
         text = ("*" * 2000) + "x" + ("*" * 2000)
+        start = time.perf_counter()
+        result = strip_markdown(text)
+        assert time.perf_counter() - start < 1
+        assert "x" in result
+
+    def test_moderately_nested_markers_fully_strip(self):
+        """Nesting within the depth cap still fully resolves."""
+        text = ("*" * 20) + "x" + ("*" * 20)
         assert strip_markdown(text) == "x"
 
     def test_placeholder_like_literal_text_is_preserved(self):
