@@ -19,6 +19,9 @@ ALERT_SECTION_HEADROOM = 100
 ALERT_SECTION_BUDGET = SLACK_SECTION_TEXT_LIMIT - ALERT_SECTION_HEADROOM
 SLACK_LINK_PATTERN = re.compile(r"<(https?://[^|]+)\|([^>]+)>")
 MARKDOWN_LINK_SCHEMES = ("http://", "https://")
+# Markdown writes a literal parenthesis as \( and \). Slack has no such escape: it
+# keeps the backslash in the URL, and a browser reads it as a path separator.
+ESCAPED_PARENTHESIS_PATTERN = re.compile(r"\\([()])")
 
 
 def escape(content: str) -> str:
@@ -32,6 +35,19 @@ def escape(content: str) -> str:
 
     """
     return escape_html(content, quote=False)
+
+
+def _unescape_parentheses(text: str) -> str:
+    """Turn Markdown-escaped parentheses into the literal ones they stand for.
+
+    Args:
+        text (str): The text to unescape.
+
+    Returns:
+        str: The text with an escaped parenthesis replaced by the parenthesis.
+
+    """
+    return ESCAPED_PARENTHESIS_PATTERN.sub(r"\1", text)
 
 
 def format_links_for_slack(text: str) -> str:
@@ -79,12 +95,12 @@ def format_links_for_slack(text: str) -> str:
             no_close_until = stop
             continue
 
-        destination = text[destination_start:destination_end]
+        destination = _unescape_parentheses(text[destination_start:destination_end])
         if not destination.partition("://")[2]:
             continue
 
         formatted.append(text[position:start])
-        formatted.append(f"<{destination}|{text[start + 1 : close]}>")
+        formatted.append(f"<{destination}|{_unescape_parentheses(text[start + 1 : close])}>")
         position = destination_end + 1
         cursor = position
 
