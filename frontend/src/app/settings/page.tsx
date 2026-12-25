@@ -511,7 +511,8 @@ function SubscriptionContent() {
     errorPolicy: 'all',
   })
 
-  const subscriptions = (data ?? previousData)?.mySnapshotSubscriptions ?? []
+  const subscriptionList = data?.mySnapshotSubscriptions ?? previousData?.mySnapshotSubscriptions
+  const subscriptions = subscriptionList ?? []
   const activeCount = subscriptions.filter((s) => s.isActive).length
 
   const [showCreateForm, setShowCreateForm] = useState(false)
@@ -560,18 +561,24 @@ function SubscriptionContent() {
   const [updateSubscription] = useMutation<{
     updateSnapshotSubscription: MutationResponse
   }>(UPDATE_SNAPSHOT_SUBSCRIPTION, {
-    onCompleted: (data) => {
-      setSavingId(null)
+    onCompleted: async (data) => {
       const result = data.updateSnapshotSubscription
-      if (result.ok) {
-        addToast({
-          title: 'Updated',
-          description: 'Your preferences have been saved.',
-          color: 'success',
-        })
-        refetch()
-      } else {
+      if (!result.ok) {
+        setSavingId(null)
         addToast({ title: 'Error', description: result.message, color: 'danger' })
+        return
+      }
+      addToast({
+        title: 'Updated',
+        description: 'Your preferences have been saved.',
+        color: 'success',
+      })
+      try {
+        await refetch()
+      } catch {
+        addToast({ title: 'Could not refresh subscriptions.', color: 'warning' })
+      } finally {
+        setSavingId(null)
       }
     },
     onError: () => {
@@ -675,7 +682,7 @@ function SubscriptionContent() {
     return <LoadingSpinner />
   }
 
-  if (error && activeCount === 0) {
+  if (error && !subscriptionList) {
     return (
       <SecondaryCard>
         <div className="rounded-md bg-red-50 p-4 text-red-700 dark:bg-red-900/20 dark:text-red-400">

@@ -264,6 +264,8 @@ describe('SettingsPage Component', () => {
 
   describe('Update Subscription Flow', () => {
     test('preserves edits and blocks a second save until the first refetch completes', async () => {
+      const refresh = Promise.withResolvers<void>()
+      mockRefetch.mockReturnValueOnce(refresh.promise)
       const [first, second] = mockMultipleSubscriptions.mySnapshotSubscriptions
       setupMocks({ data: mockMultipleSubscriptions })
       const { rerender } = render(<SettingsPage />)
@@ -285,15 +287,18 @@ describe('SettingsPage Component', () => {
       const data = { mySnapshotSubscriptions: [{ ...first, name: 'Weekly edited' }, second] }
       setupMocks({ data, loading: true })
       rerender(<SettingsPage />)
-      const secondSave = screen.getAllByRole('button', { name: 'Save Changes' })[1]
+      expect(screen.getByDisplayValue('Weekly edited')).toBeDisabled()
+      expect(screen.getByDisplayValue('May edited')).toBeEnabled()
+      const secondSave = screen.getByRole('button', { name: 'Save Changes' })
       expect(secondSave).toBeDisabled()
       fireEvent.click(secondSave)
       expect(mockUpdateMutation).toHaveBeenCalledTimes(1)
 
+      await act(async () => refresh.resolve())
       setupMocks({ data })
       rerender(<SettingsPage />)
 
-      expect(screen.getByDisplayValue('Weekly edited')).toBeInTheDocument()
+      expect(screen.getByDisplayValue('Weekly edited')).toBeEnabled()
       expect(screen.getByDisplayValue('May edited')).toBeInTheDocument()
       expect(secondSave).toBeEnabled()
       fireEvent.click(secondSave)
@@ -306,11 +311,16 @@ describe('SettingsPage Component', () => {
       })
     })
 
-    test('keeps drafts visible and warns when a background refresh fails', () => {
+    test('unlocks the saved card and keeps drafts visible when the refresh fails', async () => {
+      const refresh = Promise.withResolvers<void>()
+      mockRefetch.mockReturnValueOnce(refresh.promise)
       setupMocks({ data: mockMultipleSubscriptions })
       const { rerender } = render(<SettingsPage />)
       fireEvent.change(screen.getByDisplayValue('Monthly Security'), { target: { value: 'Draft' } })
 
+      fireEvent.click(screen.getAllByRole('button', { name: 'Save Changes' })[0])
+      await waitFor(() => expect(mockRefetch).toHaveBeenCalled())
+      await act(async () => refresh.reject(new Error('Network error')))
       setupMocks({
         data: undefined,
         previousData: mockMultipleSubscriptions,
@@ -318,6 +328,7 @@ describe('SettingsPage Component', () => {
       })
       rerender(<SettingsPage />)
 
+      expect(screen.getByDisplayValue('My Weekly Digest')).toBeEnabled()
       expect(screen.getByDisplayValue('Draft')).toBeEnabled()
       expect(screen.getByRole('alert')).toHaveTextContent('Could not refresh subscriptions')
     })
@@ -461,7 +472,7 @@ describe('SettingsPage Component', () => {
   })
 
   describe('Loading State', () => {
-    test('shows the spinner then the empty state when all subscriptions are inactive', () => {
+    test('keeps the inactive-only empty state usable after a failed refresh', () => {
       const data = {
         mySnapshotSubscriptions: [
           { ...mockActiveSubscriptions.mySnapshotSubscriptions[0], isActive: false },
@@ -474,6 +485,20 @@ describe('SettingsPage Component', () => {
       setupMocks({ data })
       rerender(<SettingsPage />)
       expect(screen.getByText('No active subscriptions.')).toBeInTheDocument()
+
+      setupMocks({ data: undefined, previousData: data, error: new Error('Network error') })
+      rerender(<SettingsPage />)
+      expect(screen.getByText('No active subscriptions.')).toBeInTheDocument()
+      expect(screen.getByRole('alert')).toHaveTextContent('Could not refresh subscriptions')
+      fireEvent.click(screen.getByRole('button', { name: 'Add new subscription' }))
+      expect(screen.getByPlaceholderText('e.g., My Weekly Digest')).toBeEnabled()
+    })
+
+    test('shows a load error when no subscription data is available', () => {
+      setupMocks({ data: undefined, error: new Error('Network error') })
+      render(<SettingsPage />)
+      expect(screen.getByText(/Failed to load subscriptions/)).toBeInTheDocument()
+      expect(screen.queryByText('No subscriptions yet.')).not.toBeInTheDocument()
     })
 
     test('shows loading spinner when query is loading', () => {
