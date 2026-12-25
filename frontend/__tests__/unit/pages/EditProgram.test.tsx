@@ -225,9 +225,11 @@ describe('EditProgramPage', () => {
     fireEvent.click(submitButton)
 
     await waitFor(() => {
+      expect(addToast).toHaveBeenCalledTimes(1)
       expect(addToast).toHaveBeenCalledWith(
         expect.objectContaining({
           title: 'Update Failed',
+          description: 'Update failed',
           color: 'danger',
         })
       )
@@ -475,6 +477,87 @@ describe('EditProgramPage', () => {
     rerender(<EditProgramPage />)
     await waitFor(async () => {
       expect(await screen.findByText('Access Denied')).toBeInTheDocument()
+    })
+  })
+
+  test('does not show error toast when update rejects with GraphQL VALIDATION_ERROR', async () => {
+    ;(useSession as jest.Mock).mockReturnValue({
+      data: { user: { login: 'admin1' } },
+      status: 'authenticated',
+    })
+    ;(useQuery as unknown as jest.Mock).mockReturnValue({
+      loading: false,
+      data: {
+        managementProgram: {
+          name: 'Test',
+          description: 'Test description',
+          menteesLimit: 10,
+          startedAt: '2025-01-01',
+          endedAt: '2025-12-31',
+          tags: ['react', 'js'],
+          domains: ['web'],
+          admins: [{ login: 'admin1' }],
+          status: ProgramStatusEnum.Draft,
+        },
+      },
+    })
+    mockUpdateProgram.mockRejectedValue({
+      errors: [
+        {
+          message: 'A program with this name already exists.',
+          extensions: { code: 'VALIDATION_ERROR', field: 'name' },
+        },
+      ],
+    })
+
+    render(<EditProgramPage />)
+
+    expect(await screen.findByLabelText('Name')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /save/i }))
+
+    expect(
+      await screen.findByText('A program with this name already exists.')
+    ).toBeInTheDocument()
+    expect(mockUpdateProgram).toHaveBeenCalled()
+    expect(addToast).not.toHaveBeenCalled()
+  })
+
+  test('falls back to default message when update rejects with non-Error value', async () => {
+    ;(useSession as jest.Mock).mockReturnValue({
+      data: { user: { login: 'admin1' } },
+      status: 'authenticated',
+    })
+    ;(useQuery as unknown as jest.Mock).mockReturnValue({
+      loading: false,
+      data: {
+        managementProgram: {
+          name: 'Test',
+          description: 'Test description',
+          menteesLimit: 10,
+          startedAt: '2025-01-01',
+          endedAt: '2025-12-31',
+          tags: ['react', 'js'],
+          domains: ['web'],
+          admins: [{ login: 'admin1' }],
+          status: ProgramStatusEnum.Draft,
+        },
+      },
+    })
+    mockUpdateProgram.mockRejectedValue('unexpected failure')
+
+    render(<EditProgramPage />)
+
+    expect(await screen.findByLabelText('Name')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /save/i }))
+
+    await waitFor(() => {
+      expect(addToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Update Failed',
+          description: 'There was an error updating the program.',
+          color: 'danger',
+        })
+      )
     })
   })
 })
