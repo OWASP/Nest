@@ -263,6 +263,34 @@ describe('SettingsPage Component', () => {
   })
 
   describe('Update Subscription Flow', () => {
+    test('preserves unsaved edits when another subscription is saved', async () => {
+      const [first, second] = mockMultipleSubscriptions.mySnapshotSubscriptions
+      setupMocks({ data: mockMultipleSubscriptions })
+      const { rerender } = render(<SettingsPage />)
+
+      fireEvent.change(screen.getByDisplayValue(first.name), { target: { value: 'Weekly edited' } })
+      fireEvent.change(screen.getByDisplayValue(second.name), { target: { value: 'May edited' } })
+      fireEvent.click(screen.getAllByRole('button', { name: 'Save Changes' })[0])
+
+      await waitFor(() => expect(mockRefetch).toHaveBeenCalled())
+      expect(mockUpdateMutation).toHaveBeenCalledWith({
+        variables: {
+          subscriptionId: 1,
+          inputData: expect.objectContaining({ name: 'Weekly edited' }),
+        },
+      })
+
+      setupMocks({ data: mockMultipleSubscriptions, loading: true })
+      rerender(<SettingsPage />)
+      setupMocks({
+        data: { mySnapshotSubscriptions: [{ ...first, name: 'Weekly edited' }, second] },
+      })
+      rerender(<SettingsPage />)
+
+      expect(screen.getByDisplayValue('Weekly edited')).toBeInTheDocument()
+      expect(screen.getByDisplayValue('May edited')).toBeInTheDocument()
+    })
+
     test('saves edited subscription with full update variables and refetches', async () => {
       const { addToast } = jest.requireMock('@heroui/toast')
       setupMocks({ data: mockActiveSubscriptions })

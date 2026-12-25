@@ -662,7 +662,7 @@ function SubscriptionContent() {
     })
   }
 
-  if (loading) {
+  if (loading && subscriptions.length === 0) {
     return <LoadingSpinner />
   }
 
