@@ -20,8 +20,9 @@ ALERT_SECTION_BUDGET = SLACK_SECTION_TEXT_LIMIT - ALERT_SECTION_HEADROOM
 SLACK_LINK_PATTERN = re.compile(r"<(https?://[^|]+)\|([^>]+)>")
 MARKDOWN_LINK_SCHEMES = ("http://", "https://")
 # Markdown writes a literal parenthesis as \( and \). Slack has no such escape: it
-# keeps the backslash in the URL, and a browser reads it as a path separator.
-ESCAPED_PARENTHESIS_PATTERN = re.compile(r"\\([()])")
+# keeps the backslash in the URL, and a browser reads it as a path separator. A
+# backslash that is itself escaped stays, so a run of them halves.
+ESCAPED_PARENTHESIS_PATTERN = re.compile(r"(\\+)([()])")
 
 
 def escape(content: str) -> str:
@@ -44,10 +45,14 @@ def _unescape_parentheses(text: str) -> str:
         text (str): The text to unescape.
 
     Returns:
-        str: The text with an escaped parenthesis replaced by the parenthesis.
+        str: The text with each escaped parenthesis replaced by the parenthesis and
+            each pair of backslashes in front of it collapsed into one.
 
     """
-    return ESCAPED_PARENTHESIS_PATTERN.sub(r"\1", text)
+    return ESCAPED_PARENTHESIS_PATTERN.sub(
+        lambda match: "\\" * (len(match.group(1)) // 2) + match.group(2),
+        text,
+    )
 
 
 def format_links_for_slack(text: str) -> str:
