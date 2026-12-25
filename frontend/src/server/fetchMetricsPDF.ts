@@ -2,20 +2,20 @@ import { handleAppError } from 'app/global-error'
 import { API_URL } from 'utils/env.client'
 
 export const fetchMetricsPDF = async (path: string, fileName: string): Promise<void> => {
-  const response = await fetch(`${API_URL}owasp/project-health-metrics/${path}`, {
-    credentials: 'include',
-    headers: {
-      accept: 'application/pdf',
-    },
-    method: 'GET',
-  })
-
-  if (!response.ok) {
-    handleAppError(new Error(`Failed to fetch PDF: ${response.status} ${response.statusText}`))
-    return
-  }
-
   try {
+    const response = await fetch(`${API_URL}owasp/project-health-metrics/${path}`, {
+      credentials: 'include',
+      headers: {
+        accept: 'application/pdf',
+      },
+      method: 'GET',
+    })
+
+    if (!response.ok) {
+      handleAppError(new Error(`Failed to fetch PDF: ${response.status} ${response.statusText}`))
+      return
+    }
+
     const blob = await response.blob()
     if (!blob) {
       handleAppError(new Error('No data received from the server'))
