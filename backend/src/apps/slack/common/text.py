@@ -211,6 +211,13 @@ def strip_markdown(text: str) -> str:
         marker_pattern = re.compile(
             rf"(?:^|(?<=[\s(])){escaped}(\S(?:.*?\S)?){escaped}(?:$|(?=[\s.,!?:;)]))"
         )
-        text = marker_pattern.sub(r"\1", text)
+        # Re-apply until stable: a single pass can leave nested/doubled markers
+        # of the same character (e.g. "**bold**") only partially stripped,
+        # since the non-greedy match can swallow an inner pair as captured text.
+        while True:
+            new_text = marker_pattern.sub(r"\1", text)
+            if new_text == text:
+                break
+            text = new_text
 
     return text
