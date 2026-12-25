@@ -1,3 +1,4 @@
+import time
 from unittest.mock import Mock
 from urllib.parse import urljoin
 
@@ -181,13 +182,22 @@ class TestStripMarkdown:
         assert strip_markdown(text) == "weird \x0005\x00 text with bold"
 
     def test_many_unmatched_openers_do_not_scan_quadratically(self):
-        """A long run of unclosed markers should not take quadratic time."""
-        import time
+        """A long run of unclosed markers should not scale quadratically with input size."""
+        small = "*a " * 500
+        large = "*a " * 4000  # 8x the input
 
-        text = "*a " * 4000
         start = time.perf_counter()
-        strip_markdown(text)
-        assert time.perf_counter() - start < 1
+        strip_markdown(small)
+        small_duration = time.perf_counter() - start
+
+        start = time.perf_counter()
+        strip_markdown(large)
+        large_duration = time.perf_counter() - start
+
+        # Quadratic scaling would make this roughly (8x)^2 = 64x slower. A much
+        # looser bound catches that regression without an absolute wall-clock
+        # threshold that could flake under CI load.
+        assert large_duration < max(small_duration * 20, 0.5)
 
 
 class TestFormatLinksForSlack:

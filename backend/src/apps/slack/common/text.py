@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 import uuid
+from dataclasses import dataclass, field
 from html import escape as escape_html
 from typing import TYPE_CHECKING, Any
 
@@ -206,6 +207,16 @@ _BOUNDARY_BEFORE = _BOUNDARY_WHITESPACE | _PLACEHOLDER_SENTINELS | frozenset("([
 _BOUNDARY_AFTER = _BOUNDARY_WHITESPACE | _PLACEHOLDER_SENTINELS | frozenset(".,!?:;)]\"'")
 
 
+@dataclass
+class _ScanFrame:
+    """One level of a formatting span under evaluation, scanned iteratively."""
+
+    text: str
+    pos: int = 0
+    out: list[str] = field(default_factory=list)
+    no_closer: set[str] = field(default_factory=set)
+
+
 def _strip_format_markers(text: str) -> str:
     """Strip Slack bold/italic/strikethrough markers from already-protected text.
 
@@ -220,27 +231,27 @@ def _strip_format_markers(text: str) -> str:
     recursion, so adversarially deep nesting in user-provided Slack text
     cannot raise a RecursionError.
     """
-    # Each frame is [text, position, output_parts, markers_with_no_closer].
-    # The last element memoizes which marker characters already failed to
-    # find a valid closer in this frame's text, so a long run of unmatched
-    # openers (e.g. repeated "*a ") doesn't trigger a forward scan to the end
-    # of the text for every single one of them.
-    stack = [[text, 0, [], set()]]
+    stack = [_ScanFrame(text)]
     while True:
-        cur_text, i, out, no_closer = stack[-1]
+        frame = stack[-1]
+        cur_text, i, out, no_closer = frame.text, frame.pos, frame.out, frame.no_closer
         n = len(cur_text)
         if i >= n:
             finished = "".join(out)
             stack.pop()
             if not stack:
                 return finished
-            stack[-1][2].append(finished)
+            stack[-1].out.append(finished)
             continue
 
         char = cur_text[i]
         if (
             char in _FORMAT_MARKERS
             and char not in no_closer
+            # `no_closer` memoizes marker characters that already failed to
+            # find a valid closer in this frame's text, so a long run of
+            # unmatched openers (e.g. repeated "*a ") doesn't trigger a
+            # forward scan to the end of the text for every single one.
             and (i == 0 or cur_text[i - 1] in _BOUNDARY_BEFORE)
             and i + 1 < n
             and cur_text[i + 1] not in _BOUNDARY_WHITESPACE
@@ -257,12 +268,12 @@ def _strip_format_markers(text: str) -> str:
             if closed_at is None:
                 no_closer.add(char)
             else:
-                stack[-1][1] = closed_at + 1
-                stack.append([cur_text[i + 1 : closed_at], 0, [], set()])
+                frame.pos = closed_at + 1
+                stack.append(_ScanFrame(cur_text[i + 1 : closed_at]))
                 continue
 
         out.append(char)
-        stack[-1][1] = i + 1
+        frame.pos = i + 1
 
 
 def strip_markdown(text: str) -> str:
