@@ -259,7 +259,7 @@ jest.mock('components/forms/shared/FormTextInput', () => ({
     onValueChange,
     error,
     touched,
-    disabled,
+    readOnly,
   }: {
     id: string
     label: string
@@ -267,7 +267,7 @@ jest.mock('components/forms/shared/FormTextInput', () => ({
     onValueChange: (value: string) => void
     error?: string
     touched?: boolean
-    disabled?: boolean
+    readOnly?: boolean
   }) => (
     <div data-testid={`text-input-${id}`}>
       <label htmlFor={id}>{label}</label>
@@ -275,7 +275,7 @@ jest.mock('components/forms/shared/FormTextInput', () => ({
         id={id}
         type="text"
         value={value}
-        disabled={disabled}
+        readOnly={readOnly}
         onChange={(e) => onValueChange(e.target.value)}
         data-testid={`input-${id}`}
       />
@@ -623,9 +623,9 @@ describe('ModuleForm', () => {
       expect(screen.getByTestId('submit-button')).not.toBeDisabled()
     })
 
-    it('disables the name field while loading', () => {
+    it('marks the name field read-only while loading', () => {
       renderModuleForm({ loading: true })
-      expect(screen.getByLabelText('Name')).toBeDisabled()
+      expect(screen.getByLabelText('Name')).toHaveAttribute('readonly')
     })
   })
 
@@ -698,7 +698,7 @@ describe('ModuleForm', () => {
           loading={false}
           title="Create Module"
           validationErrors={{
-            name: "This name produces the key 'test-module', which is already in use by another module in this program.",
+            name: "This name is too similar to an existing module's name in this program. Please choose a different one.",
           }}
         />
       )
@@ -713,16 +713,44 @@ describe('ModuleForm', () => {
       })
     })
 
-    it('disables the name input while the form is submitting', () => {
-      renderModuleForm({ formData: validFormData, loading: true })
+    it('keeps the name input read-only and preserves focus while the form is submitting', async () => {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+      const handleSubmit = jest.fn((e: React.FormEvent) => e.preventDefault())
+      const { rerender } = render(
+        <ModuleForm
+          title="Create Module"
+          formData={validFormData}
+          setFormData={jest.fn()}
+          onSubmit={handleSubmit}
+          loading={false}
+        />
+      )
 
-      expect(screen.getByLabelText('Name')).toBeDisabled()
+      const nameInput = screen.getByLabelText('Name')
+      await user.click(nameInput)
+      expect(nameInput).toHaveFocus()
+
+      await user.keyboard('{Enter}')
+      expect(handleSubmit).toHaveBeenCalledTimes(1)
+
+      rerender(
+        <ModuleForm
+          title="Create Module"
+          formData={validFormData}
+          setFormData={jest.fn()}
+          onSubmit={handleSubmit}
+          loading
+        />
+      )
+
+      expect(screen.getByLabelText('Name')).toHaveAttribute('readonly')
+      expect(screen.getByLabelText('Name')).toHaveFocus()
     })
 
-    it('enables the name input when the form is not submitting', () => {
+    it('keeps the name input editable when the form is not submitting', () => {
       renderModuleForm({ formData: validFormData, loading: false })
 
-      expect(screen.getByLabelText('Name')).toBeEnabled()
+      expect(screen.getByLabelText('Name')).not.toHaveAttribute('readonly')
     })
 
     it('does not display mutation error when validationErrors is empty', () => {

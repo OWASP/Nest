@@ -6,11 +6,9 @@ import strawberry
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Q
 from django.utils import timezone
 from graphql import GraphQLError
 
-from apps.common.utils import slugify
 from apps.github.models import User as GithubUser
 from apps.mentorship.api.internal.nodes.enum import ProgramStatusEnum
 from apps.mentorship.api.internal.nodes.program import (
@@ -19,12 +17,17 @@ from apps.mentorship.api.internal.nodes.program import (
     UpdateProgramInput,
     UpdateProgramStatusInput,
 )
+from apps.mentorship.api.internal.utils import validate_unique_mentorship_name
 from apps.mentorship.models import Admin, Program
 from apps.mentorship.models.program_admin import ProgramAdmin
 from apps.nest.api.internal.permissions import IsAuthenticated
 
 KEY_MAX_LENGTH = Program.key.field.max_length
 NAME_MAX_LENGTH = Program.name.field.max_length
+PROGRAM_DUPLICATE_NAME_MSG = "A program with this name already exists."
+PROGRAM_SIMILAR_NAME_MSG = (
+    "This name is too similar to an existing program's name. Please choose a different one."
+)
 
 logger = logging.getLogger(__name__)
 
@@ -59,55 +62,21 @@ def resolve_admins_from_logins(logins: list[str]) -> set:
     return admins
 
 
-def _program_key_conflict_message(key: str = "") -> str:
-    """Build a clear validation message when a program name collides on key."""
-    if key:
-        return (
-            f"This name produces the key '{key}', which is already in use by another program. "
-            "Please choose a different name."
-        )
-    return (
-        "This name produces a key that is already in use by another program. "
-        "Please choose a different name."
+def validate_program_name(name: str, *, exclude_pk: int | None = None) -> None:
+    """Validate that a mentorship program name is usable and unique."""
+    validate_unique_mentorship_name(
+        Program,
+        name,
+        entity_label="Program",
+        duplicate_message=PROGRAM_DUPLICATE_NAME_MSG,
+        similar_message=PROGRAM_SIMILAR_NAME_MSG,
+        max_name_length=NAME_MAX_LENGTH,
+        max_key_length=KEY_MAX_LENGTH,
+        exclude_pk=exclude_pk,
     )
 
 
-def _validate_program_name_uniqueness(name: str, *, exclude_pk: int | None = None) -> str:
-    """Validate that a program name produces a unique, non-empty key."""
-    if len(name) > NAME_MAX_LENGTH:
-        msg = "Program name is too long. Please use a shorter name."
-        raise GraphQLError(msg, extensions={"code": "VALIDATION_ERROR", "field": "name"})
-
-    key = slugify(name)
-    if not key:
-        msg = (
-            "Program name produces an empty key. "
-            "Try adding an A-Z letter or a 0-9 digit, for example."
-        )
-        raise GraphQLError(msg, extensions={"code": "VALIDATION_ERROR", "field": "name"})
-    if len(key) > KEY_MAX_LENGTH:
-        msg = "Program name produces a key that is too long. Please use a shorter name."
-        raise GraphQLError(msg, extensions={"code": "VALIDATION_ERROR", "field": "name"})
-
-    queryset = Program.objects.all()
-    if exclude_pk is not None:
-        queryset = queryset.exclude(pk=exclude_pk)
-
-    conflicting_name = (
-        queryset.filter(Q(name=name) | Q(key=key)).values_list("name", flat=True).first()
-    )
-    if conflicting_name is not None:
-        msg = (
-            "A program with this name already exists."
-            if conflicting_name == name
-            else _program_key_conflict_message(key)
-        )
-        raise GraphQLError(msg, extensions={"code": "VALIDATION_ERROR", "field": "name"})
-
-    return key
-
-
-def _handle_program_save_integrity_error(exc: IntegrityError, *, key: str = "") -> None:
+def _handle_program_save_integrity_error(exc: IntegrityError) -> None:
     """Translate program save IntegrityError to GraphQLError for known constraints.
 
     Program ``key`` is derived from ``name`` on save, so name and key uniqueness
@@ -118,17 +87,10 @@ def _handle_program_save_integrity_error(exc: IntegrityError, *, key: str = "") 
     db_exc = exc.__cause__ or exc
     error_message = str(db_exc)
 
-    if (
-        "mentorship_programs_name_key" in error_message
-        or "mentorship_programs.name" in error_message
-    ):
-        msg = "A program with this name already exists."
-    elif (
-        "mentorship_programs_key_key" in error_message
-        or "mentorship_programs_key_" in error_message
-        or "mentorship_programs.key" in error_message
-    ):
-        msg = _program_key_conflict_message(key)
+    if "mentorship_programs_name_key" in error_message:
+        msg = PROGRAM_DUPLICATE_NAME_MSG
+    elif "mentorship_programs_key_key" in error_message:
+        msg = PROGRAM_SIMILAR_NAME_MSG
     else:
         logger.error("Unhandled integrity error while saving program.", exc_info=exc)
         msg = "Invalid input."
@@ -172,7 +134,7 @@ class ProgramMutation:
             )
             raise ValidationError(msg)
 
-        program_key = _validate_program_name_uniqueness(input_data.name)
+        validate_program_name(input_data.name)
         if input_data.mentees_limit < 0:
             msg = "Mentees limit cannot be negative."
             logger.warning(
@@ -196,7 +158,7 @@ class ProgramMutation:
                     status=ProgramStatusEnum.DRAFT.value,
                 )
         except IntegrityError as e:
-            _handle_program_save_integrity_error(e, key=program_key)
+            _handle_program_save_integrity_error(e)
 
         admin, _ = Admin.objects.get_or_create(github_user=user.github_user)
         if not admin.nest_user:
@@ -281,9 +243,7 @@ class ProgramMutation:
             program.status = input_data.status.value
 
         if program.name != original_name:
-            program_key = _validate_program_name_uniqueness(program.name, exclude_pk=program.pk)
-        else:
-            program_key = slugify(program.name)
+            validate_program_name(program.name, exclude_pk=program.pk)
 
         resolved_admins = None
         if input_data.admin_logins is not None:
@@ -300,7 +260,7 @@ class ProgramMutation:
             with transaction.atomic():
                 program.save()
         except IntegrityError as e:
-            _handle_program_save_integrity_error(e, key=program_key)
+            _handle_program_save_integrity_error(e)
 
         if resolved_admins is not None:
             program.admins.set(resolved_admins)

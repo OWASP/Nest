@@ -6,13 +6,11 @@ from datetime import datetime
 import strawberry
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Q
 from django.db.utils import IntegrityError
 from django.utils import timezone
 from graphql import GraphQLError
 from strawberry.relay import GlobalID
 
-from apps.common.utils import slugify
 from apps.github.models import User as GithubUser
 from apps.mentorship.api.internal.nodes.module import (
     CreateModuleInput,
@@ -20,7 +18,7 @@ from apps.mentorship.api.internal.nodes.module import (
     ReorderModulesInput,
     UpdateModuleInput,
 )
-from apps.mentorship.api.internal.utils import get_issue_pk
+from apps.mentorship.api.internal.utils import get_issue_pk, validate_unique_mentorship_name
 from apps.mentorship.models import Mentor, Module, Program
 from apps.mentorship.models.issue_user_interest import IssueUserInterest
 from apps.mentorship.models.task import Task
@@ -42,6 +40,11 @@ SHARED_ISSUE_MENTEE_SET_DEADLINE_MSG = (
 
 KEY_MAX_LENGTH = Module.key.field.max_length
 NAME_MAX_LENGTH = Module.name.field.max_length
+MODULE_DUPLICATE_NAME_MSG = "This module name already exists in this program."
+MODULE_SIMILAR_NAME_MSG = (
+    "This name is too similar to an existing module's name in this program. "
+    "Please choose a different one."
+)
 
 logger = logging.getLogger(__name__)
 
@@ -88,65 +91,28 @@ def _validate_module_dates(started_at, ended_at, program_started_at, program_end
     return started_at, ended_at
 
 
-def _module_key_conflict_message(key: str = "") -> str:
-    """Build a clear validation message when a module name collides on key."""
-    if key:
-        return (
-            f"This name produces the key '{key}', which is already in use by another module "
-            "in this program. Please choose a different name."
-        )
-    return (
-        "This name produces a key that is already in use by another module in this program. "
-        "Please choose a different name."
+def validate_module_name(program: Program, name: str, *, exclude_pk: int | None = None) -> None:
+    """Validate that a mentorship module name is usable and unique within its program."""
+    validate_unique_mentorship_name(
+        Module,
+        name,
+        entity_label="Module",
+        duplicate_message=MODULE_DUPLICATE_NAME_MSG,
+        similar_message=MODULE_SIMILAR_NAME_MSG,
+        max_name_length=NAME_MAX_LENGTH,
+        max_key_length=KEY_MAX_LENGTH,
+        filters={"program": program},
+        exclude_pk=exclude_pk,
     )
 
 
-def _validate_module_name_uniqueness(
-    program: Program, name: str, *, exclude_pk: int | None = None
-) -> str:
-    """Validate that a module name produces a unique, non-empty key within its program."""
-    if len(name) > NAME_MAX_LENGTH:
-        msg = "Module name is too long. Please use a shorter name."
-        raise GraphQLError(msg, extensions={"code": "VALIDATION_ERROR", "field": "name"})
-
-    key = slugify(name)
-    if not key:
-        msg = (
-            "Module name produces an empty key. "
-            "Try adding an A-Z letter or a 0-9 digit, for example."
-        )
-        raise GraphQLError(msg, extensions={"code": "VALIDATION_ERROR", "field": "name"})
-    if len(key) > KEY_MAX_LENGTH:
-        msg = "Module name produces a key that is too long. Please use a shorter name."
-        raise GraphQLError(msg, extensions={"code": "VALIDATION_ERROR", "field": "name"})
-
-    queryset = Module.objects.filter(Q(name=name) | Q(key=key), program=program)
-    if exclude_pk is not None:
-        queryset = queryset.exclude(pk=exclude_pk)
-
-    conflicting_name = queryset.values_list("name", flat=True).first()
-    if conflicting_name is not None:
-        msg = (
-            "This module name already exists in this program."
-            if conflicting_name == name
-            else _module_key_conflict_message(key)
-        )
-        raise GraphQLError(msg, extensions={"code": "VALIDATION_ERROR", "field": "name"})
-
-    return key
-
-
-def _handle_module_save_integrity_error(exc: IntegrityError, *, key: str = "") -> None:
+def _handle_module_save_integrity_error(exc: IntegrityError) -> None:
     """Translate module save IntegrityError to GraphQLError for known constraints."""
     db_exc = exc.__cause__ or exc
     error_message = str(db_exc)
-    if "unique_module_key_in_program" in error_message or (
-        "mentorship_modules.program_id" in error_message
-        and "mentorship_modules.key" in error_message
-    ):
-        msg = _module_key_conflict_message(key)
+    if "unique_module_key_in_program" in error_message:
         raise GraphQLError(
-            msg,
+            MODULE_SIMILAR_NAME_MSG,
             extensions={"code": "VALIDATION_ERROR", "field": "name"},
         ) from exc
     raise exc
@@ -179,7 +145,7 @@ class ModuleMutation:
             program.ended_at,
         )
 
-        module_key = _validate_module_name_uniqueness(program, input_data.name)
+        validate_module_name(program, input_data.name)
 
         try:
             with transaction.atomic():
@@ -197,7 +163,7 @@ class ModuleMutation:
                     project=project,
                 )
         except IntegrityError as e:
-            _handle_module_save_integrity_error(e, key=module_key)
+            _handle_module_save_integrity_error(e)
 
         if module.experience_level not in program.experience_levels:
             program.experience_levels.append(module.experience_level)
@@ -484,11 +450,7 @@ class ModuleMutation:
             raise ObjectDoesNotExist(msg) from err
 
         if module.name != original_name:
-            module_key = _validate_module_name_uniqueness(
-                module.program, input_data.name, exclude_pk=module.pk
-            )
-        else:
-            module_key = slugify(module.name)
+            validate_module_name(module.program, input_data.name, exclude_pk=module.pk)
 
         if input_data.mentor_logins is not None:
             mentors_to_set = resolve_mentors_from_logins(input_data.mentor_logins)
@@ -498,7 +460,7 @@ class ModuleMutation:
             with transaction.atomic():
                 module.save()
         except IntegrityError as e:
-            _handle_module_save_integrity_error(e, key=module_key)
+            _handle_module_save_integrity_error(e)
 
         if module.experience_level not in module.program.experience_levels:
             module.program.experience_levels.append(module.experience_level)

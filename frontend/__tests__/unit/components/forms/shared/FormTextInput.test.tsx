@@ -12,7 +12,7 @@ jest.mock('@heroui/react', () => ({
       isInvalid,
       errorMessage,
       maxLength,
-      isDisabled,
+      isReadOnly,
       'aria-describedby': ariaDescribedBy,
     }: {
       id: string
@@ -22,7 +22,7 @@ jest.mock('@heroui/react', () => ({
       isInvalid?: boolean
       errorMessage?: string
       maxLength?: number
-      isDisabled?: boolean
+      isReadOnly?: boolean
       'aria-describedby'?: string
     }) => (
       <div>
@@ -31,7 +31,7 @@ jest.mock('@heroui/react', () => ({
           id={id}
           value={value}
           maxLength={maxLength}
-          disabled={isDisabled}
+          readOnly={isReadOnly}
           aria-invalid={isInvalid}
           aria-describedby={ariaDescribedBy}
           onChange={(e) => onValueChange(e.target.value)}
@@ -121,15 +121,15 @@ describe('FormTextInput', () => {
     )
   })
 
-  it('is enabled by default', () => {
+  it('is editable by default', () => {
     render(<FormTextInput {...defaultProps} />)
 
-    expect(screen.getByLabelText('Test Label')).toBeEnabled()
+    expect(screen.getByLabelText('Test Label')).not.toHaveAttribute('readonly')
   })
 
-  it('disables the input when disabled is true', () => {
-    render(<FormTextInput {...defaultProps} disabled />)
+  it('marks the input read-only when readOnly is true', () => {
+    render(<FormTextInput {...defaultProps} readOnly />)
 
-    expect(screen.getByLabelText('Test Label')).toBeDisabled()
+    expect(screen.getByLabelText('Test Label')).toHaveAttribute('readonly')
   })
 })

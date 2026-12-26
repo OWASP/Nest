@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
 from django.db import IntegrityError
+from django.db.models import Q
 from django.utils import timezone
 from graphql import GraphQLError
 
@@ -41,10 +42,10 @@ def _make_info(user):
 
 
 def _mock_program_conflict(mock_program, value=None, *, exclude=False):
-    queryset = mock_program.objects.all.return_value
+    queryset = mock_program.objects.filter.return_value
     if exclude:
         queryset = queryset.exclude.return_value
-    queryset.filter.return_value.values_list.return_value.first.return_value = value
+    queryset.values_list.return_value.first.return_value = value
 
 
 class TestResolveAdminsFromLogins:
@@ -319,11 +320,15 @@ class TestCreateProgram:
 
         assert "A program with this name already exists." in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+        mock_program.objects.filter.assert_called_once_with(
+            Q(name="Web Security") | Q(key="web-security")
+        )
+        mock_program.objects.filter.return_value.exclude.assert_not_called()
         mock_program.objects.create.assert_not_called()
 
     @patch("apps.mentorship.api.internal.mutations.program.Program")
     def test_create_program_slug_collision(self, mock_program, mutation):
-        """Test GraphQLError when a different name produces an already-used key."""
+        """Test GraphQLError when a different name is too similar to an existing program."""
         user = MagicMock()
         user.username = "testuser"
         user.github_user = MagicMock()
@@ -340,9 +345,15 @@ class TestCreateProgram:
         with pytest.raises(GraphQLError) as raised:
             mutation.create_program(info, input_data)
 
-        assert "web-security" in str(raised.value)
-        assert "already in use" in str(raised.value)
+        assert (
+            "This name is too similar to an existing program's name. "
+            "Please choose a different one."
+        ) in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+        mock_program.objects.filter.assert_called_once_with(
+            Q(name="Web-Security") | Q(key="web-security")
+        )
+        mock_program.objects.filter.return_value.exclude.assert_not_called()
         mock_program.objects.create.assert_not_called()
 
     def test_create_program_empty_slug(self, mutation):
@@ -361,7 +372,7 @@ class TestCreateProgram:
         with pytest.raises(GraphQLError) as raised:
             mutation.create_program(info, input_data)
 
-        assert "produces an empty key" in str(raised.value)
+        assert "must include at least one A-Z letter or 0-9 digit" in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
     def test_create_program_name_too_long_with_short_slug(self, mutation):
@@ -422,15 +433,8 @@ class TestCreateProgram:
         with pytest.raises(ValidationError, match="Mentees limit cannot be negative"):
             mutation.create_program(info, input_data)
 
-    @pytest.mark.parametrize(
-        "error_message",
-        [
-            'duplicate key value violates unique constraint "mentorship_programs_name_key"',
-            "UNIQUE constraint failed: mentorship_programs.name",
-        ],
-    )
     @patch("apps.mentorship.api.internal.mutations.program.Program")
-    def test_create_program_name_integrity_error(self, mock_program, mutation, error_message):
+    def test_create_program_name_integrity_error(self, mock_program, mutation):
         """Test GraphQLError fallback when create violates name uniqueness at DB level."""
         user = MagicMock()
         user.username = "testuser"
@@ -448,7 +452,9 @@ class TestCreateProgram:
         input_data.tags = []
 
         _mock_program_conflict(mock_program)
-        mock_program.objects.create.side_effect = IntegrityError(error_message)
+        mock_program.objects.create.side_effect = IntegrityError(
+            'duplicate key value violates unique constraint "mentorship_programs_name_key"'
+        )
 
         with pytest.raises(GraphQLError) as raised:
             mutation.create_program(info, input_data)
@@ -456,19 +462,8 @@ class TestCreateProgram:
         assert "A program with this name already exists." in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
-    @pytest.mark.parametrize(
-        "error_message",
-        [
-            'duplicate key value violates unique constraint "mentorship_programs_key_key"',
-            (
-                "duplicate key value violates unique constraint "
-                '"mentorship_programs_key_2e4d5f8a_uniq"'
-            ),
-            "UNIQUE constraint failed: mentorship_programs.key",
-        ],
-    )
     @patch("apps.mentorship.api.internal.mutations.program.Program")
-    def test_create_program_key_integrity_error(self, mock_program, mutation, error_message):
+    def test_create_program_key_integrity_error(self, mock_program, mutation):
         """Test GraphQLError fallback when create violates key uniqueness at DB level."""
         user = MagicMock()
         user.username = "testuser"
@@ -486,13 +481,17 @@ class TestCreateProgram:
         input_data.tags = []
 
         _mock_program_conflict(mock_program)
-        mock_program.objects.create.side_effect = IntegrityError(error_message)
+        mock_program.objects.create.side_effect = IntegrityError(
+            'duplicate key value violates unique constraint "mentorship_programs_key_key"'
+        )
 
         with pytest.raises(GraphQLError) as raised:
             mutation.create_program(info, input_data)
 
-        assert "web-security" in str(raised.value)
-        assert "already in use" in str(raised.value)
+        assert (
+            "This name is too similar to an existing program's name. "
+            "Please choose a different one."
+        ) in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
     @patch("apps.mentorship.api.internal.mutations.program.logger")
@@ -672,6 +671,7 @@ class TestUpdateProgram:
         input_data.admin_logins = None
 
         mock_prog = MagicMock()
+        mock_prog.pk = 1
         mock_prog.has_admin.return_value = True
         mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
         _mock_program_conflict(mock_program, "Web Security", exclude=True)
@@ -679,9 +679,15 @@ class TestUpdateProgram:
         with pytest.raises(GraphQLError) as raised:
             mutation.update_program(info, input_data)
 
-        assert "web-security" in str(raised.value)
-        assert "already in use" in str(raised.value)
+        assert (
+            "This name is too similar to an existing program's name. "
+            "Please choose a different one."
+        ) in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+        mock_program.objects.filter.assert_called_once_with(
+            Q(name="Web-Security") | Q(key="web-security")
+        )
+        mock_program.objects.filter.return_value.exclude.assert_called_once_with(pk=1)
         mock_prog.save.assert_not_called()
 
     def _make_update_input(self, name):
@@ -705,6 +711,7 @@ class TestUpdateProgram:
         input_data = self._make_update_input("Web Security")
 
         mock_prog = MagicMock()
+        mock_prog.pk = 1
         mock_prog.has_admin.return_value = True
         mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
         _mock_program_conflict(mock_program, "Web Security", exclude=True)
@@ -714,6 +721,10 @@ class TestUpdateProgram:
 
         assert "A program with this name already exists." in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+        mock_program.objects.filter.assert_called_once_with(
+            Q(name="Web Security") | Q(key="web-security")
+        )
+        mock_program.objects.filter.return_value.exclude.assert_called_once_with(pk=1)
         mock_prog.save.assert_not_called()
 
     @patch("apps.mentorship.api.internal.mutations.program.Program")
@@ -729,7 +740,7 @@ class TestUpdateProgram:
         with pytest.raises(GraphQLError) as raised:
             mutation.update_program(info, input_data)
 
-        assert "produces an empty key" in str(raised.value)
+        assert "must include at least one A-Z letter or 0-9 digit" in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
         mock_prog.save.assert_not_called()
 
@@ -746,7 +757,7 @@ class TestUpdateProgram:
         with pytest.raises(GraphQLError) as raised:
             mutation.update_program(info, input_data)
 
-        assert "produces an empty key" in str(raised.value)
+        assert "must include at least one A-Z letter or 0-9 digit" in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
         mock_prog.save.assert_not_called()
 
@@ -807,17 +818,19 @@ class TestUpdateProgram:
         mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
         _mock_program_conflict(mock_program, exclude=True)
         mock_prog.save.side_effect = IntegrityError(
-            "UNIQUE constraint failed: mentorship_programs.key"
+            'duplicate key value violates unique constraint "mentorship_programs_key_key"'
         )
 
         with pytest.raises(GraphQLError) as raised:
             mutation.update_program(info, input_data)
 
-        assert "web-security" in str(raised.value)
-        assert "already in use" in str(raised.value)
+        assert (
+            "This name is too similar to an existing program's name. "
+            "Please choose a different one."
+        ) in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
-    @patch("apps.mentorship.api.internal.mutations.program._validate_program_name_uniqueness")
+    @patch("apps.mentorship.api.internal.mutations.program.validate_program_name")
     @patch("apps.mentorship.api.internal.mutations.program.Program")
     def test_update_program_unchanged_name_skips_name_validation(
         self, mock_program, mock_validate, mutation

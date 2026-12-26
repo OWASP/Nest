@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
+from django.db.models import Q
 from django.db.utils import IntegrityError
 from django.utils import timezone
 from graphql import GraphQLError
@@ -396,6 +397,10 @@ class TestModuleMutationCreateModule:
 
         assert "This module name already exists in this program." in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+        mock_module.objects.filter.assert_called_once_with(
+            Q(name="Web Security") | Q(key="web-security"), program=mock_prog
+        )
+        mock_module.objects.filter.return_value.exclude.assert_not_called()
         mock_module.objects.create.assert_not_called()
 
     @patch("apps.mentorship.api.internal.mutations.module.Module")
@@ -405,7 +410,7 @@ class TestModuleMutationCreateModule:
     def test_create_module_slug_collision(
         self, mock_validate, mock_program, mock_project, mock_module
     ):
-        """Test GraphQLError when a different module name collides on key in the program."""
+        """Test GraphQLError when a different module name is too similar in the program."""
         user = MagicMock()
         info = self._make_info(user)
         input_data = self._make_input_data(name="Web-Security")
@@ -423,9 +428,15 @@ class TestModuleMutationCreateModule:
         with pytest.raises(GraphQLError) as raised:
             mutation.create_module(info, input_data)
 
-        assert "web-security" in str(raised.value)
-        assert "already in use" in str(raised.value)
+        assert (
+            "This name is too similar to an existing module's name in this program. "
+            "Please choose a different one."
+        ) in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+        mock_module.objects.filter.assert_called_once_with(
+            Q(name="Web-Security") | Q(key="web-security"), program=mock_prog
+        )
+        mock_module.objects.filter.return_value.exclude.assert_not_called()
         mock_module.objects.create.assert_not_called()
 
     @patch("apps.mentorship.api.internal.mutations.module.Project")
@@ -447,7 +458,7 @@ class TestModuleMutationCreateModule:
         with pytest.raises(GraphQLError) as raised:
             mutation.create_module(info, input_data)
 
-        assert "produces an empty key" in str(raised.value)
+        assert "must include at least one A-Z letter or 0-9 digit" in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
     @patch("apps.mentorship.api.internal.mutations.module.Module")
@@ -502,19 +513,12 @@ class TestModuleMutationCreateModule:
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
         mock_module.objects.create.assert_not_called()
 
-    @pytest.mark.parametrize(
-        "error_message",
-        [
-            'duplicate key value violates unique constraint "unique_module_key_in_program"',
-            "UNIQUE constraint failed: mentorship_modules.program_id, mentorship_modules.key",
-        ],
-    )
     @patch("apps.mentorship.api.internal.mutations.module.Module")
     @patch("apps.mentorship.api.internal.mutations.module.Project")
     @patch("apps.mentorship.api.internal.mutations.module.Program")
     @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
     def test_create_module_key_integrity_error(
-        self, mock_validate, mock_program, mock_project, mock_module, error_message
+        self, mock_validate, mock_program, mock_project, mock_module
     ):
         """Test GraphQLError fallback when module create hits DB key constraint."""
         user = MagicMock()
@@ -527,14 +531,18 @@ class TestModuleMutationCreateModule:
         mock_project.objects.get.return_value = MagicMock()
         mock_validate.return_value = (input_data.started_at, input_data.ended_at)
         mock_module.objects.filter.return_value.values_list.return_value.first.return_value = None
-        mock_module.objects.create.side_effect = IntegrityError(error_message)
+        mock_module.objects.create.side_effect = IntegrityError(
+            'duplicate key value violates unique constraint "unique_module_key_in_program"'
+        )
 
         mutation = ModuleMutation()
         with pytest.raises(GraphQLError) as raised:
             mutation.create_module(info, input_data)
 
-        assert "web-security" in str(raised.value)
-        assert "already in use" in str(raised.value)
+        assert (
+            "This name is too similar to an existing module's name in this program. "
+            "Please choose a different one."
+        ) in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
     @patch("apps.mentorship.api.internal.mutations.module.Module")
@@ -1687,9 +1695,15 @@ class TestModuleMutationUpdateModule:
         with pytest.raises(GraphQLError) as raised:
             mutation.update_module(info, input_data)
 
-        assert "web-security" in str(raised.value)
-        assert "already in use" in str(raised.value)
+        assert (
+            "This name is too similar to an existing module's name in this program. "
+            "Please choose a different one."
+        ) in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+        mock_module.objects.filter.assert_called_once_with(
+            Q(name="Web-Security") | Q(key="web-security"), program=mock_mod.program
+        )
+        mock_module.objects.filter.return_value.exclude.assert_called_once_with(pk=1)
         mock_mod.mentors.set.assert_not_called()
         mock_mod.save.assert_not_called()
 
@@ -1720,6 +1734,10 @@ class TestModuleMutationUpdateModule:
 
         assert "This module name already exists in this program." in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+        mock_module.objects.filter.assert_called_once_with(
+            Q(name="Web Security") | Q(key="web-security"), program=mock_mod.program
+        )
+        mock_module.objects.filter.return_value.exclude.assert_called_once_with(pk=1)
         mock_mod.mentors.set.assert_not_called()
         mock_mod.save.assert_not_called()
 
@@ -1736,7 +1754,7 @@ class TestModuleMutationUpdateModule:
         with pytest.raises(GraphQLError) as raised:
             mutation.update_module(info, input_data)
 
-        assert "produces an empty key" in str(raised.value)
+        assert "must include at least one A-Z letter or 0-9 digit" in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
         mock_mod.save.assert_not_called()
 
@@ -1753,7 +1771,7 @@ class TestModuleMutationUpdateModule:
         with pytest.raises(GraphQLError) as raised:
             mutation.update_module(info, input_data)
 
-        assert "produces an empty key" in str(raised.value)
+        assert "must include at least one A-Z letter or 0-9 digit" in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
         mock_mod.save.assert_not_called()
 
@@ -1796,7 +1814,7 @@ class TestModuleMutationUpdateModule:
     @patch("apps.mentorship.api.internal.mutations.module.Project")
     @patch("apps.mentorship.api.internal.mutations.module.Module")
     @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
-    @patch("apps.mentorship.api.internal.mutations.module._validate_module_name_uniqueness")
+    @patch("apps.mentorship.api.internal.mutations.module.validate_module_name")
     def test_update_module_unchanged_name_skips_name_validation(
         self, mock_name_validate, mock_validate, mock_module, mock_project
     ):
@@ -1857,8 +1875,10 @@ class TestModuleMutationUpdateModule:
         with pytest.raises(GraphQLError) as raised:
             mutation.update_module(info, input_data)
 
-        assert "web-security" in str(raised.value)
-        assert "already in use" in str(raised.value)
+        assert (
+            "This name is too similar to an existing module's name in this program. "
+            "Please choose a different one."
+        ) in str(raised.value)
         assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
 

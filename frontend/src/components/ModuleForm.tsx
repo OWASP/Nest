@@ -202,7 +202,7 @@ const ModuleForm = ({
                   error={errors.name || localValidationErrors?.name}
                   touched={touched.name}
                   required
-                  disabled={loading}
+                  readOnly={loading}
                   className="w-full min-w-0 lg:col-span-2"
                 />
 
