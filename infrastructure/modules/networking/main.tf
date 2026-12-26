@@ -1,5 +1,5 @@
 terraform {
-  required_version = "~> 1.17.0"
+  required_version = "~> 1.13.0"
 
   required_providers {
     aws = {
@@ -150,8 +150,9 @@ resource "aws_iam_role" "flow_logs" {
       }
     }]
   })
-  name = "${var.project_name}-${var.environment}-flow-logs-role"
-  tags = var.common_tags
+  name                 = "${var.project_name}-${var.environment}-flow-logs-role"
+  permissions_boundary = var.permissions_boundary_arn
+  tags                 = var.common_tags
 }
 
 resource "aws_iam_role_policy_attachment" "flow_logs" {

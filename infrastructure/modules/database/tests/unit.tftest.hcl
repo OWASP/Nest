@@ -1,4 +1,22 @@
-mock_provider "aws" {}
+mock_provider "aws" {
+  mock_resource "aws_db_proxy_default_target_group" {
+    defaults = {
+      name = "default"
+    }
+  }
+
+  mock_resource "aws_iam_role" {
+    defaults = {
+      arn = "arn:aws:iam::123456789012:role/nest-test-rds-proxy-role"
+    }
+  }
+
+  mock_resource "aws_secretsmanager_secret" {
+    defaults = {
+      arn = "arn:aws:secretsmanager:us-east-2:123456789012:secret:nest-test-db-credentials-123456"
+    }
+  }
+}
 
 variables {
   common_tags          = { Environment = "test", Project = "nest" }
@@ -80,6 +98,11 @@ run "test_password_not_generated_when_provided" {
     condition     = length(random_password.db_password) == 0
     error_message = "Database password must not be generated when provided."
   }
+
+  assert {
+    condition     = aws_secretsmanager_secret_version.django_db_password.secret_string == var.db_password
+    error_message = "The Django database secret must store the supplied password."
+  }
 }
 
 run "test_proxy_created_when_enabled" {
@@ -133,21 +156,36 @@ run "test_proxy_requires_tls" {
   }
 }
 
-run "test_ssm_parameter_is_secure_string" {
-  command = plan
+run "test_database_secret_preserves_password" {
+  command = apply
 
-  assert {
-    condition     = aws_ssm_parameter.django_db_password.type == "SecureString"
-    error_message = "Database password must be stored as SecureString."
+  variables {
+    secret_recovery_window_in_days = 30
   }
-}
-
-run "test_ssm_parameter_path_format" {
-  command = plan
 
   assert {
-    condition     = aws_ssm_parameter.django_db_password.name == "/${var.project_name}/${var.environment}/DJANGO_DB_PASSWORD"
-    error_message = "SSM parameter must follow path: /{project}/{environment}/DJANGO_DB_PASSWORD."
+    condition     = aws_secretsmanager_secret.django_db_password.name == "/${var.project_name}/${var.environment}/DJANGO_DB_PASSWORD"
+    error_message = "The secret must keep the environment namespace and variable name."
+  }
+
+  assert {
+    condition     = aws_secretsmanager_secret.django_db_password.kms_key_id == var.kms_key_arn
+    error_message = "The Django database secret must use the configured KMS key."
+  }
+
+  assert {
+    condition     = aws_secretsmanager_secret.django_db_password.recovery_window_in_days == var.secret_recovery_window_in_days
+    error_message = "The Django database secret must use the configured recovery window."
+  }
+
+  assert {
+    condition     = aws_secretsmanager_secret_version.django_db_password.secret_string == aws_db_instance.main.password
+    error_message = "The Django database secret must store the generated RDS password."
+  }
+
+  assert {
+    condition     = output.db_password_secret_arn == aws_secretsmanager_secret.django_db_password.arn
+    error_message = "The database password output must reference the Django database secret."
   }
 }
 
@@ -166,5 +204,20 @@ run "test_subnet_group_uses_provided_subnets" {
   assert {
     condition     = toset(aws_db_subnet_group.main.subnet_ids) == toset(var.db_subnet_ids)
     error_message = "Subnet group must use the provided subnet IDs."
+  }
+}
+
+run "test_roles_carry_permissions_boundary" {
+  command = plan
+
+  variables {
+    enable_rds_proxy         = true
+    permissions_boundary_arn = "arn:aws:iam::123456789012:policy/nest-test-permissions-boundary-terraform"
+    proxy_security_group_ids = ["sg-proxy12345"]
+  }
+
+  assert {
+    condition     = aws_iam_role.rds_proxy[0].permissions_boundary == var.permissions_boundary_arn
+    error_message = "The RDS proxy role must carry the permissions boundary."
   }
 }

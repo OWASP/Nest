@@ -1,3 +1,65 @@
+licenses:
+  # MIT-compatible licenses that Trivy cannot classify, and alternatives of multi-licensed
+  # packages. Every entry needs paths.
+  - id: BlueOak-1.0.0
+    paths:
+      - '**/node_modules/@isaacs/nonrecursive-glob-match/package.json'
+      - '**/node_modules/glob/package.json'
+      - '**/node_modules/graceful-fs/package.json'
+      - '**/node_modules/lru-cache/package.json'
+      - '**/node_modules/minimatch/package.json'
+      - '**/node_modules/minipass/package.json'
+      - '**/node_modules/path-scurry/package.json'
+    statement: Permissive.
+  - id: dependency licenses
+    paths:
+      - '**/site-packages/pypdfium2-*.dist-info/METADATA'
+    statement: Free-text part of the license field; pypdfium2 is BSD-3-Clause / Apache-2.0.
+  - id: GPL-2.0-or-later
+    paths:
+      - '**/site-packages/pyphen-*.dist-info/METADATA'
+    statement: >-
+      Code is tri-licensed (GPL / LGPL / MPL 1.1); the most permissive, MPL 1.1, applies.
+      Bundled hyphenation dictionaries are separate data files, some GPL-only.
+  - id: MIT OR SEE LICENSE IN FEEL-FREE.md
+    paths:
+      - '**/node_modules/rgbcolor/package.json'
+    statement: Dual-licensed; the most permissive, MIT, applies.
+  - id: MIT-0
+    paths:
+      - '**/node_modules/@csstools/color-helpers/package.json'
+    statement: Permissive; development dependency, seen only in local full installs.
+  - id: MIT-CMU
+    paths:
+      - '**/site-packages/pillow-*.dist-info/METADATA'
+    statement: Permissive.
+  - id: PSF-2.0
+    paths:
+      - '**/node_modules/argparse/package.json'
+      - '**/site-packages/typing_extensions-*.dist-info/METADATA'
+    statement: Permissive.
+  - id: Python Software Foundation License
+    paths:
+      - '**/site-packages/aiohappyeyeballs-*.dist-info/METADATA'
+      - '**/site-packages/premailer-*.dist-info/METADATA'
+    statement: Permissive; classifier name for PSF-2.0.
+  - id: SEE LICENSE IN LICENSE
+    paths:
+      - '**/node_modules/react-leaflet-cluster/package.json'
+    statement: The LICENSE file is MIT.
+  # Known exceptions: licenses that are not MIT-compatible.
+  - id: FSL-1.1-Apache-2.0
+    paths:
+      - '**/node_modules/sentry/package.json'
+    statement: >-
+      Sentry CLI, build-time only. Forbids competing commercial use; becomes Apache-2.0 after
+      two years.
+  - id: Hippocratic-2.1
+    paths:
+      - '**/node_modules/@react-leaflet/core/package.json'
+      - '**/node_modules/react-leaflet/package.json'
+    statement: Chapter map. Use must be consistent with human rights law; not OSI-approved.
+
 misconfigurations:
   - id: AVD-AWS-0030  # BuildKit cache-only ECR; release images use scan-on-push.
     paths:
@@ -11,7 +73,6 @@ misconfigurations:
       - docker/code-checks/Dockerfile
       - docker/docksec/Dockerfile
       - docker/e2e/Dockerfile
-      - docker/fossology/Dockerfile
       - docker/localstack/Dockerfile
       - docker/semgrep/Dockerfile
       - docker/trivy/Dockerfile
@@ -44,23 +105,18 @@ misconfigurations:
   - id: AVD-AWS-0176  # IAM DB auth deferred; app uses Secrets Manager credentials today
     paths:
       - infrastructure/modules/database/main.tf
-  - id: AVD-AWS-0342  # EventBridge PassRole required to run ECS tasks
+  - id: AVD-AWS-0342  # EventBridge PassRole required to run ECS tasks; the permissions boundary must allow it too
     paths:
+      - infrastructure/bootstrap/main.tf
       - infrastructure/modules/tasks/main.tf
 
 vulnerabilities:
-  # pip ships an embedded CycloneDX SBOM (pip/_vendor/bom.cdx.json); Trivy
-  # synthesizes packages with no PkgPath — scope by versioned PURL only.
-  # Upstream: https://github.com/pypa/pip/issues/14224
-  - id: CVE-2025-47273
+  # No fixed Pillow release yet (fix merged upstream, python-pillow/Pillow#10641). Remove
+  # once a patched release is out.
+  - id: CVE-2026-137940
     purls:
-      - pkg:pypi/setuptools@70.3.0
+      - pkg:pypi/pillow@13.0.0
+    expired_at: 2027-01-31
     statement: >-
-      setuptools PackageIndex path traversal; pip vendors only pkg_resources, not
-      package_index. False positive for pip's vendor tree.
-  - id: CVE-2026-59890
-    purls:
-      - pkg:pypi/setuptools@70.3.0
-    statement: >-
-      setuptools MANIFEST.in / Unicode sdist issue; pip vendors only pkg_resources.
-      False positive for pip's vendor tree.
+      ImageMath integer divide/modulo crash on a crafted TIFF; nothing in the backend,
+      reportlab or weasyprint calls ImageMath.

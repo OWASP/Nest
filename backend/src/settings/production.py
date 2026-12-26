@@ -12,7 +12,8 @@ class Production(Base):
     sentry_sdk.init(
         dsn=values.SecretValue(environ_name="SENTRY_DSN"),
         environment=Base.ENVIRONMENT.lower(),
-        profiles_sample_rate=0.5,
+        profile_lifecycle="trace",
+        profile_session_sample_rate=0.5,
         release=Base.RELEASE_VERSION,
         traces_sample_rate=0.5,
     )

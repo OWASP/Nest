@@ -9,12 +9,16 @@ description = "OWASP Nest Documentation"
 license = "MIT"
 authors = [ "Arkadii Yakovets <arkadii.yakovets@owasp.org>" ]
 packages = [ { include = "serve.py" } ]
-dependencies.python = "^3.13"
-dependencies.click = "8.3.3"
-dependencies.pymdown-extensions = "^11.0.0"
-dependencies.zensical = "0.0.72"
 group.test.optional = true
-group.test.dependencies.pytest = "9.0.3"
+
+[tool.poetry.dependencies]
+python = "^3.13"
+click = "8.5.1"
+pymdown-extensions = ">=11,<14"
+zensical = "0.1.4"
+
+[tool.poetry.group.test.dependencies]
+pytest = "9.2.0"
 
 [tool.pytest]
 ini_options.testpaths = [ "tests" ]

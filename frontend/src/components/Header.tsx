@@ -137,8 +137,8 @@ export default function Header({ isGitHubAuthEnabled }: { readonly isGitHubAuthE
               text="Sponsor"
             />
           </div>
-          <div className="hidden md:flex">
-            <UserMenu isGitHubAuthEnabled={isGitHubAuthEnabled} />
+          <div className="hidden items-center gap-2 md:flex">
+            <UserMenu isGitHubAuthEnabled={isGitHubAuthEnabled} variant="header" />
           </div>
           <ModeToggle />
           <div className="lg:hidden">
@@ -158,6 +158,7 @@ export default function Header({ isGitHubAuthEnabled }: { readonly isGitHubAuthE
       </div>
 
       <div
+        inert={!mobileMenuOpen}
         className={cn(
           'bg-owasp-blue fixed inset-y-0 left-0 z-50 w-64 transform shadow-md transition-transform dark:bg-slate-800',
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
@@ -234,7 +235,7 @@ export default function Header({ isGitHubAuthEnabled }: { readonly isGitHubAuthE
           </div>
 
           <div className="flex flex-col gap-y-2 md:hidden">
-            <UserMenu isGitHubAuthEnabled={isGitHubAuthEnabled} />
+            <UserMenu isGitHubAuthEnabled={isGitHubAuthEnabled} variant="drawer" />
             <NavButton
               href="https://github.com/OWASP/Nest"
               defaultIcon={FaRegStar}
