@@ -6,7 +6,20 @@ import { formatBreadcrumbTitle } from 'utils/breadcrumb'
 export type { BreadcrumbItem } from 'types/breadcrumb'
 
 const HIDDEN_SEGMENTS = new Set(['mentees', 'modules', 'programs', 'repositories'])
+// Paths that have no page of their own, so linking to them leads to a 404.
+const PATHS_WITHOUT_PAGE = [
+  /^\/auth$/,
+  /^\/board(\/[^/]+)?$/,
+  /^\/certificates$/,
+  /^\/my$/,
+  /^\/my\/mentorship\/programs\/[^/]+\/modules\/[^/]+\/issues$/,
+  /^\/unsubscribe$/,
+]
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function hasNoPage(path: string): boolean {
+  return PATHS_WITHOUT_PAGE.some((pattern) => pattern.test(path))
+}
 
 function buildBreadcrumbItems(
   pathname: string | null,
@@ -42,6 +55,7 @@ function buildBreadcrumbItems(
       items.push({
         title: formatBreadcrumbTitle(segment),
         path: currentPath,
+        ...(hasNoPage(currentPath) && { isTextOnly: true }),
       })
     }
   }
