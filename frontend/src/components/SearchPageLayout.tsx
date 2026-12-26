@@ -1,5 +1,5 @@
 import { Skeleton } from '@heroui/skeleton'
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import Pagination from 'components/Pagination'
 import SearchBar from 'components/Search'
 import SkeletonBase from 'components/SkeletonsBase'
@@ -45,6 +45,14 @@ const SearchPageLayout = ({
 }: SearchPageLayoutProps) => {
   const [isFirstLoad, setIsFirstLoad] = useState<boolean>(true)
   const [isSearchQueryInvalid, setIsSearchQueryInvalid] = useState(false)
+  const handleSearch = useCallback(
+    (query: string) => {
+      setIsSearchQueryInvalid(false)
+      onSearch(query)
+    },
+    [onSearch]
+  )
+
   useEffect(() => {
     if (isLoaded && isFirstLoad) {
       setIsFirstLoad(false)
@@ -89,10 +97,7 @@ const SearchPageLayout = ({
             storageKey={storageKey}
             validateQuery={validateQuery}
             isLoaded={!isFirstLoad}
-            onSearch={(query) => {
-              setIsSearchQueryInvalid(false)
-              onSearch(query)
-            }}
+            onSearch={handleSearch}
             onInvalidQueryChange={setIsSearchQueryInvalid}
             placeholder={searchPlaceholder}
             initialValue={searchQuery}

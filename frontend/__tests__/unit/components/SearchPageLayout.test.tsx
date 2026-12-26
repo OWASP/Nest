@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import SearchPageLayout from 'components/SearchPageLayout'
 
 describe('<SearchPageLayout />', () => {
@@ -24,6 +24,38 @@ describe('<SearchPageLayout />', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
     expect(screen.getByText('Previous results')).toBeInTheDocument()
+  })
+
+  it('submits a corrected query after an invalid-to-valid correction', () => {
+    jest.useFakeTimers()
+    const onSearch = jest.fn()
+
+    try {
+      render(
+        <SearchPageLayout
+          isLoaded={true}
+          totalPages={1}
+          currentPage={1}
+          searchQuery=""
+          onSearch={onSearch}
+          onPageChange={() => {}}
+          searchPlaceholder="Search..."
+          indexName="any-index"
+        />
+      )
+
+      const input = screen.getByPlaceholderText('Search...')
+      fireEvent.change(input, { target: { value: 'foo@bar' } })
+      fireEvent.change(input, { target: { value: 'foobar' } })
+
+      act(() => {
+        jest.advanceTimersByTime(750)
+      })
+
+      expect(onSearch).toHaveBeenCalledWith('foobar')
+    } finally {
+      jest.useRealTimers()
+    }
   })
 
   it('renders SearchBar and loading spinner when not loaded', () => {
