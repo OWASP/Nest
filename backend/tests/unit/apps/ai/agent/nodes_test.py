@@ -193,6 +193,78 @@ class TestAgentNodes:
         result = nodes.filter_chunks_by_metadata(chunks, metadata, limit=10)
         assert result[0]["text"] == "has list"
 
+    @pytest.mark.parametrize(
+        ("metadata_value", "filter_value", "expected_first"),
+        [
+            (["security", "python"], ["python", "django"], "match"),
+            (["security", "python"], ("django", "PYTHON"), "match"),
+            (["security", "python"], {"rust", "python"}, "match"),
+            (["security", 42], 42, "match"),
+            (["security", 1], True, "other"),
+            (["security", True], True, "match"),
+            (["security", True], 1, "other"),
+            (["security", None], None, "match"),
+            (["security", 123], "12", "match"),
+            ("python web", ["django", "python"], "match"),
+            (1, True, "other"),
+            (True, 1, "other"),
+            (True, True, "match"),
+            (42, [10, 42], "match"),
+            ("abc", [], "other"),
+            ("abc", None, "other"),
+            (None, None, "match"),
+        ],
+    )
+    def test_filter_chunks_non_string_and_container_filters(
+        self, nodes, metadata_value, filter_value, expected_first
+    ):
+        """Test non-string, list/tuple/set, bool-vs-int, and None filter values."""
+        chunks = [
+            {"text": "other", "additional_context": {"field": "unrelated"}, "similarity": 0.9},
+            {"text": "match", "additional_context": {"field": metadata_value}, "similarity": 0.8},
+        ]
+        metadata = {"filters": {"field": filter_value}, "requested_fields": []}
+
+        result = nodes.filter_chunks_by_metadata(chunks, metadata, limit=10)
+        assert result[0]["text"] == expected_first
+
+    def test_filter_chunks_content_match_with_list_filter(self, nodes):
+        """Test list filter values score content matches without raising."""
+        chunks = [
+            {"text": "written in python", "additional_context": {}, "similarity": 0.7},
+            {"text": "something else", "additional_context": {}, "similarity": 0.9},
+        ]
+        metadata = {"filters": {"lang": ["go", "python"]}, "requested_fields": []}
+
+        result = nodes.filter_chunks_by_metadata(chunks, metadata, limit=10)
+        assert result[0]["text"] == "written in python"
+
+    @pytest.mark.parametrize(
+        ("chunks", "metadata"),
+        [
+            (
+                [{"text": None, "additional_context": None, "similarity": 0.9}],
+                {"filters": {"tags": ["python"]}, "requested_fields": ["name"]},
+            ),
+            (
+                [{"text": "chunk", "additional_context": {"name": "x"}, "similarity": 0.9}],
+                {"filters": None, "requested_fields": None},
+            ),
+            (
+                [{"text": "chunk", "additional_context": ["not-a-dict"], "similarity": 0.9}],
+                {"filters": "not-a-dict", "requested_fields": "not-a-list"},
+            ),
+            (
+                [{"text": "chunk", "additional_context": {}, "similarity": 0.9}],
+                None,
+            ),
+        ],
+    )
+    def test_filter_chunks_handles_none_and_unexpected_types(self, nodes, chunks, metadata):
+        """Test explicit None and unexpected container types never crash ranking."""
+        result = nodes.filter_chunks_by_metadata(chunks, metadata, limit=10)
+        assert result == chunks
+
     def test_filter_chunks_exact_match(self, nodes):
         """Test filter_chunks_by_metadata handles exact non-string matches."""
         chunks = [

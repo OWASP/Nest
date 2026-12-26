@@ -132,18 +132,43 @@ class AgentNodes:
             return "complete"
         return "refine"
 
+    @staticmethod
+    def _scalar_matches(metadata_value: Any, filter_value: Any) -> bool:
+        """Compare a single metadata value against a single filter value safely."""
+        if isinstance(metadata_value, str) and isinstance(filter_value, str):
+            return filter_value.lower() in metadata_value.lower()
+        if isinstance(metadata_value, bool) or isinstance(filter_value, bool):
+            return type(metadata_value) is type(filter_value) and metadata_value == filter_value
+        return metadata_value == filter_value
+
+    @classmethod
+    def _metadata_matches(cls, metadata_value: Any, filter_value: Any) -> bool:
+        """Match metadata and filter values across scalars, strings, and sequences."""
+        if isinstance(filter_value, (list, tuple, set)):
+            return any(cls._metadata_matches(metadata_value, item) for item in filter_value)
+        if isinstance(metadata_value, (list, tuple, set)):
+            if isinstance(filter_value, str):
+                return any(filter_value.lower() in str(item).lower() for item in metadata_value)
+            return any(cls._scalar_matches(item, filter_value) for item in metadata_value)
+        return cls._scalar_matches(metadata_value, filter_value)
+
     def filter_chunks_by_metadata(
         self,
         retrieved_chunks: list[dict[str, Any]],
-        query_metadata: dict[str, Any],
+        query_metadata: dict[str, Any] | None,
         limit: int,
     ) -> list[dict[str, Any]]:
         """Rank and filter retrieved chunks using metadata and simple heuristics."""
         if not retrieved_chunks:
             return []
 
-        requested_fields = query_metadata.get("requested_fields", [])
-        query_filters = query_metadata.get("filters", {})
+        metadata = query_metadata if isinstance(query_metadata, dict) else {}
+        raw_requested_fields = metadata.get("requested_fields")
+        requested_fields = (
+            raw_requested_fields if isinstance(raw_requested_fields, (list, tuple, set)) else ()
+        )
+        raw_filters = metadata.get("filters")
+        query_filters = raw_filters if isinstance(raw_filters, dict) else {}
 
         if not requested_fields and not query_filters:
             return retrieved_chunks
@@ -151,31 +176,28 @@ class AgentNodes:
         ranked_chunks: list[tuple[dict[str, Any], float]] = []
         for chunk in retrieved_chunks:
             relevance_score = 0.0
-            chunk_metadata = chunk.get("additional_context", {})
-            chunk_content = chunk.get("text", "").lower()
+            raw_metadata = chunk.get("additional_context")
+            chunk_metadata = raw_metadata if isinstance(raw_metadata, dict) else {}
+            raw_text = chunk.get("text")
+            chunk_content = raw_text.lower() if isinstance(raw_text, str) else ""
 
             for field_name in requested_fields:
                 if chunk_metadata.get(field_name):
                     relevance_score += 2
 
             for filter_field, filter_value in query_filters.items():
-                if filter_field in chunk_metadata:
-                    metadata_value = chunk_metadata[filter_field]
+                if filter_field in chunk_metadata and self._metadata_matches(
+                    chunk_metadata[filter_field], filter_value
+                ):
+                    relevance_score += 5
 
-                    if isinstance(metadata_value, str) and isinstance(filter_value, str):
-                        if filter_value.lower() in metadata_value.lower():
-                            relevance_score += 5
-
-                    elif isinstance(metadata_value, list):
-                        if any(
-                            filter_value.lower() in str(item).lower() for item in metadata_value
-                        ):
-                            relevance_score += 5
-
-                    elif metadata_value == filter_value:
-                        relevance_score += 5
-
-                if isinstance(filter_value, str) and filter_value.lower() in chunk_content:
+                if (isinstance(filter_value, str) and filter_value.lower() in chunk_content) or (
+                    isinstance(filter_value, (list, tuple, set))
+                    and any(
+                        isinstance(item, str) and item.lower() in chunk_content
+                        for item in filter_value
+                    )
+                ):
                     relevance_score += 3
 
             if chunk_metadata:
