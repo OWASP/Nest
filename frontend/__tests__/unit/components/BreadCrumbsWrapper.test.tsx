@@ -77,7 +77,7 @@ describe('BreadCrumbsWrapper', () => {
       render(<BreadCrumbsWrapper />, { wrapper })
 
       for (const title of ['Board', '2025']) {
-        expect(screen.getByText(title).closest('[tabindex]')).toBeNull()
+        expect(screen.getByText(title).closest('a, button, [tabindex]')).toBeNull()
       }
     })
 
