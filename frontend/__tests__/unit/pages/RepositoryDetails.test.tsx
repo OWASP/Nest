@@ -85,6 +85,7 @@ describe('RepositoryDetailsPage', () => {
 
     await waitFor(() => screen.getByText('Error loading repository'))
     expect(screen.getByText('Error loading repository')).toBeInTheDocument()
+    expect(screen.getByText('500')).toBeInTheDocument()
     expect(screen.queryByText('Repository not found')).not.toBeInTheDocument()
     expect(addToast).toHaveBeenCalledWith({
       description: 'An unexpected server error occurred.',
@@ -151,6 +152,7 @@ describe('RepositoryDetailsPage', () => {
     render(<RepositoryDetailsPage />)
     await waitFor(() => {
       expect(screen.getByText('Repository not found')).toBeInTheDocument()
+      expect(screen.getByText('404')).toBeInTheDocument()
     })
   })
 

@@ -189,6 +189,7 @@ describe('OrganizationDetailsPage', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Error loading organization')).toBeInTheDocument()
+      expect(screen.getByText('500')).toBeInTheDocument()
       expect(screen.queryByText('Organization not found')).not.toBeInTheDocument()
       expect(addToast).toHaveBeenCalledWith({
         description: 'An unexpected server error occurred.',
@@ -212,6 +213,7 @@ describe('OrganizationDetailsPage', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Organization not found')).toBeInTheDocument()
+      expect(screen.getByText('404')).toBeInTheDocument()
     })
     expect(screen.queryByText('Error loading organization')).not.toBeInTheDocument()
   })
