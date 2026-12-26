@@ -15,7 +15,7 @@ def project_record(**overrides):
         "documentation_url": "https://cyclonedx.org",
         "github_url": "https://github.com/CycloneDX/cdxgen",
         "project_leaders": [{"contact": "ada@owasp.org", "name": "Ada Lovelace"}],
-        "project_links": [{"title": "Site", "url": "https://cyclonedx.org"}],
+        "project_links": [{"title": "Guide", "url": "https://cyclonedx.org/guide"}],
         "project_type": "flagship",
         "slug": "cyclonedx",
         "status": "active",
@@ -34,12 +34,25 @@ def use_real_adopt_key(project):
     )
 
 
-def response(projects, *, status_code=HTTPStatus.OK):
-    payload = mock.Mock()
-    payload.status_code = status_code
-    payload.headers = {}
-    payload.json.return_value = {"projects": projects, "total": len(projects)}
-    return payload
+def website(projects, *, failing=()):
+    """Serve the project list without its detail fields, and each project's full record."""
+    detail_fields = {"project_leaders", "project_links", "tags"}
+
+    def get(url, **_kwargs):
+        slug = url.removeprefix("https://owasp.org/api/public/projects/")
+        if url.endswith("/projects/list"):
+            body = {
+                "projects": [
+                    {key: value for key, value in item.items() if key not in detail_fields}
+                    for item in projects
+                ]
+            }
+        else:
+            body = {"project": next(item for item in projects if item["slug"] == slug)}
+        status_code = HTTPStatus.NOT_FOUND if slug in failing else HTTPStatus.OK
+        return mock.Mock(status_code=status_code, headers={}, json=lambda: body)
+
+    return get
 
 
 class TestOwaspSyncProjects:
@@ -50,6 +63,11 @@ class TestOwaspSyncProjects:
             "apps.owasp.management.commands.owasp_sync_projects.transaction.atomic",
             nullcontext,
         )
+
+    @pytest.fixture(autouse=True)
+    def no_delay(self, monkeypatch):
+        """Skip the pause between record reads."""
+        monkeypatch.setattr("apps.owasp.api_client.time.sleep", lambda _seconds: None)
 
     @pytest.fixture
     def command(self):
@@ -84,7 +102,7 @@ class TestOwaspSyncProjects:
         self, mock_get, mock_bulk_save, command, mock_project
     ):
         """Test a www-project key is renamed to the website slug."""
-        mock_get.return_value = response([project_record()])
+        mock_get.side_effect = website([project_record()])
 
         with mock.patch.object(Project, "objects") as mock_objects:
             mock_objects.prefetch_related.return_value = [mock_project]
@@ -101,24 +119,52 @@ class TestOwaspSyncProjects:
         assert mock_project.leaders_raw == ["Ada Lovelace"]
         mock_project.sync_leaders.assert_called_once_with({"Ada Lovelace": "ada@owasp.org"})
         assert "https://github.com/CycloneDX/cdxgen" in mock_project.related_urls
+        assert "https://cyclonedx.org/guide" in mock_project.related_urls
         mock_project.deactivate.assert_not_called()
         assert mock_bulk_save.called
 
+    @pytest.mark.parametrize(
+        ("leaders", "failing", "expected"),
+        [
+            ([], (), []),
+            (None, (), []),
+            ([{"name": "Ada"}], ("cyclonedx",), ["Existing Leader"]),
+        ],
+    )
     @mock.patch.object(Project, "bulk_save", autospec=True)
     @mock.patch("apps.owasp.api_client.requests.get")
-    def test_preserves_leaders_when_source_has_none(
-        self, mock_get, mock_bulk_save, command, mock_project
+    def test_clears_stored_details_only_when_the_record_was_read(
+        self, mock_get, mock_bulk_save, command, mock_project, leaders, failing, expected
     ):
-        """Test missing leaders on the website leave the stored leaders unchanged."""
-        mock_get.return_value = response([project_record(project_leaders=[])])
+        """Test an empty record clears leaders and links and a failed read keeps them."""
+        mock_get.side_effect = website([project_record(project_leaders=leaders)], failing=failing)
+        mock_project.related_urls = ["https://example.com/existing"]
 
         with mock.patch.object(Project, "objects") as mock_objects:
             mock_objects.prefetch_related.return_value = [mock_project]
             command.stdout = mock.MagicMock()
             command.handle(offset=0)
 
-        assert mock_project.leaders_raw == ["Existing Leader"]
-        mock_project.sync_leaders.assert_not_called()
+        assert mock_project.leaders_raw == expected
+        assert mock_project.sync_leaders.call_args_list == ([] if failing else [mock.call({})])
+        assert ("https://example.com/existing" in mock_project.related_urls) is bool(failing)
+
+    @mock.patch.object(Project, "bulk_save", autospec=True)
+    @mock.patch("apps.owasp.api_client.requests.get")
+    def test_keeps_stored_links_when_the_record_links_are_malformed(
+        self, mock_get, mock_bulk_save, command, mock_project
+    ):
+        """Test malformed links neither stop the sync nor clear the stored links."""
+        mock_get.side_effect = website([project_record(project_links=5)])
+        mock_project.related_urls = ["https://example.com/existing"]
+
+        with mock.patch.object(Project, "objects") as mock_objects:
+            mock_objects.prefetch_related.return_value = [mock_project]
+            command.stdout = mock.MagicMock()
+            command.handle(offset=0)
+
+        assert "https://example.com/existing" in mock_project.related_urls
+        assert mock_bulk_save.called
 
     @mock.patch.object(Project, "bulk_save", autospec=True)
     @mock.patch("apps.owasp.api_client.requests.get")
@@ -126,7 +172,7 @@ class TestOwaspSyncProjects:
         self, mock_get, mock_bulk_save, command, mock_project
     ):
         """Test an unknown project type does not store a non-numeric level_raw."""
-        mock_get.return_value = response([project_record(project_type="archive")])
+        mock_get.side_effect = website([project_record(project_type="archive")])
 
         with mock.patch.object(Project, "objects") as mock_objects:
             mock_objects.prefetch_related.return_value = [mock_project]
@@ -140,7 +186,7 @@ class TestOwaspSyncProjects:
     @mock.patch("apps.owasp.api_client.requests.get")
     def test_creates_project_with_slug_key(self, mock_get, mock_bulk_save, command):
         """Test a project Nest has never seen is stored under the website slug."""
-        mock_get.return_value = response([project_record(project_leaders=None)])
+        mock_get.side_effect = website([project_record(project_leaders=None)])
 
         with (
             mock.patch.object(Project, "objects") as mock_objects,
@@ -160,7 +206,7 @@ class TestOwaspSyncProjects:
         self, mock_get, mock_bulk_save, command, mock_project
     ):
         """Test an active local project absent from a complete catalog is deactivated."""
-        mock_get.return_value = response([project_record()])
+        mock_get.side_effect = website([project_record()])
         stale = mock.Mock(spec=Project)
         stale.id = 2
         stale.key = "www-project-retired"
@@ -199,7 +245,7 @@ class TestOwaspSyncProjects:
         self, mock_get, mock_bulk_save, command, mock_project
     ):
         """Test a blank slug aborts reconciliation even when other rows are valid."""
-        mock_get.return_value = response([project_record(), project_record(slug="")])
+        mock_get.side_effect = website([project_record(), project_record(slug="")])
         stale = mock.Mock(spec=Project)
         stale.id = 2
         stale.key = "www-project-retired"
@@ -211,6 +257,7 @@ class TestOwaspSyncProjects:
             command.stdout = mock.MagicMock()
             command.handle(offset=0)
 
+        mock_get.assert_called_once()  # Only the list, no detail records.
         mock_bulk_save.assert_not_called()
         mock_project.deactivate.assert_not_called()
         stale.deactivate.assert_not_called()
@@ -221,7 +268,7 @@ class TestOwaspSyncProjects:
         self, mock_get, mock_bulk_save, command, mock_project
     ):
         """Test a partial run updates from the offset without reconciling absences."""
-        mock_get.return_value = response([project_record(slug="other"), project_record()])
+        mock_get.side_effect = website([project_record(slug="other"), project_record()])
         stale = mock.Mock(spec=Project)
         stale.id = 2
         stale.key = "www-project-retired"
@@ -274,7 +321,7 @@ class TestOwaspSyncProjects:
         stub.repositories.all.return_value = []
         stub.repositories.exists.return_value = False
 
-        mock_get.return_value = response(
+        mock_get.side_effect = website(
             [
                 project_record(
                     github_url="https://github.com/OWASP/CheatSheetSeries",

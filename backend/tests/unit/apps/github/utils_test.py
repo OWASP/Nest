@@ -90,6 +90,7 @@ class TestUtils:
         [
             ("example.com", None),
             ("invalid-url", None),
+            ("https://[", None),
             ("https://example.com", "https://example.com"),
             ("https://example.com/path/", "https://example.com/path"),
             ("https://example.com/path#fragment", "https://example.com/path"),

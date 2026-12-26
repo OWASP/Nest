@@ -41,7 +41,7 @@ class Command(BaseCommand):
                     committee.deactivate()
                 continue
 
-            OwaspSync.apply_leaders(committee, sync.get_leaders())
+            OwaspSync.apply_leaders(committee, sync.get_leaders() or None)
 
             # Get related URLs from the committee page.
             found_urls = sorted(

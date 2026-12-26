@@ -18,9 +18,8 @@ class TestGithubAddRelatedRepositories:
     def mock_project(self):
         project = mock.Mock(spec=Project)
         project.owasp_url = "https://owasp.org/www-project-test"
-        project.related_urls = mock.MagicMock()
-        project.related_urls.copy.return_value = ["https://github.com/OWASP/test-repo"]
-        project.invalid_urls = mock.MagicMock()
+        project.related_urls = ["https://github.com/OWASP/test-repo"]
+        project.invalid_urls = ["https://github.com/OWASP/old-repo"]
         project.repositories = mock.Mock()
         project.repositories.add = mock.MagicMock()
         project.save = mock.MagicMock()
@@ -64,6 +63,10 @@ class TestGithubAddRelatedRepositories:
         mock_repository = mock.Mock()
         mock_sync_repository.return_value = (mock_organization, mock_repository)
 
+        mock_project.invalid_urls = [
+            "https://github.com/OWASP/old-repo",
+            "https://github.com/OWASP/test-repo",
+        ]
         mock_projects_list = [mock_project] * projects
 
         mock_active_projects = mock.MagicMock()
@@ -90,6 +93,7 @@ class TestGithubAddRelatedRepositories:
 
             assert mock_organization.save.called
             assert mock_project.repositories.add.called
+            assert mock_project.invalid_urls == ["https://github.com/OWASP/old-repo"]
 
             assert mock_sync_repository.call_count == projects - offset
 
@@ -138,10 +142,11 @@ class TestGithubAddRelatedRepositories:
         with mock.patch.object(Project, "bulk_save") as mock_project_bulk_save:
             command.handle(offset=0)
 
-        mock_project.related_urls.remove.assert_called_once_with(
-            "https://github.com/OWASP/test-repo"
-        )
-        mock_project.invalid_urls.add.assert_called_once_with("https://github.com/OWASP/test-repo")
+        assert mock_project.related_urls == []
+        assert mock_project.invalid_urls == [
+            "https://github.com/OWASP/old-repo",
+            "https://github.com/OWASP/test-repo",
+        ]
         mock_project.save.assert_called_once_with(update_fields=("invalid_urls", "related_urls"))
 
         mock_sync_repository.assert_not_called()
@@ -293,7 +298,7 @@ class TestGithubAddRelatedRepositories:
             "Unexpected error fetching repository %s", "https://github.com/OWASP/test-repo"
         )
         mock_sync_repository.assert_not_called()
-        mock_project.invalid_urls.add.assert_not_called()
+        assert mock_project.invalid_urls == ["https://github.com/OWASP/old-repo"]
 
     @mock.patch(
         "apps.github.management.commands.github_add_related_repositories.get_github_client"

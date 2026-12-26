@@ -40,9 +40,16 @@ class Command(BaseCommand):
 
         """
         offset = options["offset"]
-        records = OwaspApiClient().list_projects()
+        client = OwaspApiClient()
+        records = client.list_projects()
         if records is None:
             return
+
+        if any(not str(record.get("slug") or "").strip() for record in records):
+            logger.warning("OWASP projects catalog row has no slug")
+            return
+
+        client.add_project_details(records[offset:])
 
         with transaction.atomic():
             self.sync_records(records, offset)
@@ -176,10 +183,6 @@ class Command(BaseCommand):
             offset (int): Number of catalog records to skip.
 
         """
-        if any(not str(record.get("slug") or "").strip() for record in records):
-            logger.warning("OWASP projects catalog row has no slug")
-            return
-
         local_projects = {
             project.key.lower(): project
             for project in Project.objects.prefetch_related("repositories")
@@ -240,12 +243,12 @@ class Command(BaseCommand):
 
             project.is_active = record.get("status") == "active"
 
-            related_urls = set()
-            for link in record.get("project_links") or []:
-                if isinstance(link, dict):
-                    related_urls.add(link.get("url"))
+            # Stored links are kept when the current ones are unknown.
+            related_urls = OwaspSync.links_from_record(record, "project_links")
+            if related_urls is None:
+                related_urls = set(project.related_urls or [])
             for field in ("documentation_url", "github_url", "project_url", "website_url"):
-                related_urls.add(record.get(field))
+                related_urls.add(record.get(field) or "")
             project.related_urls = sorted(
                 {
                     related_url
@@ -257,11 +260,7 @@ class Command(BaseCommand):
                 }
             )
 
-            leaders = {
-                name: (leader.get("contact") or None)
-                for leader in record.get("project_leaders") or []
-                if isinstance(leader, dict) and (name := str(leader.get("name") or "").strip())
-            }
+            leaders = OwaspSync.leaders_from_record(record, "project_leaders")
             projects.append((project, leaders))
 
         new_projects = [project for project, _leaders in projects if not project.id]

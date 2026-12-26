@@ -38,9 +38,16 @@ class Command(BaseCommand):
 
         """
         offset = options["offset"]
-        records = OwaspApiClient().list_chapters()
+        client = OwaspApiClient()
+        records = client.list_chapters()
         if records is None:
             return
+
+        if any(not str(record.get("slug") or "").strip() for record in records):
+            logger.warning("OWASP chapters catalog row has no slug")
+            return
+
+        client.add_chapter_details(records[offset:])
 
         self.sync_records(records, offset)
 
@@ -125,10 +132,6 @@ class Command(BaseCommand):
             offset (int): Number of catalog records to skip.
 
         """
-        if any(not str(record.get("slug") or "").strip() for record in records):
-            logger.warning("OWASP chapters catalog row has no slug")
-            return
-
         local_chapters = {
             chapter.key.lower(): chapter
             for chapter in Chapter.objects.select_related("owasp_repository")
@@ -183,12 +186,12 @@ class Command(BaseCommand):
 
             chapter.is_active = bool(record.get("is_active"))
 
-            related_urls = set()
-            for link in record.get("social_links") or []:
-                if isinstance(link, dict):
-                    related_urls.add(link.get("url"))
+            # Stored links are kept when the current ones are unknown.
+            related_urls = OwaspSync.links_from_record(record, "social_links")
+            if related_urls is None:
+                related_urls = set(chapter.related_urls or [])
             for field in ("meetup_url", "website_url"):
-                related_urls.add(record.get(field))
+                related_urls.add(record.get(field) or "")
             chapter.related_urls = sorted(
                 {
                     related_url
@@ -200,12 +203,7 @@ class Command(BaseCommand):
                 }
             )
 
-            leaders = {
-                leader_name: (leader.get("contact") or None)
-                for leader in record.get("leadership_team") or []
-                if isinstance(leader, dict)
-                and (leader_name := str(leader.get("name") or "").strip())
-            }
+            leaders = OwaspSync.leaders_from_record(record, "leadership_team")
             chapters.append((chapter, leaders, location_changed))
 
         for chapter, _leaders, location_changed in chapters:
