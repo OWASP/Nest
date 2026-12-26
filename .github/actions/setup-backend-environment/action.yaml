@@ -28,6 +28,10 @@ runs:
     - name: Install backend dependencies
       uses: ./.github/actions/install-backend-dependencies
 
+    - name: Install Cosign for fixture verification
+      if: env.NEST_DUMP_SIGNING_IDENTITY != ''
+      uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532  # v4.1.3
+
     - name: Fetch nest.dump from S3
       run: poetry run python -m scripts.fetch_nest_dump
       shell: bash

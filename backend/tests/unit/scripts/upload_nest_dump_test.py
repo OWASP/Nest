@@ -1,9 +1,10 @@
 import sys
 from argparse import Namespace
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 
 import pytest
+from boto3.exceptions import S3UploadFailedError
 from botocore.exceptions import ClientError
 
 from scripts import common, upload_nest_dump
@@ -28,6 +29,10 @@ class TestParseArgs:
 
 
 class TestMain:
+    @pytest.fixture(autouse=True)
+    def clear_signing_identity(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv("NEST_DUMP_SIGNING_IDENTITY", raising=False)
+
     @patch("scripts.upload_nest_dump.boto3.client")
     def test_missing_file_returns_1(self, mock_client: MagicMock) -> None:
         with patch(
@@ -35,6 +40,7 @@ class TestMain:
             return_value=Namespace(path="/nonexistent/nest.dump"),
         ):
             assert upload_nest_dump.main() == 1
+
         mock_client.assert_not_called()
 
     @patch("scripts.upload_nest_dump.boto3.client")
@@ -94,3 +100,118 @@ class TestMain:
             return_value=Namespace(path=str(dump)),
         ):
             assert upload_nest_dump.main() == 1
+
+
+class TestSignedUpload:
+    identity = "https://github.com/OWASP/Nest/.github/workflows/publish.yml@refs/heads/main"
+
+    @pytest.fixture
+    def dump(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        monkeypatch.setenv("NEST_DUMP_SIGNING_IDENTITY", self.identity)
+        path = tmp_path / "fixture.dump"
+        path.write_bytes(b"data")
+        monkeypatch.setattr(upload_nest_dump, "parse_args", lambda: Namespace(path=str(path)))
+        return path
+
+    @pytest.mark.parametrize(
+        ("bundle_version", "expected_status"), [("v1", 0), (None, 1), ("null", 1)]
+    )
+    def test_publishes_archive_only_with_verified_bundle_version(
+        self, dump: Path, bundle_version: str | None, expected_status: int
+    ) -> None:
+        bundle = dump.with_suffix(".dump.sigstore.json")
+        bundle.write_bytes(b"bundle data")
+        with (
+            patch("scripts.upload_nest_dump.verify_nest_dump", return_value=True) as verify,
+            patch("scripts.upload_nest_dump.boto3.client") as client,
+        ):
+            s3 = client.return_value
+            s3.put_object.return_value = {"VersionId": bundle_version}
+            assert upload_nest_dump.main() == expected_status
+
+        verify.assert_called_once_with(ANY, ANY, self.identity)
+        s3.put_object.assert_called_once_with(
+            Body=b"bundle data",
+            Bucket="owasp-nest-shared-data",
+            Key="signatures/nest.dump.sigstore.json",
+            ServerSideEncryption="AES256",
+            ExpectedBucketOwner=common.SHARED_DATA_BUCKET_OWNER_ACCOUNT_ID,
+        )
+        if expected_status == 0:
+            archive, _, _ = verify.call_args.args
+            s3.upload_file.assert_called_once_with(
+                str(archive),
+                "owasp-nest-shared-data",
+                "nest.dump",
+                ExtraArgs={
+                    "ServerSideEncryption": "AES256",
+                    "ExpectedBucketOwner": common.SHARED_DATA_BUCKET_OWNER_ACCOUNT_ID,
+                    "Metadata": {"signature-version": bundle_version},
+                },
+            )
+            assert [call[0] for call in s3.method_calls] == ["put_object", "upload_file"]
+        else:
+            s3.upload_file.assert_not_called()
+
+    @pytest.mark.parametrize("bundle_exists", [True, False])
+    def test_rejects_missing_or_invalid_bundle_before_upload(
+        self, dump: Path, bundle_exists: bool
+    ) -> None:
+        if bundle_exists:
+            dump.with_suffix(".dump.sigstore.json").write_bytes(b"invalid signature")
+        with (
+            patch("scripts.upload_nest_dump.verify_nest_dump", return_value=False) as verify,
+            patch("scripts.upload_nest_dump.boto3.client") as client,
+        ):
+            assert upload_nest_dump.main() == 1
+        client.assert_not_called()
+        if bundle_exists:
+            verify.assert_called_once()
+        else:
+            verify.assert_not_called()
+
+    def test_publishes_only_the_bytes_that_were_verified(self, dump: Path) -> None:
+        bundle = dump.with_suffix(".dump.sigstore.json")
+        bundle.write_bytes(b"original signature")
+        uploaded_archives = []
+
+        def verify(archive: Path, signature: Path, _identity: str) -> bool:
+            assert archive.read_bytes() == b"data"
+            assert signature.read_bytes() == b"original signature"
+            dump.write_bytes(b"changed archive")
+            bundle.write_bytes(b"changed signature")
+            return True
+
+        with (
+            patch("scripts.upload_nest_dump.verify_nest_dump", side_effect=verify),
+            patch("scripts.upload_nest_dump.boto3.client") as client,
+        ):
+            s3 = client.return_value
+            s3.put_object.return_value = {"VersionId": "v1"}
+            s3.upload_file.side_effect = lambda path, *_args, **_kwargs: uploaded_archives.append(
+                Path(path).read_bytes()
+            )
+
+            assert upload_nest_dump.main() == 0
+
+        assert uploaded_archives == [b"data"]
+        assert s3.put_object.call_args.kwargs["Body"] == b"original signature"
+        assert not Path(s3.upload_file.call_args.args[0]).exists()
+
+    def test_signed_archive_upload_failure_returns_1(
+        self, dump: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        dump.with_suffix(".dump.sigstore.json").write_bytes(b"bundle")
+        with (
+            patch("scripts.upload_nest_dump.verify_nest_dump", return_value=True),
+            patch("scripts.upload_nest_dump.boto3.client") as client,
+        ):
+            s3 = client.return_value
+            s3.put_object.return_value = {"VersionId": "v2"}
+            s3.upload_file.side_effect = S3UploadFailedError("fixture write failed")
+
+            assert upload_nest_dump.main() == 1
+
+        assert "Upload failed: fixture write failed" in caplog.text
+        assert [call[0] for call in s3.method_calls] == ["put_object", "upload_file"]
+        assert not Path(s3.upload_file.call_args.args[0]).exists()
