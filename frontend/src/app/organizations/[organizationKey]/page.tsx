@@ -47,6 +47,16 @@ const OrganizationDetailsPage = () => {
     )
   }
 
+  if (graphQLRequestError) {
+    return (
+      <ErrorDisplay
+        message="An error occurred while loading the organization data"
+        statusCode={500}
+        title="Error loading organization"
+      />
+    )
+  }
+
   const {
     organization,
     recentIssues,
