@@ -1,5 +1,6 @@
 import { Skeleton } from '@heroui/skeleton'
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
+import { isValidSearchQuery } from 'utils/helpers/searchHelpers'
 import Pagination from 'components/Pagination'
 import SearchBar from 'components/Search'
 import SkeletonBase from 'components/SkeletonsBase'
@@ -8,6 +9,7 @@ interface SearchPageLayoutProps {
   totalPages: number
   currentPage: number
   searchQuery: string
+  storageKey?: string
 
   onSearch: (query: string) => void
 
@@ -20,6 +22,7 @@ interface SearchPageLayoutProps {
   filterChildren?: React.ReactNode
   sortChildren?: React.ReactNode
   inlineSort?: boolean
+  validateQuery?: boolean
 }
 
 const SearchPageLayout = ({
@@ -27,6 +30,7 @@ const SearchPageLayout = ({
   totalPages,
   currentPage,
   searchQuery,
+  storageKey,
   onSearch,
   onPageChange,
   searchPlaceholder,
@@ -36,9 +40,19 @@ const SearchPageLayout = ({
   filterChildren,
   sortChildren,
   inlineSort = false,
+  validateQuery = true,
   children,
 }: SearchPageLayoutProps) => {
   const [isFirstLoad, setIsFirstLoad] = useState<boolean>(true)
+  const [isSearchQueryInvalid, setIsSearchQueryInvalid] = useState(false)
+  const handleSearch = useCallback(
+    (query: string) => {
+      setIsSearchQueryInvalid(false)
+      onSearch(query)
+    },
+    [onSearch]
+  )
+
   useEffect(() => {
     if (isLoaded && isFirstLoad) {
       setIsFirstLoad(false)
@@ -53,30 +67,38 @@ const SearchPageLayout = ({
     searchBarClassName = 'md:rounded-r-none'
   }
 
+  const trimmed = searchQuery.trim()
+  const isUrlQueryInvalid =
+    validateQuery && Boolean(trimmed) && !isValidSearchQuery(searchQuery.normalize('NFC'))
+  const showInvalidState = isSearchQueryInvalid || isUrlQueryInvalid
+
   return (
     <div className="text-text flex min-h-screen w-full flex-col items-center justify-normal p-5">
       <div
-        className={`flex w-full flex-col md:flex-row md:items-center md:justify-center ${
-          inlineSort ? 'md:gap-0' : 'md:gap-2'
-        }`}
+        className={`flex w-full flex-col md:flex-row ${
+          inlineSort ? 'md:items-start' : 'md:items-center'
+        } md:justify-center ${inlineSort ? 'md:gap-0' : 'md:gap-2'}`}
       >
         {filterChildren &&
           (isFirstLoad ? (
             <Skeleton
-              className={`hidden h-12 w-60 shrink-0 md:block ${inlineSort ? 'rounded-l-lg rounded-r-none' : 'rounded-lg'}`}
+              className={`hidden h-12 w-60 shrink-0 md:block ${inlineSort ? 'rounded-l-lg rounded-r-none md:mt-4' : 'rounded-lg'}`}
               aria-hidden="true"
             />
           ) : (
             <div
-              className={`hidden shrink-0 md:block md:w-fit ${inlineSort ? '[&>div]:rounded-r-none md:[&>div]:border-r-0' : ''}`}
+              className={`hidden shrink-0 md:block md:w-fit ${inlineSort ? 'md:mt-4 [&>div]:rounded-r-none md:[&>div]:border-r-0' : ''}`}
             >
               {filterChildren}
             </div>
           ))}
         <div className="flex w-full justify-center md:w-[28rem] md:shrink-0">
           <SearchBar
+            storageKey={storageKey}
+            validateQuery={validateQuery}
             isLoaded={!isFirstLoad}
-            onSearch={onSearch}
+            onSearch={handleSearch}
+            onInvalidQueryChange={setIsSearchQueryInvalid}
             placeholder={searchPlaceholder}
             initialValue={searchQuery}
             className={searchBarClassName}
@@ -85,11 +107,11 @@ const SearchPageLayout = ({
         {inlineSort &&
           sortChildren &&
           (isFirstLoad ? (
-            <div className="hidden shrink-0 md:flex md:w-fit md:items-center">
+            <div className="hidden shrink-0 md:mt-4 md:flex md:w-fit md:items-center">
               <Skeleton className="h-12 w-48 rounded-none" aria-hidden="true" />
             </div>
           ) : (
-            <div className="hidden shrink-0 md:flex md:w-fit [&>div>div:first-child]:rounded-l-none">
+            <div className="hidden shrink-0 md:mt-4 md:flex md:w-fit [&>div>div:first-child]:rounded-l-none">
               {sortChildren}
             </div>
           ))}
@@ -135,10 +157,12 @@ const SearchPageLayout = ({
                 {sortChildren}
               </div>
             )}
-            {totalPages === 0 && <div className="text m-4 text-xl dark:text-white">{empty}</div>}
-            {children}
+            {!showInvalidState && totalPages === 0 && (
+              <div className="text m-4 text-xl dark:text-white">{empty}</div>
+            )}
+            {!showInvalidState && children}
           </div>
-          {totalPages > 1 && (
+          {!showInvalidState && totalPages > 1 && (
             <Pagination
               currentPage={currentPage}
               totalPages={totalPages}

@@ -11,6 +11,7 @@ import { FaPlus } from 'react-icons/fa6'
 import { GetMyProgramsDocument } from 'types/__generated__/programsQueries.generated'
 
 import type { Program } from 'types/mentorship'
+import { RECENT_SEARCH_STORAGE_KEYS } from 'utils/searchConstants'
 import AccessDeniedDisplay from 'components/AccessDeniedDisplay'
 import ActionButton from 'components/ActionButton'
 import LoadingSpinner from 'components/LoadingSpinner'
@@ -42,6 +43,9 @@ const MyMentorshipPage: React.FC = () => {
   const [totalPages, setTotalPages] = useState(1)
 
   const debounceSearch = useMemo(() => debounce((q) => setDebouncedQuery(q), 400), [])
+  const recentSearchStorageKey = userName
+    ? `${RECENT_SEARCH_STORAGE_KEYS.myPrograms}:${userName}`
+    : undefined
 
   useEffect(() => {
     debounceSearch(searchQuery)
@@ -122,6 +126,7 @@ const MyMentorshipPage: React.FC = () => {
         isLoaded={!loadingPrograms}
         totalPages={totalPages}
         currentPage={page}
+        storageKey={recentSearchStorageKey}
         onPageChange={(p) => {
           setPage(p)
           globalThis.scrollTo({ top: 0, behavior: 'smooth' })
@@ -133,6 +138,7 @@ const MyMentorshipPage: React.FC = () => {
         searchQuery={searchQuery}
         searchPlaceholder="Search your programs"
         indexName="my-programs"
+        validateQuery={false}
       >
         <div className="mt-16 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
           {programs.length === 0 ? (

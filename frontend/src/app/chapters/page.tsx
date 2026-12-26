@@ -9,6 +9,7 @@ import { fetchAlgoliaData } from 'server/fetchAlgoliaData'
 import { GetChapterCountriesDocument } from 'types/__generated__/chapterQueries.generated'
 import type { AlgoliaResponse } from 'types/algolia'
 import type { Chapter } from 'types/chapter'
+import { RECENT_SEARCH_STORAGE_KEYS } from 'utils/searchConstants'
 import { sortOptionsChapter } from 'utils/sortingOptions'
 import { getFilteredIcons, handleSocialUrls } from 'utils/utility'
 import Card from 'components/Card'
@@ -118,6 +119,7 @@ const ChaptersPage = () => {
     <SearchPageLayout
       currentPage={currentPage}
       empty="No chapters found"
+      storageKey={RECENT_SEARCH_STORAGE_KEYS.chapters}
       indexName="chapters"
       isLoaded={isLoaded}
       onPageChange={handlePageChange}
