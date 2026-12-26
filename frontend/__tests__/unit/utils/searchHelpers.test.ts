@@ -1,3 +1,4 @@
+// cspell:ignore مرحبا
 import { isValidSearchQuery } from 'utils/helpers/searchHelpers'
 
 describe('isValidSearchQuery', () => {

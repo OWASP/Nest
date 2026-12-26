@@ -1,9 +1,9 @@
 import { Skeleton } from '@heroui/skeleton'
 import React, { useCallback, useEffect, useState } from 'react'
+import { isValidSearchQuery } from 'utils/helpers/searchHelpers'
 import Pagination from 'components/Pagination'
 import SearchBar from 'components/Search'
 import SkeletonBase from 'components/SkeletonsBase'
-import { isValidSearchQuery } from 'utils/helpers/searchHelpers'
 interface SearchPageLayoutProps {
   isLoaded: boolean
   totalPages: number
