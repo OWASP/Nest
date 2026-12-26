@@ -37,4 +37,18 @@ describe.each([
 
     expect(results).toHaveNoViolations()
   })
+
+  it('should not have any accessibility violations with text-only items', async () => {
+    ;(useBreadcrumbs as jest.Mock).mockReturnValueOnce([
+      { title: 'Home', path: '/' },
+      { title: 'Board', path: '/board', isTextOnly: true },
+      { title: 'Candidates', path: '/board/candidates' },
+    ])
+
+    const { container } = render(<BreadCrumbsWrapper />)
+
+    const results = await axe(container)
+
+    expect(results).toHaveNoViolations()
+  })
 })

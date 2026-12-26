@@ -118,6 +118,41 @@ describe('useBreadcrumbs', () => {
     })
   })
 
+  describe('Paths without a page', () => {
+    test.each([
+      ['/auth/login', ['/auth']],
+      ['/board/2025/candidates', ['/board', '/board/2025']],
+      ['/certificates/test-certificate', ['/certificates']],
+      ['/my/certificates', ['/my']],
+      ['/my/mentorship/programs/test-program', ['/my']],
+      [
+        '/my/mentorship/programs/test-program/modules/test-module/issues/1',
+        ['/my', '/my/mentorship/programs/test-program/modules/test-module/issues'],
+      ],
+      ['/unsubscribe/test-token', ['/unsubscribe']],
+    ])('marks only the parts of %s without a page as text only', (pathname, expectedPaths) => {
+      ;(usePathname as jest.Mock).mockReturnValue(pathname)
+
+      const { result } = renderHook(() => useBreadcrumbs(), { wrapper })
+
+      const textOnlyPaths = result.current.filter((item) => item.isTextOnly).map(({ path }) => path)
+      expect(textOnlyPaths).toEqual(expectedPaths)
+    })
+
+    test.each([
+      '/community/snapshots/2025-01',
+      '/members/board',
+      '/organizations/my/repositories/issues',
+      '/projects/certificates',
+    ])('keeps every part of %s as a link', (pathname) => {
+      ;(usePathname as jest.Mock).mockReturnValue(pathname)
+
+      const { result } = renderHook(() => useBreadcrumbs(), { wrapper })
+
+      expect(result.current.filter((item) => item.isTextOnly)).toEqual([])
+    })
+  })
+
   describe('Edge cases', () => {
     test('handles null pathname', () => {
       ;(usePathname as jest.Mock).mockReturnValue(null)
@@ -150,7 +185,7 @@ describe('useBreadcrumbs', () => {
 
       expect(result.current).toEqual([
         { title: 'Home', path: '/' },
-        { title: 'Unsubscribe', path: '/unsubscribe' },
+        { title: 'Unsubscribe', path: '/unsubscribe', isTextOnly: true },
       ])
     })
 
@@ -171,7 +206,7 @@ describe('useBreadcrumbs', () => {
 
       expect(result.current).toEqual([
         { title: 'Home', path: '/' },
-        { title: 'Unsubscribe', path: '/unsubscribe' },
+        { title: 'Unsubscribe', path: '/unsubscribe', isTextOnly: true },
         { title: 'My Weekly Digest', path: '/unsubscribe/ae5476d1-2676-4a79-8ada-ac2f0c36ff4a' },
       ])
 

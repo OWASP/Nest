@@ -6,6 +6,7 @@ import { useBreadcrumbs } from 'hooks/useBreadcrumbs'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { FaChevronRight } from 'react-icons/fa6'
+import { cn } from 'utils/utility'
 import { TruncatedText } from 'components/TruncatedText'
 
 export default function BreadCrumbsWrapper() {
@@ -30,11 +31,17 @@ export default function BreadCrumbsWrapper() {
         >
           {items.map((item, index) => {
             const isLast = index === items.length - 1
+            const isText = isLast || item.isTextOnly
 
             return (
-              <HeroUIBreadcrumbItem key={item.path} isDisabled={isLast}>
-                {isLast ? (
-                  <span className="cursor-default font-semibold text-gray-800 dark:text-gray-100">
+              <HeroUIBreadcrumbItem key={item.path} isDisabled={isText}>
+                {isText ? (
+                  <span
+                    className={cn(
+                      'cursor-default text-gray-800 dark:text-gray-100',
+                      isLast && 'font-semibold'
+                    )}
+                  >
                     <TruncatedText
                       text={item.title}
                       className="max-w-xs sm:max-w-sm md:max-w-none"

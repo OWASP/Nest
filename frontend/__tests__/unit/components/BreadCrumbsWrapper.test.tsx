@@ -59,5 +59,38 @@ describe('BreadCrumbsWrapper', () => {
       // Should show registered title instead of URL slug
       expect(screen.getByText('Security Scanner Tool')).toBeInTheDocument()
     })
+
+    test('links only to pages that exist', () => {
+      ;(usePathname as jest.Mock).mockReturnValue('/board/2025/candidates')
+
+      render(<BreadCrumbsWrapper />, { wrapper })
+
+      expect(screen.getByText('Home').closest('a')).toHaveAttribute('href', '/')
+      for (const title of ['Board', '2025', 'Candidates']) {
+        expect(screen.getByText(title).closest('a')).toBeNull()
+      }
+    })
+
+    test('keeps text-only items out of the tab order', () => {
+      ;(usePathname as jest.Mock).mockReturnValue('/board/2025/candidates')
+
+      render(<BreadCrumbsWrapper />, { wrapper })
+
+      for (const title of ['Board', '2025']) {
+        expect(screen.getByText(title).closest('a, button, [tabindex]')).toBeNull()
+      }
+    })
+
+    test('keeps links to parent pages that exist', () => {
+      ;(usePathname as jest.Mock).mockReturnValue('/community/snapshots/2025-01')
+
+      render(<BreadCrumbsWrapper />, { wrapper })
+
+      expect(screen.getByText('Community').closest('a')).toHaveAttribute('href', '/community')
+      expect(screen.getByText('Snapshots').closest('a')).toHaveAttribute(
+        'href',
+        '/community/snapshots'
+      )
+    })
   })
 })
