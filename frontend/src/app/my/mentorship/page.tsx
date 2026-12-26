@@ -138,6 +138,7 @@ const MyMentorshipPage: React.FC = () => {
         searchQuery={searchQuery}
         searchPlaceholder="Search your programs"
         indexName="my-programs"
+        validateQuery={false}
       >
         <div className="mt-16 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
           {programs.length === 0 ? (

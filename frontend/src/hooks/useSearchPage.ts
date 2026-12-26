@@ -197,7 +197,8 @@ export function useSearchPage<T>({
     setIsLoaded(false)
 
     const fetchData = async () => {
-      if (searchQuery && !isValidSearchQuery(searchQuery.trim())) {
+      const trimmed = searchQuery.trim()
+      if (trimmed && !isValidSearchQuery(searchQuery.normalize('NFC'))) {
         setItems([])
         setTotalPages(0)
         setIsLoaded(true)
@@ -217,7 +218,7 @@ export function useSearchPage<T>({
 
         const response = await fetchAlgoliaData<T>(
           computedIndexName,
-          searchQuery,
+          trimmed.normalize('NFC'),
           currentPage,
           hitsPerPage,
           [...stableFacetFilters],

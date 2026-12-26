@@ -884,4 +884,24 @@ describe('<SearchPageLayout />', () => {
 
     expect(screen.queryByText('Previous results')).not.toBeInTheDocument()
   })
+
+  it('skips URL validation when validateQuery is false', () => {
+    render(
+      <SearchPageLayout
+        isLoaded={true}
+        totalPages={1}
+        currentPage={1}
+        searchQuery="C++"
+        validateQuery={false}
+        onSearch={() => {}}
+        onPageChange={() => {}}
+        searchPlaceholder="Search..."
+        indexName="my-programs"
+      >
+        <div>GraphQL results</div>
+      </SearchPageLayout>
+    )
+
+    expect(screen.getByText('GraphQL results')).toBeInTheDocument()
+  })
 })

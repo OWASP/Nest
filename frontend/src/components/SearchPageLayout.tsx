@@ -22,6 +22,7 @@ interface SearchPageLayoutProps {
   filterChildren?: React.ReactNode
   sortChildren?: React.ReactNode
   inlineSort?: boolean
+  validateQuery?: boolean
 }
 
 const SearchPageLayout = ({
@@ -39,6 +40,7 @@ const SearchPageLayout = ({
   filterChildren,
   sortChildren,
   inlineSort = false,
+  validateQuery = true,
   children,
 }: SearchPageLayoutProps) => {
   const [isFirstLoad, setIsFirstLoad] = useState<boolean>(true)
@@ -57,7 +59,9 @@ const SearchPageLayout = ({
     searchBarClassName = 'md:rounded-r-none'
   }
 
-  const isUrlQueryInvalid = Boolean(searchQuery) && !isValidSearchQuery(searchQuery.trim())
+  const trimmed = searchQuery.trim()
+  const isUrlQueryInvalid =
+    validateQuery && Boolean(trimmed) && !isValidSearchQuery(searchQuery.normalize('NFC'))
   const showInvalidState = isSearchQueryInvalid || isUrlQueryInvalid
 
   return (
@@ -83,6 +87,7 @@ const SearchPageLayout = ({
         <div className="flex w-full justify-center md:w-[28rem] md:shrink-0">
           <SearchBar
             storageKey={storageKey}
+            validateQuery={validateQuery}
             isLoaded={!isFirstLoad}
             onSearch={(query) => {
               setIsSearchQueryInvalid(false)

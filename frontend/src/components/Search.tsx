@@ -16,6 +16,7 @@ interface SearchProps {
   className?: string
   storageKey?: string
   onInvalidQueryChange?: (isInvalid: boolean) => void
+  validateQuery?: boolean
 }
 
 /** True when search is visually joined to filter/sort (tighter outer padding). */
@@ -36,6 +37,7 @@ const SearchBar: React.FC<SearchProps> = ({
   className = '',
   storageKey,
   onInvalidQueryChange,
+  validateQuery = true,
 }) => {
   const [searchQuery, setSearchQuery] = useState(initialValue)
   const [isFocused, setIsFocused] = useState(false)
@@ -44,7 +46,7 @@ const SearchBar: React.FC<SearchProps> = ({
   const shouldAutoFocus = useShouldAutoFocusSearch()
   const { recentSearchResults, removeRecentSearch, addRecentSearch } = useRecentSearches(storageKey)
 
-  const cleanSearchQuery = searchQuery.trim()
+  const trimmed = searchQuery.trim()
   const invalidMessageId = useId()
 
   useEffect(() => {
@@ -61,30 +63,28 @@ const SearchBar: React.FC<SearchProps> = ({
     () =>
       debounce((rawQuery: string) => {
         const query = rawQuery.normalize('NFC')
-        const cleanQuery = query.trim()
+        const trimmed = query.trim()
 
-        if (!cleanQuery) {
+        if (!trimmed) {
           onInvalidQueryChange?.(false)
           onSearch('')
           return
         }
 
-        if (!isValidSearchQuery(cleanQuery)) {
+        if (validateQuery && !isValidSearchQuery(query)) {
           return
         }
 
-        if (cleanQuery !== '') {
-          onInvalidQueryChange?.(false)
-          onSearch(cleanQuery)
-          addRecentSearch(cleanQuery)
-          sendGTMEvent({
-            event: 'search',
-            path: globalThis.location.pathname,
-            value: query,
-          })
-        }
+        onInvalidQueryChange?.(false)
+        onSearch(trimmed)
+        addRecentSearch(trimmed)
+        sendGTMEvent({
+          event: 'search',
+          path: globalThis.location.pathname,
+          value: trimmed,
+        })
       }, 750),
-    [onSearch, onInvalidQueryChange, addRecentSearch]
+    [onSearch, onInvalidQueryChange, addRecentSearch, validateQuery]
   )
 
   useEffect(() => {
@@ -96,10 +96,11 @@ const SearchBar: React.FC<SearchProps> = ({
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newQuery = e.target.value
     setSearchQuery(newQuery)
-    const cleanQuery = newQuery.trim()
-    if (cleanQuery && !isValidSearchQuery(cleanQuery)) {
-      onInvalidQueryChange?.(true)
-    }
+    const normalizedQuery = newQuery.normalize('NFC')
+    const trimmed = normalizedQuery.trim()
+    onInvalidQueryChange?.(
+      validateQuery && Boolean(trimmed) && !isValidSearchQuery(normalizedQuery)
+    )
     debouncedSearch(newQuery)
   }
 
@@ -122,43 +123,46 @@ const SearchBar: React.FC<SearchProps> = ({
 
   const handleSelectRecentSearch = (query: string) => {
     debouncedSearch.cancel()
-    const cleanQuery = query.trim()
-    setSearchQuery(cleanQuery)
+    const normalizedQuery = query.normalize('NFC')
+    const trimmed = normalizedQuery.trim()
+    setSearchQuery(trimmed)
 
-    if (!cleanQuery) {
+    if (!trimmed) {
       onInvalidQueryChange?.(false)
       onSearch('')
       return
     }
 
-    if (!isValidSearchQuery(cleanQuery)) {
+    if (validateQuery && !isValidSearchQuery(normalizedQuery)) {
       onInvalidQueryChange?.(true)
       return
     }
 
     onInvalidQueryChange?.(false)
-    onSearch(cleanQuery)
-    addRecentSearch(cleanQuery)
+    onSearch(trimmed)
+    addRecentSearch(trimmed)
     sendGTMEvent({
       event: 'search',
       path: globalThis.location.pathname,
-      value: query,
+      value: trimmed,
     })
   }
 
   const showInvalidQueryMessage =
-    isLoaded && Boolean(cleanSearchQuery) && !isValidSearchQuery(cleanSearchQuery)
+    validateQuery &&
+    isLoaded &&
+    Boolean(trimmed) &&
+    !isValidSearchQuery(searchQuery.normalize('NFC'))
 
   const showRecentSearches =
     Boolean(storageKey) &&
     isLoaded &&
     isFocused &&
-    searchQuery.trim() === '' &&
+    trimmed === '' &&
     Array.isArray(recentSearchResults) &&
     recentSearchResults.length > 0
 
   const hasDropdown = showRecentSearches || showInvalidQueryMessage
-  const extraClass = joinedToolbarInputClass(className) ? className : ''
 
   return (
     <div
@@ -173,11 +177,6 @@ const SearchBar: React.FC<SearchProps> = ({
                 setIsFocused(false)
               }
             }}
-            className={
-              hasDropdown
-                ? `rounded-xl ${extraClass} border border-gray-300 bg-white shadow-xl focus-within:ring-1 focus-within:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:focus-within:ring-blue-300`
-                : ''
-            }
           >
             <div className="relative">
               <FaSearch
@@ -192,11 +191,7 @@ const SearchBar: React.FC<SearchProps> = ({
                 aria-invalid={showInvalidQueryMessage}
                 aria-describedby={showInvalidQueryMessage ? invalidMessageId : undefined}
                 placeholder={placeholder}
-                className={`box-border h-12 w-full py-0 pr-10 pl-10 text-sm leading-12 text-black placeholder:leading-12 placeholder:text-gray-500 focus:outline-hidden dark:text-white dark:placeholder:text-gray-400 ${
-                  hasDropdown
-                    ? 'rounded-t-xl rounded-b-none border-0 bg-transparent focus:border-0 focus:ring-0 dark:focus:ring-0'
-                    : `rounded-lg border-1 border-gray-200 bg-white focus:ring-1 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:focus:ring-blue-300 ${className}`
-                }`}
+                className={`box-border h-12 w-full rounded-lg border-1 border-gray-200 bg-white py-0 pr-10 pl-10 text-sm leading-12 text-black placeholder:leading-12 placeholder:text-gray-500 focus:ring-1 focus:ring-blue-500 focus:outline-hidden dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder:text-gray-400 dark:focus:ring-blue-300 ${className}`}
               />
               {searchQuery && (
                 <button
@@ -211,51 +206,48 @@ const SearchBar: React.FC<SearchProps> = ({
               )}
             </div>
 
-            {showInvalidQueryMessage && (
-              <div
-                id={invalidMessageId}
-                role="alert"
-                className="border-t border-gray-200 px-4 py-2.5 text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400"
-              >
-                Only letters, numbers, spaces, hyphens, underscores, and periods are allowed.
-              </div>
-            )}
+            {hasDropdown && (
+              <div className="mt-1 rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
+                {showInvalidQueryMessage && (
+                  <div
+                    id={invalidMessageId}
+                    role="alert"
+                    className="px-4 py-2.5 text-xs text-gray-500 dark:text-gray-400"
+                  >
+                    Only letters, numbers, spaces, hyphens, underscores, and periods are allowed.
+                  </div>
+                )}
 
-            {showRecentSearches && (
-              <div className="flex flex-col gap-2 border-t border-gray-200 px-4 py-3 dark:border-gray-700">
-                <span className="text-xs text-gray-500 dark:text-gray-400">Recent:</span>
-                <div className="flex flex-wrap items-center gap-2">
-                  {recentSearchResults.slice(0, 3).map((item: string) => (
-                    <div
-                      key={item}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-md bg-gray-100 px-2.5 py-1 text-xs text-gray-800 dark:bg-gray-700 dark:text-gray-100"
-                    >
-                      <button
-                        type="button"
-                        title={item}
-                        onMouseDown={(e) => {
-                          e.preventDefault()
-                        }}
-                        onClick={() => handleSelectRecentSearch(item)}
-                        className="block max-w-28 truncate hover:underline"
-                      >
-                        {item}
-                      </button>
-                      <button
-                        type="button"
-                        onMouseDown={(e) => {
-                          e.preventDefault()
-                          e.stopPropagation()
-                        }}
-                        onClick={() => removeRecentSearch(item)}
-                        aria-label={`Remove ${item}`}
-                        className="text-gray-400 hover:text-gray-700 dark:hover:text-white"
-                      >
-                        <FaTimes className="h-3 w-3" aria-hidden="true" />
-                      </button>
+                {showRecentSearches && (
+                  <div className="flex flex-col gap-2 px-4 py-3">
+                    <span className="text-xs text-gray-500 dark:text-gray-400">Recent:</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {recentSearchResults.slice(0, 3).map((item: string) => (
+                        <div
+                          key={item}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-md bg-gray-100 px-2.5 py-1 text-xs text-gray-800 dark:bg-gray-700 dark:text-gray-100"
+                        >
+                          <button
+                            type="button"
+                            title={item}
+                            onClick={() => handleSelectRecentSearch(item)}
+                            className="block max-w-28 truncate hover:underline"
+                          >
+                            {item}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeRecentSearch(item)}
+                            aria-label={`Remove ${item}`}
+                            className="text-gray-400 hover:text-gray-700 dark:hover:text-white"
+                          >
+                            <FaTimes className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
+                  </div>
+                )}
               </div>
             )}
           </div>

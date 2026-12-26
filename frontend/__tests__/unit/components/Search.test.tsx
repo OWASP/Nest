@@ -577,7 +577,7 @@ describe('SearchBar Component', () => {
       expect(screen.queryByText('Recent:')).not.toBeInTheDocument()
     })
 
-    it('keeps joined toolbar corners flush while recent searches are open', () => {
+    it('keeps the input shape while recent searches render in normal flow', () => {
       localStorage.setItem('recentSearchResults:chapters', JSON.stringify(['OWASP']))
 
       render(
@@ -587,10 +587,15 @@ describe('SearchBar Component', () => {
           storageKey="recentSearchResults:chapters"
         />
       )
+      const input = screen.getByPlaceholderText('Search projects...')
+      const inputClassName = input.className
       fireEvent.focus(screen.getByPlaceholderText('Search projects...'))
 
-      const dropdownContainer = screen.getByText('Recent:').parentElement?.parentElement
-      expect(dropdownContainer).toHaveClass('rounded-xl', 'md:rounded-none')
+      const panel = screen.getByText('Recent:').parentElement?.parentElement
+      expect(panel).toHaveClass('mt-1', 'rounded-lg', 'border')
+      expect(panel).not.toHaveClass('absolute')
+      expect(input).toHaveClass('md:rounded-none')
+      expect(input.className).toBe(inputClassName)
     })
 
     it('selects a recent search on click and triggers onSearch immediately', () => {
@@ -604,6 +609,11 @@ describe('SearchBar Component', () => {
 
       expect(input).toHaveValue('juice-shop')
       expect(mockOnSearch).toHaveBeenCalledWith('juice-shop')
+      expect(sendGTMEvent).toHaveBeenCalledWith({
+        event: 'search',
+        path: globalThis.location.pathname,
+        value: 'juice-shop',
+      })
       expect(JSON.parse(localStorage.getItem('recentSearchResults:projects') || '[]')).toEqual([
         'juice-shop',
         'zap',
@@ -733,6 +743,34 @@ describe('SearchBar Component', () => {
       expect(JSON.parse(localStorage.getItem('recentSearchResults:projects') || '[]')).toEqual([
         'OWASP.JAPAN',
       ])
+    })
+
+    it('normalizes decomposed Unicode to NFC before searching and saving', () => {
+      render(<SearchBar {...defaultProps} storageKey="recentSearchResults:projects" />)
+      const input = screen.getByPlaceholderText('Search projects...')
+
+      fireEvent.change(input, { target: { value: 'cafe\u0301' } })
+      act(() => {
+        jest.advanceTimersByTime(750)
+      })
+
+      expect(mockOnSearch).toHaveBeenCalledWith('café')
+      expect(JSON.parse(localStorage.getItem('recentSearchResults:projects') || '[]')).toEqual([
+        'café',
+      ])
+    })
+
+    it('allows GraphQL-specific query characters when validation is disabled', () => {
+      render(<SearchBar {...defaultProps} validateQuery={false} />)
+      const input = screen.getByPlaceholderText('Search projects...')
+
+      fireEvent.change(input, { target: { value: 'C++' } })
+      act(() => {
+        jest.advanceTimersByTime(750)
+      })
+
+      expect(mockOnSearch).toHaveBeenCalledWith('C++')
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
 
     it('does not show validation message for whitespace-only input', () => {

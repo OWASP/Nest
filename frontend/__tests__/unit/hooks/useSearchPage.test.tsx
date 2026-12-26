@@ -532,4 +532,17 @@ describe('useSearchPage', () => {
       expect.any(AbortSignal)
     )
   })
+
+  it('fetches with an empty query when the URL query contains only whitespace', async () => {
+    await renderSearchPage('q=%20')
+
+    expect(mockFetchAlgoliaData).toHaveBeenCalledWith(
+      'projects',
+      '',
+      1,
+      undefined,
+      [],
+      expect.any(AbortSignal)
+    )
+  })
 })
