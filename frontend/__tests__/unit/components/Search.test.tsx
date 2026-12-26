@@ -466,7 +466,7 @@ describe('SearchBar Component', () => {
         'w-full',
         'rounded-lg',
         'border-1',
-        'border-gray-200',
+        'border-gray-300',
         'bg-white',
         'py-0',
         'pr-10',
