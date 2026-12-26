@@ -401,6 +401,30 @@ describe('ModuleCard', () => {
   })
 
   describe('ModuleItem Component', () => {
+    it('lets long module names shrink so they are truncated inside the card', () => {
+      const longName = 'OWASP Nest GraphQL API Optimization'
+      const modules = [
+        createMockModule({ key: 'mod1', name: longName }),
+        createMockModule({ key: 'mod2', name: 'Module 2' }),
+      ]
+
+      render(<ModuleCard modules={modules} />)
+
+      expect(screen.getByRole('link', { name: longName })).toHaveClass('min-w-0')
+    })
+
+    it('keeps a gap between the module name and the drag handle', () => {
+      const modules = [
+        createMockModule({ key: 'mod1', name: 'Module 1' }),
+        createMockModule({ key: 'mod2', name: 'Module 2' }),
+      ]
+
+      render(<ModuleCard modules={modules} accessLevel="admin" />)
+
+      const [dragHandle] = screen.getAllByLabelText('Drag to reorder')
+      expect(dragHandle.parentElement).toHaveClass('gap-2')
+    })
+
     it('renders module name with link to module details page', () => {
       const modules = [
         createMockModule({ key: 'test-mod', name: 'Test Module' }),

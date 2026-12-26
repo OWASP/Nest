@@ -244,10 +244,10 @@ const ModuleItem = ({
 
   return (
     <div className="flex h-auto min-h-[12rem] w-full flex-col gap-3 rounded-lg border-1 border-gray-200 p-4 text-gray-600 shadow-xs ease-in-out hover:shadow-md dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <Link
           href={`${pathname}/modules/${module.key}`}
-          className="text-start font-semibold text-gray-600 hover:underline dark:text-gray-300"
+          className="min-w-0 text-start font-semibold text-gray-600 hover:underline dark:text-gray-300"
         >
           <TruncatedText text={module?.name} />
         </Link>
