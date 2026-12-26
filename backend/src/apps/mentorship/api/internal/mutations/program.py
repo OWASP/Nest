@@ -17,9 +17,17 @@ from apps.mentorship.api.internal.nodes.program import (
     UpdateProgramInput,
     UpdateProgramStatusInput,
 )
+from apps.mentorship.api.internal.utils import validate_unique_mentorship_name
 from apps.mentorship.models import Admin, Program
 from apps.mentorship.models.program_admin import ProgramAdmin
 from apps.nest.api.internal.permissions import IsAuthenticated
+
+KEY_MAX_LENGTH = Program.key.field.max_length
+NAME_MAX_LENGTH = Program.name.field.max_length
+PROGRAM_DUPLICATE_NAME_MSG = "A program with this name already exists."
+PROGRAM_SIMILAR_NAME_MSG = (
+    "This name is too similar to an existing program's name. Please choose a different one."
+)
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +62,20 @@ def resolve_admins_from_logins(logins: list[str]) -> set:
     return admins
 
 
+def validate_program_name(name: str, *, exclude_pk: int | None = None) -> None:
+    """Validate that a mentorship program name is usable and unique."""
+    validate_unique_mentorship_name(
+        Program,
+        name,
+        entity_label="Program",
+        duplicate_message=PROGRAM_DUPLICATE_NAME_MSG,
+        similar_message=PROGRAM_SIMILAR_NAME_MSG,
+        max_name_length=NAME_MAX_LENGTH,
+        max_key_length=KEY_MAX_LENGTH,
+        exclude_pk=exclude_pk,
+    )
+
+
 def _handle_program_save_integrity_error(exc: IntegrityError) -> None:
     """Translate program save IntegrityError to GraphQLError for known constraints.
 
@@ -65,12 +87,10 @@ def _handle_program_save_integrity_error(exc: IntegrityError) -> None:
     db_exc = exc.__cause__ or exc
     error_message = str(db_exc)
 
-    if (
-        "mentorship_programs_name_key" in error_message
-        or "mentorship_programs_key_key" in error_message
-    ):
-        msg = "A program with this name already exists."
-        field = "name"
+    if "mentorship_programs_name_key" in error_message:
+        msg = PROGRAM_DUPLICATE_NAME_MSG
+    elif "mentorship_programs_key_key" in error_message:
+        msg = PROGRAM_SIMILAR_NAME_MSG
     else:
         logger.error("Unhandled integrity error while saving program.", exc_info=exc)
         msg = "Invalid input."
@@ -81,7 +101,7 @@ def _handle_program_save_integrity_error(exc: IntegrityError) -> None:
 
     raise GraphQLError(
         msg,
-        extensions={"code": "VALIDATION_ERROR", "field": field},
+        extensions={"code": "VALIDATION_ERROR", "field": "name"},
     ) from exc
 
 
@@ -114,6 +134,7 @@ class ProgramMutation:
             )
             raise ValidationError(msg)
 
+        validate_program_name(input_data.name)
         if input_data.mentees_limit < 0:
             msg = "Mentees limit cannot be negative."
             logger.warning(
@@ -125,16 +146,17 @@ class ProgramMutation:
             raise ValidationError(msg)
 
         try:
-            program = Program.objects.create(
-                name=input_data.name,
-                description=input_data.description,
-                mentees_limit=input_data.mentees_limit,
-                started_at=input_data.started_at,
-                ended_at=input_data.ended_at,
-                domains=input_data.domains,
-                tags=input_data.tags,
-                status=ProgramStatusEnum.DRAFT.value,
-            )
+            with transaction.atomic():
+                program = Program.objects.create(
+                    name=input_data.name,
+                    description=input_data.description,
+                    mentees_limit=input_data.mentees_limit,
+                    started_at=input_data.started_at,
+                    ended_at=input_data.ended_at,
+                    domains=input_data.domains,
+                    tags=input_data.tags,
+                    status=ProgramStatusEnum.DRAFT.value,
+                )
         except IntegrityError as e:
             _handle_program_save_integrity_error(e)
 
@@ -201,6 +223,8 @@ class ProgramMutation:
             logger.warning("Validation error updating program '%s': %s", program.key, msg)
             raise ValidationError(msg)
 
+        original_name = program.name
+
         field_mapping = {
             "name": input_data.name,
             "description": input_data.description,
@@ -218,6 +242,9 @@ class ProgramMutation:
         if input_data.status is not None:
             program.status = input_data.status.value
 
+        if program.name != original_name:
+            validate_program_name(program.name, exclude_pk=program.pk)
+
         resolved_admins = None
         if input_data.admin_logins is not None:
             resolved_admins = resolve_admins_from_logins(input_data.admin_logins)
@@ -230,7 +257,8 @@ class ProgramMutation:
                 )
 
         try:
-            program.save()
+            with transaction.atomic():
+                program.save()
         except IntegrityError as e:
             _handle_program_save_integrity_error(e)
 

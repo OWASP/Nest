@@ -18,7 +18,7 @@ from apps.mentorship.api.internal.nodes.module import (
     ReorderModulesInput,
     UpdateModuleInput,
 )
-from apps.mentorship.api.internal.utils import get_issue_pk
+from apps.mentorship.api.internal.utils import get_issue_pk, validate_unique_mentorship_name
 from apps.mentorship.models import Mentor, Module, Program
 from apps.mentorship.models.issue_user_interest import IssueUserInterest
 from apps.mentorship.models.task import Task
@@ -36,6 +36,14 @@ NOT_MENTOR_UNASSIGN_MSG = "Only mentors of this module can unassign issues."
 NOT_MENTEE_ASSIGNEE_SET_DEADLINE_MSG = "You can only set deadlines for issues assigned to you."
 SHARED_ISSUE_MENTEE_SET_DEADLINE_MSG = (
     "Deadlines on issues with multiple assignees can only be set by a mentor or program admin."
+)
+
+KEY_MAX_LENGTH = Module.key.field.max_length
+NAME_MAX_LENGTH = Module.name.field.max_length
+MODULE_DUPLICATE_NAME_MSG = "This module name already exists in this program."
+MODULE_SIMILAR_NAME_MSG = (
+    "This name is too similar to an existing module's name in this program. "
+    "Please choose a different one."
 )
 
 logger = logging.getLogger(__name__)
@@ -83,13 +91,28 @@ def _validate_module_dates(started_at, ended_at, program_started_at, program_end
     return started_at, ended_at
 
 
+def validate_module_name(program: Program, name: str, *, exclude_pk: int | None = None) -> None:
+    """Validate that a mentorship module name is usable and unique within its program."""
+    validate_unique_mentorship_name(
+        Module,
+        name,
+        entity_label="Module",
+        duplicate_message=MODULE_DUPLICATE_NAME_MSG,
+        similar_message=MODULE_SIMILAR_NAME_MSG,
+        max_name_length=NAME_MAX_LENGTH,
+        max_key_length=KEY_MAX_LENGTH,
+        filters={"program": program},
+        exclude_pk=exclude_pk,
+    )
+
+
 def _handle_module_save_integrity_error(exc: IntegrityError) -> None:
     """Translate module save IntegrityError to GraphQLError for known constraints."""
-    error_message = str(exc)
+    db_exc = exc.__cause__ or exc
+    error_message = str(db_exc)
     if "unique_module_key_in_program" in error_message:
-        msg = "This module name already exists in this program."
         raise GraphQLError(
-            msg,
+            MODULE_SIMILAR_NAME_MSG,
             extensions={"code": "VALIDATION_ERROR", "field": "name"},
         ) from exc
     raise exc
@@ -121,6 +144,8 @@ class ModuleMutation:
             program.started_at,
             program.ended_at,
         )
+
+        validate_module_name(program, input_data.name)
 
         try:
             with transaction.atomic():
@@ -396,6 +421,7 @@ class ModuleMutation:
         )
 
         old_experience_level = module.experience_level
+        original_name = module.name
 
         field_mapping = {
             "name": input_data.name,
@@ -422,6 +448,9 @@ class ModuleMutation:
             msg = f"Project with id '{input_data.project_id}' not found."
             logger.warning(msg, exc_info=True)
             raise ObjectDoesNotExist(msg) from err
+
+        if module.name != original_name:
+            validate_module_name(module.program, input_data.name, exclude_pk=module.pk)
 
         if input_data.mentor_logins is not None:
             mentors_to_set = resolve_mentors_from_logins(input_data.mentor_logins)

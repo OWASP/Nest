@@ -3,6 +3,7 @@
  * Targeting 90-95% code coverage.
  */
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import '@testing-library/jest-dom'
 import React from 'react'
 import ModuleForm, { ProjectSelector } from 'components/ModuleForm'
@@ -258,6 +259,7 @@ jest.mock('components/forms/shared/FormTextInput', () => ({
     onValueChange,
     error,
     touched,
+    readOnly,
   }: {
     id: string
     label: string
@@ -265,6 +267,7 @@ jest.mock('components/forms/shared/FormTextInput', () => ({
     onValueChange: (value: string) => void
     error?: string
     touched?: boolean
+    readOnly?: boolean
   }) => (
     <div data-testid={`text-input-${id}`}>
       <label htmlFor={id}>{label}</label>
@@ -272,6 +275,7 @@ jest.mock('components/forms/shared/FormTextInput', () => ({
         id={id}
         type="text"
         value={value}
+        readOnly={readOnly}
         onChange={(e) => onValueChange(e.target.value)}
         data-testid={`input-${id}`}
       />
@@ -618,6 +622,11 @@ describe('ModuleForm', () => {
       renderModuleForm({ loading: false })
       expect(screen.getByTestId('submit-button')).not.toBeDisabled()
     })
+
+    it('marks the name field read-only while loading', () => {
+      renderModuleForm({ loading: true })
+      expect(screen.getByLabelText('Name')).toHaveAttribute('readonly')
+    })
   })
 
   describe('Mutation Error Display (validationErrors prop)', () => {
@@ -664,6 +673,84 @@ describe('ModuleForm', () => {
       expect(screen.getByTestId('module-name-error')).toHaveTextContent(
         'This module name already exists in this program.'
       )
+    })
+
+    it('clears mutation error for name field when name input changes', async () => {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+      const { rerender } = render(
+        <ModuleForm
+          formData={validFormData}
+          setFormData={mockSetFormData}
+          onSubmit={mockOnSubmit}
+          loading={false}
+          title="Create Module"
+        />
+      )
+
+      const form = document.querySelector('form')
+      fireEvent.submit(form!)
+
+      rerender(
+        <ModuleForm
+          formData={validFormData}
+          setFormData={mockSetFormData}
+          onSubmit={mockOnSubmit}
+          loading={false}
+          title="Create Module"
+          validationErrors={{
+            name: "This name is too similar to an existing module's name in this program. Please choose a different one.",
+          }}
+        />
+      )
+
+      expect(screen.getByTestId('module-name-error')).toBeInTheDocument()
+
+      const nameInput = screen.getByLabelText('Name')
+      await user.type(nameInput, ' 2')
+
+      await waitFor(() => {
+        expect(screen.queryByTestId('module-name-error')).not.toBeInTheDocument()
+      })
+    })
+
+    it('keeps the name input read-only and preserves focus while the form is submitting', async () => {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+      const handleSubmit = jest.fn((e: React.FormEvent) => e.preventDefault())
+      const { rerender } = render(
+        <ModuleForm
+          title="Create Module"
+          formData={validFormData}
+          setFormData={jest.fn()}
+          onSubmit={handleSubmit}
+          loading={false}
+        />
+      )
+
+      const nameInput = screen.getByLabelText('Name')
+      await user.click(nameInput)
+      expect(nameInput).toHaveFocus()
+
+      await user.keyboard('{Enter}')
+      expect(handleSubmit).toHaveBeenCalledTimes(1)
+
+      rerender(
+        <ModuleForm
+          title="Create Module"
+          formData={validFormData}
+          setFormData={jest.fn()}
+          onSubmit={handleSubmit}
+          loading
+        />
+      )
+
+      expect(screen.getByLabelText('Name')).toHaveAttribute('readonly')
+      expect(screen.getByLabelText('Name')).toHaveFocus()
+    })
+
+    it('keeps the name input editable when the form is not submitting', () => {
+      renderModuleForm({ formData: validFormData, loading: false })
+
+      expect(screen.getByLabelText('Name')).not.toHaveAttribute('readonly')
     })
 
     it('does not display mutation error when validationErrors is empty', () => {
