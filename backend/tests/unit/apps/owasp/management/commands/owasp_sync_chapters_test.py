@@ -252,6 +252,7 @@ class TestOwaspSyncChapters:
             command.stdout = mock.MagicMock()
             command.handle(offset=0)
 
+        mock_get.assert_called_once()  # Only the list, no detail records.
         mock_bulk_save.assert_not_called()
         mock_chapter.deactivate.assert_not_called()
         stale.deactivate.assert_not_called()

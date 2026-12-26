@@ -43,6 +43,10 @@ class Command(BaseCommand):
         if records is None:
             return
 
+        if any(not str(record.get("slug") or "").strip() for record in records):
+            logger.warning("OWASP chapters catalog row has no slug")
+            return
+
         client.add_chapter_details(records[offset:])
 
         self.sync_records(records, offset)
@@ -128,10 +132,6 @@ class Command(BaseCommand):
             offset (int): Number of catalog records to skip.
 
         """
-        if any(not str(record.get("slug") or "").strip() for record in records):
-            logger.warning("OWASP chapters catalog row has no slug")
-            return
-
         local_chapters = {
             chapter.key.lower(): chapter
             for chapter in Chapter.objects.select_related("owasp_repository")
