@@ -89,12 +89,16 @@ define FETCH_NEST_DUMP
 	NEST_DUMP_SIGNING_IDENTITY="$${NEST_DUMP_SIGNING_IDENTITY:-}" docker compose "$${args[@]}" $(1)
 endef
 
+define PREPARE_PRIVATE_RESTORE_FIXTURE
+	scratch=$$(mktemp -d)
+	trap 'rm -rf "$$scratch"' EXIT
+	export NEST_RESTORE_FIXTURE="$$scratch/nest.dump"
+	$(call FETCH_NEST_DUMP,--stdout $(1)) > "$$NEST_RESTORE_FIXTURE"
+endef
+
 define PREPARE_RESTORE_FIXTURE
 	if [[ -n "$${NEST_DUMP_SIGNING_IDENTITY:-}" ]]; then
-		scratch=$$(mktemp -d)
-		trap 'rm -rf "$$scratch"' EXIT
-		export NEST_RESTORE_FIXTURE="$$scratch/nest.dump"
-		$(call FETCH_NEST_DUMP,--stdout $(1)) > "$$NEST_RESTORE_FIXTURE"
+		$(call PREPARE_PRIVATE_RESTORE_FIXTURE)
 	else
 		$(call FETCH_NEST_DUMP)
 		export NEST_RESTORE_FIXTURE="$(CURDIR)/backend/data/nest.dump"
