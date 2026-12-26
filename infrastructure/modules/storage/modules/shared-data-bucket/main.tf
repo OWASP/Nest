@@ -42,7 +42,7 @@ resource "aws_s3_bucket_policy" "nest_shared_data" {
     Version = "2012-10-17"
     Statement = [
       {
-        Action    = ["s3:GetObject"]
+        Action    = ["s3:GetObject", "s3:GetObjectVersion"]
         Effect    = "Allow"
         Principal = "*"
         Resource  = ["${aws_s3_bucket.nest_shared_data.arn}/${var.public_read_object_key}"]

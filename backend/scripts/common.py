@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 from pathlib import Path
 from shutil import which
 from subprocess import CalledProcessError, TimeoutExpired, run
@@ -44,6 +45,7 @@ def verify_nest_dump(path: Path, bundle: Path, identity: str) -> bool:
                 str(path),
             ],
             check=True,
+            stdout=sys.stderr,
             timeout=120,
         )
     except (CalledProcessError, OSError, TimeoutExpired) as exc:

@@ -105,6 +105,7 @@ USER owasp
 FROM ghcr.io/sigstore/cosign/cosign:v3.1.4@sha256:0f06154836d2de34f887a5c273506d52ca43edaa1d9e53e6510fa78a48f69c2d AS cosign
 
 FROM backend AS fixture-tools
+ENV TUF_ROOT=/tmp/sigstore-tuf
 COPY --from=cosign --chmod=555 /ko-app/cosign /usr/local/bin/cosign
 
 # Optional video image for community snapshot video generation.

@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 from subprocess import CalledProcessError, TimeoutExpired
 from unittest.mock import patch
@@ -57,6 +58,7 @@ class TestVerifyNestDump:
                 "archive",
             ],
             check=True,
+            stdout=sys.stderr,
             timeout=120,
         )
 

@@ -36,8 +36,11 @@ backend-test-unit:
 	)
 	docker run "$${args[@]}"
 
-backend-test-fuzz: fetch-nest-dump
-	@docker container rm -f fuzz-nest-db >/dev/null 2>&1 || true
+backend-test-fuzz:
+	@if [[ -n "$${NEST_DUMP_SIGNING_IDENTITY:-}" ]]; then
+		$(call PREPARE_RESTORE_FIXTURE,--fresh)
+	fi
+	docker container rm -f fuzz-nest-db >/dev/null 2>&1 || true
 	docker volume rm -f nest-fuzz_fuzz-db-data >/dev/null 2>&1 || true
 	up_args=(
 		up

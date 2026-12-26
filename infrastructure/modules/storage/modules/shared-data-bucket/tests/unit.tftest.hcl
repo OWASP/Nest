@@ -104,7 +104,7 @@ run "test_bucket_policy_includes_public_read_and_https_deny" {
       statement if statement.Effect == "Allow"
       ] == [
       {
-        Action    = ["s3:GetObject"]
+        Action    = ["s3:GetObject", "s3:GetObjectVersion"]
         Effect    = "Allow"
         Principal = "*"
         Resource  = ["arn:aws:s3:::test-owasp-nest-shared-data/${var.public_read_object_key}"]
@@ -118,7 +118,7 @@ run "test_bucket_policy_includes_public_read_and_https_deny" {
         Sid       = "AllowPublicReadNestDumpSignatureVersion"
       },
     ]
-    error_message = "Only the current fixture and current or versioned signature bundles may be read."
+    error_message = "Only the fixture and its signature bundle may be read, including specific versions."
   }
 
   assert {
