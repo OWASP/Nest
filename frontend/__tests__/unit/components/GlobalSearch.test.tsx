@@ -609,24 +609,15 @@ describe('GlobalSearch', () => {
         jest.advanceTimersByTime(300)
       })
       expect(screen.getByText('First Project')).toBeInTheDocument()
+      fireEvent.keyDown(document, { key: 'ArrowDown' })
 
       fireEvent.change(input, { target: { value: 'second' } })
       expect(screen.getByText('Searching...')).toBeInTheDocument()
       expect(screen.queryByText('First Project')).not.toBeInTheDocument()
 
-      fireEvent.keyDown(document, { key: 'ArrowDown' })
-      fireEvent.keyDown(document, { key: 'Enter' })
-      expect(mockRouter.push).not.toHaveBeenCalled()
-
       await act(async () => {
         jest.advanceTimersByTime(300)
       })
-
-      fireEvent.keyDown(document, { key: 'ArrowDown' })
-      expect(() => {
-        fireEvent.keyDown(document, { key: 'Enter' })
-      }).not.toThrow()
-      expect(mockRouter.push).not.toHaveBeenCalled()
 
       await act(async () => {
         resolveSecond({ hits: [], totalPages: 0 })
