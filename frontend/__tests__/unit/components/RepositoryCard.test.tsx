@@ -1,6 +1,5 @@
 import { fireEvent, screen } from '@testing-library/react'
 import { useRouter } from 'next/navigation'
-import React from 'react'
 import { render } from 'wrappers/testUtil'
 import type { RepositoryCardProps } from 'types/project'
 import RepositoryCard from 'components/RepositoryCard'
