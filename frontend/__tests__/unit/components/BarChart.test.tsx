@@ -75,11 +75,25 @@ jest.mock('recharts', () => {
         value?: string
         index?: number
       }) => React.ReactNode
-    }) => (
-      <svg data-testid="recharts-label-list" data-key={dataKey}>
-        {content?.({ x: 0, y: 10, width: 100, height: 24, value: '200 / 180', index: 0 })}
-      </svg>
-    ),
+    }) => {
+      const keys = getUniqueMockKeys(latestBarChartData)
+      return (
+        <svg data-testid="recharts-label-list" data-key={dataKey}>
+          {latestBarChartData.map((item, index) => (
+            <g key={keys.shift()}>
+              {content?.({
+                x: 0,
+                y: 10 + index * 32,
+                width: 100,
+                height: 24,
+                value: item.labelText,
+                index,
+              })}
+            </g>
+          ))}
+        </svg>
+      )
+    },
     Scatter: ({
       dataKey,
       shape,
@@ -115,8 +129,20 @@ jest.mock('recharts', () => {
     XAxis: ({ tickCount }: { tickCount?: number }) => (
       <div data-testid="recharts-xaxis" data-tick-count={tickCount ?? ''} />
     ),
-    YAxis: ({ width }: { width?: number }) => (
-      <div data-testid="recharts-yaxis" data-width={width ?? ''} />
+    YAxis: ({
+      width,
+      tickFormatter,
+    }: {
+      width?: number
+      tickFormatter?: (value: string) => string
+    }) => (
+      <div
+        data-testid="recharts-yaxis"
+        data-width={width ?? ''}
+        data-formatted-labels={JSON.stringify(
+          latestBarChartData.map((item) => (tickFormatter ? tickFormatter(item.name) : item.name))
+        )}
+      />
     ),
   }
 })
@@ -190,8 +216,8 @@ describe('BarChart Component', () => {
     expect(screen.getByText('Actual')).toBeInTheDocument()
     expect(screen.getByText('Requirement')).toBeInTheDocument()
     expect(screen.getByTestId('bar-row-Mon')).toHaveTextContent('200 / 180')
-    expect(screen.getByText('150 / 170')).toBeInTheDocument()
-    expect(screen.getByText('100 / 90')).toBeInTheDocument()
+    expect(screen.getByTestId('bar-row-Tue')).toHaveTextContent('150 / 170')
+    expect(screen.getByTestId('bar-row-Wed')).toHaveTextContent('100 / 90')
 
     const chart = screen.getByTestId('recharts-bar-chart')
     expect(JSON.parse(chart.dataset.chartData || '[]')).toEqual([
@@ -208,11 +234,27 @@ describe('BarChart Component', () => {
     ])
     expect(screen.getByTestId('recharts-label-list')).toHaveAttribute('data-key', 'labelText')
 
+    const labelTexts = Array.from(
+      screen.getByTestId('recharts-label-list').querySelectorAll('text')
+    )
+    expect(labelTexts.map((el) => el.textContent)).toEqual(['200 / 180', '150 / 170', '100 / 90'])
+    expect(Number(labelTexts[0].getAttribute('x'))).toBeCloseTo(108)
+    // Requirement 170 > value 150, so label clears marker at 100 * (170 / 150) + 8
+    expect(Number(labelTexts[1].getAttribute('x'))).toBeCloseTo(100 * (170 / 150) + 8)
+    expect(Number(labelTexts[2].getAttribute('x'))).toBeCloseTo(108)
+
     const scatter = screen.getByTestId('recharts-scatter')
     expect(scatter).toHaveAttribute('data-key', 'requirement')
-    const markers = scatter.querySelectorAll('line')
+    const markers = scatter.querySelectorAll('[data-testid="requirement-marker"]')
     expect(markers).toHaveLength(3)
-    expect(markers[0]).toHaveAttribute('stroke', '#FF7875')
+    const markerLines = markers[0].querySelectorAll('line')
+    expect(markerLines).toHaveLength(2)
+    expect(markerLines[0]).toHaveAttribute('stroke', '#FFFFFF')
+    expect(markerLines[0]).toHaveAttribute('y1', '25')
+    expect(markerLines[0]).toHaveAttribute('y2', '55')
+    expect(markerLines[1]).toHaveAttribute('stroke', '#FF7875')
+    expect(markerLines[1]).toHaveAttribute('y1', '25')
+    expect(markerLines[1]).toHaveAttribute('y2', '55')
 
     const tooltip = screen.getByTestId('recharts-tooltip')
     expect(tooltip).toHaveTextContent('Actual: 200')
@@ -267,16 +309,14 @@ describe('BarChart Component', () => {
     expect(screen.getByTestId('bar-row-Under')).toHaveAttribute('data-fill', '#52C41A')
     expect(screen.getByTestId('bar-row-Over')).toHaveAttribute('data-fill', '#FF4D4F')
     const cells = screen.getAllByTestId('recharts-cell')
-    expect(cells.map((cell) => cell.getAttribute('data-fill'))).toEqual([
-      '#52C41A',
-      '#FF4D4F',
-    ])
+    expect(cells.map((cell) => cell.getAttribute('data-fill'))).toEqual(['#52C41A', '#FF4D4F'])
     expect(screen.getByTestId('recharts-label-list')).toHaveAttribute('data-key', 'labelText')
 
     const scatter = screen.getByTestId('recharts-scatter')
     expect(scatter).toHaveAttribute('data-key', 'requirement')
-    const markers = scatter.querySelectorAll('line')
-    expect(markers[0]).toHaveAttribute('stroke', '#FF4D4F')
+    const markerLines = scatter.querySelectorAll('[data-testid="requirement-marker"] line')
+    expect(markerLines[0]).toHaveAttribute('stroke', '#1F2937')
+    expect(markerLines[1]).toHaveAttribute('stroke', '#FF4D4F')
   })
 
   it('omits requirement markers and treats missing requirements as green', () => {
@@ -298,7 +338,7 @@ describe('BarChart Component', () => {
     expect(screen.getByTestId('recharts-tooltip')).not.toHaveTextContent('Requirement:')
   })
 
-  it('uses 4 X-axis ticks on mobile viewports', () => {
+  it('uses 4 X-axis ticks and compact Y-axis labels on mobile viewports', () => {
     ;(globalThis.matchMedia as jest.Mock).mockImplementation((query: string) => ({
       matches: query.includes('max-width'),
       media: query,
@@ -310,9 +350,30 @@ describe('BarChart Component', () => {
       removeListener: jest.fn(),
     }))
 
-    renderWithTheme(<BarChart {...mockProps} />)
+    renderWithTheme(
+      <BarChart
+        title="Mobile Metrics"
+        labels={[
+          'Project Age',
+          'Days Since Last Commit',
+          'Days Since Last Release',
+          'Days Since Last Pull Request',
+          'Days Since OWASP Page Last Update',
+        ]}
+        days={[100, 10, 20, 30, 40]}
+        requirements={[365, 30, 60, 45, 90]}
+      />
+    )
     expect(screen.getByTestId('recharts-xaxis')).toHaveAttribute('data-tick-count', '4')
-    expect(screen.getByTestId('recharts-yaxis')).toHaveAttribute('data-width', '96')
+    const yAxis = screen.getByTestId('recharts-yaxis')
+    expect(yAxis).toHaveAttribute('data-width', '96')
+    expect(JSON.parse(yAxis.dataset.formattedLabels || '[]')).toEqual([
+      'Project Age',
+      'Last Commit',
+      'Last Release',
+      'Last Pull…',
+      'OWASP Page…',
+    ])
   })
 
   it('handles empty data arrays without crashing', () => {

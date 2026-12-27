@@ -222,12 +222,14 @@ const ContributionHeatmap: React.FC<ContributionHeatmapProps> = ({
                     }
 
                     const formattedDate = formatCellDate(cell.date)
+                    const countLabel = `${cell.y} ${pluralize(cell.y, unit)}`
                     const isHovered = hoveredDate === cell.date
 
                     return (
                       <div
                         key={cell.date}
-                        aria-hidden="true"
+                        role="img"
+                        aria-label={`${formattedDate}: ${countLabel}`}
                         data-date={cell.date}
                         data-count={cell.y}
                         className={`aspect-square w-full rounded-xs transition-transform ${getCellColorClass(

@@ -49,8 +49,37 @@ describe('ContributionHeatmap', () => {
 
     const jan1Cell = container.querySelector('[data-date="2024-01-01"]') as HTMLElement
     expect(jan1Cell).toHaveAttribute('data-count', '5')
+    expect(jan1Cell).toHaveAttribute('role', 'img')
+    expect(jan1Cell).toHaveAttribute('aria-label', 'Jan 1, 2024: 5 contributions')
     expect(jan1Cell).toHaveClass('bg-[#6C8EAB]', 'dark:bg-[#5A6F8A]')
   })
+
+  it.each([
+    { count: 0, lightClass: 'bg-[#E7E7E6]', darkClass: 'dark:bg-[#2C3A4D]' },
+    { count: 1, lightClass: 'bg-[#7BA3C0]', darkClass: 'dark:bg-[#4A5F7A]' },
+    { count: 4, lightClass: 'bg-[#7BA3C0]', darkClass: 'dark:bg-[#4A5F7A]' },
+    { count: 5, lightClass: 'bg-[#6C8EAB]', darkClass: 'dark:bg-[#5A6F8A]' },
+    { count: 8, lightClass: 'bg-[#6C8EAB]', darkClass: 'dark:bg-[#5A6F8A]' },
+    { count: 9, lightClass: 'bg-[#5C7BA2]', darkClass: 'dark:bg-[#6A7F9A]' },
+    { count: 12, lightClass: 'bg-[#5C7BA2]', darkClass: 'dark:bg-[#6A7F9A]' },
+    { count: 13, lightClass: 'bg-[#567498]', darkClass: 'dark:bg-[#7A8FAA]' },
+    { count: 999, lightClass: 'bg-[#567498]', darkClass: 'dark:bg-[#7A8FAA]' },
+  ])(
+    'maps count $count to color classes $lightClass / $darkClass',
+    ({ count, lightClass, darkClass }) => {
+      const { container } = render(
+        <ContributionHeatmap
+          contributionData={{ '2024-01-10': count }}
+          startDate="2024-01-01"
+          endDate="2024-01-31"
+        />
+      )
+
+      const cell = container.querySelector('[data-date="2024-01-10"]') as HTMLElement
+      expect(cell).toHaveAttribute('data-count', String(count))
+      expect(cell).toHaveClass(lightClass, darkClass)
+    }
+  )
 
   it('displays and clears portal tooltip on hover, mouse leave, and scroll', () => {
     const { container } = render(<ContributionHeatmap {...defaultProps} unit="message" />)

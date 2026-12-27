@@ -30,24 +30,54 @@ interface RequirementMarkerProps {
   cx?: number
   cy?: number
   strokeColor: string
+  outlineColor: string
 }
 
-const RequirementMarker: React.FC<RequirementMarkerProps> = ({ cx, cy, strokeColor }) => {
+const RequirementMarker: React.FC<RequirementMarkerProps> = ({
+  cx,
+  cy,
+  strokeColor,
+  outlineColor,
+}) => {
   if (typeof cx !== 'number' || typeof cy !== 'number') {
     return null
   }
 
   return (
-    <line
-      x1={cx}
-      x2={cx}
-      y1={cy - 10}
-      y2={cy + 10}
-      stroke={strokeColor}
-      strokeWidth={4}
-      strokeLinecap="round"
-    />
+    <g data-testid="requirement-marker">
+      <line
+        x1={cx}
+        x2={cx}
+        y1={cy - 15}
+        y2={cy + 15}
+        stroke={outlineColor}
+        strokeWidth={6}
+        strokeLinecap="round"
+      />
+      <line
+        x1={cx}
+        x2={cx}
+        y1={cy - 15}
+        y2={cy + 15}
+        stroke={strokeColor}
+        strokeWidth={4}
+        strokeLinecap="round"
+      />
+    </g>
   )
+}
+
+const MAX_MOBILE_LABEL_LENGTH = 15
+
+const formatMobileAxisLabel = (label: string): string => {
+  const compact = label.replace(/^Days Since /, '')
+  if (compact.length <= MAX_MOBILE_LABEL_LENGTH) {
+    return compact
+  }
+  const sliced = compact.slice(0, MAX_MOBILE_LABEL_LENGTH - 1)
+  const lastSpace = sliced.lastIndexOf(' ')
+  const truncated = lastSpace > 0 ? sliced.slice(0, lastSpace) : sliced
+  return `${truncated.trimEnd()}…`
 }
 
 interface BarChartTooltipProps {
@@ -104,7 +134,7 @@ const createTooltipRenderer = (isDarkMode: boolean, themeColor: string) =>
     )
   }
 
-const createRequirementMarkerRenderer = (strokeColor: string) =>
+const createRequirementMarkerRenderer = (strokeColor: string, outlineColor: string) =>
   function renderRequirementMarker(props: unknown) {
     const { cx, cy, payload } = (props ?? {}) as {
       cx?: number
@@ -113,7 +143,12 @@ const createRequirementMarkerRenderer = (strokeColor: string) =>
     }
     const hasRequirement = !payload || payload.requirement !== undefined
     return (
-      <RequirementMarker cx={hasRequirement ? cx : undefined} cy={cy} strokeColor={strokeColor} />
+      <RequirementMarker
+        cx={hasRequirement ? cx : undefined}
+        cy={cy}
+        strokeColor={strokeColor}
+        outlineColor={outlineColor}
+      />
     )
   }
 
@@ -183,6 +218,7 @@ const BarChart: React.FC<{
   const isDarkMode = mounted && (resolvedTheme ?? theme) === 'dark'
 
   const themeColor = isDarkMode ? '#ECECEC' : '#1E1E2C'
+  const markerOutlineColor = isDarkMode ? '#1F2937' : '#FFFFFF'
   const redColor = isDarkMode ? '#FF4D4F' : '#FF7875'
   const greenColor = isDarkMode ? '#52C41A' : '#73D13D'
   const orangeColor = isDarkMode ? '#FAAD14' : '#FFBB33'
@@ -252,6 +288,7 @@ const BarChart: React.FC<{
                 type="category"
                 dataKey="name"
                 width={isMobile ? 96 : 140}
+                tickFormatter={isMobile ? formatMobileAxisLabel : undefined}
                 stroke={themeColor}
                 tick={{ fill: themeColor, fontSize: isMobile ? 11 : 12 }}
               />
@@ -267,7 +304,7 @@ const BarChart: React.FC<{
                 dataKey="requirement"
                 name="Requirement"
                 fill={redColor}
-                shape={createRequirementMarkerRenderer(redColor)}
+                shape={createRequirementMarkerRenderer(redColor, markerOutlineColor)}
               />
             </ComposedChart>
           </ResponsiveContainer>

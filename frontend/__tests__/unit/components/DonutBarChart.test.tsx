@@ -22,10 +22,7 @@ jest.mock('recharts', () => {
       accessibilityLayer?: boolean
       children: React.ReactNode
     }) => (
-      <div
-        data-testid="recharts-donut-chart"
-        data-accessibility-layer={String(accessibilityLayer)}
-      >
+      <div data-testid="recharts-donut-chart" data-accessibility-layer={String(accessibilityLayer)}>
         {children}
       </div>
     ),
