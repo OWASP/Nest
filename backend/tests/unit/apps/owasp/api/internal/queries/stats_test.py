@@ -28,7 +28,7 @@ class TestStatsQuery:
 
             mock_filter_chain = MagicMock()
             mock_filter_chain.acount = AsyncMock(return_value=98)
-            mock_exclude = mock_chapter.objects.filter.return_value.exclude
+            mock_exclude = mock_chapter.active_chapters.filter.return_value.exclude
             mock_exclude.return_value.values.return_value.distinct.return_value = mock_filter_chain
 
             mock_workspace_cls.objects.filter.return_value.afirst = AsyncMock(
@@ -37,6 +37,8 @@ class TestStatsQuery:
 
             result = await StatsQuery().stats_overview()
 
+            mock_chapter.active_chapters.filter.assert_called_once_with(country__isnull=False)
+            mock_chapter.objects.filter.assert_not_called()
             assert result.active_projects_stats == 270
             assert result.active_chapters_stats == 340
             assert result.contributors_stats == 15000
@@ -58,7 +60,7 @@ class TestStatsQuery:
 
             mock_filter_chain = MagicMock()
             mock_filter_chain.acount = AsyncMock(return_value=10)
-            mock_exclude = mock_chapter.objects.filter.return_value.exclude
+            mock_exclude = mock_chapter.active_chapters.filter.return_value.exclude
             mock_exclude.return_value.values.return_value.distinct.return_value = mock_filter_chain
 
             mock_workspace_cls.objects.filter.return_value.afirst = AsyncMock(return_value=None)

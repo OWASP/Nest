@@ -74,6 +74,30 @@ class TestEventModel:
         result = Event.parse_dates(dates, start_date)
         assert result == expected_result
 
+    @pytest.mark.parametrize(
+        ("dates", "start_date", "expected_end"),
+        [
+            ("October 31 - 2, 2025", date(2025, 10, 31), date(2025, 11, 2)),
+            ("October 31 - 2", date(2025, 10, 31), date(2025, 11, 2)),
+            ("December 30 - 2, 2025", date(2025, 12, 30), date(2026, 1, 2)),
+            ("December 30 - 2", date(2025, 12, 30), date(2026, 1, 2)),
+            ("October 31 - 2nd", date(2025, 10, 31), date(2025, 11, 2)),
+            ("December 30 - 2ND", date(2025, 12, 30), date(2026, 1, 2)),
+        ],
+    )
+    def test_parse_dates_day_only_rollover(self, dates, start_date, expected_end):
+        """Day-only range ends roll into the next month when needed."""
+        assert Event.parse_dates(dates, start_date) == expected_end
+
+    def test_from_dict_day_only_dates(self):
+        event = Event(key="test-event")
+        event.from_dict(
+            "Global",
+            {"name": "Test Event", "start-date": "2025-10-31", "dates": "October 31 - 2"},
+        )
+        assert event.start_date == date(2025, 10, 31)
+        assert event.end_date == date(2025, 11, 2)
+
     def test_parse_dates_iso_format_invalid(self):
         """Test parse_dates with invalid ISO-like single date returns None."""
         result = Event.parse_dates("0000-00-00", date(2025, 5, 26))

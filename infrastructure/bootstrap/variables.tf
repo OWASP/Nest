@@ -4,16 +4,20 @@ variable "aws_region" {
   default     = "us-east-2"
 }
 
-variable "aws_role_external_id" {
-  description = "The external ID for role assumption."
-  sensitive   = true
+variable "environment" {
+  description = "The environment to create OpenTofu roles for."
   type        = string
+
+  validation {
+    condition     = contains(["staging", "production"], var.environment)
+    error_message = "environment must be 'staging' or 'production'."
+  }
 }
 
-variable "environments" {
-  description = "The environments to create Terraform roles for."
-  type        = list(string)
-  default     = ["staging", "production"]
+variable "github_repository" {
+  description = "The GitHub repository (owner/name) whose workflows may assume the OpenTofu role through OIDC."
+  type        = string
+  default     = "OWASP/Nest"
 }
 
 variable "project_name" {

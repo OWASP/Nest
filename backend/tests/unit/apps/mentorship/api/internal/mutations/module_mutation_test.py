@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
 from django.utils import timezone
+from strawberry.relay import GlobalID
 
 from apps.mentorship.api.internal.mutations.module import (
     ModuleMutation,
@@ -399,13 +400,50 @@ class TestModuleMutationAssignIssue:
             info,
             module_key="mod-1",
             program_key="prog-1",
-            issue_number=1,
+            issue_id=GlobalID("IssueNode", "1"),
             user_login="testuser",
         )
 
         assert result == mock_mod
         mock_issue.assignees.aadd.assert_called_once_with(mock_gh)
         mock_interest.objects.filter.return_value.adelete.assert_called_once()
+
+    @pytest.mark.parametrize("selected_pk", [101, 102])
+    @patch("apps.mentorship.api.internal.mutations.module.IssueUserInterest")
+    @patch("apps.mentorship.api.internal.mutations.module.GithubUser")
+    @patch("apps.mentorship.api.internal.mutations.module.Module")
+    async def test_assign_issue_with_overlapping_numbers(
+        self, mock_module, mock_gh_user, mock_interest, selected_pk
+    ):
+        """Assignment affects only the selected issue when GitHub numbers overlap."""
+        module = MagicMock()
+        mock_module.objects.select_related.return_value.filter.return_value.afirst = AsyncMock(
+            return_value=module
+        )
+        issues = {pk: MagicMock(pk=pk, number=42) for pk in (101, 102)}
+        for issue in issues.values():
+            issue.assignees.aadd = AsyncMock()
+        module.issues.filter.side_effect = lambda **filters: MagicMock(
+            afirst=AsyncMock(return_value=issues.get(filters["pk"]))
+        )
+        assignee = MagicMock()
+        mock_gh_user.objects.filter.return_value.afirst = AsyncMock(return_value=assignee)
+        mock_interest.objects.filter.return_value.adelete = AsyncMock()
+
+        await ModuleMutation().assign_issue_to_user(
+            self._make_info(MagicMock()),
+            module_key="mod-1",
+            program_key="prog-1",
+            issue_id=GlobalID("IssueNode", str(selected_pk)),
+            user_login="testuser",
+        )
+
+        issues[selected_pk].assignees.aadd.assert_called_once_with(assignee)
+        other_pk = 102 if selected_pk == 101 else 101
+        issues[other_pk].assignees.aadd.assert_not_called()
+        mock_interest.objects.filter.assert_called_once_with(
+            module=module, issue_id=issues[selected_pk].id, user=assignee
+        )
 
     @patch("apps.mentorship.api.internal.mutations.module.Module")
     async def test_assign_issue_module_not_found(self, mock_module):
@@ -417,12 +455,13 @@ class TestModuleMutationAssignIssue:
         )
 
         mutation = ModuleMutation()
+        issue_id = GlobalID("IssueNode", "1")
         with pytest.raises(ObjectDoesNotExist, match="Module not found"):
             await mutation.assign_issue_to_user(
                 info,
                 module_key="bad",
                 program_key="bad",
-                issue_number=1,
+                issue_id=issue_id,
                 user_login="testuser",
             )
 
@@ -439,12 +478,13 @@ class TestModuleMutationAssignIssue:
         mock_mod.has_mentor.return_value = False
 
         mutation = ModuleMutation()
+        issue_id = GlobalID("IssueNode", "1")
         with pytest.raises(PermissionDenied, match="Only mentors of this module can assign"):
             await mutation.assign_issue_to_user(
                 info,
                 module_key="mod-1",
                 program_key="prog-1",
-                issue_number=1,
+                issue_id=issue_id,
                 user_login="testuser",
             )
 
@@ -464,12 +504,13 @@ class TestModuleMutationAssignIssue:
         mock_gh.objects.filter.return_value.afirst = AsyncMock(return_value=None)
 
         mutation = ModuleMutation()
+        issue_id = GlobalID("IssueNode", "1")
         with pytest.raises(ObjectDoesNotExist, match="Assignee not found"):
             await mutation.assign_issue_to_user(
                 info,
                 module_key="mod-1",
                 program_key="prog-1",
-                issue_number=1,
+                issue_id=issue_id,
                 user_login="testuser",
             )
 
@@ -490,12 +531,13 @@ class TestModuleMutationAssignIssue:
         mock_mod.issues.filter.return_value.afirst = AsyncMock(return_value=None)
 
         mutation = ModuleMutation()
+        issue_id = GlobalID("IssueNode", "1")
         with pytest.raises(ObjectDoesNotExist, match="Issue not found in this module"):
             await mutation.assign_issue_to_user(
                 info,
                 module_key="mod-1",
                 program_key="prog-1",
-                issue_number=1,
+                issue_id=issue_id,
                 user_login="testuser",
             )
 
@@ -508,11 +550,14 @@ class TestModuleMutationUnassignIssue:
         info.context.request.auser = AsyncMock(return_value=user)
         return info
 
+    @pytest.mark.parametrize("selected_pk", [101, 102])
     @patch("apps.mentorship.api.internal.mutations.module.GithubUser")
     @patch("apps.mentorship.api.internal.mutations.module.Mentor")
     @patch("apps.mentorship.api.internal.mutations.module.Module")
-    async def test_unassign_issue_success(self, mock_module, mock_mentor, mock_gh_user):
-        """Test successful issue un-assignment."""
+    async def test_unassign_issue_success(
+        self, mock_module, mock_mentor, mock_gh_user, selected_pk
+    ):
+        """Unassign only the selected issue when GitHub numbers overlap."""
         user = MagicMock()
         info = self._make_info(user)
 
@@ -524,21 +569,27 @@ class TestModuleMutationUnassignIssue:
         mock_mentor.objects.filter.return_value.exists.return_value = True
         mock_gh = MagicMock()
         mock_gh_user.objects.filter.return_value.afirst = AsyncMock(return_value=mock_gh)
-        mock_issue = MagicMock()
-        mock_issue.assignees.aremove = AsyncMock()
-        mock_mod.issues.filter.return_value.afirst = AsyncMock(return_value=mock_issue)
+        issues = {pk: MagicMock(pk=pk, number=42) for pk in (101, 102)}
+        for issue in issues.values():
+            issue.assignees.aremove = AsyncMock()
+        mock_issue = issues[selected_pk]
+        mock_mod.issues.filter.side_effect = lambda **filters: MagicMock(
+            afirst=AsyncMock(return_value=issues.get(filters["pk"]))
+        )
 
         mutation = ModuleMutation()
         result = await mutation.unassign_issue_from_user(
             info,
             module_key="mod-1",
             program_key="prog-1",
-            issue_number=1,
+            issue_id=GlobalID("IssueNode", str(selected_pk)),
             user_login="testuser",
         )
 
         assert result == mock_mod
         mock_issue.assignees.aremove.assert_called_once_with(mock_gh)
+        other_pk = 102 if selected_pk == 101 else 101
+        issues[other_pk].assignees.aremove.assert_not_called()
 
     @patch("apps.mentorship.api.internal.mutations.module.Module")
     async def test_unassign_module_not_found(self, mock_module):
@@ -550,12 +601,13 @@ class TestModuleMutationUnassignIssue:
         )
 
         mutation = ModuleMutation()
+        issue_id = GlobalID("IssueNode", "1")
         with pytest.raises(ObjectDoesNotExist, match="Module not found"):
             await mutation.unassign_issue_from_user(
                 info,
                 module_key="bad",
                 program_key="bad",
-                issue_number=1,
+                issue_id=issue_id,
                 user_login="testuser",
             )
 
@@ -572,12 +624,13 @@ class TestModuleMutationUnassignIssue:
         mock_mod.has_mentor.return_value = False
 
         mutation = ModuleMutation()
+        issue_id = GlobalID("IssueNode", "1")
         with pytest.raises(PermissionDenied):
             await mutation.unassign_issue_from_user(
                 info,
                 module_key="mod-1",
                 program_key="prog-1",
-                issue_number=1,
+                issue_id=issue_id,
                 user_login="testuser",
             )
 
@@ -597,12 +650,13 @@ class TestModuleMutationUnassignIssue:
         mock_gh.objects.filter.return_value.afirst = AsyncMock(return_value=None)
 
         mutation = ModuleMutation()
+        issue_id = GlobalID("IssueNode", "1")
         with pytest.raises(ObjectDoesNotExist, match="Assignee not found"):
             await mutation.unassign_issue_from_user(
                 info,
                 module_key="mod-1",
                 program_key="prog-1",
-                issue_number=1,
+                issue_id=issue_id,
                 user_login="testuser",
             )
 
@@ -623,12 +677,13 @@ class TestModuleMutationUnassignIssue:
         mock_mod.issues.filter.return_value.afirst = AsyncMock(return_value=None)
 
         mutation = ModuleMutation()
-        with pytest.raises(ObjectDoesNotExist, match=r"Issue .* not found in this module"):
+        issue_id = GlobalID("IssueNode", "42")
+        with pytest.raises(ObjectDoesNotExist, match="Issue not found in this module"):
             await mutation.unassign_issue_from_user(
                 info,
                 module_key="mod-1",
                 program_key="prog-1",
-                issue_number=42,
+                issue_id=issue_id,
                 user_login="testuser",
             )
 
@@ -641,12 +696,15 @@ class TestModuleMutationSetTaskDeadline:
         info.context.request.auser = AsyncMock(return_value=user)
         return info
 
+    @pytest.mark.parametrize("selected_pk", [101, 102])
     @patch("apps.mentorship.api.internal.mutations.module.Task")
     @patch("apps.mentorship.api.internal.mutations.module.Mentor")
     @patch("apps.mentorship.api.internal.mutations.module.Module")
     @patch("apps.mentorship.api.internal.mutations.module.timezone")
-    async def test_set_task_deadline_success(self, mock_tz, mock_module, mock_mentor, mock_task):
-        """Test successful deadline setting."""
+    async def test_set_task_deadline_success(
+        self, mock_tz, mock_module, mock_mentor, mock_task, selected_pk
+    ):
+        """Set a deadline only for the selected issue when GitHub numbers overlap."""
         user = MagicMock()
         info = self._make_info(user)
         mock_task.Status = Task.Status
@@ -660,12 +718,13 @@ class TestModuleMutationSetTaskDeadline:
         )
         mock_mentor.objects.filter.return_value.exists.return_value = True
 
-        mock_issue = MagicMock()
+        issues = {pk: MagicMock(pk=pk, number=42) for pk in (101, 102)}
+        mock_issue = issues[selected_pk]
         assignee = MagicMock()
         mock_issue.assignees.all = MagicMock(return_value=[assignee])
         issue_qs = mock_mod.issues.select_related.return_value
-        issue_qs.prefetch_related.return_value.filter.return_value.afirst = AsyncMock(
-            return_value=mock_issue
+        issue_qs.prefetch_related.return_value.filter.side_effect = lambda **filters: MagicMock(
+            afirst=AsyncMock(return_value=issues.get(filters["pk"]))
         )
 
         deadline = datetime(2025, 12, 1, tzinfo=UTC)
@@ -681,11 +740,16 @@ class TestModuleMutationSetTaskDeadline:
             info,
             module_key="mod-1",
             program_key="prog-1",
-            issue_number=1,
+            issue_id=GlobalID("IssueNode", str(selected_pk)),
             deadline_at=deadline,
         )
 
         assert result == mock_mod
+        mock_task.objects.aget_or_create.assert_called_once_with(
+            module=mock_mod, issue=mock_issue, assignee=assignee
+        )
+        other_pk = 102 if selected_pk == 101 else 101
+        issues[other_pk].assignees.all.assert_not_called()
         mock_task.objects.bulk_update.assert_called_once()
 
     @patch("apps.mentorship.api.internal.mutations.module.Module")
@@ -703,7 +767,7 @@ class TestModuleMutationSetTaskDeadline:
                 info,
                 module_key="bad",
                 program_key="bad",
-                issue_number=1,
+                issue_id=GlobalID("IssueNode", "1"),
                 deadline_at=datetime(2025, 12, 1, tzinfo=UTC),
             )
 
@@ -727,7 +791,7 @@ class TestModuleMutationSetTaskDeadline:
                 info,
                 module_key="mod-1",
                 program_key="prog-1",
-                issue_number=1,
+                issue_id=GlobalID("IssueNode", "1"),
                 deadline_at=datetime(2025, 12, 1, tzinfo=UTC),
             )
 
@@ -754,7 +818,7 @@ class TestModuleMutationSetTaskDeadline:
                 info,
                 module_key="mod-1",
                 program_key="prog-1",
-                issue_number=1,
+                issue_id=GlobalID("IssueNode", "1"),
                 deadline_at=datetime(2025, 12, 1, tzinfo=UTC),
             )
 
@@ -784,7 +848,7 @@ class TestModuleMutationSetTaskDeadline:
                 info,
                 module_key="mod-1",
                 program_key="prog-1",
-                issue_number=1,
+                issue_id=GlobalID("IssueNode", "1"),
                 deadline_at=datetime(2025, 12, 1, tzinfo=UTC),
             )
 
@@ -830,7 +894,7 @@ class TestModuleMutationSetTaskDeadline:
             info,
             module_key="mod-1",
             program_key="prog-1",
-            issue_number=1,
+            issue_id=GlobalID("IssueNode", "1"),
             deadline_at=naive_deadline,
         )
 
@@ -880,7 +944,7 @@ class TestModuleMutationSetTaskDeadline:
             info,
             module_key="mod-1",
             program_key="prog-1",
-            issue_number=1,
+            issue_id=GlobalID("IssueNode", "1"),
             deadline_at=past_deadline,
         )
 
@@ -915,12 +979,13 @@ class TestModuleMutationSetTaskDeadline:
         mock_tz.now.return_value = datetime(2025, 6, 1, tzinfo=UTC)
 
         mutation = ModuleMutation()
+        issue_id = GlobalID("IssueNode", "1")
         with pytest.raises(ValidationError, match="within the module's start and end dates"):
             await mutation.set_task_deadline(
                 info,
                 module_key="mod-1",
                 program_key="prog-1",
-                issue_number=1,
+                issue_id=issue_id,
                 deadline_at=early_deadline,
             )
 
@@ -952,12 +1017,13 @@ class TestModuleMutationSetTaskDeadline:
         mock_tz.now.return_value = datetime(2025, 6, 1, tzinfo=UTC)
 
         mutation = ModuleMutation()
+        issue_id = GlobalID("IssueNode", "1")
         with pytest.raises(ValidationError, match="within the module's start and end dates"):
             await mutation.set_task_deadline(
                 info,
                 module_key="mod-1",
                 program_key="prog-1",
-                issue_number=1,
+                issue_id=issue_id,
                 deadline_at=late_deadline,
             )
 
@@ -970,11 +1036,14 @@ class TestModuleMutationClearTaskDeadline:
         info.context.request.auser = AsyncMock(return_value=user)
         return info
 
+    @pytest.mark.parametrize("selected_pk", [101, 102])
     @patch("apps.mentorship.api.internal.mutations.module.Task")
     @patch("apps.mentorship.api.internal.mutations.module.Mentor")
     @patch("apps.mentorship.api.internal.mutations.module.Module")
-    async def test_clear_deadline_single_task(self, mock_module, mock_mentor, mock_task):
-        """Test clearing deadline for a single task."""
+    async def test_clear_deadline_single_task(
+        self, mock_module, mock_mentor, mock_task, selected_pk
+    ):
+        """Clear a deadline only for the selected issue when GitHub numbers overlap."""
         user = MagicMock()
         info = self._make_info(user)
 
@@ -985,12 +1054,13 @@ class TestModuleMutationClearTaskDeadline:
         )
         mock_mentor.objects.filter.return_value.exists.return_value = True
 
-        mock_issue = MagicMock()
+        issues = {pk: MagicMock(pk=pk, number=42) for pk in (101, 102)}
+        mock_issue = issues[selected_pk]
         assignee = MagicMock()
         mock_issue.assignees.all = MagicMock(return_value=[assignee])
         issue_qs = mock_mod.issues.select_related.return_value
-        issue_qs.prefetch_related.return_value.filter.return_value.afirst = AsyncMock(
-            return_value=mock_issue
+        issue_qs.prefetch_related.return_value.filter.side_effect = lambda **filters: MagicMock(
+            afirst=AsyncMock(return_value=issues.get(filters["pk"]))
         )
 
         task_obj = MagicMock()
@@ -1000,10 +1070,18 @@ class TestModuleMutationClearTaskDeadline:
 
         mutation = ModuleMutation()
         result = await mutation.clear_task_deadline(
-            info, module_key="mod-1", program_key="prog-1", issue_number=1
+            info,
+            module_key="mod-1",
+            program_key="prog-1",
+            issue_id=GlobalID("IssueNode", str(selected_pk)),
         )
 
         assert result == mock_mod
+        mock_task.objects.filter.assert_called_once_with(
+            module=mock_mod, issue=mock_issue, assignee=assignee
+        )
+        other_pk = 102 if selected_pk == 101 else 101
+        issues[other_pk].assignees.all.assert_not_called()
         assert task_obj.deadline_at is None
         task_obj.asave.assert_called_once_with(update_fields=["deadline_at"])
 
@@ -1039,7 +1117,7 @@ class TestModuleMutationClearTaskDeadline:
 
         mutation = ModuleMutation()
         result = await mutation.clear_task_deadline(
-            info, module_key="mod-1", program_key="prog-1", issue_number=1
+            info, module_key="mod-1", program_key="prog-1", issue_id=GlobalID("IssueNode", "1")
         )
 
         assert result == mock_mod
@@ -1076,7 +1154,7 @@ class TestModuleMutationClearTaskDeadline:
 
         mutation = ModuleMutation()
         result = await mutation.clear_task_deadline(
-            info, module_key="mod-1", program_key="prog-1", issue_number=1
+            info, module_key="mod-1", program_key="prog-1", issue_id=GlobalID("IssueNode", "1")
         )
 
         assert result == mock_mod
@@ -1109,7 +1187,7 @@ class TestModuleMutationClearTaskDeadline:
 
         mutation = ModuleMutation()
         result = await mutation.clear_task_deadline(
-            info, module_key="mod-1", program_key="prog-1", issue_number=1
+            info, module_key="mod-1", program_key="prog-1", issue_id=GlobalID("IssueNode", "1")
         )
 
         assert result == mock_mod
@@ -1124,9 +1202,10 @@ class TestModuleMutationClearTaskDeadline:
         )
 
         mutation = ModuleMutation()
+        issue_id = GlobalID("IssueNode", "1")
         with pytest.raises(ObjectDoesNotExist, match="Module not found"):
             await mutation.clear_task_deadline(
-                info, module_key="bad", program_key="bad", issue_number=1
+                info, module_key="bad", program_key="bad", issue_id=issue_id
             )
 
     @patch("apps.mentorship.api.internal.mutations.module.Mentor")
@@ -1142,9 +1221,10 @@ class TestModuleMutationClearTaskDeadline:
         mock_mod.has_mentor.return_value = False
 
         mutation = ModuleMutation()
+        issue_id = GlobalID("IssueNode", "1")
         with pytest.raises(PermissionDenied, match="Only mentors of this module can clear"):
             await mutation.clear_task_deadline(
-                info, module_key="mod-1", program_key="prog-1", issue_number=1
+                info, module_key="mod-1", program_key="prog-1", issue_id=issue_id
             )
 
     @patch("apps.mentorship.api.internal.mutations.module.Mentor")
@@ -1165,9 +1245,10 @@ class TestModuleMutationClearTaskDeadline:
         )
 
         mutation = ModuleMutation()
+        issue_id = GlobalID("IssueNode", "1")
         with pytest.raises(ObjectDoesNotExist, match="Issue not found in this module"):
             await mutation.clear_task_deadline(
-                info, module_key="mod-1", program_key="prog-1", issue_number=1
+                info, module_key="mod-1", program_key="prog-1", issue_id=issue_id
             )
 
     @patch("apps.mentorship.api.internal.mutations.module.Mentor")
@@ -1191,9 +1272,10 @@ class TestModuleMutationClearTaskDeadline:
         )
 
         mutation = ModuleMutation()
+        issue_id = GlobalID("IssueNode", "1")
         with pytest.raises(ValidationError, match="Cannot clear deadline: issue has no assignees"):
             await mutation.clear_task_deadline(
-                info, module_key="mod-1", program_key="prog-1", issue_number=1
+                info, module_key="mod-1", program_key="prog-1", issue_id=issue_id
             )
 
 
@@ -1649,6 +1731,8 @@ class TestModuleMutationReorderModules:
 class TestModuleMutationMenteeDeadline:
     """Tests for mentee-specific deadline permission in set_task_deadline."""
 
+    DEADLINE = datetime(2025, 12, 1, tzinfo=UTC)
+
     def _make_info(self, user):
         info = MagicMock()
         info.context.request.auser = AsyncMock(return_value=user)
@@ -1671,12 +1755,13 @@ class TestModuleMutationMenteeDeadline:
 
         mutation = ModuleMutation()
         deadline_at = datetime(2025, 12, 1, tzinfo=UTC)
+        issue_id = GlobalID("IssueNode", "1")
         with pytest.raises(PermissionDenied, match="Only mentors of this module can set"):
             await mutation.set_task_deadline(
                 info,
                 module_key="mod-1",
                 program_key="prog-1",
-                issue_number=1,
+                issue_id=issue_id,
                 deadline_at=deadline_at,
             )
 
@@ -1705,7 +1790,7 @@ class TestModuleMutationMenteeDeadline:
         mock_issue = MagicMock()
         assignees_qs = MagicMock()
         assignees_qs.exists.return_value = True
-        assignees_qs.filter.return_value.aexists = AsyncMock(return_value=False)
+        assignees_qs.__iter__.side_effect = lambda: iter([MagicMock(id=999)])
         mock_issue.assignees.all.return_value = assignees_qs
         (
             mock_mod.issues.select_related.return_value.prefetch_related.return_value.filter.return_value.afirst
@@ -1715,29 +1800,36 @@ class TestModuleMutationMenteeDeadline:
 
         mutation = ModuleMutation()
         deadline_at = datetime(2025, 12, 1, tzinfo=UTC)
+        issue_id = GlobalID("IssueNode", "1")
         with pytest.raises(PermissionDenied, match="You can only set deadlines"):
             await mutation.set_task_deadline(
                 info,
                 module_key="mod-1",
                 program_key="prog-1",
-                issue_number=1,
+                issue_id=issue_id,
                 deadline_at=deadline_at,
             )
 
-    @patch("apps.mentorship.api.internal.mutations.module.Task")
-    @patch("apps.mentorship.api.internal.mutations.module.Module")
-    @patch("apps.mentorship.api.internal.mutations.module.timezone")
-    @pytest.mark.asyncio
-    async def test_mentee_can_set_deadline_when_assignee(self, mock_tz, mock_module, mock_task):
-        """Mentee can set deadline when enabled and assigned to the issue."""
-        github_user = MagicMock()
-        user = MagicMock()
-        user.github_user = github_user
-        info = self._make_info(user)
+    @pytest.fixture
+    def deadline_mocks(self):
+        """Patch Module, Task and timezone for set_task_deadline tests."""
+        path = "apps.mentorship.api.internal.mutations.module"
+        with (
+            patch(f"{path}.Module") as mock_module,
+            patch(f"{path}.Task") as mock_task,
+            patch(f"{path}.timezone") as mock_tz,
+        ):
+            mock_tz.is_naive.return_value = False
+            mock_task.objects.aget_or_create = AsyncMock(
+                side_effect=lambda **_: (MagicMock(), True)
+            )
+            yield mock_module, mock_task
 
+    def _setup_module(self, mock_module, *, assignees, is_mentor=False, is_mentee=True):
+        """Return a module (mentee deadlines enabled) and an issue with the given assignees."""
         mock_mod = MagicMock()
-        mock_mod.has_mentor.return_value = False
-        mock_mod.has_mentee.return_value = True
+        mock_mod.has_mentor.return_value = is_mentor
+        mock_mod.has_mentee.return_value = is_mentee
         mock_mod.mentee_can_manage_deadlines = True
         mock_mod.program.has_admin.return_value = False
         mock_mod.started_at = datetime(2025, 1, 1, tzinfo=UTC)
@@ -1746,27 +1838,74 @@ class TestModuleMutationMenteeDeadline:
             return_value=mock_mod
         )
 
-        mock_issue = MagicMock()
         assignees_qs = MagicMock()
         assignees_qs.exists.return_value = True
-        assignees_qs.filter.return_value.aexists = AsyncMock(return_value=True)
+        assignees_qs.__iter__.side_effect = lambda: iter(assignees)
+        mock_issue = MagicMock()
         mock_issue.assignees.all.return_value = assignees_qs
-        (
-            mock_mod.issues.select_related.return_value.prefetch_related.return_value.filter.return_value.afirst
-        ) = AsyncMock(return_value=mock_issue)
+        issues_qs = mock_mod.issues.select_related.return_value.prefetch_related.return_value
+        issues_qs.filter.return_value.afirst = AsyncMock(return_value=mock_issue)
+        return mock_mod, mock_issue
 
-        mock_tz.is_naive.return_value = False
-
-        mock_task_instance = MagicMock()
-        mock_task.objects.aget_or_create = AsyncMock(return_value=(mock_task_instance, True))
-
-        mutation = ModuleMutation()
-        result = await mutation.set_task_deadline(
-            info,
+    async def _set_deadline(self, user):
+        return await ModuleMutation().set_task_deadline(
+            self._make_info(user),
             module_key="mod-1",
             program_key="prog-1",
-            issue_number=1,
-            deadline_at=datetime(2025, 12, 1, tzinfo=UTC),
+            issue_id=GlobalID("IssueNode", "1"),
+            deadline_at=self.DEADLINE,
         )
-        assert result is not None
+
+    @pytest.mark.asyncio
+    async def test_mentee_can_set_deadline_when_assignee(self, deadline_mocks):
+        """Verify that a mentee can set the deadline when they are the sole assignee."""
+        mock_module, mock_task = deadline_mocks
+        mentee = MagicMock(name="mentee")
+        mock_mod, mock_issue = self._setup_module(mock_module, assignees=[mentee])
+
+        assert await self._set_deadline(MagicMock(github_user=mentee)) is mock_mod
+        mock_task.objects.aget_or_create.assert_called_once_with(
+            module=mock_mod, issue=mock_issue, assignee=mentee
+        )
         mock_task.objects.bulk_update.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_mentee_refused_on_issue_with_multiple_assignees(self, deadline_mocks):
+        """Verify that a mentee cannot set a deadline on an issue shared with other assignees."""
+        mock_module, mock_task = deadline_mocks
+        mentee = MagicMock(name="mentee")
+        self._setup_module(mock_module, assignees=[mentee, MagicMock(name="co_assignee")])
+
+        with pytest.raises(PermissionDenied, match="multiple assignees can only be set"):
+            await self._set_deadline(MagicMock(github_user=mentee))
+        mock_task.objects.aget_or_create.assert_not_called()
+        mock_task.objects.bulk_update.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_mentee_membership_checked_against_loaded_assignees(self, deadline_mocks):
+        """Verify that a mentee missing from the loaded assignees is refused."""
+        mock_module, mock_task = deadline_mocks
+        mentee = MagicMock(name="mentee")
+        _, mock_issue = self._setup_module(mock_module, assignees=[MagicMock(name="other")])
+        # Simulate a concurrent assignment that only a new query would see.
+        mock_issue.assignees.all.return_value.filter.return_value.aexists = AsyncMock(
+            return_value=True
+        )
+
+        with pytest.raises(PermissionDenied, match="You can only set deadlines"):
+            await self._set_deadline(MagicMock(github_user=mentee))
+        mock_task.objects.aget_or_create.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_mentor_sets_deadline_for_every_assignee(self, deadline_mocks):
+        """Verify that a mentor setting a shared issue deadline updates every assignee."""
+        mock_module, mock_task = deadline_mocks
+        assignees = [MagicMock(name="assignee_a"), MagicMock(name="assignee_b")]
+        self._setup_module(mock_module, assignees=assignees, is_mentor=True, is_mentee=False)
+
+        await self._set_deadline(MagicMock())
+        called = [c.kwargs["assignee"] for c in mock_task.objects.aget_or_create.call_args_list]
+        assert called == assignees
+        updated_tasks, updated_fields = mock_task.objects.bulk_update.call_args.args
+        assert [task.deadline_at for task in updated_tasks] == [self.DEADLINE, self.DEADLINE]
+        assert "deadline_at" in updated_fields

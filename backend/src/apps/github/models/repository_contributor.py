@@ -128,6 +128,7 @@ class RepositoryContributor(BulkSaveModel, TimestampedModel):
         limit=15,
         organization=None,
         project=None,
+        public_members_only=False,
         repository=None,
     ):
         """Get top contributors across repositories, organization, or project.
@@ -140,6 +141,8 @@ class RepositoryContributor(BulkSaveModel, TimestampedModel):
             limit (int, optional): Maximum number of contributors to return.
             organization (str, optional): Organization login to filter by.
             project (str, optional): Project key to filter by.
+            public_members_only (bool, optional): Exclude users who opted out of a public
+                member page, before the results are limited.
             repository (str, optional): Repository key to filter by.
 
         Returns:
@@ -158,12 +161,31 @@ class RepositoryContributor(BulkSaveModel, TimestampedModel):
         if has_full_name:
             queryset = queryset.filter(user__name__regex=CONTRIBUTOR_FULL_NAME_REGEX)
 
+        if public_members_only:
+            queryset = queryset.filter(user__has_public_member_page=True)
+
         if project:
-            queryset = queryset.filter(repository__project__key__iexact=f"www-project-{project}")
+            from apps.owasp.models.project import Project  # noqa: PLC0415
+
+            matched = Project.get_by_key(project, active_only=False)
+            project_key = matched.key if matched is not None else project
+            queryset = queryset.filter(repository__project__key__iexact=project_key)
         elif chapter:
-            queryset = queryset.filter(repository__key__iexact=f"www-chapter-{chapter}")
+            from apps.owasp.models.chapter import Chapter  # noqa: PLC0415
+
+            matched = Chapter.get_by_key(chapter)
+            repository_id = matched.owasp_repository_id if matched is not None else None
+            queryset = (
+                queryset.filter(repository_id=repository_id) if repository_id else queryset.none()
+            )
         elif committee:
-            queryset = queryset.filter(repository__key__iexact=f"www-committee-{committee}")
+            from apps.owasp.models.committee import Committee  # noqa: PLC0415
+
+            matched = Committee.get_by_key(committee)
+            repository_id = matched.owasp_repository_id if matched is not None else None
+            queryset = (
+                queryset.filter(repository_id=repository_id) if repository_id else queryset.none()
+            )
 
         if organization:
             queryset = queryset.select_related(

@@ -23,7 +23,7 @@ class StatsQuery:
         active_chapters_stats = await Chapter.active_chapters.acount()
         contributors_stats = await User.objects.acount()
         countries_stats = await (
-            Chapter.objects.filter(country__isnull=False)
+            Chapter.active_chapters.filter(country__isnull=False)
             .exclude(country="")
             .values("country")
             .distinct()

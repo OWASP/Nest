@@ -19,7 +19,7 @@ from apps.github.api.internal.nodes.issue import IssueNode
 from apps.github.api.internal.nodes.milestone import MilestoneNode
 from apps.github.api.internal.nodes.organization import OrganizationNode
 from apps.github.api.internal.nodes.release import ReleaseNode
-from apps.github.api.internal.nodes.repository import RepositoryNode
+from apps.github.api.internal.nodes.repository import RECENT_ISSUES_LIMIT, RepositoryNode
 from apps.github.api.internal.nodes.repository_contributor import RepositoryContributorNode
 from apps.owasp.api.internal.dataloaders.project import PROJECT_BY_REPOSITORY_ID_LOADER
 from tests.unit.apps.common.graphql_node_base_test import GraphQLNodeBaseTest
@@ -39,7 +39,6 @@ class TestRepositoryNode(GraphQLNodeBaseTest):
             "description",
             "forks_count",
             "is_archived",
-            "issues",
             "key",
             "languages",
             "latest_release",
@@ -48,6 +47,7 @@ class TestRepositoryNode(GraphQLNodeBaseTest):
             "open_issues_count",
             "organization",
             "project",
+            "recent_issues",
             "recent_milestones",
             "releases",
             "size",
@@ -60,8 +60,8 @@ class TestRepositoryNode(GraphQLNodeBaseTest):
         }
         assert expected_field_names.issubset(field_names)
 
-    def test_resolve_issues(self):
-        field = self._get_field_by_name("issues", RepositoryNode)
+    def test_resolve_recent_issues(self):
+        field = self._get_field_by_name("recent_issues", RepositoryNode)
         assert field is not None
         assert field.type.of_type is IssueNode
 
@@ -106,8 +106,8 @@ class TestRepositoryNode(GraphQLNodeBaseTest):
         assert field.type is str
 
     @pytest.mark.asyncio
-    async def test_issues_method(self):
-        """Test issues async resolution via dataloader."""
+    async def test_recent_issues_method(self):
+        """Test recent_issues async resolution via dataloader."""
         mock_issues = [Mock(), Mock()]
         mock_loader = Mock()
         mock_loader.load = AsyncMock(return_value=mock_issues)
@@ -117,23 +117,28 @@ class TestRepositoryNode(GraphQLNodeBaseTest):
         mock_repository = Mock()
         mock_repository.pk = 1
 
-        field = self._get_field_by_name("issues", RepositoryNode)
+        field = self._get_field_by_name("recent_issues", RepositoryNode)
         result = await field.base_resolver.wrapped_func(None, mock_repository, mock_info)
 
         assert result == mock_issues
-        mock_loader.load.assert_awaited_once_with((1, 5))
+        mock_loader.load.assert_awaited_once_with((1, RECENT_ISSUES_LIMIT))
 
     @pytest.mark.asyncio
-    async def test_issues_method_invalid_limit(self):
-        """Test issues returns empty list for invalid limit."""
+    async def test_recent_issues_method_invalid_limit(self):
+        """Test recent_issues returns empty list for invalid limit."""
         mock_repository = Mock()
         mock_repository.pk = 1
         mock_info = Mock()
 
-        field = self._get_field_by_name("issues", RepositoryNode)
+        field = self._get_field_by_name("recent_issues", RepositoryNode)
         result = await field.base_resolver.wrapped_func(None, mock_repository, mock_info, limit=0)
 
         assert result == []
+
+    def test_issues_field_removed(self):
+        """Ensure the old misleading 'issues' field name no longer exists."""
+        field = self._get_field_by_name("issues", RepositoryNode)
+        assert field is None
 
     def test_languages_method(self):
         """Test languages method resolution."""

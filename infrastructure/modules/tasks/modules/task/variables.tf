@@ -1,9 +1,3 @@
-variable "assign_public_ip" {
-  description = "Whether to assign public IPs to ECS tasks."
-  type        = bool
-  default     = false
-}
-
 variable "aws_region" {
   description = "The AWS region for the CloudWatch logs."
   type        = string
@@ -20,8 +14,8 @@ variable "common_tags" {
   default     = {}
 }
 
-variable "container_parameters_arns" {
-  description = "A Map of environment variable names to the ARNs of all SSM parameters."
+variable "container_secrets_refs" {
+  description = "A Map of environment variable names to SSM and Secrets Manager references."
   type        = map(string)
   default     = {}
 }
@@ -73,13 +67,13 @@ variable "memory" {
   type        = string
 }
 
-variable "subnet_ids" {
-  description = "Subnet IDs for the task (can be public or private)."
+variable "private_subnet_ids" {
+  description = "Private subnet IDs for the task."
   type        = list(string)
 
   validation {
-    condition     = length(var.subnet_ids) > 0
-    error_message = "subnet_ids must contain at least one subnet."
+    condition     = length(var.private_subnet_ids) > 0
+    error_message = "private_subnet_ids must contain at least one subnet."
   }
 }
 

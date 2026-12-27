@@ -7,7 +7,10 @@ import strawberry_django
 from strawberry.types import Info
 
 from apps.common.utils import normalize_limit
-from apps.github.api.internal.dataloaders.issue import ISSUES_BY_REPOSITORY_ID_LOADER
+from apps.github.api.internal.dataloaders.issue import (
+    ISSUES_BY_REPOSITORY_ID_LOADER,
+    RECENT_ISSUES_LIMIT,
+)
 from apps.github.api.internal.dataloaders.milestone import (
     RECENT_MILESTONES_BY_REPOSITORY_ID_LOADER,
 )
@@ -56,15 +59,6 @@ class RepositoryNode(strawberry.relay.Node):
 
     organization: OrganizationNode | None = strawberry_django.field()
 
-    @strawberry_django.field
-    async def issues(self, root: Repository, info: Info, limit: int = 5) -> list[IssueNode]:
-        """Resolve recent issues."""
-        if (normalized_limit := normalize_limit(limit, MAX_LIMIT)) is None:
-            return []
-        return await info.context.github_dataloaders[ISSUES_BY_REPOSITORY_ID_LOADER].load(
-            (root.pk, normalized_limit)
-        )
-
     @strawberry_django.field(only=["languages"])
     def languages(self, root: Repository) -> list[str]:
         """Resolve languages."""
@@ -83,6 +77,17 @@ class RepositoryNode(strawberry.relay.Node):
     ) -> Annotated["ProjectNode", strawberry.lazy("apps.owasp.api.internal.nodes.project")] | None:
         """Resolve project."""
         return await info.context.owasp_dataloaders[PROJECT_BY_REPOSITORY_ID_LOADER].load(root.pk)
+
+    @strawberry_django.field
+    async def recent_issues(
+        self, root: Repository, info: Info, limit: int = RECENT_ISSUES_LIMIT
+    ) -> list[IssueNode]:
+        """Resolve recent issues."""
+        if (normalized_limit := normalize_limit(limit, MAX_LIMIT)) is None:
+            return []
+        return await info.context.github_dataloaders[ISSUES_BY_REPOSITORY_ID_LOADER].load(
+            (root.pk, normalized_limit)
+        )
 
     @strawberry_django.field
     async def recent_milestones(

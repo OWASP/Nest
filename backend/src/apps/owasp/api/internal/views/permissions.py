@@ -11,7 +11,12 @@ def has_dashboard_permission(request):
     return (
         True
         if settings.IS_E2E_ENVIRONMENT or settings.IS_FUZZ_ENVIRONMENT
-        else (user := request.user) and user.is_authenticated and user.github_user.is_owasp_staff
+        else (
+            (user := request.user)
+            and user.is_authenticated
+            and user.github_user is not None
+            and user.github_user.is_owasp_staff
+        )
     )
 
 

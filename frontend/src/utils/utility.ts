@@ -34,9 +34,20 @@ export const getFilteredIcons = (project: ProjectType, params: string[]): Icon =
   return filteredIcons
 }
 
+const getHostname = (url: string): string | null => {
+  try {
+    return new URL(url).hostname.toLowerCase()
+  } catch {
+    return null
+  }
+}
+
 export const handleSocialUrls = (relatedUrls: string[]) => {
   return relatedUrls.map((url) => {
-    const match = urlMappings.find((mapping) => url.includes(mapping.key))
+    const hostname = getHostname(url)
+    const match = hostname
+      ? urlMappings.find(({ key }) => hostname === key || hostname.endsWith(`.${key}`))
+      : undefined
 
     return match
       ? { title: match.title, icon: match.icon, url }
