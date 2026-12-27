@@ -515,9 +515,7 @@ describe('EditProgramPage', () => {
     expect(await screen.findByLabelText('Name')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /save/i }))
 
-    expect(
-      await screen.findByText('A program with this name already exists.')
-    ).toBeInTheDocument()
+    expect(await screen.findByText('A program with this name already exists.')).toBeInTheDocument()
     expect(mockUpdateProgram).toHaveBeenCalled()
     expect(addToast).not.toHaveBeenCalled()
   })

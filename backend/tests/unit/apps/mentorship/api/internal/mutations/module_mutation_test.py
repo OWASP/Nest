@@ -83,8 +83,8 @@ class TestValidateModuleName:
 
     def test_max_length_matches_model_fields(self):
         """Ensure MAX_MODULE_NAME_LENGTH matches Module.name and Module.key max_length."""
-        assert MAX_MODULE_NAME_LENGTH == Module._meta.get_field("name").max_length
-        assert MAX_MODULE_NAME_LENGTH == Module._meta.get_field("key").max_length
+        assert Module._meta.get_field("name").max_length == MAX_MODULE_NAME_LENGTH
+        assert Module._meta.get_field("key").max_length == MAX_MODULE_NAME_LENGTH
 
     def test_valid_max_length_name(self):
         """Allow module names up to Module.name max_length characters."""
@@ -103,7 +103,7 @@ class TestValidateModuleName:
         assert exc.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
     def test_name_with_expanded_slug_exceeding_max_length_raises_validation_error(self):
-        """Raise MentorshipValidationError when slugified module key exceeds max_length."""
+        """Raise MentorshipValidationError when derived slug exceeds max_length."""
         max_key_len = Module._meta.get_field("key").max_length
         with pytest.raises(
             MentorshipValidationError,
@@ -228,7 +228,10 @@ class TestModuleMutationCreateModule:
             "project_name": "Project",
         }
         defaults.update(overrides)
-        return MagicMock(**defaults)
+        name = defaults.pop("name")
+        mock_input = MagicMock(**defaults)
+        mock_input.name = name
+        return mock_input
 
     @patch("apps.mentorship.api.internal.mutations.module.resolve_mentors_from_logins")
     @patch("apps.mentorship.api.internal.mutations.module.Module")
@@ -1475,7 +1478,10 @@ class TestModuleMutationUpdateModule:
             "project_name": "Project",
         }
         defaults.update(overrides)
-        return MagicMock(**defaults)
+        name = defaults.pop("name")
+        mock_input = MagicMock(**defaults)
+        mock_input.name = name
+        return mock_input
 
     @patch("apps.mentorship.api.internal.mutations.module.Project")
     @patch("apps.mentorship.api.internal.mutations.module.resolve_mentors_from_logins")
