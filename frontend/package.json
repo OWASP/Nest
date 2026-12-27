@@ -92,15 +92,17 @@
   "name": "owasp-nest-frontend",
   "packageManager": "pnpm@12.24.0",
   "private": true,
-  "scripts": {
-    "build": "next build",
-    "dev": "next dev --port 3000 --turbo",
-    "graphql-codegen": "graphql-codegen --config graphql-codegen-config.ts",
-    "lighthouse-ci": "lhci autorun",
-    "lighthouse-ci:desktop": "lhci autorun --collect.settings.preset=desktop",
-    "start": "next start",
-    "test:a11y": "NODE_OPTIONS='--experimental-vm-modules --no-warnings=DEP0040' jest __tests__/a11y/ --coverage=false",
-    "test:unit": "tsc --noEmit && tsc --noEmit -p __tests__/tsconfig.json && NODE_OPTIONS='--experimental-vm-modules --no-warnings=DEP0040' jest __tests__/unit/"
-  },
+  
+"scripts": {
+  "build": "next build",
+  "dev": "next dev --port 3000 --turbo",
+  "graphql-codegen": "graphql-codegen --config graphql-codegen-config.ts",
+  "lighthouse-ci": "lhci autorun",
+  "lighthouse-ci:desktop": "lhci autorun --collect.settings.preset=desktop",
+  "start": "next start",
+  "test:a11y": "set \"NODE_OPTIONS=--experimental-vm-modules --no-warnings=DEP0040\" && jest __tests__/a11y/ --coverage=false",
+  "test:unit": "tsc --noEmit && tsc --noEmit -p __tests__/tsconfig.json && set \"NODE_OPTIONS=--experimental-vm-modules --no-warnings=DEP0040\" && jest __tests__/unit/"
+},
+
   "version": "0.0.0"
 }

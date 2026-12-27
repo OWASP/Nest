@@ -54,11 +54,27 @@ describe('<SortBy />', () => {
     expect(defaultProps.onSortChange).toHaveBeenCalledWith('date')
   })
 
+  it('keeps the selected sort option when Escape is pressed', async () => {
+    await act(async () => {
+      render(<SortBy {...defaultProps} />)
+    })
+
+    const hiddenSelect = screen.getByRole('combobox', { hidden: true })
+
+    expect(hiddenSelect).toHaveValue('name')
+
+    await act(async () => {
+      fireEvent.keyDown(hiddenSelect, { key: 'Escape', code: 'Escape' })
+    })
+
+    expect(hiddenSelect).toHaveValue('name')
+    expect(defaultProps.onSortChange).not.toHaveBeenCalledWith('')
+  })
+
   it('renders ascending icon and tooltip when order is "asc"', async () => {
     await act(async () => {
       render(<SortBy {...defaultProps} selectedOrder="asc" />)
     })
-    // Look for the icon that indicates ascending order
     const sortIcon = screen.getByLabelText(/Sort in ascending order/i).querySelector('svg')
     expect(sortIcon).toBeInTheDocument()
   })
@@ -67,7 +83,6 @@ describe('<SortBy />', () => {
     await act(async () => {
       render(<SortBy {...defaultProps} selectedOrder="desc" />)
     })
-    // Look for the icon that indicates descending order
     const sortIcon = screen.getByLabelText(/Sort in descending order/i).querySelector('svg')
     expect(sortIcon).toBeInTheDocument()
   })
@@ -77,7 +92,6 @@ describe('<SortBy />', () => {
       render(<SortBy {...defaultProps} selectedOrder="asc" />)
     })
     await act(async () => {
-      // Get the second button (the sort order button)
       const buttons = screen.getAllByRole('button')
       fireEvent.click(buttons[1])
     })
@@ -93,6 +107,7 @@ describe('<SortBy />', () => {
       fireEvent.click(buttons[1])
     })
     expect(defaultProps.onOrderChange).toHaveBeenCalledWith('asc')
+
   })
 
   it('uses proper accessibility attributes', async () => {
@@ -114,8 +129,7 @@ describe('<SortBy />', () => {
     })
     await act(async () => {
       const buttons = screen.getAllByRole('button')
-      const orderButton = buttons[1]
-      fireEvent.keyDown(orderButton, { key: 'Enter' })
+      fireEvent.keyDown(buttons[1], { key: 'Enter' })
     })
     expect(defaultProps.onOrderChange).toHaveBeenCalledWith('desc')
   })
@@ -126,8 +140,7 @@ describe('<SortBy />', () => {
     })
     await act(async () => {
       const buttons = screen.getAllByRole('button')
-      const orderButton = buttons[1]
-      fireEvent.keyDown(orderButton, { key: ' ' })
+      fireEvent.keyDown(buttons[1], { key: ' ' })
     })
     expect(defaultProps.onOrderChange).toHaveBeenCalledWith('asc')
   })
@@ -200,7 +213,6 @@ describe('<SortBy />', () => {
     await act(async () => {
       render(<SortBy {...defaultProps} selectedSortOption="default" />)
     })
-    // When no option is selected the order button is hidden; only the Select trigger is present
     const sortButton = screen.getByRole('button')
     const outerWrapper = sortButton.closest('.h-12.items-center')
     expect(outerWrapper).toHaveClass('rounded-lg')
