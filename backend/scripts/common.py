@@ -8,19 +8,31 @@ import sys
 from pathlib import Path
 from shutil import which
 from subprocess import CalledProcessError, TimeoutExpired, run
+from typing import TYPE_CHECKING
+
+import boto3
+from botocore import UNSIGNED
+from botocore.config import Config
+
+if TYPE_CHECKING:
+    from botocore.client import BaseClient
 
 AWS_REGION = os.environ.get("AWS_REGION", "us-east-2")
 NEST_DUMP_S3_OBJECT_KEY = "nest.dump"
 NEST_DUMP_BUNDLE_SUFFIX = ".sigstore.json"
-NEST_DUMP_BUNDLE_OBJECT_KEY = f"signatures/{NEST_DUMP_S3_OBJECT_KEY}{NEST_DUMP_BUNDLE_SUFFIX}"
-NEST_DUMP_BUNDLE_VERSION_METADATA = "signature-version"
+NEST_DUMP_BUNDLE_OBJECT_KEY = f"{NEST_DUMP_S3_OBJECT_KEY}{NEST_DUMP_BUNDLE_SUFFIX}"
 SHARED_DATA_BUCKET_OWNER_ACCOUNT_ID = "160885282306"
 
 logger = logging.getLogger(__name__)
 
 
+def public_fixture_client() -> BaseClient:
+    """Use the same anonymous access as fixture consumers."""
+    return boto3.client("s3", config=Config(signature_version=UNSIGNED), region_name=AWS_REGION)
+
+
 def nest_dump_signing_identity() -> str:
-    """Return the trusted GitHub Actions signing identity, if configured."""
+    """Return the trusted signing identity, if configured."""
     return os.environ.get("NEST_DUMP_SIGNING_IDENTITY", "")
 
 
@@ -39,7 +51,8 @@ def verify_nest_dump(path: Path, bundle: Path, identity: str) -> bool:
                 "--certificate-identity",
                 identity,
                 "--certificate-oidc-issuer",
-                "https://token.actions.githubusercontent.com",
+                os.environ.get("NEST_DUMP_SIGNING_ISSUER")
+                or "https://token.actions.githubusercontent.com",
                 "--bundle",
                 str(bundle),
                 str(path),

@@ -43,7 +43,7 @@ class TestMain:
     def clear_signing_identity(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv("NEST_DUMP_SIGNING_IDENTITY", raising=False)
 
-    @patch("scripts.fetch_nest_dump.boto3.client")
+    @patch("scripts.common.boto3.client")
     def test_probe_failure_returns_1(
         self,
         mock_client: MagicMock,
@@ -57,7 +57,7 @@ class TestMain:
         with patch("scripts.common.backend_root", return_value=tmp_path):
             assert fetch_nest_dump.main() == 1
 
-    @patch("scripts.fetch_nest_dump.boto3.client")
+    @patch("scripts.common.boto3.client")
     def test_skips_download_when_etag_matches(
         self,
         mock_client: MagicMock,
@@ -80,7 +80,7 @@ class TestMain:
             assert fetch_nest_dump.main() == 0
         mock_client.return_value.download_file.assert_not_called()
 
-    @patch("scripts.fetch_nest_dump.boto3.client")
+    @patch("scripts.common.boto3.client")
     def test_downloads_when_missing_file(
         self,
         mock_client: MagicMock,
@@ -112,7 +112,7 @@ class TestMain:
         etag_path = tmp_path / "data" / "nest.dump.etag"
         assert etag_path.read_text(encoding="utf-8") == "remote-1"
 
-    @patch("scripts.fetch_nest_dump.boto3.client")
+    @patch("scripts.common.boto3.client")
     def test_downloads_when_local_etag_differs(
         self,
         mock_client: MagicMock,
@@ -134,7 +134,7 @@ class TestMain:
         mock_client.return_value.download_file.assert_called_once()
         assert etag_path.read_text(encoding="utf-8") == "new-etag"
 
-    @patch("scripts.fetch_nest_dump.boto3.client")
+    @patch("scripts.common.boto3.client")
     def test_download_failure_returns_1(
         self,
         mock_client: MagicMock,
@@ -163,13 +163,11 @@ class TestSignedFetch:
 
     @pytest.fixture
     def s3(self) -> Iterator[MagicMock]:
-        with patch("scripts.fetch_nest_dump.boto3.client") as client:
+        with patch("scripts.common.boto3.client") as client:
             s3 = client.return_value
             s3.get_object.return_value = {
                 "Body": _mock_probe_body(),
                 "ETag": '"current"',
-                "VersionId": "archive-v1",
-                "Metadata": {"signature-version": "bundle-v1"},
             }
             s3.download_file.side_effect = _write_download
             yield s3
@@ -188,7 +186,7 @@ class TestSignedFetch:
 
         def verify(path: Path, bundle: Path, identity: str) -> bool:
             assert path.read_bytes() == (b"cached data" if cached else b"nest.dump")
-            assert bundle.read_bytes() == b"signatures/nest.dump.sigstore.json"
+            assert bundle.read_bytes() == b"nest.dump.sigstore.json"
             assert identity == self.identity
             return verified
 
@@ -196,42 +194,18 @@ class TestSignedFetch:
             assert fetch_nest_dump.main() == (0 if verified else 1)
         verifier.assert_called_once()
         assert s3.download_file.call_count == (1 if cached else 2)
-        assert s3.download_file.call_args_list[0].args[1] == "signatures/nest.dump.sigstore.json"
+        assert s3.download_file.call_args_list[0].args[1] == "nest.dump.sigstore.json"
         assert s3.download_file.call_args_list[0].kwargs["ExtraArgs"] == {
             "ExpectedBucketOwner": common.SHARED_DATA_BUCKET_OWNER_ACCOUNT_ID,
-            "VersionId": "bundle-v1",
         }
         if not cached:
             assert s3.download_file.call_args_list[1].kwargs["ExtraArgs"] == {
                 "ExpectedBucketOwner": common.SHARED_DATA_BUCKET_OWNER_ACCOUNT_ID,
-                "VersionId": "archive-v1",
             }
         assert target.read_bytes() == (b"nest.dump" if verified and not cached else b"cached data")
         assert etag_path.read_text(encoding="utf-8") == (
             "current" if cached or verified else "previous"
         )
-
-    def test_requires_bundle_version_even_on_cache_hit(
-        self, s3: MagicMock, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        archive = common.nest_dump_path()
-        archive.parent.mkdir()
-        archive.write_bytes(b"cached data")
-        archive.with_suffix(".dump.etag").write_text("current", encoding="utf-8")
-        s3.get_object.return_value["Metadata"] = {}
-
-        assert fetch_nest_dump.main() == 1
-        assert "missing its signature bundle version" in caplog.text
-        s3.download_file.assert_not_called()
-
-    @pytest.mark.parametrize("version", [None, "", "null"])
-    def test_uncached_signed_fetch_requires_an_archive_version(
-        self, s3: MagicMock, caplog: pytest.LogCaptureFixture, version: str | None
-    ) -> None:
-        s3.get_object.return_value["VersionId"] = version
-        assert fetch_nest_dump.main() == 1
-        assert "missing its S3 archive version" in caplog.text
-        s3.download_file.assert_not_called()
 
     @pytest.mark.parametrize("verified", [True, False])
     def test_stream_uses_the_verified_snapshot(self, s3: MagicMock, verified: bool) -> None:
@@ -269,17 +243,14 @@ class TestSignedFetch:
         assert output.getvalue() == b"nest.dump"
         assert target.read_bytes() == b"custom fixture"
         assert etag.read_text(encoding="utf-8") == "current"
-        assert s3.download_file.call_args.kwargs["ExtraArgs"]["VersionId"] == "archive-v1"
 
     def test_download_failure_for_missing_bundle_stops_fetch(
         self, s3: MagicMock, caplog: pytest.LogCaptureFixture
     ) -> None:
-        s3.download_file.side_effect = ClientError(
-            {"Error": {"Code": "NoSuchVersion"}}, "GetObject"
-        )
+        s3.download_file.side_effect = ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject")
 
         assert fetch_nest_dump.main() == 1
         assert "Failed to download nest.dump or its signature bundle" in caplog.text
         s3.download_file.assert_called_once()
-        assert s3.download_file.call_args.args[1] == "signatures/nest.dump.sigstore.json"
+        assert s3.download_file.call_args.args[1] == "nest.dump.sigstore.json"
         assert not common.nest_dump_path().exists()

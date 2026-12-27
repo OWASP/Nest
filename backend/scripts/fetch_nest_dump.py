@@ -8,23 +8,20 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from shutil import copyfile, copyfileobj
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
-import boto3
-from botocore import UNSIGNED
-from botocore.config import Config
+from boto3.exceptions import RetriesExceededError
 from botocore.exceptions import BotoCoreError, ClientError
 
 from scripts.common import (
-    AWS_REGION,
     NEST_DUMP_BUNDLE_OBJECT_KEY,
-    NEST_DUMP_BUNDLE_VERSION_METADATA,
     NEST_DUMP_S3_OBJECT_KEY,
     nest_dump_path,
     nest_dump_signing_identity,
+    public_fixture_client,
     shared_data_bucket,
     shared_data_bucket_owner_account_id,
     verify_nest_dump,
@@ -58,11 +55,7 @@ def main(*, output: BinaryIO | None = None, fresh: bool = False) -> int:
     owner = shared_data_bucket_owner_account_id()
     signing_identity = nest_dump_signing_identity()
 
-    client = boto3.client(
-        "s3",
-        config=Config(signature_version=UNSIGNED),
-        region_name=AWS_REGION,
-    )
+    client = public_fixture_client()
 
     if output is None:
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -88,21 +81,9 @@ def main(*, output: BinaryIO | None = None, fresh: bool = False) -> int:
         logger.info("nest.dump is up to date (ETag matches).")
         return 0
 
-    bundle_version = probe.get("Metadata", {}).get(NEST_DUMP_BUNDLE_VERSION_METADATA)
-    archive_version = probe.get("VersionId")
-    if signing_identity:
-        missing_version = None
-        if not bundle_version or bundle_version == "null":
-            missing_version = "signature bundle version"
-        elif not cached and (not archive_version or archive_version == "null"):
-            missing_version = "S3 archive version"
-        if missing_version:
-            logger.error("nest.dump is missing its %s.", missing_version)
-            return 1
-
     scratch_parent = target.parent if output is None else None
     with TemporaryDirectory(dir=scratch_parent, prefix=f"{target.name}.") as scratch:
-        bundle = Path(scratch) / PurePosixPath(NEST_DUMP_BUNDLE_OBJECT_KEY).name
+        bundle = Path(scratch) / NEST_DUMP_BUNDLE_OBJECT_KEY
         candidate = Path(scratch) / target.name
         try:
             if cached:
@@ -112,12 +93,9 @@ def main(*, output: BinaryIO | None = None, fresh: bool = False) -> int:
                     bucket,
                     NEST_DUMP_BUNDLE_OBJECT_KEY,
                     str(bundle),
-                    ExtraArgs={"ExpectedBucketOwner": owner, "VersionId": bundle_version},
+                    ExtraArgs={"ExpectedBucketOwner": owner},
                 )
             if not cached:
-                archive_args = {"ExpectedBucketOwner": owner}
-                if signing_identity and archive_version:
-                    archive_args["VersionId"] = archive_version
                 logger.info(
                     "Downloading s3://%s/%s -> %s", bucket, NEST_DUMP_S3_OBJECT_KEY, target
                 )
@@ -125,9 +103,9 @@ def main(*, output: BinaryIO | None = None, fresh: bool = False) -> int:
                     bucket,
                     NEST_DUMP_S3_OBJECT_KEY,
                     str(candidate),
-                    ExtraArgs=archive_args,
+                    ExtraArgs={"ExpectedBucketOwner": owner},
                 )
-        except (BotoCoreError, ClientError, OSError) as exc:
+        except (BotoCoreError, ClientError, OSError, RetriesExceededError) as exc:
             logger.warning("Failed to download nest.dump or its signature bundle: %s", exc)
             return 1
 

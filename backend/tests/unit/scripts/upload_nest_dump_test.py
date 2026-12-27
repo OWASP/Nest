@@ -1,7 +1,7 @@
 import sys
 from argparse import Namespace
 from pathlib import Path
-from unittest.mock import ANY, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from boto3.exceptions import S3UploadFailedError
@@ -113,45 +113,56 @@ class TestSignedUpload:
         monkeypatch.setattr(upload_nest_dump, "parse_args", lambda: Namespace(path=str(path)))
         return path
 
-    @pytest.mark.parametrize(
-        ("bundle_version", "expected_status"), [("v1", 0), (None, 1), ("null", 1)]
-    )
-    def test_publishes_archive_only_with_verified_bundle_version(
-        self, dump: Path, bundle_version: str | None, expected_status: int
+    @pytest.mark.parametrize("matches", [True, False])
+    def test_checks_published_pair(
+        self, dump: Path, caplog: pytest.LogCaptureFixture, matches: bool
     ) -> None:
-        bundle = dump.with_suffix(".dump.sigstore.json")
-        bundle.write_bytes(b"bundle data")
+        dump.with_suffix(".dump.sigstore.json").write_bytes(b"bundle data")
+        owner = common.SHARED_DATA_BUCKET_OWNER_ACCOUNT_ID
+
+        def download(bucket: str, key: str, path: str, **kwargs: object) -> None:
+            assert bucket == "owasp-nest-shared-data"
+            assert kwargs == {"ExtraArgs": {"ExpectedBucketOwner": owner}}
+            objects = {
+                "nest.dump": b"data" if matches else b"other archive",
+                "nest.dump.sigstore.json": b"bundle data",
+            }
+            Path(path).write_bytes(objects[key])
+
+        def verify(archive: Path, signature: Path, identity: str) -> bool:
+            assert identity == self.identity
+            assert signature.read_bytes() == b"bundle data"
+            return archive.read_bytes() == b"data"
+
         with (
-            patch("scripts.upload_nest_dump.verify_nest_dump", return_value=True) as verify,
+            patch("scripts.upload_nest_dump.verify_nest_dump", side_effect=verify) as verifier,
             patch("scripts.upload_nest_dump.boto3.client") as client,
         ):
             s3 = client.return_value
-            s3.put_object.return_value = {"VersionId": bundle_version}
-            assert upload_nest_dump.main() == expected_status
+            s3.download_file.side_effect = download
+            assert upload_nest_dump.main() == (0 if matches else 1)
 
-        verify.assert_called_once_with(ANY, ANY, self.identity)
+        assert verifier.call_count == 2
         s3.put_object.assert_called_once_with(
             Body=b"bundle data",
             Bucket="owasp-nest-shared-data",
-            Key="signatures/nest.dump.sigstore.json",
+            Key="nest.dump.sigstore.json",
             ServerSideEncryption="AES256",
-            ExpectedBucketOwner=common.SHARED_DATA_BUCKET_OWNER_ACCOUNT_ID,
+            ExpectedBucketOwner=owner,
         )
-        if expected_status == 0:
-            archive, _, _ = verify.call_args.args
-            s3.upload_file.assert_called_once_with(
-                str(archive),
-                "owasp-nest-shared-data",
-                "nest.dump",
-                ExtraArgs={
-                    "ServerSideEncryption": "AES256",
-                    "ExpectedBucketOwner": common.SHARED_DATA_BUCKET_OWNER_ACCOUNT_ID,
-                    "Metadata": {"signature-version": bundle_version},
-                },
-            )
-            assert [call[0] for call in s3.method_calls] == ["put_object", "upload_file"]
-        else:
-            s3.upload_file.assert_not_called()
+        assert s3.upload_file.call_args.args[1:] == ("owasp-nest-shared-data", "nest.dump")
+        assert s3.upload_file.call_args.kwargs["ExtraArgs"] == {
+            "ServerSideEncryption": "AES256",
+            "ExpectedBucketOwner": owner,
+        }
+        assert [call[0] for call in s3.method_calls] == [
+            "put_object",
+            "upload_file",
+            "download_file",
+            "download_file",
+        ]
+        if not matches:
+            assert "Re-upload" in caplog.text
 
     @pytest.mark.parametrize("bundle_exists", [True, False])
     def test_rejects_missing_or_invalid_bundle_before_upload(
@@ -187,7 +198,11 @@ class TestSignedUpload:
             patch("scripts.upload_nest_dump.boto3.client") as client,
         ):
             s3 = client.return_value
-            s3.put_object.return_value = {"VersionId": "v1"}
+
+            def download(_bucket: str, key: str, path: str, **_kwargs: object) -> None:
+                Path(path).write_bytes(b"data" if key == "nest.dump" else b"original signature")
+
+            s3.download_file.side_effect = download
             s3.upload_file.side_effect = lambda path, *_args, **_kwargs: uploaded_archives.append(
                 Path(path).read_bytes()
             )
@@ -207,11 +222,11 @@ class TestSignedUpload:
             patch("scripts.upload_nest_dump.boto3.client") as client,
         ):
             s3 = client.return_value
-            s3.put_object.return_value = {"VersionId": "v2"}
             s3.upload_file.side_effect = S3UploadFailedError("fixture write failed")
 
             assert upload_nest_dump.main() == 1
 
+        assert "Re-upload" in caplog.text
         assert "Upload failed: fixture write failed" in caplog.text
         assert [call[0] for call in s3.method_calls] == ["put_object", "upload_file"]
         assert not Path(s3.upload_file.call_args.args[0]).exists()

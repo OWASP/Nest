@@ -16,17 +16,17 @@ from shutil import copyfile
 from tempfile import TemporaryDirectory
 
 import boto3
-from boto3.exceptions import S3UploadFailedError
+from boto3.exceptions import RetriesExceededError, S3UploadFailedError
 from botocore.exceptions import BotoCoreError, ClientError
 
 from scripts.common import (
     AWS_REGION,
     NEST_DUMP_BUNDLE_OBJECT_KEY,
     NEST_DUMP_BUNDLE_SUFFIX,
-    NEST_DUMP_BUNDLE_VERSION_METADATA,
     NEST_DUMP_S3_OBJECT_KEY,
     nest_dump_path,
     nest_dump_signing_identity,
+    public_fixture_client,
     shared_data_bucket,
     shared_data_bucket_owner_account_id,
     verify_nest_dump,
@@ -65,7 +65,7 @@ def main() -> int:
         logger.error("Signature bundle not found: %s", bundle)
         return 1
 
-    upload_args: dict[str, str | dict[str, str]] = {
+    upload_args = {
         "ServerSideEncryption": "AES256",
         "ExpectedBucketOwner": owner,
     }
@@ -84,25 +84,35 @@ def main() -> int:
             client = boto3.client("s3", region_name=AWS_REGION)
             logger.info("Uploading %s -> s3://%s/%s", local_path, bucket, NEST_DUMP_S3_OBJECT_KEY)
             if signing_identity:
-                result = client.put_object(
+                client.put_object(
                     Body=signature.read_bytes(),
                     Bucket=bucket,
                     Key=NEST_DUMP_BUNDLE_OBJECT_KEY,
                     **upload_args,
                 )
-                version = result.get("VersionId")
-                if not version or version == "null":
-                    logger.error("Versioning must be enabled on the shared fixture bucket.")
-                    return 1
-                upload_args["Metadata"] = {NEST_DUMP_BUNDLE_VERSION_METADATA: version}
             client.upload_file(
                 str(archive),
                 bucket,
                 NEST_DUMP_S3_OBJECT_KEY,
                 ExtraArgs=upload_args,
             )
-    except (BotoCoreError, ClientError, OSError, S3UploadFailedError) as exc:
+            if signing_identity:
+                reader = public_fixture_client()
+                for key, target in (
+                    (NEST_DUMP_S3_OBJECT_KEY, archive),
+                    (NEST_DUMP_BUNDLE_OBJECT_KEY, signature),
+                ):
+                    target.unlink()
+                    reader.download_file(
+                        bucket, key, str(target), ExtraArgs={"ExpectedBucketOwner": owner}
+                    )
+                if not verify_nest_dump(archive, signature, signing_identity):
+                    logger.error("Published pair failed verification. Re-upload both files.")
+                    return 1
+    except (BotoCoreError, ClientError, OSError, RetriesExceededError, S3UploadFailedError) as exc:
         logger.warning("Upload failed: %s", exc)
+        if signing_identity:
+            logger.warning("Re-upload the dump and bundle together.")
         return 1
 
     logger.info("Upload complete.")

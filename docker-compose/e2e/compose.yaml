@@ -8,6 +8,7 @@ services:
     command: python -m scripts.fetch_nest_dump
     environment:
       - NEST_DUMP_SIGNING_IDENTITY
+      - NEST_DUMP_SIGNING_ISSUER
     volumes:
       - ../../backend/data:/home/owasp/data
 

@@ -42,8 +42,8 @@ run "test_lifecycle_rule_enabled" {
   command = plan
 
   assert {
-    condition     = alltrue([for status in aws_s3_bucket_lifecycle_configuration.nest_shared_data.rule[*].status : status == "Enabled"])
-    error_message = "S3 lifecycle rules must be enabled."
+    condition     = one(aws_s3_bucket_lifecycle_configuration.nest_shared_data.rule[*].status) == "Enabled"
+    error_message = "S3 lifecycle rule must be enabled."
   }
 }
 
@@ -51,7 +51,7 @@ run "test_lifecycle_multipart_abort_days" {
   command = plan
 
   assert {
-    condition     = one(flatten(aws_s3_bucket_lifecycle_configuration.nest_shared_data.rule[*].abort_incomplete_multipart_upload)[*].days_after_initiation) == 7
+    condition     = one(aws_s3_bucket_lifecycle_configuration.nest_shared_data.rule[*].abort_incomplete_multipart_upload[0].days_after_initiation) == 7
     error_message = "S3 lifecycle must abort incomplete multipart uploads after 7 days."
   }
 }
@@ -60,20 +60,8 @@ run "test_lifecycle_noncurrent_expiration_days" {
   command = plan
 
   assert {
-    condition     = one(flatten(aws_s3_bucket_lifecycle_configuration.nest_shared_data.rule[*].noncurrent_version_expiration)[*].noncurrent_days) == 120
+    condition     = one(aws_s3_bucket_lifecycle_configuration.nest_shared_data.rule[*].noncurrent_version_expiration[0].noncurrent_days) == 120
     error_message = "S3 lifecycle must expire noncurrent versions after 120 days."
-  }
-}
-
-run "test_noncurrent_expiration_excludes_signature_bundles" {
-  command = plan
-
-  assert {
-    condition = [
-      for rule in aws_s3_bucket_lifecycle_configuration.nest_shared_data.rule :
-      try(rule.filter[0].prefix, null) if length(rule.noncurrent_version_expiration) > 0
-    ] == [var.public_read_object_key]
-    error_message = "Only the fixture prefix may expire so the current archive's signature version stays readable."
   }
 }
 
@@ -104,21 +92,17 @@ run "test_bucket_policy_includes_public_read_and_https_deny" {
       statement if statement.Effect == "Allow"
       ] == [
       {
-        Action    = ["s3:GetObject", "s3:GetObjectVersion"]
+        Action    = ["s3:GetObject"]
         Effect    = "Allow"
         Principal = "*"
-        Resource  = ["arn:aws:s3:::test-owasp-nest-shared-data/${var.public_read_object_key}"]
-        Sid       = "AllowPublicReadNestDump"
-      },
-      {
-        Action    = ["s3:GetObject", "s3:GetObjectVersion"]
-        Effect    = "Allow"
-        Principal = "*"
-        Resource  = ["arn:aws:s3:::test-owasp-nest-shared-data/signatures/${var.public_read_object_key}.sigstore.json"]
-        Sid       = "AllowPublicReadNestDumpSignatureVersion"
+        Resource = [
+          "arn:aws:s3:::test-owasp-nest-shared-data/${var.public_read_object_key}",
+          "arn:aws:s3:::test-owasp-nest-shared-data/${var.public_read_object_key}.sigstore.json",
+        ]
+        Sid = "AllowPublicReadNestDump"
       },
     ]
-    error_message = "Only the fixture and its signature bundle may be read, including specific versions."
+    error_message = "Only the current fixture and adjacent signature bundle may be read."
   }
 
   assert {

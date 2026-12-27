@@ -42,7 +42,11 @@ class TestVerifyNestDump:
     def cosign_on_path(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(common, "which", lambda _: "/usr/local/bin/cosign")
 
-    def test_checks_exact_signer_and_issuer(self) -> None:
+    @pytest.mark.parametrize("issuer", ["", "https://accounts.google.com"])
+    def test_checks_exact_signer_and_issuer(
+        self, monkeypatch: pytest.MonkeyPatch, issuer: str
+    ) -> None:
+        monkeypatch.setenv("NEST_DUMP_SIGNING_ISSUER", issuer)
         with patch("scripts.common.run") as run:
             assert common.verify_nest_dump(Path("archive"), Path("bundle"), "expected-signer")
         run.assert_called_once_with(
@@ -52,7 +56,7 @@ class TestVerifyNestDump:
                 "--certificate-identity",
                 "expected-signer",
                 "--certificate-oidc-issuer",
-                "https://token.actions.githubusercontent.com",
+                issuer or "https://token.actions.githubusercontent.com",
                 "--bundle",
                 "bundle",
                 "archive",
