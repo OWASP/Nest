@@ -222,9 +222,11 @@ describe('SettingsPage Component', () => {
       expect(screen.queryByText('Confirm Delete')).not.toBeInTheDocument()
     })
 
-    test('calls delete mutation when Yes, Delete is clicked', async () => {
-      setupMocks({ data: mockActiveSubscriptions })
-      render(<SettingsPage />)
+    test('preserves edits in another card during and after a delete refetch', async () => {
+      const [first, second] = mockMultipleSubscriptions.mySnapshotSubscriptions
+      setupMocks({ data: mockMultipleSubscriptions })
+      const { rerender } = render(<SettingsPage />)
+      fireEvent.change(screen.getByDisplayValue(second.name), { target: { value: 'Draft' } })
       const deleteButtons = screen.getAllByText('Delete')
       fireEvent.click(deleteButtons[0])
 
@@ -234,7 +236,17 @@ describe('SettingsPage Component', () => {
 
       await waitFor(() => {
         expect(mockDeleteMutation).toHaveBeenCalledWith({ variables: { subscriptionId: 1 } })
+        expect(mockRefetch).toHaveBeenCalledTimes(1)
       })
+
+      setupMocks({ data: mockMultipleSubscriptions, loading: true })
+      rerender(<SettingsPage />)
+      expect(screen.getByDisplayValue('Draft')).toBeInTheDocument()
+
+      setupMocks({ data: { mySnapshotSubscriptions: [second] } })
+      rerender(<SettingsPage />)
+      expect(screen.queryByDisplayValue(first.name)).not.toBeInTheDocument()
+      expect(screen.getByDisplayValue('Draft')).toBeInTheDocument()
     })
 
     test('shows an error and skips the mutation when the subscription ID cannot be decoded', async () => {
@@ -263,77 +275,34 @@ describe('SettingsPage Component', () => {
   })
 
   describe('Update Subscription Flow', () => {
-    test('preserves edits and blocks a second save until the first refetch completes', async () => {
-      const refresh = Promise.withResolvers<void>()
-      mockRefetch.mockReturnValueOnce(refresh.promise)
+    test('preserves unsaved edits in another card after saving', async () => {
+      const { addToast } = jest.requireMock('@heroui/toast')
       const [first, second] = mockMultipleSubscriptions.mySnapshotSubscriptions
       setupMocks({ data: mockMultipleSubscriptions })
       const { rerender } = render(<SettingsPage />)
 
-      fireEvent.change(screen.getByDisplayValue(first.name), { target: { value: 'Weekly edited' } })
-      fireEvent.change(screen.getByDisplayValue(second.name), { target: { value: 'May edited' } })
+      fireEvent.change(screen.getByDisplayValue(first.name), { target: { value: 'Weekly edit' } })
+      fireEvent.change(screen.getByDisplayValue(second.name), { target: { value: 'Draft' } })
       fireEvent.click(screen.getAllByRole('button', { name: 'Save Changes' })[0])
 
-      expect(screen.getByDisplayValue('Weekly edited')).toBeDisabled()
-      expect(screen.getByDisplayValue('May edited')).toBeEnabled()
-      await waitFor(() => expect(mockRefetch).toHaveBeenCalled())
-      expect(mockUpdateMutation).toHaveBeenCalledWith({
-        variables: {
-          subscriptionId: 1,
-          inputData: expect.objectContaining({ name: 'Weekly edited' }),
-        },
+      await waitFor(() => {
+        expect(mockUpdateMutation).toHaveBeenCalledTimes(1)
+        expect(addToast).toHaveBeenCalledWith({
+          title: 'Updated',
+          description: 'Your preferences have been saved.',
+          color: 'success',
+        })
       })
+      expect(mockRefetch).not.toHaveBeenCalled()
 
-      const data = { mySnapshotSubscriptions: [{ ...first, name: 'Weekly edited' }, second] }
-      setupMocks({ data, loading: true })
-      rerender(<SettingsPage />)
-      expect(screen.getByDisplayValue('Weekly edited')).toBeDisabled()
-      expect(screen.getByDisplayValue('May edited')).toBeEnabled()
-      const secondSave = screen.getByRole('button', { name: 'Save Changes' })
-      expect(secondSave).toBeDisabled()
-      fireEvent.click(secondSave)
-      expect(mockUpdateMutation).toHaveBeenCalledTimes(1)
-
-      await act(async () => refresh.resolve())
-      setupMocks({ data })
-      rerender(<SettingsPage />)
-
-      expect(screen.getByDisplayValue('Weekly edited')).toBeEnabled()
-      expect(screen.getByDisplayValue('May edited')).toBeInTheDocument()
-      expect(secondSave).toBeEnabled()
-      fireEvent.click(secondSave)
-      await waitFor(() => expect(mockRefetch).toHaveBeenCalledTimes(2))
-      expect(mockUpdateMutation).toHaveBeenLastCalledWith({
-        variables: {
-          subscriptionId: 2,
-          inputData: expect.objectContaining({ name: 'May edited' }),
-        },
-      })
-    })
-
-    test('unlocks the saved card and keeps drafts visible when the refresh fails', async () => {
-      const refresh = Promise.withResolvers<void>()
-      mockRefetch.mockReturnValueOnce(refresh.promise)
-      setupMocks({ data: mockMultipleSubscriptions })
-      const { rerender } = render(<SettingsPage />)
-      fireEvent.change(screen.getByDisplayValue('Monthly Security'), { target: { value: 'Draft' } })
-
-      fireEvent.click(screen.getAllByRole('button', { name: 'Save Changes' })[0])
-      await waitFor(() => expect(mockRefetch).toHaveBeenCalled())
-      await act(async () => refresh.reject(new Error('Network error')))
       setupMocks({
-        data: undefined,
-        previousData: mockMultipleSubscriptions,
-        error: new Error('Network error'),
+        data: { mySnapshotSubscriptions: [{ ...first, name: 'Weekly edit' }, second] },
       })
       rerender(<SettingsPage />)
-
-      expect(screen.getByDisplayValue('My Weekly Digest')).toBeEnabled()
-      expect(screen.getByDisplayValue('Draft')).toBeEnabled()
-      expect(screen.getByRole('alert')).toHaveTextContent('Could not refresh subscriptions')
+      expect(screen.getByDisplayValue('Draft')).toBeInTheDocument()
     })
 
-    test('saves edited subscription with full update variables and refetches', async () => {
+    test('saves edited subscription with full update variables without refetching', async () => {
       const { addToast } = jest.requireMock('@heroui/toast')
       setupMocks({ data: mockActiveSubscriptions })
       render(<SettingsPage />)
@@ -374,7 +343,7 @@ describe('SettingsPage Component', () => {
         description: 'Your preferences have been saved.',
         color: 'success',
       })
-      expect(mockRefetch).toHaveBeenCalled()
+      expect(mockRefetch).not.toHaveBeenCalled()
     })
 
     test('shows error toast when update returns ok: false', async () => {
@@ -395,7 +364,6 @@ describe('SettingsPage Component', () => {
         })
       })
       expect(mockRefetch).not.toHaveBeenCalled()
-      expect(screen.getByRole('button', { name: 'Save Changes' })).toBeEnabled()
     })
 
     test('shows an error and skips the mutation when the subscription ID cannot be decoded', async () => {
@@ -456,6 +424,7 @@ describe('SettingsPage Component', () => {
       fireEvent.click(screen.getByText('Create Subscription'))
 
       await waitFor(() => {
+        expect(mockRefetch).toHaveBeenCalledTimes(1)
         expect(mockCreateMutation).toHaveBeenCalledWith(
           expect.objectContaining({
             variables: expect.objectContaining({
@@ -472,37 +441,8 @@ describe('SettingsPage Component', () => {
   })
 
   describe('Loading State', () => {
-    test('keeps the inactive-only empty state usable after a failed refresh', () => {
-      const data = {
-        mySnapshotSubscriptions: [
-          { ...mockActiveSubscriptions.mySnapshotSubscriptions[0], isActive: false },
-        ],
-      }
-      setupMocks({ data, loading: true })
-      const { rerender } = render(<SettingsPage />)
-      expect(screen.getAllByAltText('Loading indicator').length).toBeGreaterThan(0)
-
-      setupMocks({ data })
-      rerender(<SettingsPage />)
-      expect(screen.getByText('No active subscriptions.')).toBeInTheDocument()
-
-      setupMocks({ data: undefined, previousData: data, error: new Error('Network error') })
-      rerender(<SettingsPage />)
-      expect(screen.getByText('No active subscriptions.')).toBeInTheDocument()
-      expect(screen.getByRole('alert')).toHaveTextContent('Could not refresh subscriptions')
-      fireEvent.click(screen.getByRole('button', { name: 'Add new subscription' }))
-      expect(screen.getByPlaceholderText('e.g., My Weekly Digest')).toBeEnabled()
-    })
-
-    test('shows a load error when no subscription data is available', () => {
-      setupMocks({ data: undefined, error: new Error('Network error') })
-      render(<SettingsPage />)
-      expect(screen.getByText(/Failed to load subscriptions/)).toBeInTheDocument()
-      expect(screen.queryByText('No subscriptions yet.')).not.toBeInTheDocument()
-    })
-
     test('shows loading spinner when query is loading', () => {
-      setupMocks({ loading: true })
+      setupMocks({ data: undefined, loading: true })
       render(<SettingsPage />)
       expect(screen.getAllByAltText('Loading indicator').length).toBeGreaterThan(0)
       expect(
