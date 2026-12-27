@@ -285,7 +285,8 @@ class RepositoryBasedEntityModel(models.Model):
             return None
 
         if match := GITHUB_REPOSITORY_RE.match(url):
-            return f"https://github.com/{match.group(1)}/{match.group(2)}".lower()
+            repository = match.group(2).removesuffix(".git")
+            return f"https://github.com/{match.group(1)}/{repository}".lower()
 
         if match := GITHUB_USER_RE.match(url):
             return f"https://github.com/{match.group(1)}".lower()
