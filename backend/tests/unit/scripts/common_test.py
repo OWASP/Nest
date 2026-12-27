@@ -4,8 +4,19 @@ from subprocess import CalledProcessError, TimeoutExpired
 from unittest.mock import patch
 
 import pytest
+from botocore import UNSIGNED
 
 from scripts import common
+
+
+def test_public_fixture_client_uses_unsigned_s3_requests() -> None:
+    with patch("scripts.common.boto3.client") as client:
+        assert common.public_fixture_client() is client.return_value
+
+    client.assert_called_once()
+    assert client.call_args.args == ("s3",)
+    assert client.call_args.kwargs["config"].signature_version is UNSIGNED
+    assert client.call_args.kwargs["region_name"] == common.AWS_REGION
 
 
 class TestSharedDataBucket:
