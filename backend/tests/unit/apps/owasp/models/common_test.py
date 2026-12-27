@@ -684,11 +684,24 @@ Release Notes: https://github.com/OWASP/www-project-machine-learning-security-to
 
         assert urls == []
 
-    def test_get_related_url_github_repository_url(self):
+    @pytest.mark.parametrize(
+        ("url", "expected"),
+        [
+            (
+                "https://github.com/OWASP/Project-Name",
+                "https://github.com/owasp/project-name",
+            ),
+            (
+                "https://github.com/OWASP/Project-Name.git",
+                "https://github.com/owasp/project-name",
+            ),
+        ],
+    )
+    def test_get_related_url_github_repository_url(self, url, expected):
         """Test get_related_url normalizes GitHub repository URLs."""
         model = EntityModel()
-        result = model.get_related_url("https://github.com/OWASP/Project-Name")
-        assert result == "https://github.com/owasp/project-name"
+        result = model.get_related_url(url)
+        assert result == expected
 
     def test_get_related_url_github_user_url(self):
         """Test get_related_url normalizes GitHub user URLs."""
