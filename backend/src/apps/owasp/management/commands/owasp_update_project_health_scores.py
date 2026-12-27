@@ -18,15 +18,15 @@ class Command(BaseCommand):
     help = "Update OWASP project health scores."
 
     @staticmethod
-    def is_missing_activity_date(metric: ProjectHealthMetrics, field: str) -> bool:
-        """Check if a days field is missing its underlying activity timestamp.
+    def is_missing_activity_without_start(metric: ProjectHealthMetrics, field: str) -> bool:
+        """Check if a days field has neither its activity date nor the project start date.
 
         Args:
             metric (ProjectHealthMetrics): The project health metrics to check.
             field (str): The days field name.
 
         """
-        if (date_field := ACTIVITY_DATE_FIELDS.get(field)) is None:
+        if (date_field := ACTIVITY_DATE_FIELDS.get(field)) is None or metric.created_at:
             return False
         return getattr(metric, date_field) is None
 
@@ -75,7 +75,7 @@ class Command(BaseCommand):
                     score += weight
 
             for field, weight in backward_fields.items():
-                if self.is_missing_activity_date(metric, field):
+                if self.is_missing_activity_without_start(metric, field):
                     continue
                 if int(getattr(metric, field)) <= int(getattr(requirements, field)):
                     score += weight

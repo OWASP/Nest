@@ -91,16 +91,22 @@ class TestUpdateProjectHealthMetricsScoreCommand:
         assert "Updating score for project: Test Project" in self.stdout.getvalue()
 
     @pytest.mark.parametrize(
-        "project_age_days",
+        ("project_age_days", "expected_score"),
         [
-            pytest.param(REQUIREMENT_DAYS - 1, id="younger-than-requirement"),
-            pytest.param(REQUIREMENT_DAYS, id="equal-to-requirement"),
-            pytest.param(REQUIREMENT_DAYS + 1, id="older-than-requirement"),
-            pytest.param(None, id="no-created-at"),
+            pytest.param(REQUIREMENT_DAYS - 1, MAX_SCORE, id="younger-than-requirement"),
+            pytest.param(REQUIREMENT_DAYS, MAX_SCORE, id="equal-to-requirement"),
+            pytest.param(
+                REQUIREMENT_DAYS + 1,
+                MAX_SCORE - MISSING_DATES_WEIGHT,
+                id="older-than-requirement",
+            ),
+            pytest.param(None, MAX_SCORE - MISSING_DATES_WEIGHT, id="no-created-at"),
         ],
     )
-    def test_handle_skips_missing_activity_dates(self, project_age_days):
-        """Skip backward fields with null activity timestamps regardless of created_at."""
+    def test_handle_counts_missing_dates_from_project_start(
+        self, project_age_days, expected_score
+    ):
+        """Test missing dates count from the project start, or earn nothing without one."""
         project = Project(name="Test Project", level="lab")
         metric = ProjectHealthMetrics(
             created_at=(
@@ -124,7 +130,7 @@ class TestUpdateProjectHealthMetricsScoreCommand:
 
         call_command("owasp_update_project_health_scores", stdout=self.stdout)
 
-        assert metric.score == MAX_SCORE - MISSING_DATES_WEIGHT
+        assert metric.score == expected_score
 
     def test_handle_scores_activity_dates_without_created_at(self):
         """Test activity dates earn points when the project start date is missing."""
