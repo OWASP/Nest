@@ -128,23 +128,29 @@ const SearchPageLayout = ({
             ))}
         </div>
       )}
-      {isLoaded && errorMessage ? (
-        <div className="text m-4 text-xl dark:text-white" role="alert">
-          {errorMessage}
-        </div>
-      ) : isLoaded ? (
+      {isLoaded ? (
         <>
           <div>
-            {!inlineSort && sortChildren && totalPages !== 0 && (
+            {!inlineSort && sortChildren && (totalPages !== 0 || errorMessage) && (
               // SearchBar has no vertical padding below md, so the sort row adds its own gap
               <div className="mt-4 flex justify-end md:mt-0" data-testid="sort-below">
                 {sortChildren}
               </div>
             )}
-            {totalPages === 0 && <div className="text m-4 text-xl dark:text-white">{empty}</div>}
-            {children}
+            {errorMessage ? (
+              <div className="text m-4 text-xl dark:text-white" role="alert">
+                {errorMessage}
+              </div>
+            ) : (
+              <>
+                {totalPages === 0 && (
+                  <div className="text m-4 text-xl dark:text-white">{empty}</div>
+                )}
+                {children}
+              </>
+            )}
           </div>
-          {totalPages > 1 && (
+          {!errorMessage && totalPages > 1 && (
             <Pagination
               currentPage={currentPage}
               totalPages={totalPages}
