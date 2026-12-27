@@ -49,8 +49,7 @@ describe('ContributionHeatmap', () => {
 
     const jan1Cell = container.querySelector('[data-date="2024-01-01"]') as HTMLElement
     expect(jan1Cell).toHaveAttribute('data-count', '5')
-    expect(jan1Cell).toHaveAttribute('role', 'img')
-    expect(jan1Cell).toHaveAttribute('aria-label', 'Jan 1, 2024: 5 contributions')
+    expect(jan1Cell).toHaveTextContent('Jan 1, 2024: 5 contributions')
     expect(jan1Cell).toHaveClass('bg-[#6C8EAB]', 'dark:bg-[#5A6F8A]')
   })
 

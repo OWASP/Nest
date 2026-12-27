@@ -228,8 +228,6 @@ const ContributionHeatmap: React.FC<ContributionHeatmapProps> = ({
                     return (
                       <div
                         key={cell.date}
-                        role="img"
-                        aria-label={`${formattedDate}: ${countLabel}`}
                         data-date={cell.date}
                         data-count={cell.y}
                         className={`aspect-square w-full rounded-xs transition-transform ${getCellColorClass(
@@ -244,7 +242,9 @@ const ContributionHeatmap: React.FC<ContributionHeatmapProps> = ({
                             dayIndex
                           )
                         }
-                      />
+                      >
+                        <span className="sr-only">{`${formattedDate}: ${countLabel}`}</span>
+                      </div>
                     )
                   })
                 )}
