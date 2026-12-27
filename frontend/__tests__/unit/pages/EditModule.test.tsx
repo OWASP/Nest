@@ -473,4 +473,59 @@ describe('EditModulePage', () => {
       )
     })
   })
+
+  it('preserves unsaved edits when Apollo refetches and returns a new data object', async () => {
+    const initialModule = {
+      name: 'Original Module',
+      description: 'Original description',
+      experienceLevel: ExperienceLevelEnum.Beginner,
+      startedAt: '2025-01-01',
+      endedAt: '2025-12-31',
+      domains: ['web'],
+      tags: ['react'],
+      projectName: 'Awesome Project',
+      projectId: '123',
+      mentors: [],
+      labels: [],
+    }
+
+    let currentData = {
+      managementProgram: {
+        admins: [{ login: 'admin-user' }],
+        startedAt: '2025-01-01',
+        endedAt: '2025-12-31',
+      },
+      managementModule: { ...initialModule },
+    }
+
+    ;(useSession as jest.Mock).mockReturnValue({
+      data: { user: { login: 'admin-user' } },
+      status: 'authenticated',
+    })
+    ;(useQuery as unknown as jest.Mock).mockImplementation(() => ({
+      loading: false,
+      data: currentData,
+    }))
+
+    const { rerender } = render(<EditModulePage />)
+    const nameInput = await screen.findByLabelText('Name')
+    expect(nameInput).toHaveValue('Original Module')
+
+    await act(async () => {
+      fireEvent.change(nameInput, { target: { value: 'Unsaved Module Title' } })
+      jest.runAllTimers()
+    })
+    expect(nameInput).toHaveValue('Unsaved Module Title')
+
+    currentData = {
+      ...currentData,
+      managementModule: { ...initialModule },
+    }
+    await act(async () => {
+      rerender(<EditModulePage />)
+      jest.runAllTimers()
+    })
+
+    expect(screen.getByLabelText('Name')).toHaveValue('Unsaved Module Title')
+  })
 })

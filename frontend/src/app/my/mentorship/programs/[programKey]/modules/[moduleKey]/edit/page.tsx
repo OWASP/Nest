@@ -4,7 +4,7 @@ import { useMutation, useQuery } from '@apollo/client/react'
 import { addToast } from '@heroui/toast'
 import { useParams, useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ErrorDisplay, handleAppError } from 'app/global-error'
 import { ExperienceLevelEnum } from 'types/__generated__/graphql'
 import type { UpdateModuleInput } from 'types/__generated__/graphql'
@@ -91,8 +91,16 @@ const EditModulePage = () => {
     }
   }, [sessionStatus, queryLoading, queryError, data, programKey, router, isAdmin, isMentor])
 
+  const initializedModuleKeyRef = useRef<string | null>(null)
+
   useEffect(() => {
-    if (accessStatus === 'allowed' && data?.managementModule) {
+    const compositeKey = `${programKey}:${moduleKey}`
+    if (
+      accessStatus === 'allowed' &&
+      data?.managementModule &&
+      initializedModuleKeyRef.current !== compositeKey
+    ) {
+      initializedModuleKeyRef.current = compositeKey
       const m = data.managementModule
       setFormData({
         description: m.description || '',
@@ -109,7 +117,7 @@ const EditModulePage = () => {
         tags: (m.tags || []).join(', '),
       })
     }
-  }, [accessStatus, data])
+  }, [accessStatus, data, moduleKey, programKey])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()

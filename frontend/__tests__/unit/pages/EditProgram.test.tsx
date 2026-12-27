@@ -477,4 +477,84 @@ describe('EditProgramPage', () => {
       expect(await screen.findByText('Access Denied')).toBeInTheDocument()
     })
   })
+
+  test('preserves unsaved edits when Apollo refetches and returns a new data object', async () => {
+    const initialProgram = {
+      name: 'Original Program',
+      description: 'Original description',
+      menteesLimit: 10,
+      startedAt: '2025-01-01',
+      endedAt: '2025-12-31',
+      tags: ['react'],
+      domains: ['web'],
+      admins: [{ login: 'admin1' }],
+      status: ProgramStatusEnum.Draft,
+    }
+
+    let currentData = { managementProgram: { ...initialProgram } }
+
+    ;(useSession as jest.Mock).mockReturnValue({
+      data: { user: { login: 'admin1' } },
+      status: 'authenticated',
+    })
+    ;(useQuery as unknown as jest.Mock).mockImplementation(() => ({
+      loading: false,
+      data: currentData,
+    }))
+
+    const { rerender } = render(<EditProgramPage />)
+    const nameInput = await screen.findByLabelText('Name')
+    expect(nameInput).toHaveValue('Original Program')
+
+    fireEvent.change(nameInput, { target: { value: 'Unsaved Program Title' } })
+    expect(nameInput).toHaveValue('Unsaved Program Title')
+
+    currentData = { managementProgram: { ...initialProgram } }
+    rerender(<EditProgramPage />)
+
+    expect(screen.getByLabelText('Name')).toHaveValue('Unsaved Program Title')
+  })
+
+  test('re-initializes form data when navigating to a different programKey', async () => {
+    let currentKey = 'program_1'
+    let currentData = {
+      managementProgram: {
+        name: 'Program One',
+        description: 'First description',
+        menteesLimit: 10,
+        startedAt: '2025-01-01',
+        endedAt: '2025-12-31',
+        tags: ['react'],
+        domains: ['web'],
+        admins: [{ login: 'admin1' }],
+        status: ProgramStatusEnum.Draft,
+      },
+    }
+
+    ;(useParams as jest.Mock).mockImplementation(() => ({ programKey: currentKey }))
+    ;(useSession as jest.Mock).mockReturnValue({
+      data: { user: { login: 'admin1' } },
+      status: 'authenticated',
+    })
+    ;(useQuery as unknown as jest.Mock).mockImplementation(() => ({
+      loading: false,
+      data: currentData,
+    }))
+
+    const { rerender } = render(<EditProgramPage />)
+    expect(await screen.findByLabelText('Name')).toHaveValue('Program One')
+
+    currentKey = 'program_2'
+    currentData = {
+      managementProgram: {
+        ...currentData.managementProgram,
+        name: 'Program Two',
+      },
+    }
+    rerender(<EditProgramPage />)
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Name')).toHaveValue('Program Two')
+    })
+  })
 })

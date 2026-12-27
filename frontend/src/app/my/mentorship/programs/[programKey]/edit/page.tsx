@@ -5,7 +5,7 @@ import { addToast } from '@heroui/toast'
 import { useRouter, useParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import type React from 'react'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { ErrorDisplay, handleAppError } from 'app/global-error'
 import { ProgramStatusEnum } from 'types/__generated__/graphql'
 import { UpdateProgramDocument } from 'types/__generated__/programsMutations.generated'
@@ -103,8 +103,14 @@ const EditProgramPage = () => {
       setTimeout(() => router.replace('/my/mentorship/programs'), 1500)
     }
   }, [sessionStatus, session, data, queryLoading, router, queryError])
+  const initializedProgramKeyRef = useRef<string | null>(null)
   useEffect(() => {
-    if (accessStatus === 'allowed' && data?.managementProgram) {
+    if (
+      accessStatus === 'allowed' &&
+      data?.managementProgram &&
+      initializedProgramKeyRef.current !== programKey
+    ) {
+      initializedProgramKeyRef.current = programKey
       const { managementProgram: program } = data
       setFormData({
         name: program.name || '',
@@ -120,7 +126,7 @@ const EditProgramPage = () => {
         status: program.status || ProgramStatusEnum.Draft,
       })
     }
-  }, [accessStatus, data])
+  }, [accessStatus, data, programKey])
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
