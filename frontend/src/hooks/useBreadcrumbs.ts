@@ -5,21 +5,10 @@ import { formatBreadcrumbTitle } from 'utils/breadcrumb'
 
 export type { BreadcrumbItem } from 'types/breadcrumb'
 
-const HIDDEN_SEGMENTS = new Set(['mentees', 'modules', 'programs', 'repositories'])
-// Paths that have no page of their own, so linking to them leads to a 404.
-const PATHS_WITHOUT_PAGE = [
-  /^\/auth$/,
-  /^\/board(\/[^/]+)?$/,
-  /^\/certificates$/,
-  /^\/my$/,
-  /^\/my\/mentorship\/programs\/[^/]+\/modules\/[^/]+\/issues$/,
-  /^\/unsubscribe$/,
-]
+const HIDDEN_SEGMENTS = new Set(['issues', 'mentees', 'modules', 'programs', 'repositories'])
+const HIDDEN_PATHS = new Set(['/auth', '/board', '/certificates', '/my'])
+const BOARD_YEAR_PATTERN = /^\/board\/\d{4}$/
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-function hasNoPage(path: string): boolean {
-  return PATHS_WITHOUT_PAGE.some((pattern) => pattern.test(path))
-}
 
 function buildBreadcrumbItems(
   pathname: string | null,
@@ -42,7 +31,11 @@ function buildBreadcrumbItems(
   for (const segment of segments) {
     currentPath = `${currentPath}/${segment}`
 
-    if (HIDDEN_SEGMENTS.has(segment)) {
+    if (
+      HIDDEN_SEGMENTS.has(segment) ||
+      HIDDEN_PATHS.has(currentPath) ||
+      BOARD_YEAR_PATTERN.test(currentPath)
+    ) {
       continue
     }
 
@@ -55,7 +48,6 @@ function buildBreadcrumbItems(
       items.push({
         title: formatBreadcrumbTitle(segment),
         path: currentPath,
-        ...(hasNoPage(currentPath) && { isTextOnly: true }),
       })
     }
   }
