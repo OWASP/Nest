@@ -1,6 +1,6 @@
-.PHONY: backend-dependency-audit backend-security-image-scan
+.PHONY: backend-dependency-vulnerability-audit backend-security-image-scan
 
-backend-dependency-audit:
+backend-dependency-vulnerability-audit:
 	@echo "Auditing backend Python dependencies..."
 	@$(MAKE) code-checks CMD='cd backend && \
 		req=$$(mktemp) && trap "rm -f \"$$req\"" EXIT && \

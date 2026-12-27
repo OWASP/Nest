@@ -8,7 +8,7 @@ import Link from 'next/link'
 import { signIn } from 'next-auth/react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { FaGithub } from 'react-icons/fa'
-
+import { handleAppError } from 'app/global-error'
 import { GetMyCertificateDocument } from 'types/__generated__/certificateQueries.generated'
 import { cn } from 'utils/utility'
 
@@ -97,9 +97,13 @@ export default function UserMenu({
     )
   }
 
-  const handleLogout = () => {
-    logout()
+  const handleLogout = async () => {
     setIsOpen(false)
+    try {
+      await logout()
+    } catch (error) {
+      handleAppError(error)
+    }
   }
 
   const userMenuItemClasses =

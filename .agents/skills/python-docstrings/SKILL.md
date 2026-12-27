@@ -19,8 +19,8 @@ The first line of any docstring is the summary. Its phrasing depends on what is 
 **Avoid:** Never use action verbs or the command voice for files and classes.
 **Avoid:** Do not list internal capabilities or implementation details (e.g., "Manage health checks and containers"). Keep it broad.
 
-- **Correct (Module):** `"""Terraform test runner utilities."""`
-- **Incorrect:** `"""Discover and execute Terraform module tests."""`
+- **Correct (Module):** `"""OpenTofu test runner utilities."""`
+- **Incorrect:** `"""Discover and execute OpenTofu module tests."""`
 - **Correct (Class):** `"""LocalStack container manager."""`
 - **Incorrect:** `"""Manage LocalStack health checks and container lifecycle."""`
 
@@ -29,8 +29,8 @@ The first line of any docstring is the summary. Its phrasing depends on what is 
 **Rule:** Use the **imperative mood** (command voice). This applies to standard methods, `@classmethod`, `@staticmethod`, and `@property` getters.
 **Avoid:** Never use descriptive noun phrases or third-person verbs (like "Returns" or "Initializes").
 
-- **Correct:** `"""Initialize the Terraform test runner."""`
-- **Incorrect:** `"""Initializes the Terraform test runner."""`
+- **Correct:** `"""Initialize the OpenTofu test runner."""`
+- **Incorrect:** `"""Initializes the OpenTofu test runner."""`
 - **Correct (Property):** `"""Return the absolute path to a command."""`
 - **Incorrect (Property):** `"""Returns the absolute path to a command."""`
 
