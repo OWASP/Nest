@@ -166,7 +166,11 @@ class TestSnapshotDigestService:
         preferences[pref_key] = True
 
         snapshot = _make_base_snapshot()
-        setattr(snapshot, snapshot_attr, _make_orderable_qs([], total=0))
+        if snapshot_attr == "users":
+            outer_qs, _ = _make_filterable_qs([], total=0)
+            snapshot.users = outer_qs
+        else:
+            setattr(snapshot, snapshot_attr, _make_orderable_qs([], total=0))
         subscription = _make_subscription(preferences)
 
         result = SnapshotDigestService().generate(snapshot, subscription)
@@ -191,18 +195,23 @@ class TestSnapshotDigestService:
         assert result["projects_data"] is None
 
     def test_generate_includes_users_data(self):
-        """Test generate includes users_data when enabled and items exist."""
+        """Test generate includes only public users when enabled and items exist."""
         preferences = _all_false_preferences()
         preferences["users"] = True
 
         snapshot = _make_base_snapshot()
-        snapshot.users = _make_orderable_qs(["user1"], total=1)
+        outer_qs, inner_qs = _make_filterable_qs(["user1"], total=1)
+        snapshot.users = outer_qs
         subscription = _make_subscription(preferences)
 
         result = SnapshotDigestService().generate(snapshot, subscription)
 
+        outer_qs.filter.assert_called_once_with(has_public_member_page=True)
+        inner_qs.order_by.assert_called_once_with("-created_at")
         assert result["users_data"] is not None
+        assert result["users_data"]["items"] == ["user1"]
         assert result["users_data"]["total"] == 1
+        assert result["users_data"]["extra"] == 0
 
     def test_generate_includes_issues_data(self):
         """Test generate includes issues_data when enabled and items exist."""

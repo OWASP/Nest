@@ -80,6 +80,14 @@ class TestUserIndexMixin:
         user = User(login=login)
         assert user.is_indexable == expected_indexable
 
+    @patch(
+        "apps.github.models.organization.Organization.get_logins", return_value=["org1", "org2"]
+    )
+    def test_is_indexable_when_has_public_member_page_false(self, mock_get_logins):
+        user = User(login="john-doe", has_public_member_page=False)
+
+        assert not user.is_indexable
+
     @pytest.mark.parametrize(
         ("attr", "expected"),
         [

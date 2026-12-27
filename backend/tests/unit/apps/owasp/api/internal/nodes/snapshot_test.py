@@ -61,6 +61,8 @@ class TestSnapshotNodeResolvers:
             manager = manager.select_related.return_value
         elif field_name == "issues":
             manager = manager.prefetch_related.return_value
+        elif field_name == "users":
+            manager = manager.filter.return_value
         manager.order_by.return_value = items
         return mock_snapshot
 
@@ -243,11 +245,12 @@ class TestSnapshotNodeResolvers:
         resolver = self._get_resolver("users")
         mock_snapshot = MagicMock()
         mock_users = [MagicMock(), MagicMock()]
-        mock_snapshot.users.order_by.return_value = mock_users
+        mock_snapshot.users.filter.return_value.order_by.return_value = mock_users
 
         result = resolver(None, mock_snapshot)
 
-        mock_snapshot.users.order_by.assert_called_once_with("-created_at")
+        mock_snapshot.users.filter.assert_called_once_with(has_public_member_page=True)
+        mock_snapshot.users.filter.return_value.order_by.assert_called_once_with("-created_at")
         assert result == mock_users
 
     def test_average_rating_resolver(self):

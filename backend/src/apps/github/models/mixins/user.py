@@ -19,7 +19,8 @@ class UserIndexMixin:
 
         """
         return (
-            not self.is_bot
+            self.has_public_member_page
+            and not self.is_bot
             and not self.login.endswith(("Bot", "-bot"))
             and self.login not in self.get_non_indexable_logins()
         )

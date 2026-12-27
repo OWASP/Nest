@@ -1,3 +1,4 @@
+import json
 from datetime import datetime
 from http import HTTPStatus
 from unittest.mock import MagicMock, patch
@@ -61,12 +62,13 @@ class TestListMembers:
         mock_filters = MagicMock()
         mock_ordered_queryset = MagicMock()
         mock_filtered_queryset = MagicMock()
-        mock_user_model.objects.order_by.return_value = mock_ordered_queryset
+        mock_user_model.objects.filter.return_value.order_by.return_value = mock_ordered_queryset
         mock_filters.filter.return_value = mock_filtered_queryset
 
         result = list_members(mock_request, mock_filters, ordering=None)
 
-        mock_user_model.objects.order_by.assert_called_with("-created_at")
+        mock_user_model.objects.filter.assert_called_once_with(has_public_member_page=True)
+        mock_user_model.objects.filter.return_value.order_by.assert_called_once_with("-created_at")
         mock_filters.filter.assert_called_once_with(mock_ordered_queryset)
         assert result == mock_filtered_queryset
 
@@ -90,12 +92,13 @@ class TestListMembers:
         mock_filters = MagicMock()
         mock_ordered_queryset = MagicMock()
         mock_filtered_queryset = MagicMock()
-        mock_user_model.objects.order_by.return_value = mock_ordered_queryset
+        mock_user_model.objects.filter.return_value.order_by.return_value = mock_ordered_queryset
         mock_filters.filter.return_value = mock_filtered_queryset
 
         result = list_members(mock_request, mock_filters, ordering=ordering)
 
-        mock_user_model.objects.order_by.assert_called_once_with(ordering)
+        mock_user_model.objects.filter.assert_called_once_with(has_public_member_page=True)
+        mock_user_model.objects.filter.return_value.order_by.assert_called_once_with(ordering)
         mock_filters.filter.assert_called_once_with(mock_ordered_queryset)
         assert result == mock_filtered_queryset
 
@@ -112,8 +115,26 @@ class TestGetMember:
 
         result = get_member(mock_request, "johndoe")
 
-        mock_user_model.objects.filter.assert_called_with(login__iexact="johndoe")
+        mock_user_model.objects.filter.assert_called_once_with(
+            has_public_member_page=True, login__iexact="johndoe"
+        )
         assert result == mock_member
+
+    @patch("apps.api.rest.v0.member.UserModel")
+    def test_get_member_not_found_when_has_public_member_page_false(
+        self, mock_user_model: MagicMock
+    ) -> None:
+        """Test getting an opted-out member returns the same 404 as a nonexistent one."""
+        mock_request = MagicMock()
+        mock_user_model.objects.filter.return_value.first.return_value = None
+
+        result = get_member(mock_request, "johndoe")
+
+        mock_user_model.objects.filter.assert_called_once_with(
+            has_public_member_page=True, login__iexact="johndoe"
+        )
+        assert result.status_code == HTTPStatus.NOT_FOUND
+        assert json.loads(result.content) == {"message": "Member not found"}
 
     @patch("apps.api.rest.v0.member.UserModel")
     def test_get_member_not_found(self, mock_user_model: MagicMock) -> None:

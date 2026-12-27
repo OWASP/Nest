@@ -139,8 +139,9 @@ class SnapshotDigestService:
         users_data = None
         if preferences.get("users"):
             limit = limits.get("users", MIN_ITEMS_PER_SECTION)
-            items = list(snapshot.users.order_by("-created_at")[:limit])
-            total = snapshot.users.count()
+            public_users = snapshot.users.filter(has_public_member_page=True)
+            items = list(public_users.order_by("-created_at")[:limit])
+            total = public_users.count()
             if items:
                 users_data = {
                     "items": items,

@@ -45,6 +45,6 @@ class TestUserIndex:
             queryset = user_index.get_entities()
 
             mock_user_manager.exclude.assert_called_once_with(
-                Q(is_bot=True) | Q(login__in=["user2"])
+                Q(has_public_member_page=False) | Q(is_bot=True) | Q(login__in=["user2"])
             )
             assert queryset == "final_queryset"

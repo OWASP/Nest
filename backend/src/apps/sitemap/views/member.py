@@ -20,6 +20,7 @@ class MemberSitemap(BaseSitemap):
         return [
             u
             for u in User.objects.filter(
+                has_public_member_page=True,
                 is_bot=False,
             ).order_by(
                 "-updated_at",

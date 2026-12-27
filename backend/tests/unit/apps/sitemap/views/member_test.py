@@ -20,6 +20,7 @@ class TestMemberSitemap:
         sitemap = MemberSitemap()
 
         assert list(sitemap.items()) == [mock_obj]
+        mock_user.objects.filter.assert_called_once_with(has_public_member_page=True, is_bot=False)
 
     def test_limit(self):
         sitemap = MemberSitemap()
