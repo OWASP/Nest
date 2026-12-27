@@ -2940,14 +2940,14 @@ files = [
 
 [[package]]
 name = "openai"
-version = "3.62.2"
+version = "3.63.0"
 description = "The official Python library for the openai API"
 optional = false
 python-versions = ">=3.10"
 groups = ["main"]
 files = [
-    {file = "openai-3.62.2-py3-none-any.whl", hash = "sha256:8b8cc1e3f7455c2df34372fa2762d00ea87b86dadfd9799ae32124a3e74b9f2f"},
-    {file = "openai-3.62.2.tar.gz", hash = "sha256:5e8e1dcfd6155fb045d6405f7c6f915a261fd23b54c08dcf27932074244e1eac"},
+    {file = "openai-3.63.0-py3-none-any.whl", hash = "sha256:51dbe5be02a11eb18b8ac35f2e89bdfbed42b40516f371648197bf7c4e721625"},
+    {file = "openai-3.63.0.tar.gz", hash = "sha256:d97e2cc745641c855140205671aea7b5d262219764340916ee4d96b94c806ce4"},
 ]
 
 [package.dependencies]
@@ -5464,4 +5464,4 @@ cffi = ["cffi (>=1.17,<2.0) ; platform_python_implementation != \"PyPy\" and pyt
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.13"
-content-hash = "b2f26d256369cb88fda058ea2a95ee1acceaa3a96f4d3f584c427795986f5e3a"
+content-hash = "5a535c05e76eec215aafd19e436c9ecf73b130b2910ff6183a4a1d0aabb1516d"
