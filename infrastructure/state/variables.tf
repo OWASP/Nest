@@ -40,6 +40,12 @@ variable "project_name" {
   default     = "nest"
 }
 
+variable "s3_use_path_style" {
+  description = "Use path-style S3 addressing."
+  type        = bool
+  default     = false
+}
+
 variable "state_environments" {
   description = "A list of environments to create separate state buckets for; `meta` holds this stack's own state."
   type        = list(string)
