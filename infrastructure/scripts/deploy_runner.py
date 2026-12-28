@@ -287,9 +287,10 @@ class InfrastructureDeployRunner:
         with localstack_aws_env(self.localstack.api_url, self.localstack.s3_control_api_url):
             self.init_live()
             tags = self.push_images()
-            # TODO(rudransh-shrivastava): LocalStack updates port mappings,
-            # computed endpoints, and more to its preferred configuration after tofu apply.
+            # LocalStack updates port mappings, computed endpoints,
+            # and more to its preferred configuration after tofu apply.
             # use -refresh=false to prevent updating them back.
+            # and sync deployment endpoints.
             self.apply_live(
                 refresh=False,
                 var_overrides={f"{svc}_image_tag": tag for svc, tag in tags.items()},
