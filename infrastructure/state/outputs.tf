@@ -5,7 +5,7 @@ output "bootstrap_role_arns" {
 
 output "github_oidc_provider_arn" {
   description = "The ARN of the account's GitHub Actions OIDC provider."
-  value       = one(aws_iam_openid_connect_provider.github[*].arn)
+  value       = aws_iam_openid_connect_provider.github.arn
 }
 
 output "kms_key_aliases" {

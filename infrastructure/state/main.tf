@@ -18,23 +18,20 @@ locals {
     ManagedBy   = "Terraform"
     Project     = var.project_name
   }
-  bucket_suffix      = var.append_random_resource_name_suffix ? "-${random_id.suffix.hex}" : ""
-  state_environments = toset(var.state_environments)
+  bucket_suffix = var.append_random_resource_name_suffix ? "-${random_id.suffix.hex}" : ""
   # Environments whose bootstrap job runs in GitHub Actions; each gets a bootstrap role and its own bootstrap state bucket.
   # "meta" is the bucket for this stack's own state.
-  # "localstack" is local-only and does not use GitHub OIDC or bootstrap resources.
-  bootstrap_role_environments = setsubtract(local.state_environments, ["localstack", "meta"])
+  bootstrap_role_environments = setsubtract(local.state_environments, ["meta"])
   bootstrap_state_buckets     = { for env in local.bootstrap_role_environments : "bootstrap-${env}" => env }
   github_oidc_host            = "token.actions.githubusercontent.com"
   # Bucket key => environment whose KMS key encrypts the bucket by default.
   state_bucket_kms_environments = merge({ for env in local.state_environments : env => env }, local.bootstrap_state_buckets)
   state_buckets                 = toset(keys(local.state_bucket_kms_environments))
+  state_environments            = toset(var.state_environments)
 }
 
 # Account-wide identity provider that lets GitHub Actions assume IAM roles without access keys.
 resource "aws_iam_openid_connect_provider" "github" {
-  count = length(local.bootstrap_role_environments) > 0 ? 1 : 0
-
   client_id_list = ["sts.amazonaws.com"]
   tags = merge(local.common_tags, {
     Name = "github-actions"
@@ -59,7 +56,7 @@ resource "aws_iam_role" "bootstrap" {
         }
         Effect = "Allow"
         Principal = {
-          Federated = aws_iam_openid_connect_provider.github[0].arn
+          Federated = aws_iam_openid_connect_provider.github.arn
         }
       },
     ]
