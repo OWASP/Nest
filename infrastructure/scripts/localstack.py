@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 LOCALSTACK_CONTAINER_NAME = "nest-localstack"
 LOCALSTACK_HOST = "localhost"
 LOCALSTACK_PORT = 4566
+LOCALSTACK_S3_CONTROL_HOST = "localhost.localstack.cloud"
 LOCALSTACK_INFO_PATH = "/_localstack/info"
 HEALTH_MAX_ATTEMPTS = 30
 HEALTH_POLL_INTERVAL = 2
@@ -62,6 +63,16 @@ class LocalStack:
         )
         self.port = port
         self.api_url = f"http://{self.host}:{self.port}"  # NOSONAR
+
+    @property
+    def s3_control_api_url(self) -> str:
+        """Return the LocalStack S3 Control API URL.
+
+        Returns:
+            str: The S3 Control API URL for LocalStack.
+
+        """
+        return f"http://{LOCALSTACK_S3_CONTROL_HOST}:{self.port}"  # NOSONAR
 
     @property
     def can_start_container(self) -> bool:

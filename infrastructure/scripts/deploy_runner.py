@@ -147,6 +147,9 @@ class InfrastructureDeployRunner:
         with (
             set_temporary_env("AWS_ACCESS_KEY_ID", "test"),
             set_temporary_env("AWS_ENDPOINT_URL", self.localstack.api_url),
+            set_temporary_env(
+                "AWS_ENDPOINT_URL_S3_CONTROL", self.localstack.s3_control_api_url
+            ),
             set_temporary_env("AWS_SECRET_ACCESS_KEY", "test"),
         ):
             self.apply_state()
@@ -233,6 +236,9 @@ class InfrastructureDeployRunner:
         with (
             set_temporary_env("AWS_ACCESS_KEY_ID", "test"),
             set_temporary_env("AWS_ENDPOINT_URL", self.localstack.api_url),
+            set_temporary_env(
+                "AWS_ENDPOINT_URL_S3_CONTROL", self.localstack.s3_control_api_url
+            ),
             set_temporary_env("AWS_SECRET_ACCESS_KEY", "test"),
         ):
             self.init_live()

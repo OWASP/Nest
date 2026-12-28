@@ -19,7 +19,15 @@ from scripts.images import ImageManager
 from scripts.localstack import LocalStack
 
 LOCALSTACK_ENDPOINT_URL = "http://localstack:4566"  # NOSONAR: Test-only LocalStack HTTP.
-AWS_ENV_VARS = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_ENDPOINT_URL")
+LOCALSTACK_S3_CONTROL_ENDPOINT_URL = (
+    "http://localhost.localstack.cloud:4566"  # NOSONAR: Test-only LocalStack HTTP.
+)
+AWS_ENV_VARS = (
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_ENDPOINT_URL",
+    "AWS_ENDPOINT_URL_S3_CONTROL",
+)
 FAKE_CREDENTIAL = "test"
 
 
@@ -316,6 +324,7 @@ class TestInfrastructureDeployRunner:
         commands = MagicMock(spec=CommandRunner)
         localstack = MagicMock(spec=LocalStack)
         localstack.api_url = LOCALSTACK_ENDPOINT_URL
+        localstack.s3_control_api_url = LOCALSTACK_S3_CONTROL_ENDPOINT_URL
         runner = build_runner(commands, localstack)
 
         call_order: list[str] = []
@@ -343,6 +352,10 @@ class TestInfrastructureDeployRunner:
         assert captured["AWS_ACCESS_KEY_ID"] == FAKE_CREDENTIAL
         assert captured["AWS_SECRET_ACCESS_KEY"] == FAKE_CREDENTIAL
         assert captured["AWS_ENDPOINT_URL"] == LOCALSTACK_ENDPOINT_URL
+        assert (
+            captured["AWS_ENDPOINT_URL_S3_CONTROL"]
+            == LOCALSTACK_S3_CONTROL_ENDPOINT_URL
+        )
         assert_aws_env_unset()
 
     def test_deploy_propagates_wait_ready_failure(self) -> None:
@@ -376,6 +389,7 @@ class TestInfrastructureDeployRunner:
         commands = MagicMock(spec=CommandRunner)
         localstack = MagicMock(spec=LocalStack)
         localstack.api_url = LOCALSTACK_ENDPOINT_URL
+        localstack.s3_control_api_url = LOCALSTACK_S3_CONTROL_ENDPOINT_URL
         images = MagicMock(spec=ImageManager)
         runner = build_runner(commands, localstack, images=images)
 
@@ -408,6 +422,10 @@ class TestInfrastructureDeployRunner:
         assert captured["AWS_ACCESS_KEY_ID"] == FAKE_CREDENTIAL
         assert captured["AWS_SECRET_ACCESS_KEY"] == FAKE_CREDENTIAL
         assert captured["AWS_ENDPOINT_URL"] == LOCALSTACK_ENDPOINT_URL
+        assert (
+            captured["AWS_ENDPOINT_URL_S3_CONTROL"]
+            == LOCALSTACK_S3_CONTROL_ENDPOINT_URL
+        )
         assert_aws_env_unset()
 
     def test_refresh_propagates_wait_ready_failure(self) -> None:
