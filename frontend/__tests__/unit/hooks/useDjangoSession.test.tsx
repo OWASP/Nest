@@ -574,6 +574,28 @@ describe('useDjangoSession', () => {
     expect(sessionStorage.getItem(SYNC_STATUS_KEY)).toBe('true')
   })
 
+  it('skips syncSession if activeToken clears before the deferred sync microtask runs', async () => {
+    const { rerender, result } = renderHook(() => useDjangoSession())
+
+    // User signs out synchronously before Promise.resolve().then(() => performSync(...)) runs.
+    mockUseSession.mockReturnValue({
+      data: null,
+      status: 'unauthenticated',
+      update: mockUpdate,
+    })
+    rerender()
+
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    await waitFor(() => {
+      expect(result.current.isSyncing).toBe(false)
+    })
+    expect(mockSyncSession).not.toHaveBeenCalled()
+  })
+
   it('does not call local setIsSyncing after unmount while syncSession is in flight', async () => {
     const syncDeferred = createDeferred<{
       data: { githubAuth: { ok: boolean; user: { isOwaspStaff: boolean } } }

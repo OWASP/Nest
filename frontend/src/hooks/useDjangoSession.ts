@@ -80,6 +80,10 @@ export const useDjangoSession: () => {
 
     const performSync = async (token: string) => {
       try {
+        if (activeToken !== token) {
+          return
+        }
+
         // The backend response contains a backend session cookie if successful.
         // The cookie name is set in SESSION_COOKIE_NAME of backend/src/settings/base.py.
         const response = await syncSession({
