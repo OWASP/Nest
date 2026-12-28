@@ -8,6 +8,7 @@ __pycache__
 .DS_Store
 .env*
 !.env.example
+!.env.search.example
 !.env.e2e
 !.env.e2e-tests
 !.env.fuzz-tests
@@ -72,6 +73,7 @@ frontend/coverage
 frontend/dist
 frontend/out
 frontend/test-results/
+geoip/*.mmdb
 logs
 node_modules
 override.tf

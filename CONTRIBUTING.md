@@ -68,6 +68,13 @@ Follow these steps to set up the OWASP Nest application:
      cp backend/.env.example backend/.env
      ```
 
+   - Copy the search engine key file as well, so the backend and the Meilisearch
+     container can start:
+
+     ```bash
+     cp backend/.env.search.example backend/.env.search
+     ```
+
    - Copy the contents from the template file into your new frontend local environment file:
 
      ```bash
