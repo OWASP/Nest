@@ -13,9 +13,17 @@ interface UseIssueMutationsProps {
   programKey: string
   moduleKey: string
   issueId: string
+  limit?: number
+  offset?: number
 }
 
-export const useIssueMutations = ({ programKey, moduleKey, issueId }: UseIssueMutationsProps) => {
+export const useIssueMutations = ({
+  programKey,
+  moduleKey,
+  issueId,
+  limit = 4,
+  offset = 0,
+}: UseIssueMutationsProps) => {
   const [isEditingDeadline, setIsEditingDeadline] = useState(false)
   const [deadlineInput, setDeadlineInput] = useState<string>('')
 
@@ -23,7 +31,7 @@ export const useIssueMutations = ({ programKey, moduleKey, issueId }: UseIssueMu
     refetchQueries: [
       {
         query: GetManagementModuleIssueViewDocument,
-        variables: { programKey, moduleKey, issueId },
+        variables: { programKey, moduleKey, issueId, limit, offset },
       },
     ],
     awaitRefetchQueries: true,

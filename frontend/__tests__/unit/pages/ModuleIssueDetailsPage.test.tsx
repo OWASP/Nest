@@ -242,6 +242,8 @@ describe('ModuleIssueDetailsPage', () => {
       programKey: 'prog1',
       moduleKey: 'mod1',
       issueId,
+      limit: 4,
+      offset: 0,
     })
   })
 
@@ -261,6 +263,8 @@ describe('ModuleIssueDetailsPage', () => {
         programKey: 'prog1',
         moduleKey: 'mod1',
         issueId: '',
+        limit: 4,
+        offset: 0,
       })
       expect(screen.getByText('Issue Not Found')).toBeInTheDocument()
     }

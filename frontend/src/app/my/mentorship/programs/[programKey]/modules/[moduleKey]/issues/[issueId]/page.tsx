@@ -77,7 +77,7 @@ const ModuleIssueDetailsPage = () => {
     setIsEditingDeadline,
     deadlineInput,
     setDeadlineInput,
-  } = useIssueMutations({ programKey, moduleKey, issueId })
+  } = useIssueMutations({ programKey, moduleKey, issueId, limit, offset: 0 })
 
   useEffect(() => {
     if (error && !isForbiddenGraphQLError(error)) {
