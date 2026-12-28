@@ -72,7 +72,8 @@ class LocalStack:
             str: The S3 Control API URL for LocalStack.
 
         """
-        return f"http://{LOCALSTACK_S3_CONTROL_HOST}:{self.port}"  # NOSONAR
+        control_host = LOCALSTACK_S3_CONTROL_HOST if self.host == LOCALSTACK_HOST else self.host
+        return f"http://{control_host}:{self.port}"  # NOSONAR
 
     @property
     def can_start_container(self) -> bool:
