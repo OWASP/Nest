@@ -17,7 +17,7 @@ infrastructure-check-auth-token:
 		exit 1; \
 	fi
 
-infrastructure-down:
+infrastructure-down: ## Stop LocalStack and remove its containers
 	@$(INFRASTRUCTURE_COMPOSE) down --remove-orphans
 
 infrastructure-refresh: infrastructure-check-auth-token ## Refresh an existing deployment on LocalStack
