@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 
 from scripts.commands import CommandRunner
-from scripts.constants import LIVE_DIR, STATE_DIR
+from scripts.constants import BOOTSTRAP_DIR, LIVE_DIR, STATE_DIR
 from scripts.errors import RunnerError
 from scripts.images import IMAGE_CONFIG, ImageManager
 from scripts.localstack import LocalStack
@@ -49,6 +49,40 @@ class InfrastructureDeployRunner:
             self.root_dir,
             commands=self.commands,
         )
+
+    def apply_bootstrap(self) -> None:
+        """Initialize and apply the bootstrap/ OpenTofu configuration.
+
+        Raises:
+            RunnerError: If an OpenTofu command exits with a non-zero status.
+
+        """
+        bootstrap_dir = self.root_dir / BOOTSTRAP_DIR
+        init_result = self.commands.run(
+            "tofu",
+            f"-chdir={bootstrap_dir}",
+            "init",
+            f"-backend-config={LOCALSTACK_TFBACKEND}",
+            "-input=false",  # NOSONAR
+            "-reconfigure",
+            check=False,
+        )
+        if init_result.returncode != 0:
+            message = f"tofu init failed in {bootstrap_dir}"
+            raise RunnerError(message)
+
+        apply_result = self.commands.run(
+            "tofu",
+            f"-chdir={bootstrap_dir}",
+            "apply",
+            "-auto-approve",
+            "-input=false",  # NOSONAR
+            f"-var-file={LOCALSTACK_TFVARS}",
+            check=False,
+        )
+        if apply_result.returncode != 0:
+            message = f"tofu apply failed in {bootstrap_dir}"
+            raise RunnerError(message)
 
     def apply_live(
         self,
@@ -153,6 +187,7 @@ class InfrastructureDeployRunner:
             set_temporary_env("AWS_SECRET_ACCESS_KEY", "test"),
         ):
             self.apply_state()
+            self.apply_bootstrap()
             self.apply_live()
         logger.info("Deployment on LocalStack successful!")
 

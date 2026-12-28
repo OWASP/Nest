@@ -195,6 +195,53 @@ class TestInfrastructureDeployRunner:
         with pytest.raises(RunnerError, match="tofu apply failed"):
             runner.apply_state()
 
+    def test_apply_bootstrap_runs_init_and_apply(self) -> None:
+        commands = MagicMock(spec=CommandRunner)
+        commands.run.return_value = MagicMock(returncode=0)
+        runner = build_runner(commands, MagicMock(spec=LocalStack))
+
+        runner.apply_bootstrap()
+
+        bootstrap_dir = str(Path("/repo") / "infrastructure" / "bootstrap")
+        commands.run.assert_has_calls(
+            [
+                call(
+                    "tofu",
+                    f"-chdir={bootstrap_dir}",
+                    "init",
+                    f"-backend-config={LOCALSTACK_TFBACKEND}",
+                    "-input=false",
+                    "-reconfigure",
+                    check=False,
+                ),
+                call(
+                    "tofu",
+                    f"-chdir={bootstrap_dir}",
+                    "apply",
+                    "-auto-approve",
+                    "-input=false",
+                    f"-var-file={LOCALSTACK_TFVARS}",
+                    check=False,
+                ),
+            ]
+        )
+
+    def test_apply_bootstrap_raises_when_init_fails(self) -> None:
+        commands = MagicMock(spec=CommandRunner)
+        commands.run.return_value = MagicMock(returncode=1)
+        runner = build_runner(commands, MagicMock(spec=LocalStack))
+
+        with pytest.raises(RunnerError, match="tofu init failed"):
+            runner.apply_bootstrap()
+
+    def test_apply_bootstrap_raises_when_apply_fails(self) -> None:
+        commands = MagicMock(spec=CommandRunner)
+        commands.run.side_effect = [MagicMock(returncode=0), MagicMock(returncode=1)]
+        runner = build_runner(commands, MagicMock(spec=LocalStack))
+
+        with pytest.raises(RunnerError, match="tofu apply failed"):
+            runner.apply_bootstrap()
+
     def test_apply_live_runs_init_and_apply(self) -> None:
         commands = MagicMock(spec=CommandRunner)
         commands.run.return_value = MagicMock(returncode=0)
@@ -320,7 +367,7 @@ class TestInfrastructureDeployRunner:
             runner.init_live()
 
     @patch.dict(os.environ, {}, clear=True)
-    def test_deploy_calls_apply_state_then_apply_live_inside_aws_env(self) -> None:
+    def test_deploy_calls_apply_state_then_bootstrap_then_live_inside_aws_env(self) -> None:
         commands = MagicMock(spec=CommandRunner)
         localstack = MagicMock(spec=LocalStack)
         localstack.api_url = LOCALSTACK_ENDPOINT_URL
@@ -335,11 +382,17 @@ class TestInfrastructureDeployRunner:
             for var in AWS_ENV_VARS:
                 captured[var] = os.environ[var]
 
+        def record_bootstrap() -> None:
+            call_order.append("apply_bootstrap")
+
         def record_live() -> None:
             call_order.append("apply_live")
 
         with (
             patch.object(runner, "apply_state", side_effect=record_state) as mock_state,
+            patch.object(
+                runner, "apply_bootstrap", side_effect=record_bootstrap
+            ) as mock_bootstrap,
             patch.object(runner, "apply_live", side_effect=record_live) as mock_live,
         ):
             runner.deploy()
@@ -347,8 +400,9 @@ class TestInfrastructureDeployRunner:
         commands.require.assert_called_once_with("tofu")
         localstack.wait_ready.assert_called_once()
         mock_state.assert_called_once_with()
+        mock_bootstrap.assert_called_once_with()
         mock_live.assert_called_once_with()
-        assert call_order == ["apply_state", "apply_live"]
+        assert call_order == ["apply_state", "apply_bootstrap", "apply_live"]
         assert captured["AWS_ACCESS_KEY_ID"] == FAKE_CREDENTIAL
         assert captured["AWS_SECRET_ACCESS_KEY"] == FAKE_CREDENTIAL
         assert captured["AWS_ENDPOINT_URL"] == LOCALSTACK_ENDPOINT_URL
