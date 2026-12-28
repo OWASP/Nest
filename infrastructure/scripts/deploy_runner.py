@@ -6,7 +6,7 @@ from pathlib import Path
 from scripts.commands import CommandRunner
 from scripts.errors import RunnerError
 from scripts.localstack import LocalStack
-from scripts.utils import chdir_repository_root, configure_terraform_cache, set_temporary_env
+from scripts.utils import chdir_repository_root, configure_opentofu_cache, set_temporary_env
 
 logger = logging.getLogger(__name__)
 
@@ -34,10 +34,10 @@ class InfrastructureDeployRunner:
         self.localstack = localstack or LocalStack(self.commands)
 
     def configure_environment(self) -> None:
-        """Change to the repo root and configure the Terraform plugin cache."""
+        """Change to the repo root and configure the OpenTofu plugin cache."""
         chdir_repository_root(self.root_dir)
         try:
-            configure_terraform_cache()
+            configure_opentofu_cache()
         except OSError as exc:
             logger.warning("Could not configure TF_PLUGIN_CACHE_DIR: %s", exc)
 
@@ -45,10 +45,10 @@ class InfrastructureDeployRunner:
         """Orchestrate a deployment.
 
         Raises:
-            RunnerError: If a Terraform command exits with a non-zero status.
+            RunnerError: If an OpenTofu command exits with a non-zero status.
 
         """
-        self.commands.require("tflocal")
+        self.commands.require("tofu")
         self.localstack.wait_ready()
 
         live_dir = self.root_dir / "infrastructure" / "live"
@@ -58,7 +58,7 @@ class InfrastructureDeployRunner:
             set_temporary_env("AWS_SECRET_ACCESS_KEY", "test"),
         ):
             init_result = self.commands.run(
-                "tflocal",
+                "tofu",
                 f"-chdir={live_dir}",
                 "init",
                 "-backend-config=terraform.localstack.tfbackend",
@@ -67,11 +67,11 @@ class InfrastructureDeployRunner:
                 check=False,
             )
             if init_result.returncode != 0:
-                message = f"terraform init failed in {live_dir}"
+                message = f"tofu init failed in {live_dir}"
                 raise RunnerError(message)
 
             apply_result = self.commands.run(
-                "tflocal",
+                "tofu",
                 f"-chdir={live_dir}",
                 "apply",
                 "-auto-approve",
@@ -80,6 +80,6 @@ class InfrastructureDeployRunner:
                 check=False,
             )
             if apply_result.returncode != 0:
-                message = f"terraform apply failed in {live_dir}"
+                message = f"tofu apply failed in {live_dir}"
                 raise RunnerError(message)
         logger.info("Deployment on LocalStack successful!")

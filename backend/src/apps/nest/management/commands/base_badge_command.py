@@ -6,6 +6,7 @@ from abc import ABC, abstractmethod
 from django.core.management.base import BaseCommand
 from django.db.models import QuerySet
 from django.template.defaultfilters import pluralize
+from django.utils import timezone
 
 from apps.github.models.user import User
 from apps.nest.models.badge import Badge
@@ -56,16 +57,21 @@ class BaseBadgeCommand(BaseCommand, ABC):
                 badge.save(update_fields=["css_class", "description", "weight"])
 
             eligible_users = self.get_eligible_users()
-            users_to_add_ids = eligible_users.exclude(
-                user_badges__badge=badge,
-                user_badges__is_active=True,
-            )
+
+            # A revoked badge keeps its row, so switch it back on instead of inserting another.
+            reactivated_count = UserBadge.objects.filter(
+                badge=badge,
+                is_active=False,
+                user__in=eligible_users,
+            ).update(is_active=True, nest_updated_at=timezone.now())
 
             new_badges = [
-                UserBadge(user=user, badge=badge, is_active=True) for user in users_to_add_ids
+                UserBadge(user=user, badge=badge, is_active=True)
+                for user in eligible_users.exclude(user_badges__badge=badge)
             ]
-            UserBadge.bulk_save(new_badges, fields=["is_active"])
-            added_count = len(new_badges)
+            # Count before saving: bulk_save() empties the list.
+            added_count = reactivated_count + len(new_badges)
+            UserBadge.bulk_save(new_badges)
             self._log(
                 f"Added '{self.badge_name}' badge to {added_count} user{pluralize(added_count)}"
             )

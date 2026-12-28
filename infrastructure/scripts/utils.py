@@ -6,8 +6,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 
-def configure_terraform_cache() -> None:
-    """Create the Terraform plugin cache directory and export its path.
+def configure_opentofu_cache() -> None:
+    """Create the OpenTofu plugin cache directory and export its path.
 
     Raises:
         OSError: If the plugin cache directory cannot be created.

@@ -6,18 +6,18 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from scripts.utils import chdir_repository_root, configure_terraform_cache, set_temporary_env
+from scripts.utils import chdir_repository_root, configure_opentofu_cache, set_temporary_env
 
 TMP_VAR = "NEST_TEMPORARY_ENV_TEST"
 
 
-class TestConfigureTerraformCache:
-    """Tests for ``configure_terraform_cache``."""
+class TestConfigureOpenTofuCache:
+    """Tests for ``configure_opentofu_cache``."""
 
     @patch.dict(os.environ, {}, clear=True)
     @patch("pathlib.Path.mkdir")
     def test_creates_cache_and_exports_env(self, mock_mkdir: MagicMock) -> None:
-        configure_terraform_cache()
+        configure_opentofu_cache()
 
         mock_mkdir.assert_called_once_with(parents=True, exist_ok=True)
         expected = str(Path.home() / ".terraform.d" / "plugin-cache")
@@ -27,7 +27,7 @@ class TestConfigureTerraformCache:
     @patch("pathlib.Path.mkdir", side_effect=OSError("nope"))
     def test_propagates_mkdir_failure(self, mock_mkdir: MagicMock) -> None:
         with pytest.raises(OSError, match="nope"):
-            configure_terraform_cache()
+            configure_opentofu_cache()
 
         mock_mkdir.assert_called_once_with(parents=True, exist_ok=True)
         assert "TF_PLUGIN_CACHE_DIR" not in os.environ

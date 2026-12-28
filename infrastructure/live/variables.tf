@@ -351,6 +351,12 @@ variable "redis_port" {
   }
 }
 
+variable "s3_use_path_style" {
+  description = "Use path-style S3 addressing."
+  type        = bool
+  default     = false
+}
+
 variable "secret_recovery_window_in_days" {
   description = "The number of days that Secrets Manager waits before it can delete the secret. Set to 0 to delete immediately."
   type        = number

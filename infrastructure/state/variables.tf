@@ -16,6 +16,12 @@ variable "expire_log_days" {
   default     = 90
 }
 
+variable "github_repository" {
+  description = "The GitHub repository (owner/name) whose workflows may assume the bootstrap roles through OIDC."
+  type        = string
+  default     = "OWASP/Nest"
+}
+
 variable "noncurrent_version_expiration_days" {
   description = "The number of days an object is noncurrent before it is expired."
   type        = number
@@ -29,14 +35,14 @@ variable "project_name" {
 }
 
 variable "state_environments" {
-  description = "A list of environments to create separate state buckets for."
+  description = "A list of environments to create separate state buckets for; `meta` holds this stack's own state."
   type        = list(string)
-  default     = ["bootstrap", "staging", "production"]
+  default     = ["meta", "production", "staging"]
 
   validation {
     condition = alltrue([
-      for env in var.state_environments : contains(["bootstrap", "staging", "production"], env)
+      for env in var.state_environments : contains(["meta", "production", "staging"], env)
     ])
-    error_message = "Each environment must be 'bootstrap', 'staging' or 'production'."
+    error_message = "Each environment must be 'meta', 'production' or 'staging'."
   }
 }

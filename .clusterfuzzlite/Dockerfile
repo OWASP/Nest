@@ -1,9 +1,9 @@
-FROM gcr.io/oss-fuzz-base/base-builder-python:v1@sha256:53a670f691b0bd348aa9f97a512918611ed960132c0fc124a12c2bc49ddec20a
+FROM gcr.io/oss-fuzz-base/base-builder-python:v1@sha256:4eb7e47dca99e8881aeb3c35d54b50bdf8c44f38403ac21e4c11a3fa9b6201ef
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 COPY backend/requirements/cluster-fuzz-lite.txt /tmp/cluster-fuzz-lite.txt
-RUN python -m pip install --no-cache-dir --require-hashes -r /tmp/cluster-fuzz-lite.txt
+RUN python -m pip install --no-cache-dir --only-binary :all: --require-hashes -r /tmp/cluster-fuzz-lite.txt
 
 COPY .clusterfuzzlite/seed_corpora $SRC/seed_corpora
 

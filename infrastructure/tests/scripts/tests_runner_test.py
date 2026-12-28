@@ -11,7 +11,7 @@ import pytest
 
 from scripts.commands import CommandRunner
 from scripts.localstack import LOCALSTACK_PORT, LocalStack, OverrideManager
-from scripts.terraform_tests import ExecutionMode, TerraformTests
+from scripts.opentofu_tests import ExecutionMode, OpenTofuTests
 from scripts.tests_runner import InfrastructureTestRunner
 
 EXTERNAL_LOCALSTACK_ENDPOINT_URL = (
@@ -21,6 +21,7 @@ LOCALSTACK_ENDPOINT_URL = (
     f"http://localhost:{LOCALSTACK_PORT}"  # NOSONAR: Test-only LocalStack HTTP.
 )
 PRIOR_ACCESS_KEY_ID = "prior-access-key"
+PRIOR_ENDPOINT_URL = "http://prior-endpoint"  # NOSONAR: Synthetic test endpoint.
 
 
 def assert_aws_credentials_set(captured: dict[str, str], expected_endpoint: str) -> None:
@@ -34,7 +35,7 @@ def assert_aws_credentials_set(captured: dict[str, str], expected_endpoint: str)
     assert "AWS_ENDPOINT_URL" not in os.environ
 
 
-def capture_aws_env_vars(terraform_tests: MagicMock) -> dict[str, str]:
+def capture_aws_env_vars(opentofu_tests: MagicMock) -> dict[str, str]:
     """Capture AWS env vars while discovery runs."""
     captured: dict[str, str] = {}
 
@@ -43,7 +44,7 @@ def capture_aws_env_vars(terraform_tests: MagicMock) -> dict[str, str]:
         captured["AWS_ENDPOINT_URL"] = os.environ["AWS_ENDPOINT_URL"]
         captured["AWS_SECRET_ACCESS_KEY"] = os.environ["AWS_SECRET_ACCESS_KEY"]
 
-    terraform_tests.discover_and_run.side_effect = capture
+    opentofu_tests.discover_and_run.side_effect = capture
     return captured
 
 
@@ -76,17 +77,17 @@ def integration_runner(
     overrides = MagicMock(spec=OverrideManager)
     if cleanup_error is not None:
         overrides.cleanup.side_effect = cleanup_error
-    terraform_tests = MagicMock(spec=TerraformTests)
-    captured = capture_aws_env_vars(terraform_tests)
+    opentofu_tests = MagicMock(spec=OpenTofuTests)
+    captured = capture_aws_env_vars(opentofu_tests)
 
     runner = InfrastructureTestRunner(
         root_dir=root_dir,
         commands=commands,
         localstack=localstack,
         overrides=overrides,
-        terraform_tests=terraform_tests,
+        opentofu_tests=opentofu_tests,
     )
-    return runner, commands, localstack, overrides, terraform_tests, captured
+    return runner, commands, localstack, overrides, opentofu_tests, captured
 
 
 class TestInfrastructureTestRunner:
@@ -146,42 +147,42 @@ class TestInfrastructureTestRunner:
 
     def test_run_unit(self) -> None:
         commands = MagicMock(spec=CommandRunner)
-        terraform_tests = MagicMock(spec=TerraformTests)
+        opentofu_tests = MagicMock(spec=OpenTofuTests)
         runner = InfrastructureTestRunner(
             root_dir=Path("/repo"),
             commands=commands,
-            terraform_tests=terraform_tests,
+            opentofu_tests=opentofu_tests,
         )
 
         runner.run_unit()
 
-        commands.require.assert_called_once_with("tflocal")
-        terraform_tests.discover_and_run.assert_called_once_with(ExecutionMode.UNIT)
+        commands.require.assert_called_once_with("tofu")
+        opentofu_tests.discover_and_run.assert_called_once_with(ExecutionMode.UNIT)
 
     @patch.dict(os.environ, {}, clear=True)
     def test_run_integration_uses_existing_localstack(self) -> None:
-        runner, _, localstack, overrides, terraform_tests, captured = integration_runner()
+        runner, _, localstack, overrides, opentofu_tests, captured = integration_runner()
 
         runner.run_integration()
 
         localstack.start.assert_not_called()
         localstack.wait_ready.assert_called_once()
         overrides.write.assert_called_once()
-        terraform_tests.discover_and_run.assert_called_once_with(ExecutionMode.INTEGRATION)
+        opentofu_tests.discover_and_run.assert_called_once_with(ExecutionMode.INTEGRATION)
         overrides.cleanup.assert_called_once()
         localstack.stop.assert_not_called()
         assert_aws_credentials_set(captured, LOCALSTACK_ENDPOINT_URL)
 
     @patch.dict(os.environ, {}, clear=True)
     def test_run_integration_starts_localstack_when_docker_available(self) -> None:
-        runner, _, localstack, _, terraform_tests, captured = integration_runner(healthy=False)
+        runner, _, localstack, _, opentofu_tests, captured = integration_runner(healthy=False)
 
         runner.run_integration()
 
         localstack.start.assert_called_once_with("localstack/localstack:1.0")
         localstack.wait_ready.assert_called_once()
         localstack.stop.assert_called_once()
-        terraform_tests.discover_and_run.assert_called_once_with(ExecutionMode.INTEGRATION)
+        opentofu_tests.discover_and_run.assert_called_once_with(ExecutionMode.INTEGRATION)
         assert_aws_credentials_set(captured, LOCALSTACK_ENDPOINT_URL)
 
     @patch.dict(os.environ, {}, clear=True)
@@ -202,7 +203,7 @@ class TestInfrastructureTestRunner:
 
     @patch.dict(os.environ, {}, clear=True)
     def test_run_integration_waits_for_external_localstack(self) -> None:
-        runner, commands, localstack, _, terraform_tests, captured = integration_runner(
+        runner, commands, localstack, _, opentofu_tests, captured = integration_runner(
             healthy=False,
             can_start_container=False,
             host="localstack",
@@ -212,11 +213,11 @@ class TestInfrastructureTestRunner:
 
         runner.run_integration()
 
-        commands.require.assert_called_once_with("tflocal")
+        commands.require.assert_called_once_with("tofu")
         localstack.start.assert_not_called()
         localstack.wait_ready.assert_called_once()
         localstack.stop.assert_not_called()
-        terraform_tests.discover_and_run.assert_called_once_with(ExecutionMode.INTEGRATION)
+        opentofu_tests.discover_and_run.assert_called_once_with(ExecutionMode.INTEGRATION)
         assert_aws_credentials_set(captured, EXTERNAL_LOCALSTACK_ENDPOINT_URL)
 
     @patch.dict(os.environ, {"AWS_ACCESS_KEY_ID": PRIOR_ACCESS_KEY_ID}, clear=True)
@@ -227,3 +228,12 @@ class TestInfrastructureTestRunner:
 
         assert captured["AWS_ACCESS_KEY_ID"] == "test"
         assert os.environ["AWS_ACCESS_KEY_ID"] == PRIOR_ACCESS_KEY_ID
+
+    @patch.dict(os.environ, {"AWS_ENDPOINT_URL": PRIOR_ENDPOINT_URL}, clear=True)
+    def test_run_integration_restores_previous_endpoint_url(self) -> None:
+        runner, _, _, _, _, captured = integration_runner()
+
+        runner.run_integration()
+
+        assert captured["AWS_ENDPOINT_URL"] == LOCALSTACK_ENDPOINT_URL
+        assert os.environ["AWS_ENDPOINT_URL"] == PRIOR_ENDPOINT_URL

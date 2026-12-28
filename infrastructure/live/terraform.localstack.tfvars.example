@@ -24,4 +24,5 @@ frontend_max_count              = 6
 frontend_min_count              = 2
 frontend_use_fargate_spot       = false
 project_name                    = "nest"
+s3_use_path_style               = true
 tasks_use_fargate_spot          = false

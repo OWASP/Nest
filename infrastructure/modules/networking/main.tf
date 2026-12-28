@@ -1,10 +1,10 @@
 terraform {
-  required_version = "~> 1.15.0"
+  required_version = "~> 1.13.0"
 
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "~> 6.57.1"
+      version = "~> 6.73.0"
     }
   }
 }
@@ -63,19 +63,6 @@ resource "aws_nat_gateway" "main" {
   tags = merge(var.common_tags, {
     Name = "${var.project_name}-${var.environment}-nat"
   })
-}
-
-# Used to migrate production state.
-# Remove both moved blocks after next production release.
-# (Latest release: 2026.08.17)
-moved {
-  from = aws_eip.nat[0]
-  to   = aws_eip.nat
-}
-
-moved {
-  from = aws_nat_gateway.main[0]
-  to   = aws_nat_gateway.main
 }
 
 resource "aws_route_table" "public" {
@@ -163,8 +150,9 @@ resource "aws_iam_role" "flow_logs" {
       }
     }]
   })
-  name = "${var.project_name}-${var.environment}-flow-logs-role"
-  tags = var.common_tags
+  name                 = "${var.project_name}-${var.environment}-flow-logs-role"
+  permissions_boundary = var.permissions_boundary_arn
+  tags                 = var.common_tags
 }
 
 resource "aws_iam_role_policy_attachment" "flow_logs" {

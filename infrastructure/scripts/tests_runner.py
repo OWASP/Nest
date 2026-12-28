@@ -8,8 +8,8 @@ from pathlib import Path
 
 from scripts.commands import CommandRunner
 from scripts.localstack import LocalStack, OverrideManager
-from scripts.terraform_tests import ExecutionMode, TerraformTests
-from scripts.utils import chdir_repository_root, configure_terraform_cache, set_temporary_env
+from scripts.opentofu_tests import ExecutionMode, OpenTofuTests
+from scripts.utils import chdir_repository_root, configure_opentofu_cache, set_temporary_env
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +24,7 @@ class InfrastructureTestRunner:
         commands: CommandRunner | None = None,
         localstack: LocalStack | None = None,
         overrides: OverrideManager | None = None,
-        terraform_tests: TerraformTests | None = None,
+        opentofu_tests: OpenTofuTests | None = None,
     ) -> None:
         """Initialize the infrastructure test runner.
 
@@ -32,8 +32,8 @@ class InfrastructureTestRunner:
             root_dir (Path, optional): The root directory of the project.
             commands (CommandRunner, optional): Command runner instance.
             localstack (LocalStack, optional): LocalStack manager instance.
-            overrides (OverrideManager, optional): Terraform override manager instance.
-            terraform_tests (TerraformTests, optional): Terraform test discovery and
+            overrides (OverrideManager, optional): OpenTofu override manager instance.
+            opentofu_tests (OpenTofuTests, optional): OpenTofu test discovery and
                 execution instance.
 
         """
@@ -41,13 +41,13 @@ class InfrastructureTestRunner:
         self.commands = commands or CommandRunner()
         self.localstack = localstack or LocalStack(self.commands)
         self.overrides = overrides or OverrideManager()
-        self.terraform_tests = terraform_tests or TerraformTests(self.commands)
+        self.opentofu_tests = opentofu_tests or OpenTofuTests(self.commands)
 
     def configure_environment(self) -> None:
-        """Change to the repo root and configure the Terraform plugin cache."""
+        """Change to the repo root and configure the OpenTofu plugin cache."""
         chdir_repository_root(self.root_dir)
         try:
-            configure_terraform_cache()
+            configure_opentofu_cache()
         except OSError as exc:
             logger.warning("Could not configure TF_PLUGIN_CACHE_DIR: %s", exc)
 
@@ -62,14 +62,14 @@ class InfrastructureTestRunner:
         sys.stdout.write(f"{full_image}\n")
 
     def run_unit(self) -> None:
-        """Run Terraform unit tests."""
-        self.commands.require("tflocal")
-        self.terraform_tests.discover_and_run(ExecutionMode.UNIT)
+        """Run OpenTofu unit tests."""
+        self.commands.require("tofu")
+        self.opentofu_tests.discover_and_run(ExecutionMode.UNIT)
         logger.info("All unit tests executed successfully!")
 
     def run_integration(self) -> None:
-        """Run Terraform integration tests against LocalStack."""
-        self.commands.require("tflocal")
+        """Run OpenTofu integration tests against LocalStack."""
+        self.commands.require("tofu")
         self.overrides.check_absent()
 
         localstack_started = False
@@ -101,7 +101,7 @@ class InfrastructureTestRunner:
                 set_temporary_env("AWS_SECRET_ACCESS_KEY", "test"),
             ):
                 self.overrides.write()
-                self.terraform_tests.discover_and_run(ExecutionMode.INTEGRATION)
+                self.opentofu_tests.discover_and_run(ExecutionMode.INTEGRATION)
                 logger.info("All integration tests executed successfully!")
         finally:
             try:

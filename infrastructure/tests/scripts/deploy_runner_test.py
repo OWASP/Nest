@@ -72,14 +72,14 @@ class TestInfrastructureDeployRunner:
 
         runner.deploy()
 
-        commands.require.assert_called_once_with("tflocal")
+        commands.require.assert_called_once_with("tofu")
         localstack.wait_ready.assert_called_once()
 
         live_dir = str(Path("/repo") / "infrastructure" / "live")
         commands.run.assert_has_calls(
             [
                 call(
-                    "tflocal",
+                    "tofu",
                     f"-chdir={live_dir}",
                     "init",
                     "-backend-config=terraform.localstack.tfbackend",
@@ -88,7 +88,7 @@ class TestInfrastructureDeployRunner:
                     check=False,
                 ),
                 call(
-                    "tflocal",
+                    "tofu",
                     f"-chdir={live_dir}",
                     "apply",
                     "-auto-approve",
@@ -135,7 +135,7 @@ class TestInfrastructureDeployRunner:
             localstack=localstack,
         )
 
-        with pytest.raises(RunnerError, match="terraform init failed"):
+        with pytest.raises(RunnerError, match="tofu init failed"):
             runner.deploy()
 
         assert commands.run.call_count == 1
@@ -156,7 +156,7 @@ class TestInfrastructureDeployRunner:
             localstack=localstack,
         )
 
-        with pytest.raises(RunnerError, match="terraform apply failed"):
+        with pytest.raises(RunnerError, match="tofu apply failed"):
             runner.deploy()
 
         assert commands.run.call_count == 2
