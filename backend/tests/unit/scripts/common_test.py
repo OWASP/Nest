@@ -1,10 +1,11 @@
-import sys
+import hashlib
 from pathlib import Path
-from subprocess import CalledProcessError, TimeoutExpired
 from unittest.mock import patch
 
 import pytest
 from botocore import UNSIGNED
+from sigstore.errors import VerificationError
+from sigstore.hashes import HashAlgorithm, Hashed
 
 from scripts import common
 
@@ -49,51 +50,47 @@ class TestBackendRoot:
 
 
 class TestVerifyNestDump:
-    @pytest.fixture(autouse=True)
-    def cosign_on_path(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(common, "which", lambda _: "/usr/local/bin/cosign")
-
     @pytest.mark.parametrize("issuer", ["", "https://accounts.google.com"])
-    def test_checks_exact_signer_and_issuer(
-        self, monkeypatch: pytest.MonkeyPatch, issuer: str
+    def test_checks_digest_signer_and_issuer(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, issuer: str
     ) -> None:
         monkeypatch.setenv("NEST_DUMP_SIGNING_ISSUER", issuer)
-        with patch("scripts.common.run") as run:
-            assert common.verify_nest_dump(Path("archive"), Path("bundle"), "expected-signer")
-        run.assert_called_once_with(
-            [
-                "/usr/local/bin/cosign",
-                "verify-blob",
-                "--certificate-identity",
-                "expected-signer",
-                "--certificate-oidc-issuer",
-                issuer or "https://token.actions.githubusercontent.com",
-                "--bundle",
-                "bundle",
-                "archive",
-            ],
-            check=True,
-            stdout=sys.stderr,
-            timeout=120,
-        )
+        archive = tmp_path / "nest.dump"
+        archive.write_bytes(b"fixture")
+        bundle = tmp_path / "nest.dump.sigstore.json"
+        bundle.write_bytes(b"signature")
+        with (
+            patch("scripts.common.Bundle.from_json") as parse,
+            patch("scripts.common.policy.Identity") as identity,
+            patch("scripts.common.Verifier.production") as production,
+        ):
+            assert common.verify_nest_dump(archive, bundle, "publisher")
+            parse.assert_called_once_with(b"signature")
+            identity.assert_called_once_with(
+                identity="publisher",
+                issuer=issuer or "https://token.actions.githubusercontent.com",
+            )
+            verify = production.return_value.verify_artifact
+            verify.assert_called_once_with(
+                Hashed(
+                    algorithm=HashAlgorithm.SHA2_256, digest=hashlib.sha256(b"fixture").digest()
+                ),
+                parse.return_value,
+                identity.return_value,
+            )
+            verify.side_effect = VerificationError("invalid signature")
+            assert not common.verify_nest_dump(archive, bundle, "publisher")
 
-    @pytest.mark.parametrize(
-        "error",
-        [
-            CalledProcessError(1, "cosign"),
-            FileNotFoundError("cosign"),
-            TimeoutExpired("cosign", 120),
-        ],
-    )
-    def test_verification_failure(
-        self, error: Exception, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        with patch("scripts.common.run", side_effect=error):
-            assert not common.verify_nest_dump(Path("archive"), Path("bundle"), "expected-signer")
-        assert "nest.dump signature verification failed" in caplog.text
+    def test_rejects_missing_or_malformed_bundle(self, tmp_path: Path) -> None:
+        archive = tmp_path / "nest.dump"
+        archive.write_bytes(b"fixture")
+        bundle = tmp_path / "nest.dump.sigstore.json"
+        with patch("scripts.common.Verifier.production") as production:
+            assert not common.verify_nest_dump(archive, bundle, "publisher")
+            bundle.write_bytes(b"not JSON")
+            assert not common.verify_nest_dump(archive, bundle, "publisher")
+            production.assert_not_called()
 
-    def test_requires_cosign(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(common, "which", lambda _: None)
-        with patch("scripts.common.run") as run:
-            assert not common.verify_nest_dump(Path("archive"), Path("bundle"), "expected-signer")
-        run.assert_not_called()
+    def test_missing_dev_dependency_fails_closed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(common, "Verifier", None)
+        assert not common.verify_nest_dump(Path("archive"), Path("bundle"), "publisher")

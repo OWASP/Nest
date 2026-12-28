@@ -102,11 +102,16 @@ RUN rm -rf /home/owasp/.cache && \
 USER owasp
 
 # Fixture verification is a developer/CI tool and is kept out of the runtime image.
-FROM ghcr.io/sigstore/cosign/cosign:v3.1.4@sha256:0f06154836d2de34f887a5c273506d52ca43edaa1d9e53e6510fa78a48f69c2d AS cosign
+FROM builder-base AS fixture-tools
 
-FROM backend AS fixture-tools
-ENV TUF_ROOT=/tmp/sigstore-tuf
-COPY --from=cosign --chmod=555 /ko-app/cosign /usr/local/bin/cosign
+ARG OWASP_GID
+ARG OWASP_UID
+
+RUN --mount=type=cache,target=${POETRY_CACHE_DIR},uid=${OWASP_UID},gid=${OWASP_GID} \
+    poetry install --no-root --verbose --only main,dev
+
+ENV PATH="/home/owasp/.venv/bin:$PATH"
+COPY scripts scripts
 
 # Optional video image for community snapshot video generation.
 FROM builder-base AS builder-video

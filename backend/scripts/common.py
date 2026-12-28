@@ -2,17 +2,23 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
-import sys
 from pathlib import Path
-from shutil import which
-from subprocess import CalledProcessError, TimeoutExpired, run
 from typing import TYPE_CHECKING
 
 import boto3
 from botocore import UNSIGNED
 from botocore.config import Config
+
+try:
+    from sigstore.errors import Error as SigstoreError
+    from sigstore.hashes import HashAlgorithm, Hashed
+    from sigstore.models import Bundle
+    from sigstore.verify import Verifier, policy
+except ImportError:
+    Verifier = None
 
 if TYPE_CHECKING:
     from botocore.client import BaseClient
@@ -38,30 +44,23 @@ def nest_dump_signing_identity() -> str:
 
 def verify_nest_dump(path: Path, bundle: Path, identity: str) -> bool:
     """Verify the archive against a trusted publisher using its Cosign bundle."""
-    cosign = which("cosign")
-    if cosign is None:
-        logger.error("nest.dump signature verification requires Cosign on PATH.")
+    if Verifier is None:
+        logger.error("Fixture verification requires the Poetry dev dependencies.")
         return False
 
+    issuer = (
+        os.environ.get("NEST_DUMP_SIGNING_ISSUER") or "https://token.actions.githubusercontent.com"
+    )
     try:
-        run(  # noqa: S603
-            [
-                cosign,
-                "verify-blob",
-                "--certificate-identity",
-                identity,
-                "--certificate-oidc-issuer",
-                os.environ.get("NEST_DUMP_SIGNING_ISSUER")
-                or "https://token.actions.githubusercontent.com",
-                "--bundle",
-                str(bundle),
-                str(path),
-            ],
-            check=True,
-            stdout=sys.stderr,
-            timeout=120,
+        signature = Bundle.from_json(bundle.read_bytes())
+        with path.open("rb") as archive:
+            digest = hashlib.file_digest(archive, "sha256").digest()
+        Verifier.production().verify_artifact(
+            Hashed(algorithm=HashAlgorithm.SHA2_256, digest=digest),
+            signature,
+            policy.Identity(identity=identity, issuer=issuer),
         )
-    except (CalledProcessError, OSError, TimeoutExpired) as exc:
+    except (SigstoreError, OSError, ValueError) as exc:
         logger.warning("nest.dump signature verification failed: %s", exc)
         return False
     return True
