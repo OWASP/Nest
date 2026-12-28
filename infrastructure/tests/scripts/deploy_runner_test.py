@@ -136,27 +136,46 @@ class TestInfrastructureDeployRunner:
 
         runner.apply_state()
 
-        commands.run.assert_has_calls(
-            [
-                call(
-                    "awslocal",
-                    "s3api",
-                    "head-bucket",
-                    "--bucket",
-                    LOCALSTACK_META_BUCKET,
-                    capture_output=True,
-                    check=False,
-                ),
-                call(
-                    "awslocal",
-                    "s3",
-                    "mb",
-                    f"s3://{LOCALSTACK_META_BUCKET}",
-                    capture_output=True,
-                    check=False,
-                ),
-            ]
-        )
+        state_dir = str(Path("/repo") / "infrastructure" / "state")
+        expected_calls = [
+            call(
+                "awslocal",
+                "s3api",
+                "head-bucket",
+                "--bucket",
+                LOCALSTACK_META_BUCKET,
+                capture_output=True,
+                check=False,
+            ),
+            call(
+                "awslocal",
+                "s3",
+                "mb",
+                f"s3://{LOCALSTACK_META_BUCKET}",
+                capture_output=True,
+                check=False,
+            ),
+            call(
+                "tofu",
+                f"-chdir={state_dir}",
+                "init",
+                f"-backend-config={LOCALSTACK_TFBACKEND}",
+                "-input=false",
+                "-reconfigure",
+                check=False,
+            ),
+            call(
+                "tofu",
+                f"-chdir={state_dir}",
+                "apply",
+                "-auto-approve",
+                "-input=false",
+                f"-var-file={LOCALSTACK_TFVARS}",
+                check=False,
+            ),
+        ]
+        commands.run.assert_has_calls(expected_calls)
+        assert commands.run.call_count == len(expected_calls)
 
     def test_apply_state_raises_when_meta_bucket_creation_fails(self) -> None:
         commands = MagicMock(spec=CommandRunner)
@@ -375,18 +394,20 @@ class TestInfrastructureDeployRunner:
         runner = build_runner(commands, localstack)
 
         call_order: list[str] = []
-        captured: dict[str, str] = {}
+        captured: dict[str, dict[str, str]] = {}
+
+        def capture_env(stage: str) -> None:
+            call_order.append(stage)
+            captured[stage] = {var: os.environ[var] for var in AWS_ENV_VARS}
 
         def record_state() -> None:
-            call_order.append("apply_state")
-            for var in AWS_ENV_VARS:
-                captured[var] = os.environ[var]
+            capture_env("apply_state")
 
         def record_bootstrap() -> None:
-            call_order.append("apply_bootstrap")
+            capture_env("apply_bootstrap")
 
         def record_live() -> None:
-            call_order.append("apply_live")
+            capture_env("apply_live")
 
         with (
             patch.object(runner, "apply_state", side_effect=record_state) as mock_state,
@@ -403,13 +424,14 @@ class TestInfrastructureDeployRunner:
         mock_bootstrap.assert_called_once_with()
         mock_live.assert_called_once_with()
         assert call_order == ["apply_state", "apply_bootstrap", "apply_live"]
-        assert captured["AWS_ACCESS_KEY_ID"] == FAKE_CREDENTIAL
-        assert captured["AWS_SECRET_ACCESS_KEY"] == FAKE_CREDENTIAL
-        assert captured["AWS_ENDPOINT_URL"] == LOCALSTACK_ENDPOINT_URL
-        assert (
-            captured["AWS_ENDPOINT_URL_S3_CONTROL"]
-            == LOCALSTACK_S3_CONTROL_ENDPOINT_URL
-        )
+        for stage in ("apply_state", "apply_bootstrap", "apply_live"):
+            assert captured[stage]["AWS_ACCESS_KEY_ID"] == FAKE_CREDENTIAL
+            assert captured[stage]["AWS_SECRET_ACCESS_KEY"] == FAKE_CREDENTIAL
+            assert captured[stage]["AWS_ENDPOINT_URL"] == LOCALSTACK_ENDPOINT_URL
+            assert (
+                captured[stage]["AWS_ENDPOINT_URL_S3_CONTROL"]
+                == LOCALSTACK_S3_CONTROL_ENDPOINT_URL
+            )
         assert_aws_env_unset()
 
     def test_deploy_propagates_wait_ready_failure(self) -> None:
@@ -448,19 +470,24 @@ class TestInfrastructureDeployRunner:
         runner = build_runner(commands, localstack, images=images)
 
         tag = "1735000000"
-        captured: dict[str, str] = {}
+        captured: dict[str, dict[str, str]] = {}
+
+        def capture_env(stage: str) -> None:
+            captured[stage] = {var: os.environ[var] for var in AWS_ENV_VARS}
+
+        def record_init() -> None:
+            capture_env("init_live")
+
+        def record_push() -> dict[str, str]:
+            capture_env("push_images")
+            return {"backend": tag, "frontend": tag}
 
         def record_live(**_kwargs) -> None:
-            for var in AWS_ENV_VARS:
-                captured[var] = os.environ[var]
+            capture_env("apply_live")
 
         with (
-            patch.object(runner, "init_live") as mock_init,
-            patch.object(
-                runner,
-                "push_images",
-                return_value={"backend": tag, "frontend": tag},
-            ) as mock_push,
+            patch.object(runner, "init_live", side_effect=record_init) as mock_init,
+            patch.object(runner, "push_images", side_effect=record_push) as mock_push,
             patch.object(runner, "apply_live", side_effect=record_live) as mock_live,
         ):
             runner.refresh()
@@ -473,13 +500,14 @@ class TestInfrastructureDeployRunner:
             refresh=False,
             var_overrides={"backend_image_tag": tag, "frontend_image_tag": tag},
         )
-        assert captured["AWS_ACCESS_KEY_ID"] == FAKE_CREDENTIAL
-        assert captured["AWS_SECRET_ACCESS_KEY"] == FAKE_CREDENTIAL
-        assert captured["AWS_ENDPOINT_URL"] == LOCALSTACK_ENDPOINT_URL
-        assert (
-            captured["AWS_ENDPOINT_URL_S3_CONTROL"]
-            == LOCALSTACK_S3_CONTROL_ENDPOINT_URL
-        )
+        for stage in ("init_live", "push_images", "apply_live"):
+            assert captured[stage]["AWS_ACCESS_KEY_ID"] == FAKE_CREDENTIAL
+            assert captured[stage]["AWS_SECRET_ACCESS_KEY"] == FAKE_CREDENTIAL
+            assert captured[stage]["AWS_ENDPOINT_URL"] == LOCALSTACK_ENDPOINT_URL
+            assert (
+                captured[stage]["AWS_ENDPOINT_URL_S3_CONTROL"]
+                == LOCALSTACK_S3_CONTROL_ENDPOINT_URL
+            )
         assert_aws_env_unset()
 
     def test_refresh_propagates_wait_ready_failure(self) -> None:
