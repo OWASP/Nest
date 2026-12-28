@@ -414,13 +414,15 @@ Create the Terraform variable files from the examples:
 ```bash
 cp infrastructure/state/terraform.localstack.tfvars.example infrastructure/state/terraform.localstack.tfvars
 cp infrastructure/state/terraform.localstack.tfbackend.example infrastructure/state/terraform.localstack.tfbackend
+cp infrastructure/bootstrap/terraform.localstack.tfvars.example infrastructure/bootstrap/terraform.localstack.tfvars
+cp infrastructure/bootstrap/terraform.localstack.tfbackend.example infrastructure/bootstrap/terraform.localstack.tfbackend
 cp infrastructure/live/terraform.localstack.tfvars.example infrastructure/live/terraform.localstack.tfvars
 cp infrastructure/live/terraform.localstack.tfbackend.example infrastructure/live/terraform.localstack.tfbackend
 ```
 
 Targets:
 
-- `make infrastructure-up`: start LocalStack and deploy the Terraform state and live configurations.
+- `make infrastructure-up`: start LocalStack and deploy the Terraform state, bootstrap, and live configurations.
 - `make infrastructure-refresh`: build and push the backend and frontend images, then redeploy with the new tags.
 - `make infrastructure-down`: stop and remove LocalStack.
 
