@@ -107,6 +107,8 @@ FROM builder-base AS fixture-tools
 ARG OWASP_GID
 ARG OWASP_UID
 
+ENV POETRY_INSTALLER_ONLY_BINARY=:all:
+
 RUN --mount=type=cache,target=${POETRY_CACHE_DIR},uid=${OWASP_UID},gid=${OWASP_GID} \
     poetry install --no-root --verbose --only main,dev
 
