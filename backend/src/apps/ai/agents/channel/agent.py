@@ -6,6 +6,7 @@ from apps.ai.agents.channel.tools import (
     suggest_contribute_channel,
     suggest_gsoc_channel,
 )
+from apps.ai.common.crewai_config import CREWAI_CONFIG
 from apps.ai.common.llm_config import get_llm
 from apps.ai.template_loader import env
 
@@ -18,7 +19,8 @@ def create_channel_agent() -> Agent:
 
     """
     return Agent(
-        role="OWASP Channel Router",
+        allow_delegation=False,
+        backstory=env.get_template("agents/channel/backstory.jinja").render().strip(),
         goal=(
             "When questions are asked in the owasp-community channel, analyze the ENTIRE message "
             "(including greetings and introductions) to identify the user's intent, then "
@@ -28,13 +30,13 @@ def create_channel_agent() -> Agent:
             "DO NOT dismiss messages as 'general greetings' - always read the full content to "
             "find the actual questions and interests."
         ),
-        backstory=env.get_template("agents/channel/backstory.jinja").render().strip(),
+        llm=get_llm(),
+        max_iter=CREWAI_CONFIG.channel_suggestion_max_iterations,
+        memory=False,
+        role="OWASP Channel Router",
         tools=[
             suggest_contribute_channel,
             suggest_gsoc_channel,
         ],
-        llm=get_llm(),
-        verbose=True,
-        allow_delegation=False,
-        memory=False,
+        verbose=CREWAI_CONFIG.verbose,
     )

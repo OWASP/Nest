@@ -148,6 +148,25 @@ resource "aws_lb_listener_rule" "backend_https" {
   }
 }
 
+# NestBot owns the Slack endpoints; the rule outranks the backend's /integrations/* rule.
+resource "aws_lb_listener_rule" "nestbot_https" {
+  count = var.enable_nestbot ? 1 : 0
+
+  listener_arn = aws_lb_listener.https.arn
+  priority     = 50
+  tags         = var.common_tags
+
+  action {
+    target_group_arn = aws_lb_target_group.nestbot[0].arn
+    type             = "forward"
+  }
+  condition {
+    path_pattern {
+      values = ["/integrations/slack", "/integrations/slack/*"]
+    }
+  }
+}
+
 resource "aws_lb_target_group" "backend" {
   deregistration_delay = 30
   name                 = "${var.project_name}-${var.environment}-backend-tg"
@@ -165,6 +184,31 @@ resource "aws_lb_target_group" "backend" {
     interval            = 30
     matcher             = "200-299"
     path                = var.backend_health_check_path
+    protocol            = "HTTP"
+    timeout             = 5
+    unhealthy_threshold = 10
+  }
+}
+
+resource "aws_lb_target_group" "nestbot" {
+  count = var.enable_nestbot ? 1 : 0
+
+  deregistration_delay = 30
+  name                 = "${var.project_name}-${var.environment}-nestbot-tg"
+  port                 = var.nestbot_port
+  protocol             = "HTTP"
+  tags = merge(var.common_tags, {
+    Name = "${var.project_name}-${var.environment}-nestbot-tg"
+  })
+  target_type = "ip"
+  vpc_id      = var.vpc_id
+
+  health_check {
+    enabled             = true
+    healthy_threshold   = 2
+    interval            = 30
+    matcher             = "200-299"
+    path                = var.nestbot_health_check_path
     protocol            = "HTTP"
     timeout             = 5
     unhealthy_threshold = 10

@@ -5,6 +5,7 @@ import logging
 
 from crewai import Agent, Crew, Task
 
+from apps.ai.common.crewai_config import CREWAI_CONFIG
 from apps.ai.common.intent import Intent
 from apps.ai.common.llm_config import get_llm
 from apps.ai.template_loader import env
@@ -22,18 +23,19 @@ def create_query_analyzer_agent() -> Agent:
 
     """
     return Agent(
-        role="Query Analyzer",
+        allow_delegation=False,
+        backstory=env.get_template("query_analyzer/backstory.jinja")
+        .render(intent_names=", ".join(Intent.values()))  # nosemgrep: direct-use-of-jinja2
+        .strip(),
         goal=(
             "Analyze user queries to determine complexity, identify required expert "
             "agents, and decompose complex queries into sub-queries when needed."
         ),
-        backstory=env.get_template("query_analyzer/backstory.jinja")
-        .render(intent_names=", ".join(Intent.values()))  # nosemgrep: direct-use-of-jinja2
-        .strip(),
         llm=get_llm(),
-        verbose=True,
-        allow_delegation=False,
+        max_iter=CREWAI_CONFIG.classifier_max_iterations,
         memory=False,
+        role="Query Analyzer",
+        verbose=CREWAI_CONFIG.verbose,
     )
 
 
@@ -56,24 +58,23 @@ def analyze_query(query: str) -> dict:
     ).strip()
 
     analysis_task = Task(
-        description=task_description,
         agent=analyzer_agent,
+        description=task_description,
         expected_output="Query analysis with complexity assessment and required agents",
     )
 
     crew = Crew(
         agents=[analyzer_agent],
-        tasks=[analysis_task],
-        verbose=True,
-        max_iter=5,
         max_rpm=10,
+        tasks=[analysis_task],
+        verbose=CREWAI_CONFIG.verbose,
     )
     result = crew.kickoff()
 
     is_simple, sub_queries = parse_query_analyzer_agent_result(str(result))
 
     if not is_simple and not sub_queries:
-        logger.warning("Query analysis returned no valid sub-queries for: %s", query)
+        logger.warning("Query analysis returned no valid sub-queries")
         sub_queries = [{"query": query, "intent": Intent.RAG.value}]
 
     return {

@@ -66,7 +66,7 @@ run "test_ecr_repository_name_format" {
   command = plan
 
   assert {
-    condition     = aws_ecr_repository.main.name == "${var.project_name}-${var.environment}-${var.service_name}"
+    condition     = aws_ecr_repository.main[0].name == "${var.project_name}-${var.environment}-${var.service_name}"
     error_message = "ECR repository name must follow format: {project}-{environment}-{service_name}."
   }
 }
@@ -75,7 +75,7 @@ run "test_ecr_repository_scan_on_push_enabled" {
   command = plan
 
   assert {
-    condition     = aws_ecr_repository.main.image_scanning_configuration[0].scan_on_push == true
+    condition     = aws_ecr_repository.main[0].image_scanning_configuration[0].scan_on_push == true
     error_message = "ECR repository must have scan on push enabled."
   }
 }
@@ -84,7 +84,7 @@ run "test_ecr_repository_image_tag_mutability" {
   command = plan
 
   assert {
-    condition     = aws_ecr_repository.main.image_tag_mutability == "IMMUTABLE"
+    condition     = aws_ecr_repository.main[0].image_tag_mutability == "IMMUTABLE"
     error_message = "ECR repository must have immutable image tags."
   }
 }
@@ -93,7 +93,7 @@ run "test_ecr_lifecycle_policy_repository" {
   command = plan
 
   assert {
-    condition     = aws_ecr_lifecycle_policy.main.repository == aws_ecr_repository.main.name
+    condition     = aws_ecr_lifecycle_policy.main[0].repository == aws_ecr_repository.main[0].name
     error_message = "ECR lifecycle policy must be attached to the repository."
   }
 }
@@ -335,7 +335,7 @@ run "test_service_works_with_backend_config" {
   }
 
   assert {
-    condition     = aws_ecr_repository.main.name == "${var.project_name}-${var.environment}-backend"
+    condition     = aws_ecr_repository.main[0].name == "${var.project_name}-${var.environment}-backend"
     error_message = "ECR repository must use backend service_name."
   }
 
@@ -398,7 +398,7 @@ run "test_execution_policy_scopes_secrets" {
   command = plan
 
   override_resource {
-    target = aws_ecr_repository.main
+    target = aws_ecr_repository.main[0]
     values = {
       repository_url = "123456789012.dkr.ecr.us-east-2.amazonaws.com/test"
     }
@@ -462,5 +462,58 @@ run "test_roles_carry_permissions_boundary" {
       aws_iam_role.ecs_task_role.permissions_boundary == var.permissions_boundary_arn,
     ])
     error_message = "Every role of the service module must carry the permissions boundary."
+  }
+}
+
+run "test_default_container_definition" {
+  command = plan
+
+  override_resource {
+    target = aws_ecr_repository.main
+    values = {
+      repository_url = "123456789012.dkr.ecr.us-east-2.amazonaws.com/test"
+    }
+  }
+
+  assert {
+    condition     = length(aws_ecr_repository.main) == 1 && length(aws_ecr_lifecycle_policy.main) == 1
+    error_message = "The service must create its own repository unless one is passed in."
+  }
+
+  assert {
+    condition     = strcontains(jsondecode(aws_ecs_task_definition.main.container_definitions)[0].healthCheck.command[1], "wget --spider")
+    error_message = "The default health check must be the wget probe."
+  }
+}
+
+run "test_external_repository_and_health_check" {
+  command = plan
+
+  variables {
+    ecr_repository = {
+      arn = "arn:aws:ecr:us-east-2:123456789012:repository/nest-test-external"
+      url = "123456789012.dkr.ecr.us-east-2.amazonaws.com/nest-test-external"
+    }
+    health_check_command = ["CMD", "true"]
+  }
+
+  assert {
+    condition     = length(aws_ecr_repository.main) == 0 && length(aws_ecr_lifecycle_policy.main) == 0
+    error_message = "The service must not create a repository when one is passed in."
+  }
+
+  assert {
+    condition     = jsondecode(aws_ecs_task_definition.main.container_definitions)[0].image == "123456789012.dkr.ecr.us-east-2.amazonaws.com/nest-test-external:test-tag"
+    error_message = "The container must run the image from the passed-in repository."
+  }
+
+  assert {
+    condition     = jsondecode(aws_ecs_task_definition.main.container_definitions)[0].healthCheck.command == ["CMD", "true"]
+    error_message = "A custom health check command must replace the wget probe."
+  }
+
+  assert {
+    condition     = strcontains(aws_iam_policy.ecs_task_execution_policy.policy, "repository/nest-test-external")
+    error_message = "The execution role must be able to pull from the passed-in repository."
   }
 }

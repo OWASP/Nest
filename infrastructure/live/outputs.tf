@@ -77,3 +77,13 @@ output "tasks_subnet_ids" {
   description = "A list of private subnet IDs for ECS tasks."
   value       = module.networking.private_subnet_ids
 }
+
+output "nestbot_cluster_name" {
+  description = "The name of the ECS NestBot cluster, or an empty string when NestBot is disabled."
+  value       = try(module.nestbot[0].ecs_cluster_name, "")
+}
+
+output "nestbot_service_name" {
+  description = "The name of the ECS NestBot service, or an empty string when NestBot is disabled."
+  value       = try(module.nestbot[0].ecs_service_name, "")
+}

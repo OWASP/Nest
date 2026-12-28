@@ -9,17 +9,20 @@ import pytest
 
 
 @pytest.mark.parametrize(
-    ("module", "configuration", "slack_enabled", "ai_enabled"),
+    ("module", "configuration", "slack_enabled", "ai_enabled", "workspace_id", "community"),
     [
-        ("settings.nestbot", "Staging", True, True),
-        ("settings.staging", "Staging", False, True),
-        ("settings.nestbot_healthcheck", "Staging", False, True),
-        ("settings.production", "Production", True, False),
-        ("settings.local", "Local", True, True),
+        ("settings.nestbot", "Staging", True, True, "T09CFUJBUDT", "#C09HQJ5LAA0"),
+        ("settings.staging", "Staging", False, True, "T09CFUJBUDT", "#C09HQJ5LAA0"),
+        ("settings.nestbot_healthcheck", "Staging", False, True, "T09CFUJBUDT", "#C09HQJ5LAA0"),
+        ("settings.nestbot", "Production", True, False, "T04T40NHX", "#C04T40NND"),
+        ("settings.production", "Production", True, False, "T04T40NHX", "#C04T40NND"),
+        ("settings.local", "Local", True, True, "T04T40NHX", "#C04T40NND"),
     ],
 )
 @pytest.mark.parametrize("ai_override", [None, "True", "False"])
-def test_slack_configuration(module, configuration, slack_enabled, ai_enabled, ai_override):
+def test_slack_configuration(
+    module, configuration, slack_enabled, ai_enabled, workspace_id, community, ai_override
+):
     # SlackConfig and urlpatterns are initialized at import time; use a fresh process.
     """Check routing and AI defaults using a fresh configuration process."""
     result = subprocess.run(  # noqa: S603 -- fixed code and repository-owned parameters
@@ -40,9 +43,13 @@ with patch("slack_sdk.WebClient.auth_test", return_value={
 
 from django.conf import settings
 from django.urls import Resolver404, resolve
+from apps.slack import constants
 from apps.slack.apps import SlackConfig
 
 enabled = sys.argv[1] == "True"
+assert settings.SLACK_WORKSPACE_ID == sys.argv[4]
+assert constants.OWASP_WORKSPACE_ID == sys.argv[4]
+assert constants.OWASP_COMMUNITY_CHANNEL_ID == sys.argv[5]
 assert settings.ENVIRONMENT == sys.argv[2]
 assert settings.NESTBOT_AI_ASSISTANT_ENABLED == (sys.argv[3] == "True")
 assert bool(SlackConfig.app) == enabled
@@ -60,6 +67,8 @@ for endpoint in ("commands", "events", "interactivity"):
             str(slack_enabled),
             configuration,
             str(ai_enabled if ai_override is None else ai_override == "True"),
+            workspace_id,
+            community,
         ],
         env={
             **{

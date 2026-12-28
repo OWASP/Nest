@@ -159,6 +159,76 @@ resource "aws_ssm_parameter" "django_settings_module" {
   }
 }
 
+resource "aws_ssm_parameter" "nestbot_aws_default_region" {
+  count = var.enable_nestbot ? 1 : 0
+
+  description = "The AWS region NestBot calls Bedrock in. Only used by the Bedrock provider."
+  name        = "/${var.project_name}/${var.environment}/NESTBOT_AWS_DEFAULT_REGION"
+  tags        = var.common_tags
+  type        = "String"
+  value       = var.aws_region
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
+resource "aws_ssm_parameter" "nestbot_bedrock_model_name" {
+  count = var.enable_nestbot ? 1 : 0
+
+  description = "The Bedrock model or inference profile ID NestBot uses. Only used by the Bedrock provider."
+  name        = "/${var.project_name}/${var.environment}/NESTBOT_BEDROCK_MODEL_NAME"
+  tags        = var.common_tags
+  type        = "String"
+  value       = "to-be-set-in-aws-console"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
+resource "aws_ssm_parameter" "nestbot_django_settings_module" {
+  count = var.enable_nestbot ? 1 : 0
+
+  description = "The location of the Django settings module the NestBot service uses."
+  name        = "/${var.project_name}/${var.environment}/NESTBOT_DJANGO_SETTINGS_MODULE"
+  tags        = var.common_tags
+  type        = "String"
+  value       = var.nestbot_django_settings_module
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
+resource "aws_ssm_parameter" "nestbot_embedding_provider" {
+  count = var.enable_nestbot ? 1 : 0
+
+  description = "The embedding provider NestBot uses (openai or google)."
+  name        = "/${var.project_name}/${var.environment}/NESTBOT_EMBEDDING_PROVIDER"
+  tags        = var.common_tags
+  type        = "String"
+  value       = "openai"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
+resource "aws_ssm_parameter" "nestbot_llm_provider" {
+  count = var.enable_nestbot ? 1 : 0
+
+  description = "The LLM provider NestBot generates answers with (bedrock, openai or google)."
+  name        = "/${var.project_name}/${var.environment}/NESTBOT_LLM_PROVIDER"
+  tags        = var.common_tags
+  type        = "String"
+  value       = "openai"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
 resource "aws_ssm_parameter" "next_server_csrf_url" {
   description = "The server-side CSRF URL for Next.js SSR."
   name        = "/${var.project_name}/${var.environment}/NEXT_SERVER_CSRF_URL"

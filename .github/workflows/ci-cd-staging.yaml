@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: 0 2 * * *
   workflow_dispatch:
+    inputs:
+      enable_nestbot:
+        description: Build and deploy NestBot (turn off for the first run, which creates its ECR repositories)
+        required: false
+        default: true
+        type: boolean
 
 concurrency:
   cancel-in-progress: false
@@ -44,6 +50,7 @@ jobs:
       backend_use_fargate_spot: true
       base_url: https://nest.owasp.dev
       create_nestbot_ecr_repositories: true
+      enable_nestbot: ${{ github.event_name != 'workflow_dispatch' || inputs.enable_nestbot }}
       create_shared_data_bucket: false
       django_configuration: Staging
       django_settings_module: settings.staging

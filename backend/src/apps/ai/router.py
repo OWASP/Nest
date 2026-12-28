@@ -4,6 +4,7 @@ import contextlib
 
 from crewai import Agent, Crew, Task
 
+from apps.ai.common.crewai_config import CREWAI_CONFIG
 from apps.ai.common.intent import Intent
 from apps.ai.common.llm_config import get_llm
 from apps.ai.template_loader import env
@@ -30,7 +31,8 @@ def create_router_agent() -> Agent:
         ),
         backstory=backstory_template.render(**context).strip(),  # nosemgrep: direct-use-of-jinja2
         llm=get_llm(),
-        verbose=True,
+        max_iter=CREWAI_CONFIG.classifier_max_iterations,
+        verbose=CREWAI_CONFIG.verbose,
         allow_delegation=False,
     )
 
@@ -54,17 +56,16 @@ def route(query: str) -> dict:
     ).strip()
 
     routing_task = Task(
-        description=task_description,
         agent=router_agent,
+        description=task_description,
         expected_output="Intent classification with confidence score and reasoning",
     )
 
     crew = Crew(
         agents=[router_agent],
-        tasks=[routing_task],
-        verbose=True,
-        max_iter=5,
         max_rpm=10,
+        tasks=[routing_task],
+        verbose=CREWAI_CONFIG.verbose,
     )
     result = crew.kickoff()
 

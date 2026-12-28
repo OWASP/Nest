@@ -135,9 +135,9 @@ run "test_permissions_boundary_content" {
     condition = alltrue([
       for statement in jsondecode(data.aws_iam_policy_document.permissions_boundary.json).Statement :
       alltrue([for resource in flatten([statement.Resource]) : strcontains(resource, "${var.project_name}-${var.environment}") || strcontains(resource, "/${var.project_name}/${var.environment}/") || strcontains(resource, ":key/*")])
-      if statement.Effect == "Allow" && statement.Sid != "ECRAuth"
+      if statement.Effect == "Allow" && !contains(["BedrockInvokeModel", "ECRAuth"], statement.Sid)
     ])
-    error_message = "Every allowed resource in the permissions boundary must be scoped to the environment."
+    error_message = "Every allowed resource in the permissions boundary must be scoped to the environment, except the registry login and AWS-owned Bedrock models."
   }
 
   assert {
@@ -269,5 +269,27 @@ run "test_shared_bucket_permissions_production" {
       !contains([for statement in jsondecode(data.aws_iam_policy_document.part_two.json).Statement : statement.Sid], "S3SharedBucketRestricted"),
     ])
     error_message = "The environment with management privileges must have full read and write access to the shared data bucket via S3Management and S3WriteManagement."
+  }
+}
+
+run "test_permissions_boundary_allows_bedrock_inference_only" {
+  command = plan
+
+  assert {
+    condition = toset(one([
+      for statement in jsondecode(data.aws_iam_policy_document.permissions_boundary.json).Statement :
+      statement if statement.Sid == "BedrockInvokeModel"
+    ]).Action) == toset(["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"])
+    error_message = "The permissions boundary must allow Bedrock model invocation and nothing else from Bedrock."
+  }
+
+  assert {
+    condition = alltrue([
+      for resource in one([
+        for statement in jsondecode(data.aws_iam_policy_document.permissions_boundary.json).Statement :
+        statement if statement.Sid == "BedrockInvokeModel"
+      ]).Resource : can(regex("^arn:aws:bedrock:\\*:(:foundation-model|[0-9]{12}:inference-profile)/\\*$", resource))
+    ])
+    error_message = "Bedrock access in the permissions boundary must be limited to foundation models and this account's inference profiles."
   }
 }

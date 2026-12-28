@@ -10,6 +10,7 @@ from crewai import Agent, Crew, Task
 from apps.ai.agents.channel import create_channel_agent
 from apps.ai.agents.clarification import create_clarification_agent
 from apps.ai.common.constants import DEFAULT_VISION_MODEL, DELIMITER
+from apps.ai.common.crewai_config import CREWAI_CONFIG
 from apps.ai.common.utils import get_fallback_response, get_intent_to_agent_map
 from apps.ai.flows.collaborative import handle_collaborative_query
 from apps.ai.query_analyzer import analyze_query
@@ -139,7 +140,7 @@ def process_query(  # noqa: PLR0911
                     keyword in query_lower for keyword in contribution_keywords
                 )
 
-                logger.info(
+                logger.debug(
                     "Query from owasp-community channel detected ("
                     "has_contribution_keywords: %s), routing to community agent for "
                     "channel suggestions",
@@ -162,10 +163,9 @@ def process_query(  # noqa: PLR0911
 
                 # If GSoC keywords detected, directly call the GSoC suggestion tool
                 if has_gsoc_keywords:
-                    logger.info(
+                    logger.debug(
                         "GSoC keywords detected in owasp-community channel, "
                         "directly calling GSoC channel suggestion tool",
-                        extra={"query": query[:200]},
                     )
                     from apps.ai.agents.channel.tools import (  # noqa: PLC0415
                         suggest_gsoc_channel,
@@ -197,7 +197,7 @@ def process_query(  # noqa: PLR0911
                             "agents/channel/tools/gsoc.jinja",
                             gsoc_channel_id=channel_id,
                         )
-                    logger.info(
+                    logger.debug(
                         "Direct GSoC channel suggestion tool call completed",
                         extra={"result_preview": result[:100]},
                     )
@@ -206,11 +206,10 @@ def process_query(  # noqa: PLR0911
                 # If contribution keywords detected, directly call the suggestion tool
                 if has_contribution_keywords:
                     matched_keywords = [kw for kw in contribution_keywords if kw in query_lower]
-                    logger.info(
+                    logger.debug(
                         "Contribution keywords detected in owasp-community channel, "
                         "directly calling channel suggestion tool",
                         extra={
-                            "query": query[:200],
                             "matched_keywords": matched_keywords,
                             "has_contribution_keywords": has_contribution_keywords,
                         },
@@ -247,17 +246,14 @@ def process_query(  # noqa: PLR0911
                             "agents/channel/tools/contribute.jinja",
                             contribute_channel_id=channel_id,
                         )
-                    logger.info(
+                    logger.debug(
                         "Direct channel suggestion tool call completed",
                         extra={"result_preview": result[:100]},
                     )
                     return result
 
                 # For all other queries in owasp-community channel, use channel agent
-                logger.info(
-                    "Query from owasp-community channel, routing to channel agent",
-                    extra={"query": query[:200]},
-                )
+                logger.debug("Query from owasp-community channel, routing to channel agent")
                 channel_agent = create_channel_agent()
                 return execute_task(
                     channel_agent,
@@ -276,16 +272,15 @@ def process_query(  # noqa: PLR0911
         # Step 2: Analyze query complexity before routing
         try:
             query_analysis = analyze_query(query)
-            logger.info(
+            logger.debug(
                 "Query analyzed",
                 extra={
                     "is_simple": query_analysis["is_simple"],
-                    "query": query,
-                    "sub_queries": query_analysis["sub_queries"],
+                    "sub_query_count": len(query_analysis["sub_queries"]),
                 },
             )
         except Exception:
-            logger.exception("Query Analyzer failed, falling back to single agent: %s", query)
+            logger.exception("Query Analyzer failed, falling back to single agent")
             query_analysis = {"is_simple": True, "sub_queries": []}
 
         # Step 3: Use collaborative flow for complex query
@@ -301,9 +296,7 @@ def process_query(  # noqa: PLR0911
                         logger.exception("Failed to store semantic cache entry")
                     return response
             except Exception:
-                logger.exception(
-                    "Collaborative flow failed, falling back to single agent: %s", query
-                )
+                logger.exception("Collaborative flow failed, falling back to single agent")
 
         # Step 4: Route to appropriate expert agent (single-agent flow)
         router_result = route(query)
@@ -315,7 +308,6 @@ def process_query(  # noqa: PLR0911
             extra={
                 "intent": intent,
                 "confidence": confidence,
-                "query": query,
                 "channel_id": channel_id,
             },
         )
@@ -350,7 +342,7 @@ def process_query(  # noqa: PLR0911
 
         # Step 6: Handle low confidence - invoke clarification agent
         if confidence < CONFIDENCE_THRESHOLD:
-            logger.warning(
+            logger.info(
                 "Low confidence routing",
                 extra={
                     "intent": intent,
@@ -378,7 +370,7 @@ def process_query(  # noqa: PLR0911
                     "or wait for a response from one of the community members."
                 )
             else:
-                logger.info(
+                logger.debug(
                     "Clarification agent returned",
                     extra={"clarification_preview": (clarification_result or "")[:200]},
                 )
@@ -411,7 +403,7 @@ def process_query(  # noqa: PLR0911
                 logger.exception("Failed to store semantic cache entry")
 
     except Exception:
-        logger.exception("Failed to process query: %s", query)
+        logger.exception("Failed to process query")
         return get_fallback_response()
     else:
         return response
@@ -530,24 +522,19 @@ def execute_task(
         )
 
     task = Task(
-        description=task_description,
         agent=agent,
+        description=task_description,
         expected_output=expected_output,
     )
 
-    # For channel suggestions, use stricter limits to prevent loops
+    # Iteration limits live on the agents (see CrewAiConfig).
     crew_kwargs = {
         "agents": [agent],
-        "tasks": [task],
-        "verbose": True,
-        "memory": False,
         "max_rpm": 10,
+        "memory": False,
+        "tasks": [task],
+        "verbose": CREWAI_CONFIG.verbose,
     }
-
-    if is_channel_suggestion:
-        crew_kwargs["max_iter"] = 2
-    else:
-        crew_kwargs["max_iter"] = 15
 
     crew = Crew(**crew_kwargs)
     result = crew.kickoff()

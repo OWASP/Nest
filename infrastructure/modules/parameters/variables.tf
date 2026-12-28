@@ -1,3 +1,9 @@
+variable "aws_region" {
+  description = "The AWS region of the environment."
+  type        = string
+  default     = "us-east-2"
+}
+
 variable "common_tags" {
   description = "A map of common tags to apply to all resources."
   type        = map(string)
@@ -71,9 +77,21 @@ variable "enable_additional_parameters" {
   default     = false
 }
 
+variable "enable_nestbot" {
+  description = "Whether to create the parameters of the NestBot service."
+  type        = bool
+  default     = false
+}
+
 variable "environment" {
   description = "The environment (e.g., staging, production)."
   type        = string
+}
+
+variable "nestbot_django_settings_module" {
+  description = "The location of the Django settings module the NestBot service uses."
+  type        = string
+  default     = "settings.nestbot"
 }
 
 variable "next_server_csrf_url" {

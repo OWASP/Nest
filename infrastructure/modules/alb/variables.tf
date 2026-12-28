@@ -31,6 +31,12 @@ variable "domain_name" {
   type        = string
 }
 
+variable "enable_nestbot" {
+  description = "Whether to route the Slack endpoints to a dedicated NestBot target group."
+  type        = bool
+  default     = false
+}
+
 variable "environment" {
   description = "The environment name (e.g., staging, production)."
   type        = string
@@ -57,6 +63,23 @@ variable "log_retention_days" {
   description = "The number of days to retain ALB access logs."
   type        = number
   default     = 90
+}
+
+variable "nestbot_health_check_path" {
+  description = "The health check path for the NestBot target group."
+  type        = string
+  default     = "/status/"
+}
+
+variable "nestbot_port" {
+  description = "The port for the NestBot target group."
+  type        = number
+  default     = 8000
+
+  validation {
+    condition     = var.nestbot_port > 0 && var.nestbot_port < 65536
+    error_message = "Port must be between 1 and 65535."
+  }
 }
 
 variable "project_name" {

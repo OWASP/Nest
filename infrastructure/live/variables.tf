@@ -199,6 +199,12 @@ variable "enable_cron_tasks" {
   type        = bool
 }
 
+variable "enable_nestbot" {
+  description = "Whether to run the NestBot service and route the Slack endpoints to it. Its image must already be in the NestBot ECR repository."
+  type        = bool
+  default     = false
+}
+
 variable "enable_rds_proxy" {
   description = "Whether to create an RDS proxy."
   type        = bool
@@ -289,6 +295,17 @@ variable "frontend_use_fargate_spot" {
   description = "Whether to use Fargate Spot for frontend tasks."
   type        = bool
   default     = true
+}
+
+variable "nestbot_image_tag" {
+  description = "The Docker image tag for the NestBot image. Required when enable_nestbot is true."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = !var.enable_nestbot || var.nestbot_image_tag != ""
+    error_message = "nestbot_image_tag must be set when enable_nestbot is true."
+  }
 }
 
 variable "private_subnet_cidrs" {

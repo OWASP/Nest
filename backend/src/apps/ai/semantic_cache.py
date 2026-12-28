@@ -1,9 +1,9 @@
 """Semantic cache service for AI query responses."""
 
-from apps.ai.common.crewai_config import CrewAIConfig
+from apps.ai.common.crewai_config import CREWAI_CONFIG
 from apps.ai.models.semantic_cache import SemanticCache
 
-_config = CrewAIConfig()
+_config = CREWAI_CONFIG
 
 
 def get_cached_response(query: str) -> str | None:

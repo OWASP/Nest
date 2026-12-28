@@ -54,3 +54,5 @@ class Staging(Base):
     SLACK_COMMANDS_ENABLED = False
     SLACK_EVENTS_ENABLED = False
     SLACK_SIGNING_SECRET = OptionalSecretValue(environ=False)
+    # owasp-nest.slack.com.
+    SLACK_WORKSPACE_ID = values.Value("T09CFUJBUDT")

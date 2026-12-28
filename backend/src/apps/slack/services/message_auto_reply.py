@@ -74,7 +74,7 @@ def generate_ai_reply_if_unanswered(message_id: int):
                 name="man-shrugging",
             )
             if result.get("ok"):
-                logger.info("Successfully added 🤷 reaction to message")
+                logger.debug("Successfully added 🤷 reaction to message")
             else:
                 error = result.get("error")
                 if error != "already_reacted":

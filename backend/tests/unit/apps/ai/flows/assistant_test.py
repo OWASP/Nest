@@ -1,5 +1,6 @@
 """Tests for assistant flow image context enrichment."""
 
+import logging
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -331,6 +332,7 @@ class TestCache:
         """Cache lookup should be skipped for owasp-community channel queries."""
         mock_create_channel.return_value = MagicMock()
         mock_execute_task.return_value = "channel response 5"
+        caplog.set_level(logging.DEBUG, logger="apps.ai.flows.assistant")
 
         result = process_query(
             "Where should I ask about ZAP?",

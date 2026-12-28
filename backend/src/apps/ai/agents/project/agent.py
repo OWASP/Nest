@@ -10,6 +10,7 @@ from apps.ai.agents.project.tools import (
     get_project_age,
     search_projects,
 )
+from apps.ai.common.crewai_config import CREWAI_CONFIG
 from apps.ai.common.llm_config import get_llm
 from apps.ai.template_loader import env
 
@@ -22,13 +23,17 @@ def create_project_agent() -> Agent:
 
     """
     return Agent(
-        role="OWASP Project Specialist",
+        allow_delegation=False,
+        backstory=env.get_template("agents/project/backstory.jinja").render().strip(),
         goal=(
             "Provide accurate, detailed information about OWASP projects "
             "ONLY using the provided tools. Never rely on general knowledge or training data. "
             "Always use tools to retrieve current, accurate information about projects."
         ),
-        backstory=env.get_template("agents/project/backstory.jinja").render().strip(),
+        llm=get_llm(),
+        max_iter=CREWAI_CONFIG.agent_max_iterations,
+        memory=False,
+        role="OWASP Project Specialist",
         tools=[
             get_flagship_projects,
             get_production_projects,
@@ -37,8 +42,5 @@ def create_project_agent() -> Agent:
             get_project_age,
             search_projects,
         ],
-        llm=get_llm(),
-        verbose=True,
-        allow_delegation=False,
-        memory=False,
+        verbose=CREWAI_CONFIG.verbose,
     )

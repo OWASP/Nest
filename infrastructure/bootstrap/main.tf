@@ -609,6 +609,21 @@ data "aws_iam_policy_document" "self_protection" {
 # The most any role created by the OpenTofu role can do, whatever policies are attached to it.
 # It mirrors what the roles in infrastructure/modules need: extend it together with their policies.
 data "aws_iam_policy_document" "permissions_boundary" {
+  # NestBot calls Bedrock with its task role. Cross-region inference profiles route to
+  # foundation models in other regions, so the model region is not fixed.
+  statement {
+    sid    = "BedrockInvokeModel"
+    effect = "Allow"
+    actions = [
+      "bedrock:InvokeModel",
+      "bedrock:InvokeModelWithResponseStream",
+    ]
+    resources = [
+      "arn:aws:bedrock:*::foundation-model/*",
+      "arn:aws:bedrock:*:${data.aws_caller_identity.current.account_id}:inference-profile/*",
+    ]
+  }
+
   # ECS execution roles: registry login is account-wide by design.
   statement {
     sid       = "ECRAuth"

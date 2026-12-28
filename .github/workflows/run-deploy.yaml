@@ -86,6 +86,11 @@ on:
         description: Enable cron tasks
         required: true
         type: boolean
+      enable_nestbot:
+        description: Build and deploy the NestBot service
+        required: false
+        default: false
+        type: boolean
       enable_rds_proxy:
         description: Enable RDS proxy
         required: true
@@ -190,6 +195,13 @@ jobs:
           bash .github/scripts/cosign-image-by-digest.sh verify "$BACKEND_IMAGE"
           bash .github/scripts/cosign-image-by-digest.sh verify "$FRONTEND_IMAGE"
 
+      - name: Verify NestBot image signature
+        if: inputs.enable_nestbot
+        env:
+          NESTBOT_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/nest-${{ inputs.environment }}-nestbot:${{ inputs.release_version
+            }}
+        run: bash .github/scripts/cosign-image-by-digest.sh verify "$NESTBOT_IMAGE"
+
       - name: Verify release image SBOM attestations
         run: |
           bash .github/scripts/verify-ecr-image-sbom.sh verify "$BACKEND_IMAGE"
@@ -226,6 +238,7 @@ jobs:
             domain_name="${{ inputs.domain_name }}"
             enable_additional_parameters=${{ inputs.enable_additional_parameters }}
             enable_cron_tasks=${{ inputs.enable_cron_tasks }}
+            enable_nestbot=${{ inputs.enable_nestbot }}
             enable_rds_proxy=${{ inputs.enable_rds_proxy }}
             environment="${{ inputs.environment }}"
             frontend_desired_count=${{ inputs.frontend_desired_count }}
@@ -234,6 +247,7 @@ jobs:
             frontend_min_count=${{ inputs.frontend_min_count }}
             frontend_use_fargate_spot=${{ inputs.frontend_use_fargate_spot }}
             frontend_image_tag="${{ inputs.release_version }}"
+            nestbot_image_tag="${{ inputs.release_version }}"
             project_name="nest"
             tasks_use_fargate_spot=${{ inputs.tasks_use_fargate_spot }}
           working-directory: infrastructure/live
@@ -246,6 +260,8 @@ jobs:
             echo "backend_service_name=$(tofu output -raw backend_service_name)"
             echo "frontend_cluster_name=$(tofu output -raw frontend_cluster_name)"
             echo "frontend_service_name=$(tofu output -raw frontend_service_name)"
+            echo "nestbot_cluster_name=$(tofu output -raw nestbot_cluster_name)"
+            echo "nestbot_service_name=$(tofu output -raw nestbot_service_name)"
             echo "tasks_cluster_name=$(tofu output -raw tasks_cluster_name)"
             echo "tasks_security_group_id=$(tofu output -raw tasks_security_group_id)"
             echo "tasks_subnet_ids=$(tofu output -json tasks_subnet_ids | jq -r 'join(",")')"
@@ -341,6 +357,16 @@ jobs:
             --cluster "$CLUSTER_NAME" \
             --services "$SERVICE_NAME"
 
+      - name: Wait for NestBot service stability
+        if: inputs.enable_nestbot
+        env:
+          CLUSTER_NAME: ${{ steps.tf-outputs.outputs.nestbot_cluster_name }}
+          SERVICE_NAME: ${{ steps.tf-outputs.outputs.nestbot_service_name }}
+        run: |
+          aws ecs wait services-stable \
+            --cluster "$CLUSTER_NAME" \
+            --services "$SERVICE_NAME"
+
       # The deployment circuit breaker rolls a failed deployment back, after which the
       # service is stable again. Fail unless each service runs its latest task definition.
       - name: Verify service rollouts
@@ -349,6 +375,8 @@ jobs:
           BACKEND_SERVICE_NAME: ${{ steps.tf-outputs.outputs.backend_service_name }}
           FRONTEND_CLUSTER_NAME: ${{ steps.tf-outputs.outputs.frontend_cluster_name }}
           FRONTEND_SERVICE_NAME: ${{ steps.tf-outputs.outputs.frontend_service_name }}
+          NESTBOT_CLUSTER_NAME: ${{ steps.tf-outputs.outputs.nestbot_cluster_name }}
+          NESTBOT_SERVICE_NAME: ${{ steps.tf-outputs.outputs.nestbot_service_name }}
         run: |
           verify_rollout() {
             local cluster_name="$1" service_name="$2"
@@ -376,5 +404,8 @@ jobs:
           status=0
           verify_rollout "$BACKEND_CLUSTER_NAME" "$BACKEND_SERVICE_NAME" || status=1
           verify_rollout "$FRONTEND_CLUSTER_NAME" "$FRONTEND_SERVICE_NAME" || status=1
+          if [ -n "$NESTBOT_SERVICE_NAME" ]; then
+            verify_rollout "$NESTBOT_CLUSTER_NAME" "$NESTBOT_SERVICE_NAME" || status=1
+          fi
           exit "$status"
     timeout-minutes: 60

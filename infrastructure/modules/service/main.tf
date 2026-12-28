@@ -16,13 +16,16 @@ locals {
     {
       essential = true
       healthCheck = {
-        command     = ["CMD-SHELL", "wget --spider http://$(hostname -i):${var.container_port}${var.health_check_path} > /dev/null 2>&1"]
+        command = coalesce(
+          var.health_check_command,
+          ["CMD-SHELL", "wget --spider http://$(hostname -i):${var.container_port}${var.health_check_path} > /dev/null 2>&1"],
+        )
         interval    = 30
         retries     = 3
         startPeriod = 100
         timeout     = 5
       }
-      image = "${aws_ecr_repository.main.repository_url}:${var.image_tag}"
+      image = "${local.ecr_repository_url}:${var.image_tag}"
       logConfiguration = {
         logDriver = "awslogs"
         options = {
@@ -46,6 +49,20 @@ locals {
     },
     var.command != null ? { command = var.command } : {}
   )
+
+  # The service owns its image repository unless an existing one is passed in.
+  ecr_repository_arn = var.ecr_repository != null ? var.ecr_repository.arn : aws_ecr_repository.main[0].arn
+  ecr_repository_url = var.ecr_repository != null ? var.ecr_repository.url : aws_ecr_repository.main[0].repository_url
+}
+
+moved {
+  from = aws_ecr_repository.main
+  to   = aws_ecr_repository.main[0]
+}
+
+moved {
+  from = aws_ecr_lifecycle_policy.main
+  to   = aws_ecr_lifecycle_policy.main[0]
 }
 
 data "aws_caller_identity" "current" {}
@@ -60,6 +77,8 @@ resource "aws_cloudwatch_log_group" "main" {
 }
 
 resource "aws_ecr_repository" "main" {
+  count = var.ecr_repository == null ? 1 : 0
+
   image_tag_mutability = "IMMUTABLE"
   name                 = local.name_prefix
   tags = merge(var.common_tags, {
@@ -72,6 +91,8 @@ resource "aws_ecr_repository" "main" {
 }
 
 resource "aws_ecr_lifecycle_policy" "main" {
+  count = var.ecr_repository == null ? 1 : 0
+
   policy = jsonencode({
     rules = [
       {
@@ -88,7 +109,7 @@ resource "aws_ecr_lifecycle_policy" "main" {
       }
     ]
   })
-  repository = aws_ecr_repository.main.name
+  repository = aws_ecr_repository.main[0].name
 }
 
 resource "aws_ecs_cluster" "main" {
@@ -254,7 +275,7 @@ resource "aws_iam_policy" "ecs_task_execution_policy" {
           "ecr:GetDownloadUrlForLayer"
         ]
         Effect   = "Allow"
-        Resource = aws_ecr_repository.main.arn
+        Resource = local.ecr_repository_arn
       },
       {
         Action = [

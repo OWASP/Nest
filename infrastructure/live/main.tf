@@ -29,6 +29,11 @@ locals {
       DJANGO_REDIS_PASSWORD = module.cache.redis_password_secret_arn
     }
   )
+  # NestBot reads the backend's runtime configuration, except for the parameters it overrides.
+  nestbot_runtime_secrets_refs = merge(
+    local.backend_runtime_secrets_refs,
+    module.parameters.nestbot_ssm_parameter_arns,
+  )
   common_tags = {
     Environment = var.environment
     ManagedBy   = "Terraform"
@@ -62,6 +67,7 @@ module "alb" {
   alb_sg_id             = module.security.alb_sg_id
   common_tags           = local.common_tags
   domain_name           = var.domain_name
+  enable_nestbot        = var.enable_nestbot
   environment           = var.environment
   frontend_port         = 3000
   project_name          = var.project_name
@@ -185,9 +191,73 @@ module "frontend_build_cache" {
   name        = "${var.project_name}-${var.environment}-frontend-cache"
 }
 
+# NestBot authenticates to Bedrock with its task role; no long-lived Bedrock key is stored.
+# The model is chosen in Parameter Store at runtime, so the policy covers any model.
+resource "aws_iam_policy" "nestbot_bedrock" {
+  count = var.enable_nestbot ? 1 : 0
+
+  description = "Allow NestBot to invoke Bedrock models."
+  name        = "${var.project_name}-${var.environment}-nestbot-bedrock-policy"
+  tags        = local.common_tags
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = [
+          "bedrock:InvokeModel",
+          "bedrock:InvokeModelWithResponseStream",
+        ]
+        Effect = "Allow"
+        Resource = [
+          "arn:aws:bedrock:*::foundation-model/*",
+          "arn:aws:bedrock:*:${data.aws_caller_identity.current.account_id}:inference-profile/*",
+        ]
+      }
+    ]
+  })
+}
+
+module "nestbot" {
+  source = "../modules/service"
+  count  = var.enable_nestbot ? 1 : 0
+
+  aws_region       = var.aws_region
+  common_tags      = local.common_tags
+  container_cpu    = 1024
+  container_memory = 2048
+  container_port   = 8000
+  desired_count    = 1
+  ecr_repository = {
+    arn = module.nestbot_ecr[0].repository_arn
+    url = module.nestbot_ecr[0].repository_url
+  }
+  environment = var.environment
+  # The image is Debian based and has no wget; probe loopback with Python instead.
+  health_check_command = [
+    "CMD",
+    "python",
+    "-c",
+    "from http.client import HTTPConnection; c = HTTPConnection('127.0.0.1', 8000, timeout=5); c.request('GET', '/status/'); r = c.getresponse(); c.close(); raise SystemExit(0 if r.status == 200 else 1)",
+  ]
+  health_check_path        = "/status/"
+  image_tag                = var.nestbot_image_tag
+  kms_key_arn              = module.kms.key_arn
+  private_subnet_ids       = module.networking.private_subnet_ids
+  permissions_boundary_arn = local.permissions_boundary_arn
+  project_name             = var.project_name
+  secret_arns              = local.backend_runtime_secret_arns
+  secrets_refs             = local.nestbot_runtime_secrets_refs
+  security_group_id        = module.security.backend_sg_id
+  service_name             = "nestbot"
+  target_group_arn         = module.alb.nestbot_target_group_arn
+  task_role_policy_arns    = aws_iam_policy.nestbot_bedrock[*].arn
+  use_fargate_spot         = var.backend_use_fargate_spot
+}
+
 module "nestbot_build_cache" {
   source = "../modules/ecr-cache"
-  count  = var.create_nestbot_ecr_repositories ? 1 : 0
+  count  = var.create_nestbot_ecr_repositories || var.enable_nestbot ? 1 : 0
 
   common_tags = local.common_tags
   name        = "${var.project_name}-${var.environment}-nestbot-cache"
@@ -195,7 +265,7 @@ module "nestbot_build_cache" {
 
 module "nestbot_ecr" {
   source = "../modules/ecr-repository"
-  count  = var.create_nestbot_ecr_repositories ? 1 : 0
+  count  = var.create_nestbot_ecr_repositories || var.enable_nestbot ? 1 : 0
 
   common_tags = local.common_tags
   name        = "${var.project_name}-${var.environment}-nestbot"
@@ -234,6 +304,7 @@ module "networking" {
 module "parameters" {
   source = "../modules/parameters"
 
+  aws_region                    = var.aws_region
   common_tags                   = local.common_tags
   django_configuration          = var.django_configuration
   django_allowed_hosts          = var.domain_name
@@ -247,6 +318,7 @@ module "parameters" {
   django_release_version        = var.django_release_version
   django_settings_module        = var.django_settings_module
   enable_additional_parameters  = var.enable_additional_parameters
+  enable_nestbot                = var.enable_nestbot
   environment                   = var.environment
   next_server_csrf_url          = "https://${var.domain_name}/csrf/"
   next_server_graphql_url       = "https://${var.domain_name}/graphql/"

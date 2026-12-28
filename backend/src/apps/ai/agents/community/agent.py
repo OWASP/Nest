@@ -6,6 +6,7 @@ from apps.ai.agents.community.tools import (
     get_entity_channels,
     get_entity_leaders,
 )
+from apps.ai.common.crewai_config import CREWAI_CONFIG
 from apps.ai.common.llm_config import get_llm
 from apps.ai.template_loader import env
 
@@ -18,7 +19,8 @@ def create_community_agent() -> Agent:
 
     """
     return Agent(
-        role="OWASP Community Specialist",
+        allow_delegation=False,
+        backstory=env.get_template("agents/community/backstory.jinja").render().strip(),
         goal=(
             "Help users find information about OWASP community members, leaders, and entity "
             "channels. Use get_entity_leaders() to find who leads specific projects, chapters, "
@@ -26,13 +28,13 @@ def create_community_agent() -> Agent:
             "Slack channels related to specific OWASP entities. Always use tools to retrieve "
             "current information - do not rely on training data."
         ),
-        backstory=env.get_template("agents/community/backstory.jinja").render().strip(),
+        llm=get_llm(),
+        max_iter=CREWAI_CONFIG.agent_max_iterations,
+        memory=False,
+        role="OWASP Community Specialist",
         tools=[
             get_entity_channels,
             get_entity_leaders,
         ],
-        llm=get_llm(),
-        verbose=True,
-        allow_delegation=False,
-        memory=False,
+        verbose=CREWAI_CONFIG.verbose,
     )

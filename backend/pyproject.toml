@@ -9,7 +9,7 @@ description = "Your gateway to OWASP"
 authors = [ "Arkadii Yakovets <arkadii.yakovets@owasp.org>" ]
 readme = "README.md"
 packages = [ { include = "apps", from = "src" } ]
-group.nestbot.dependencies.crewai = { version = "^1.7.2", python = ">=3.10,<3.14", extras = [
+group.nestbot.dependencies.crewai = { version = "1.15.45", python = ">=3.10,<3.14", extras = [
   "bedrock",
   "google-genai",
 ] }

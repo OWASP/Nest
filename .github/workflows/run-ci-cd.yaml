@@ -94,6 +94,11 @@ on:
         description: Enable cron tasks
         required: true
         type: boolean
+      enable_nestbot:
+        description: Build and deploy the NestBot service
+        required: false
+        default: false
+        type: boolean
       enable_rds_proxy:
         description: Enable RDS proxy
         required: true
@@ -225,13 +230,16 @@ jobs:
       aws_region: ${{ inputs.aws_region }}
       aws_role_name: nest-${{ inputs.environment }}-terraform
       aws_role_session_name: github-actions-${{ inputs.environment }}-image-build
-      backend_ecr_cache_repo: nest-${{ inputs.environment }}-backend-cache
-      backend_ecr_repo: nest-${{ inputs.environment }}-backend
+      backend_ecr_cache_repository: nest-${{ inputs.environment }}-backend-cache
+      backend_ecr_repository: nest-${{ inputs.environment }}-backend
       backend_uid: ${{ inputs.backend_uid }}
       backend_gid: ${{ inputs.backend_gid }}
       environment: ${{ inputs.environment }}
-      frontend_ecr_cache_repo: nest-${{ inputs.environment }}-frontend-cache
-      frontend_ecr_repo: nest-${{ inputs.environment }}-frontend
+      enable_nestbot: ${{ inputs.enable_nestbot }}
+      frontend_ecr_cache_repository: nest-${{ inputs.environment }}-frontend-cache
+      frontend_ecr_repository: nest-${{ inputs.environment }}-frontend
+      nestbot_ecr_cache_repository: nest-${{ inputs.environment }}-nestbot-cache
+      nestbot_ecr_repository: nest-${{ inputs.environment }}-nestbot
       next_public_api_url: ${{ inputs.next_public_api_url }}
       next_public_csrf_url: ${{ inputs.next_public_csrf_url }}
       next_public_environment: ${{ inputs.environment }}
@@ -258,9 +266,11 @@ jobs:
       aws_region: ${{ inputs.aws_region }}
       aws_role_name: nest-${{ inputs.environment }}-terraform
       aws_role_session_name: github-actions-${{ inputs.environment }}-image-scan
-      backend_ecr_repo: nest-${{ inputs.environment }}-backend
+      backend_ecr_repository: nest-${{ inputs.environment }}-backend
+      enable_nestbot: ${{ inputs.enable_nestbot }}
       environment: ${{ inputs.environment }}
-      frontend_ecr_repo: nest-${{ inputs.environment }}-frontend
+      frontend_ecr_repository: nest-${{ inputs.environment }}-frontend
+      nestbot_ecr_repository: nest-${{ inputs.environment }}-nestbot
       release_version: ${{ needs.run-release-version-resolution.outputs.release_version }}
 
   run-image-sign:
@@ -279,9 +289,11 @@ jobs:
       aws_region: ${{ inputs.aws_region }}
       aws_role_name: nest-${{ inputs.environment }}-terraform
       aws_role_session_name: github-actions-${{ inputs.environment }}-image-sign
-      backend_ecr_repo: nest-${{ inputs.environment }}-backend
+      backend_ecr_repository: nest-${{ inputs.environment }}-backend
+      enable_nestbot: ${{ inputs.enable_nestbot }}
       environment: ${{ inputs.environment }}
-      frontend_ecr_repo: nest-${{ inputs.environment }}-frontend
+      frontend_ecr_repository: nest-${{ inputs.environment }}-frontend
+      nestbot_ecr_repository: nest-${{ inputs.environment }}-nestbot
       release_tag: ${{ inputs.release_tag }}
       release_version: ${{ needs.run-release-version-resolution.outputs.release_version }}
 
@@ -329,6 +341,7 @@ jobs:
       domain_name: ${{ inputs.domain_name }}
       enable_additional_parameters: ${{ inputs.enable_additional_parameters }}
       enable_cron_tasks: ${{ inputs.enable_cron_tasks }}
+      enable_nestbot: ${{ inputs.enable_nestbot }}
       enable_rds_proxy: ${{ inputs.enable_rds_proxy }}
       environment: ${{ inputs.environment }}
       frontend_desired_count: ${{ inputs.frontend_desired_count }}

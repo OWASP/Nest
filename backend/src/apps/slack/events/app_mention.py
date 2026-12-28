@@ -59,10 +59,7 @@ class AppMention(EventBase):
             logger.warning("No query found in app mention")
             return
 
-        logger.info(
-            "Handling app mention",
-            extra={"channel_id": channel_id, "query": query[:100]},
-        )
+        logger.info("Handling app mention", extra={"channel_id": channel_id})
 
         thread_ts = event.get("thread_ts") or event.get("ts")
         message_ts = event.get("ts")
@@ -74,7 +71,7 @@ class AppMention(EventBase):
                 name="eyes",
             )
             if result.get("ok"):
-                logger.info("Successfully added 👀 reaction to message")
+                logger.debug("Successfully added 👀 reaction to message")
             else:
                 error = result.get("error")
                 # Handle common errors gracefully

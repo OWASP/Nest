@@ -19,17 +19,27 @@ on:
         description: AWS role session name
         required: true
         type: string
-      backend_ecr_repo:
+      backend_ecr_repository:
         description: Backend ECR repository name
         required: true
         type: string
+      enable_nestbot:
+        description: Build and deploy the NestBot service
+        required: false
+        default: false
+        type: boolean
       environment:
         description: The workflow environment to use for signing (e.g., production)
         required: true
         type: string
-      frontend_ecr_repo:
+      frontend_ecr_repository:
         description: Frontend ECR repository name
         required: true
+        type: string
+      nestbot_ecr_repository:
+        description: NestBot ECR repository name
+        required: false
+        default: ''
         type: string
       release_tag:
         description: Release tag for uploading signed SBOM (production only)
@@ -53,9 +63,9 @@ jobs:
     name: Sign images
     environment: ${{ inputs.environment }}
     env:
-      BACKEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.backend_ecr_repo }}:${{ inputs.release_version
+      BACKEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.backend_ecr_repository }}:${{ inputs.release_version
         }}
-      FRONTEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.frontend_ecr_repo }}:${{ inputs.release_version
+      FRONTEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.frontend_ecr_repository }}:${{ inputs.release_version
         }}
     permissions:
       id-token: write
@@ -85,6 +95,13 @@ jobs:
         run: |
           bash .github/scripts/cosign-image-by-digest.sh sign "$BACKEND_IMAGE"
           bash .github/scripts/cosign-image-by-digest.sh sign "$FRONTEND_IMAGE"
+
+      - name: Sign NestBot image
+        if: inputs.enable_nestbot
+        env:
+          NESTBOT_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.nestbot_ecr_repository }}:${{ inputs.release_version
+            }}
+        run: bash .github/scripts/cosign-image-by-digest.sh sign "$NESTBOT_IMAGE"
     timeout-minutes: 5
 
   sign-sbom:

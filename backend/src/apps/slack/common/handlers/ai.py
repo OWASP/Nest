@@ -8,7 +8,7 @@ from django.conf import settings
 
 from apps.slack.blocks import markdown
 from apps.slack.utils import format_ai_response_for_slack
-from apps.slack.utils.format import split_fenced_sections
+from apps.slack.utils.format import neutralize_mentions, split_fenced_sections
 
 logger = logging.getLogger(__name__)
 MAX_MESSAGE_BLOCKS = 50
@@ -89,7 +89,9 @@ def get_response_blocks(response: str | None) -> list[dict]:
         else:
             blocks.extend(
                 markdown(chunk)
-                for chunk in split_section_text(format_ai_response_for_slack(content))
+                for chunk in split_section_text(
+                    neutralize_mentions(format_ai_response_for_slack(content))
+                )
             )
     if not blocks:
         return get_error_blocks()

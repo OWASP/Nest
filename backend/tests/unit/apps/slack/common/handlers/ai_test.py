@@ -294,3 +294,33 @@ def test_whitespace_only_response_returns_error_blocks(mocker):
     )
     assert get_response_blocks("```\n   \n```") == [{"type": "error"}]
     error.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        ("Hi <!channel>", "Hi &lt;!channel>"),
+        ("Hi <!here> and <!everyone>", "Hi &lt;!here> and &lt;!everyone>"),
+        (
+            "Ping <@U123ABC> or <!subteam^S123|team>",
+            "Ping &lt;@U123ABC> or &lt;!subteam^S123|team>",
+        ),
+    ],
+)
+def test_response_blocks_do_not_notify_people(response, expected):
+    """Model output must not be able to ping a channel, a user or a user group."""
+    blocks = get_response_blocks(response)
+
+    assert blocks[0]["text"]["type"] == "mrkdwn"
+    assert blocks[0]["text"]["text"] == expected
+
+
+def test_response_blocks_keep_channel_links_and_urls():
+    """Channel suggestions and links produced by the tools must still render."""
+    blocks = get_response_blocks(
+        "Ask in <#C0CVC19RZ41|contribute> or see <https://owasp.org|OWASP>."
+    )
+
+    assert blocks[0]["text"]["text"] == (
+        "Ask in <#C0CVC19RZ41|contribute> or see <https://owasp.org|OWASP>."
+    )

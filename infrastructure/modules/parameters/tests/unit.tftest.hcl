@@ -367,3 +367,72 @@ run "test_nextauth_url_is_string" {
     error_message = "NEXTAUTH_URL must be stored as String."
   }
 }
+
+run "test_nestbot_parameters_disabled_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(aws_ssm_parameter.nestbot_django_settings_module) == 0
+    error_message = "NestBot parameters must not exist unless NestBot is enabled."
+  }
+
+  assert {
+    condition     = length(output.nestbot_ssm_parameter_arns) == 0
+    error_message = "No NestBot parameter overrides must be exported when NestBot is disabled."
+  }
+}
+
+run "test_nestbot_django_settings_module" {
+  command = plan
+
+  variables {
+    enable_nestbot = true
+  }
+
+  assert {
+    condition     = aws_ssm_parameter.nestbot_django_settings_module[0].name == "/${var.project_name}/${var.environment}/NESTBOT_DJANGO_SETTINGS_MODULE"
+    error_message = "NestBot settings module must follow path: /{project}/{environment}/NESTBOT_DJANGO_SETTINGS_MODULE."
+  }
+
+  assert {
+    condition     = aws_ssm_parameter.nestbot_django_settings_module[0].type == "String" && aws_ssm_parameter.nestbot_django_settings_module[0].value == "settings.nestbot"
+    error_message = "NestBot settings module must be a String parameter defaulting to settings.nestbot."
+  }
+}
+
+run "test_nestbot_configuration_defaults" {
+  command = plan
+
+  variables {
+    enable_nestbot = true
+  }
+
+  assert {
+    condition     = aws_ssm_parameter.nestbot_llm_provider[0].value == "openai" && aws_ssm_parameter.nestbot_embedding_provider[0].value == "openai"
+    error_message = "NestBot must start on OpenAI for answers and embeddings until reconfigured."
+  }
+
+  assert {
+    condition     = aws_ssm_parameter.nestbot_bedrock_model_name[0].value == "to-be-set-in-aws-console" && aws_ssm_parameter.nestbot_aws_default_region[0].value == var.aws_region
+    error_message = "The Bedrock model must start as a placeholder and the region must be the environment's."
+  }
+
+  assert {
+    condition     = toset(keys(output.nestbot_ssm_parameter_arns)) == toset(["AWS_DEFAULT_REGION", "BEDROCK_MODEL_NAME", "DJANGO_SETTINGS_MODULE", "EMBEDDING_PROVIDER", "LLM_PROVIDER"])
+    error_message = "NestBot must receive its settings module, provider selection and Bedrock configuration."
+  }
+
+  assert {
+    condition = alltrue([
+      for name in ["AWS_DEFAULT_REGION", "BEDROCK_MODEL_NAME", "DJANGO_SETTINGS_MODULE", "EMBEDDING_PROVIDER", "LLM_PROVIDER"] :
+      contains([
+        aws_ssm_parameter.nestbot_aws_default_region[0].name,
+        aws_ssm_parameter.nestbot_bedrock_model_name[0].name,
+        aws_ssm_parameter.nestbot_django_settings_module[0].name,
+        aws_ssm_parameter.nestbot_embedding_provider[0].name,
+        aws_ssm_parameter.nestbot_llm_provider[0].name,
+      ], "/${var.project_name}/${var.environment}/NESTBOT_${name}")
+    ])
+    error_message = "NestBot parameters must follow path: /{project}/{environment}/NESTBOT_{NAME}."
+  }
+}

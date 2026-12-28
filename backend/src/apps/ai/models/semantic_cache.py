@@ -73,7 +73,6 @@ class SemanticCache(TimestampedModel):
                 extra={
                     "cache_id": result.id,
                     "distance": float(result.distance),
-                    "query_preview": query[:100],
                 },
             )
             return result.response_text
@@ -110,12 +109,11 @@ class SemanticCache(TimestampedModel):
         )
         entry.save()
 
-        logger.info(
+        logger.debug(
             "Semantic cache stored",
             extra={
                 "cache_id": entry.id,
                 "intent": intent,
-                "query_preview": query[:100],
             },
         )
         return entry

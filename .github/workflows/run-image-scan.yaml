@@ -19,17 +19,27 @@ on:
         description: AWS role session name
         required: true
         type: string
-      backend_ecr_repo:
+      backend_ecr_repository:
         description: Backend ECR repository name
         required: true
         type: string
+      enable_nestbot:
+        description: Build and deploy the NestBot service
+        required: false
+        default: false
+        type: boolean
       environment:
         description: The workflow environment to use for scanning (e.g., staging, production)
         required: true
         type: string
-      frontend_ecr_repo:
+      frontend_ecr_repository:
         description: Frontend ECR repository name
         required: true
+        type: string
+      nestbot_ecr_repository:
+        description: NestBot ECR repository name
+        required: false
+        default: ''
         type: string
       release_version:
         description: The release version to set
@@ -46,9 +56,11 @@ jobs:
     name: Image scan
     environment: ${{ inputs.environment }}
     env:
-      BACKEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.backend_ecr_repo }}:${{ inputs.release_version
+      BACKEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.backend_ecr_repository }}:${{ inputs.release_version
         }}
-      FRONTEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.frontend_ecr_repo }}:${{ inputs.release_version
+      FRONTEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.frontend_ecr_repository }}:${{ inputs.release_version
+        }}
+      NESTBOT_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.nestbot_ecr_repository }}:${{ inputs.release_version
         }}
       RELEASE_VERSION: ${{ inputs.release_version }}
     permissions:
@@ -86,6 +98,18 @@ jobs:
             BACKEND_IMAGE_NAME="$BACKEND_IMAGE"
             FRONTEND_IMAGE_NAME="$FRONTEND_IMAGE"
 
+      - name: Pull NestBot image
+        if: inputs.enable_nestbot
+        run: docker pull "$NESTBOT_IMAGE"
+
+      - name: Scan NestBot image with Trivy
+        if: inputs.enable_nestbot
+        uses: ./.github/actions/run-trivy-check
+        with:
+          command: >-
+            make nestbot-security-image-scan
+            NESTBOT_IMAGE_NAME="$NESTBOT_IMAGE"
+
       - name: Generate release image SBOMs
         run: |
           make backend-image-sbom BACKEND_IMAGE_NAME="$BACKEND_IMAGE"
@@ -98,4 +122,4 @@ jobs:
           path: |
             backend-sbom-${{ env.RELEASE_VERSION }}.cdx.json
             frontend-sbom-${{ env.RELEASE_VERSION }}.cdx.json
-    timeout-minutes: 10
+    timeout-minutes: 20

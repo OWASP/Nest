@@ -1,6 +1,8 @@
-.PHONY: backend-image-build backend-image-sbom backend-image-build-local
+.PHONY: backend-image-build backend-image-sbom backend-image-build-local \
+	nestbot-image-build nestbot-image-build-local
 
 BACKEND_IMAGE_NAME ?= nest-backend-local
+NESTBOT_IMAGE_NAME ?= nest-nestbot-local
 SBOM_VERSION := $(if $(RELEASE_VERSION),$(RELEASE_VERSION),local)
 BACKEND_SBOM_OUTPUT ?= backend-sbom-$(SBOM_VERSION).cdx.json
 
@@ -18,6 +20,21 @@ backend-image-build:
 backend-image-build-local:
 	@if [ "$(BACKEND_IMAGE_NAME)" = "nest-backend-local" ]; then
 		$(MAKE) backend-image-build
+	fi
+
+nestbot-image-build:
+	@args=(
+		'--no-cache'
+		'-f=docker/backend/Dockerfile.nestbot'
+		'-t=nest-nestbot-local'
+		backend
+	)
+	DOCKER_BUILDKIT=1 docker build "$${args[@]}"
+
+# Build the image only when the default local name is being scanned.
+nestbot-image-build-local:
+	@if [ "$(NESTBOT_IMAGE_NAME)" = "nest-nestbot-local" ]; then
+		$(MAKE) nestbot-image-build
 	fi
 
 backend-image-sbom: backend-image-build-local

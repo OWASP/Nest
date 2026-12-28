@@ -22,6 +22,17 @@ output "backend_ssm_parameter_arns" {
   )
 }
 
+output "nestbot_ssm_parameter_arns" {
+  description = "Map of configuration names to SSM parameter ARNs that NestBot uses in place of the backend's."
+  value = var.enable_nestbot ? {
+    "AWS_DEFAULT_REGION"     = aws_ssm_parameter.nestbot_aws_default_region[0].arn
+    "BEDROCK_MODEL_NAME"     = aws_ssm_parameter.nestbot_bedrock_model_name[0].arn
+    "DJANGO_SETTINGS_MODULE" = aws_ssm_parameter.nestbot_django_settings_module[0].arn
+    "EMBEDDING_PROVIDER"     = aws_ssm_parameter.nestbot_embedding_provider[0].arn
+    "LLM_PROVIDER"           = aws_ssm_parameter.nestbot_llm_provider[0].arn
+  } : {}
+}
+
 output "frontend_ssm_parameter_arns" {
   description = "Map of frontend configuration names to SSM parameter ARNs."
   value = {

@@ -2,6 +2,7 @@
 
 from crewai import Agent
 
+from apps.ai.common.crewai_config import CREWAI_CONFIG
 from apps.ai.common.llm_config import get_llm
 from apps.ai.template_loader import env
 
@@ -14,12 +15,13 @@ def create_clarification_agent() -> Agent:
 
     """
     return Agent(
-        role="Clarification Specialist",
-        goal="Handle unclear or out-of-scope questions",
-        backstory=env.get_template("agents/clarification/backstory.jinja").render().strip(),
-        tools=[],
-        llm=get_llm(),
-        verbose=True,
         allow_delegation=False,
+        backstory=env.get_template("agents/clarification/backstory.jinja").render().strip(),
+        goal="Handle unclear or out-of-scope questions",
+        llm=get_llm(),
+        max_iter=CREWAI_CONFIG.agent_max_iterations,
         memory=False,
+        role="Clarification Specialist",
+        tools=[],
+        verbose=CREWAI_CONFIG.verbose,
     )

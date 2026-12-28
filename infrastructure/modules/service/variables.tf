@@ -71,6 +71,15 @@ variable "desired_count" {
   default     = 2
 }
 
+variable "ecr_repository" {
+  description = "An existing ECR repository to run the image from. If null, the service creates its own."
+  type = object({
+    arn = string
+    url = string
+  })
+  default = null
+}
+
 variable "enable_auto_scaling" {
   description = "Whether to enable auto scaling for the service."
   type        = bool
@@ -86,6 +95,12 @@ variable "force_new_deployment" {
   description = "Whether to force a new deployment on each apply."
   type        = bool
   default     = false
+}
+
+variable "health_check_command" {
+  description = "The ECS container health check command. If null, a wget probe of health_check_path is used."
+  type        = list(string)
+  default     = null
 }
 
 variable "health_check_path" {

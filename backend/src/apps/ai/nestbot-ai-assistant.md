@@ -977,7 +977,7 @@ import os
 
 
 @dataclass
-class CrewAIConfig:
+class CrewAiConfig:
     """CrewAI assistant configuration."""
 
     # Router settings
@@ -995,7 +995,7 @@ class CrewAIConfig:
     query_analyzer_enabled: bool = True
 
     @classmethod
-    def from_env(cls) -> "CrewAIConfig":
+    def from_env(cls) -> "CrewAiConfig":
         """Load configuration from environment variables."""
         return cls(
             router_confidence_threshold=float(os.getenv("CREWAI_ROUTER_CONFIDENCE", "0.7")),

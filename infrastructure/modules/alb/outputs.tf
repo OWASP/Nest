@@ -40,6 +40,12 @@ output "frontend_target_group_arn" {
   value       = aws_lb_target_group.frontend.arn
 }
 
+output "nestbot_target_group_arn" {
+  depends_on  = [aws_lb_listener.https]
+  description = "The ARN of the NestBot target group, or null when NestBot is disabled."
+  value       = one(aws_lb_target_group.nestbot[*].arn)
+}
+
 output "http_listener_arn" {
   description = "The ARN of the HTTP listener."
   value       = aws_lb_listener.http_redirect.arn

@@ -252,6 +252,8 @@ class Base(Configuration):
     SLACK_COMMANDS_ENABLED = True
     SLACK_EVENTS_ENABLED = True
     SLACK_SIGNING_SECRET = OptionalSecretValue()
+    # owasp.slack.com; channel IDs are resolved per workspace in apps.slack.constants.
+    SLACK_WORKSPACE_ID = values.Value("T04T40NHX")
 
     SECURE_CONTENT_TYPE_NOSNIFF = True
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

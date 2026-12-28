@@ -19,11 +19,11 @@ on:
         description: AWS role session name
         required: true
         type: string
-      backend_ecr_cache_repo:
+      backend_ecr_cache_repository:
         description: Backend ECR repository name for build cache
         required: true
         type: string
-      backend_ecr_repo:
+      backend_ecr_repository:
         description: Backend ECR repository name
         required: true
         type: string
@@ -35,17 +35,32 @@ on:
         description: Backend OWASP UID
         required: true
         type: string
+      enable_nestbot:
+        description: Build and deploy the NestBot service
+        required: false
+        default: false
+        type: boolean
       environment:
         description: GitHub environment name
         required: true
         type: string
-      frontend_ecr_cache_repo:
+      frontend_ecr_cache_repository:
         description: Frontend ECR repository name for build cache
         required: true
         type: string
-      frontend_ecr_repo:
+      frontend_ecr_repository:
         description: Frontend ECR repository name
         required: true
+        type: string
+      nestbot_ecr_cache_repository:
+        description: NestBot ECR repository name for build cache
+        required: false
+        default: ''
+        type: string
+      nestbot_ecr_repository:
+        description: NestBot ECR repository name
+        required: false
+        default: ''
         type: string
       next_public_api_url:
         description: Public API URL (e.g., https://nest.owasp.dev/)
@@ -107,11 +122,14 @@ jobs:
     name: Image build
     environment: ${{ inputs.environment }}
     env:
-      BACKEND_CACHE_REF: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.backend_ecr_cache_repo }}:cache
-      BACKEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.backend_ecr_repo }}:${{ inputs.release_version
+      BACKEND_CACHE_REF: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.backend_ecr_cache_repository }}:cache
+      BACKEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.backend_ecr_repository }}:${{ inputs.release_version
         }}
-      FRONTEND_CACHE_REF: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.frontend_ecr_cache_repo }}:cache
-      FRONTEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.frontend_ecr_repo }}:${{ inputs.release_version
+      FRONTEND_CACHE_REF: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.frontend_ecr_cache_repository }}:cache
+      FRONTEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.frontend_ecr_repository }}:${{ inputs.release_version
+        }}
+      NESTBOT_CACHE_REF: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.nestbot_ecr_cache_repository }}:cache
+      NESTBOT_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.nestbot_ecr_repository }}:${{ inputs.release_version
         }}
       RELEASE_VERSION: ${{ inputs.release_version }}
     permissions:
@@ -163,6 +181,34 @@ jobs:
         id: backend-size
         run: |
           RAW_SIZE=$(bash .github/scripts/ecr-image-size.sh "$BACKEND_IMAGE")
+          DISPLAY_SIZE=$(numfmt --to=iec --suffix=B "$RAW_SIZE")
+          echo "human_readable=$DISPLAY_SIZE" >> "$GITHUB_OUTPUT"
+
+      - name: Build NestBot image
+        if: inputs.enable_nestbot
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          build-args: |
+            OWASP_GID=${{ inputs.backend_gid }}
+            OWASP_UID=${{ inputs.backend_uid }}
+          cache-from: |
+            type=gha,scope=nestbot
+            type=registry,ref=${{ env.NESTBOT_CACHE_REF }}
+          cache-to: |
+            type=gha,mode=max,scope=nestbot
+            type=registry,ref=${{ env.NESTBOT_CACHE_REF }},mode=max
+          context: backend
+          file: docker/backend/Dockerfile.nestbot
+          provenance: mode=min
+          push: true
+          sbom: true
+          tags: ${{ env.NESTBOT_IMAGE }}
+
+      - name: Get NestBot image size
+        id: nestbot-size
+        if: inputs.enable_nestbot
+        run: |
+          RAW_SIZE=$(bash .github/scripts/ecr-image-size.sh "$NESTBOT_IMAGE")
           DISPLAY_SIZE=$(numfmt --to=iec --suffix=B "$RAW_SIZE")
           echo "human_readable=$DISPLAY_SIZE" >> "$GITHUB_OUTPUT"
 
@@ -222,11 +268,16 @@ jobs:
           echo "human_readable=$DISPLAY_SIZE" >> "$GITHUB_OUTPUT"
 
       - name: Create Docker image size report
+        env:
+          NESTBOT_SIZE: ${{ steps.nestbot-size.outputs.human_readable }}
         run: |
           {
             echo "## Docker Image Size Report"
             echo ""
             echo "**Backend:** ${{ steps.backend-size.outputs.human_readable }}"
             echo "**Frontend:** ${{ steps.frontend-size.outputs.human_readable }}"
+            if [ -n "$NESTBOT_SIZE" ]; then
+              echo "**NestBot:** $NESTBOT_SIZE"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
     timeout-minutes: 30

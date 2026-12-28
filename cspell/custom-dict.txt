@@ -13,6 +13,7 @@ Balbin's
 Birda
 CCSP
 CFL
+CFUJBUDT
 CISSP
 CSSLP
 Cañón
@@ -276,6 +277,7 @@ unassigning
 unhover
 unrs
 usefixtures
+uvx
 vcodec
 vml
 webgoat

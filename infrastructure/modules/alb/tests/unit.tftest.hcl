@@ -475,3 +475,56 @@ run "test_alb_deletion_protection_disabled" {
     error_message = "ALB deletion protection must be disabled."
   }
 }
+
+run "test_nestbot_routing_disabled_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(aws_lb_target_group.nestbot) == 0 && length(aws_lb_listener_rule.nestbot_https) == 0
+    error_message = "NestBot routing must not exist unless it is enabled."
+  }
+}
+
+run "test_nestbot_target_group" {
+  command = plan
+
+  variables {
+    enable_nestbot = true
+  }
+
+  assert {
+    condition     = aws_lb_target_group.nestbot[0].name == "${var.project_name}-${var.environment}-nestbot-tg"
+    error_message = "NestBot target group name must follow format: {project}-{environment}-nestbot-tg."
+  }
+
+  assert {
+    condition     = aws_lb_target_group.nestbot[0].port == 8000 && aws_lb_target_group.nestbot[0].target_type == "ip"
+    error_message = "NestBot target group must use port 8000 and IP targets."
+  }
+
+  assert {
+    condition     = aws_lb_target_group.nestbot[0].health_check[0].path == "/status/"
+    error_message = "NestBot target group must be health checked on /status/."
+  }
+}
+
+run "test_nestbot_rule_owns_slack_paths_ahead_of_backend" {
+  command = plan
+
+  variables {
+    enable_nestbot = true
+  }
+
+  assert {
+    condition = toset(one(one(aws_lb_listener_rule.nestbot_https[0].condition).path_pattern).values) == toset([
+      "/integrations/slack",
+      "/integrations/slack/*",
+    ])
+    error_message = "The NestBot rule must match only the Slack endpoints."
+  }
+
+  assert {
+    condition     = alltrue([for rule in aws_lb_listener_rule.backend_https : aws_lb_listener_rule.nestbot_https[0].priority < rule.priority])
+    error_message = "The NestBot rule must be evaluated before every backend rule."
+  }
+}
