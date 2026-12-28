@@ -1,4 +1,4 @@
-"""Tests for ``scripts.backend_tasks_runner``."""
+"""Tests for ``scripts.ecs_task_runner``."""
 
 import logging
 import os
@@ -7,11 +7,8 @@ from unittest.mock import MagicMock, call, patch
 
 import pytest
 
-from scripts.backend_tasks_runner import (
-    POLL_INTERVAL_SECONDS,
-    BackendTaskRunner,
-)
 from scripts.commands import CommandRunner
+from scripts.ecs_task_runner import POLL_INTERVAL_SECONDS, EcsTaskRunner
 from scripts.errors import RunnerError
 from scripts.localstack import LocalStack
 
@@ -23,11 +20,11 @@ FAKE_CREDENTIAL = "test"
 TASK_STOPPED = {"lastStatus": "STOPPED"}
 
 
-def build_runner(commands: MagicMock) -> BackendTaskRunner:
+def build_runner(commands: MagicMock) -> EcsTaskRunner:
     localstack = MagicMock(spec=LocalStack)
     localstack.api_url = LOCALSTACK_ENDPOINT_URL
     localstack.s3_control_api_url = LOCALSTACK_S3_CONTROL_ENDPOINT_URL
-    return BackendTaskRunner(
+    return EcsTaskRunner(
         "migrate",
         commands=commands,
         localstack=localstack,
@@ -35,14 +32,18 @@ def build_runner(commands: MagicMock) -> BackendTaskRunner:
     )
 
 
-class TestBackendTaskRunner:
-    """Tests for ``BackendTaskRunner`` orchestration."""
+class TestEcsTaskRunner:
+    """Tests for ``EcsTaskRunner`` orchestration."""
 
-    def test_init_rejects_unknown_task_name(self) -> None:
-        commands = MagicMock(spec=CommandRunner)
+    def test_task_definition_uses_configured_prefix(self) -> None:
+        runner = EcsTaskRunner(
+            "frontend-task",
+            task_definition_prefix="nest-custom",
+            commands=MagicMock(spec=CommandRunner),
+            root_dir=Path("/repo"),
+        )
 
-        with pytest.raises(RunnerError, match="unknown backend task: nope"):
-            BackendTaskRunner("nope", commands=commands, root_dir=Path("/repo"))
+        assert runner.task_definition == "nest-custom-frontend-task"
 
     def test_check_task_result_accepts_zero_exit_code(self) -> None:
         runner = build_runner(MagicMock(spec=CommandRunner))
@@ -53,33 +54,43 @@ class TestBackendTaskRunner:
         self,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        commands = MagicMock(spec=CommandRunner)
-        runner = build_runner(commands)
+        runner = build_runner(MagicMock(spec=CommandRunner))
         task = {
             "containers": [{"exitCode": 3}],
             "stoppedReason": "Essential container exited",
         }
 
         with (
-            patch.object(runner, "fetch_task_logs", return_value=["line-1"]) as mock_logs,
             caplog.at_level(logging.ERROR),
             pytest.raises(RunnerError, match=r"failed \(exit code 3\)"),
         ):
             runner.check_task_result(task)
 
-        mock_logs.assert_called_once_with()
-        assert "line-1" in caplog.text
+        assert "Essential container exited" in caplog.text
 
-    def test_check_task_result_warns_when_exit_code_is_missing(
+    def test_check_task_result_raises_when_exit_code_is_missing(
         self,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         runner = build_runner(MagicMock(spec=CommandRunner))
+        task = {
+            "containers": [{}],
+            "stoppedReason": "Task failed to start",
+        }
 
-        with caplog.at_level(logging.WARNING):
-            runner.check_task_result({"containers": [{}]})
+        with (
+            caplog.at_level(logging.ERROR),
+            pytest.raises(RunnerError, match="failed without an exit code"),
+        ):
+            runner.check_task_result(task)
 
-        assert "without reporting an exit code" in caplog.text
+        assert "Task failed to start" in caplog.text
+
+    def test_check_task_result_raises_when_containers_are_missing(self) -> None:
+        runner = build_runner(MagicMock(spec=CommandRunner))
+
+        with pytest.raises(RunnerError, match="failed without an exit code"):
+            runner.check_task_result({})
 
     def test_describe_task_returns_first_task(self) -> None:
         commands = MagicMock(spec=CommandRunner)
@@ -120,7 +131,7 @@ class TestBackendTaskRunner:
         with pytest.raises(RunnerError, match="no task found for arn-1"):
             runner.describe_task("cluster-1", "arn-1")
 
-    def test_fetch_task_logs_returns_latest_messages(self) -> None:
+    def test_fetch_task_logs_returns_messages(self) -> None:
         commands = MagicMock(spec=CommandRunner)
         commands.run.side_effect = [
             MagicMock(
@@ -150,7 +161,7 @@ class TestBackendTaskRunner:
         )
         runner = build_runner(commands)
 
-        with patch("scripts.backend_tasks_runner.read_live_output") as mock_output:
+        with patch("scripts.ecs_task_runner.read_live_output") as mock_output:
             mock_output.side_effect = ["sg-1", ["subnet-1", "subnet-2"]]
 
             task_arn = runner.launch_task("cluster-1")
@@ -193,7 +204,7 @@ class TestBackendTaskRunner:
 
         with (
             patch(
-                "scripts.backend_tasks_runner.read_live_output",
+                "scripts.ecs_task_runner.read_live_output",
                 return_value="sg-1",
             ),
             pytest.raises(RunnerError, match="awslocal ecs run-task failed"),
@@ -207,15 +218,34 @@ class TestBackendTaskRunner:
 
         with (
             patch(
-                "scripts.backend_tasks_runner.read_live_output",
+                "scripts.ecs_task_runner.read_live_output",
                 return_value="sg-1",
             ),
             pytest.raises(RunnerError, match="returned no tasks"),
         ):
             runner.launch_task("cluster-1")
 
+    def test_print_task_logs_logs_messages(
+        self,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        runner = build_runner(MagicMock(spec=CommandRunner))
+
+        with (
+            patch.object(
+                runner,
+                "fetch_task_logs",
+                return_value=["line-1", "line-2"],
+            ),
+            caplog.at_level(logging.INFO),
+        ):
+            runner.print_task_logs()
+
+        assert "line-1" in caplog.text
+        assert "line-2" in caplog.text
+
     @patch.dict(os.environ, {}, clear=True)
-    def test_run_initializes_opentofu_then_launches_waits_and_checks(self) -> None:
+    def test_run_initializes_opentofu_then_launches_waits_prints_and_checks(self) -> None:
         commands = MagicMock(spec=CommandRunner)
         runner = build_runner(commands)
         task = {"lastStatus": "STOPPED", "containers": [{"exitCode": 0}]}
@@ -243,15 +273,16 @@ class TestBackendTaskRunner:
 
         with (
             patch(
-                "scripts.backend_tasks_runner.init_live_configuration",
+                "scripts.ecs_task_runner.init_live_configuration",
                 side_effect=record_init,
             ) as mock_init,
             patch(
-                "scripts.backend_tasks_runner.read_live_output",
+                "scripts.ecs_task_runner.read_live_output",
                 side_effect=record_read_output,
             ) as mock_read,
             patch.object(runner, "launch_task", return_value="arn-1") as mock_launch,
             patch.object(runner, "wait_for_task", return_value=task) as mock_wait,
+            patch.object(runner, "print_task_logs") as mock_print,
             patch.object(runner, "check_task_result") as mock_check,
         ):
             runner.run()
@@ -271,6 +302,7 @@ class TestBackendTaskRunner:
         mock_read.assert_any_call(commands, live_dir, "tasks_cluster_name")
         mock_launch.assert_called_once_with("cluster-1")
         mock_wait.assert_called_once_with("cluster-1", "arn-1")
+        mock_print.assert_called_once_with()
         mock_check.assert_called_once_with(task)
 
     def test_wait_for_task_returns_final_description_when_stopped(self) -> None:
@@ -281,7 +313,7 @@ class TestBackendTaskRunner:
         ]
         runner = build_runner(commands)
 
-        with patch("scripts.backend_tasks_runner.time.sleep") as mock_sleep:
+        with patch("scripts.ecs_task_runner.time.sleep") as mock_sleep:
             task = runner.wait_for_task("cluster-1", "arn-1")
 
         assert task == TASK_STOPPED
@@ -295,7 +327,7 @@ class TestBackendTaskRunner:
         runner = build_runner(commands)
 
         with (
-            patch("scripts.backend_tasks_runner.time.sleep"),
+            patch("scripts.ecs_task_runner.time.sleep"),
             pytest.raises(RunnerError, match="did not stop within"),
         ):
             runner.wait_for_task("cluster-1", "arn-1")

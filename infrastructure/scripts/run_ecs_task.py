@@ -1,4 +1,4 @@
-"""Backend ECS task runner CLI."""
+"""ECS task runner CLI."""
 
 from __future__ import annotations
 
@@ -6,24 +6,23 @@ import argparse
 import logging
 import sys
 
-from scripts.backend_tasks_runner import BACKEND_TASKS, BackendTaskRunner
+from scripts.ecs_task_runner import EcsTaskRunner
 from scripts.errors import RunnerError
 
 
 def main() -> None:
-    """Execute the backend task runner."""
+    """Execute the ECS task runner."""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
 
-    parser = argparse.ArgumentParser(description="Backend ECS task runner")
+    parser = argparse.ArgumentParser(description="ECS task runner")
     parser.add_argument(
         "task",
-        choices=BACKEND_TASKS,
-        help="backend task to run",
+        help="ECS task name to run",
     )
     args = parser.parse_args()
 
     try:
-        BackendTaskRunner(args.task).run()
+        EcsTaskRunner(args.task).run()
     except RunnerError as exc:
         sys.stderr.write(f"Error: {exc}\n")
         sys.exit(1)

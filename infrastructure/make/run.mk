@@ -21,15 +21,15 @@ infrastructure-check-auth-token:
 
 infrastructure-backend-index-data: infrastructure-check-auth-token ## Run the backend index-data ECS task on LocalStack
 	@$(MAKE) infrastructure-image-build || exit $$?; \
-	$(INFRASTRUCTURE_COMPOSE) run --rm runner python -m scripts.run_backend_task index-data
+	$(INFRASTRUCTURE_COMPOSE) run --rm runner python -m scripts.run_ecs_task index-data
 
 infrastructure-backend-load-data: infrastructure-check-auth-token ## Run the backend load-data ECS task on LocalStack
 	@$(MAKE) infrastructure-image-build || exit $$?; \
-	$(INFRASTRUCTURE_COMPOSE) run --rm runner python -m scripts.run_backend_task load-data
+	$(INFRASTRUCTURE_COMPOSE) run --rm runner python -m scripts.run_ecs_task load-data
 
 infrastructure-backend-migrate: infrastructure-check-auth-token ## Run the backend migrate ECS task on LocalStack
 	@$(MAKE) infrastructure-image-build || exit $$?; \
-	$(INFRASTRUCTURE_COMPOSE) run --rm runner python -m scripts.run_backend_task migrate
+	$(INFRASTRUCTURE_COMPOSE) run --rm runner python -m scripts.run_ecs_task migrate
 
 infrastructure-down: ## Stop LocalStack and remove its containers
 	@$(INFRASTRUCTURE_COMPOSE) down --remove-orphans
