@@ -1,4 +1,4 @@
-.PHONY: infrastructure-check-auth-token infrastructure-refresh infrastructure-up
+.PHONY: infrastructure-check-auth-token infrastructure-down infrastructure-refresh infrastructure-up
 
 DOCKER_GID := $(shell stat -c '%g' /var/run/docker.sock 2>/dev/null || stat -f '%g' /var/run/docker.sock 2>/dev/null)
 export DOCKER_GID
@@ -16,6 +16,9 @@ infrastructure-check-auth-token:
 		fi; \
 		exit 1; \
 	fi
+
+infrastructure-down:
+	@$(INFRASTRUCTURE_COMPOSE) down --remove-orphans
 
 infrastructure-refresh: infrastructure-check-auth-token ## Refresh an existing deployment on LocalStack
 	@$(MAKE) infrastructure-image-build || exit $$?; \

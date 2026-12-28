@@ -422,6 +422,7 @@ Targets:
 
 - `make infrastructure-up`: start LocalStack and deploy the Terraform state and live configurations.
 - `make infrastructure-refresh`: build and push the backend and frontend images, then redeploy with the new tags.
+- `make infrastructure-down`: stop and remove LocalStack.
 
 The targets are defined in `infrastructure/make/run.mk`.
 
@@ -430,7 +431,7 @@ Run `make infrastructure-up` only for the initial deployment. Use `make infrastr
 Stop LocalStack with:
 
 ```bash
-docker compose --project-name nest-infrastructure -f docker-compose/infrastructure/compose.yaml down
+make infrastructure-down
 ```
 
 ## Testing
