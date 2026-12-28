@@ -45,7 +45,7 @@ export type HealthMetricsProps = {
   projectName?: string
   projectKey?: string
   recentReleasesCount?: number
-  score?: number
+  score?: number | null
   starsCount?: number
   totalIssuesCount?: number
   totalReleasesCount?: number

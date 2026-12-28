@@ -1,6 +1,6 @@
-.PHONY: docs-dependency-audit
+.PHONY: docs-dependency-vulnerability-audit
 
-docs-dependency-audit:
+docs-dependency-vulnerability-audit:
 	@echo "Auditing docs Python dependencies..."
 	@$(MAKE) code-checks CMD='cd docs && \
 		req=$$(mktemp) && trap "rm -f \"$$req\"" EXIT && \

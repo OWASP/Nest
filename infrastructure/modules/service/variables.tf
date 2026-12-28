@@ -105,7 +105,7 @@ variable "image_tag" {
 }
 
 variable "kms_key_arn" {
-  description = "The ARN of the KMS key for log encryption."
+  description = "The ARN of the KMS key for log and secret encryption."
   type        = string
 }
 
@@ -137,10 +137,10 @@ variable "min_count" {
   }
 }
 
-variable "parameters_arns" {
-  description = "Map of environment variable names to the ARNs of SSM parameters."
-  type        = map(string)
-  default     = {}
+variable "permissions_boundary_arn" {
+  description = "The ARN of the permissions boundary to set on the IAM roles."
+  type        = string
+  default     = null
 }
 
 variable "private_subnet_ids" {
@@ -156,6 +156,18 @@ variable "private_subnet_ids" {
 variable "project_name" {
   description = "The name of the project."
   type        = string
+}
+
+variable "secret_arns" {
+  description = "Secrets Manager ARNs the ECS execution role may read."
+  type        = set(string)
+  default     = []
+}
+
+variable "secrets_refs" {
+  description = "Map of environment variable names to SSM and Secrets Manager references."
+  type        = map(string)
+  default     = {}
 }
 
 variable "security_group_id" {

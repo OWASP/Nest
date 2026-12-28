@@ -2,6 +2,7 @@ import type { Session } from 'next-auth'
 
 export type ExtendedProfile = {
   isLeader?: boolean
+  isChapterLeader?: boolean
   login: string
 }
 
@@ -11,7 +12,9 @@ export type ExtendedSession = Session & {
     email?: string
     expires?: string
     image?: string
+    isAdmin?: boolean
     isLeader?: boolean
+    isChapterLeader?: boolean
     isMentee?: boolean
     isMentor?: boolean
     isOwaspStaff?: boolean
