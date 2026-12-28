@@ -277,7 +277,6 @@ class InfrastructureDeployRunner:
             # TODO(rudransh-shrivastava): LocalStack updates port mappings,
             # computed endpoints, and more to its preferred configuration after tofu apply.
             # use -refresh=false to prevent updating them back.
-            # Ideal fix is to pass LocalStack preferred configuration via tfvars.
             self.apply_live(
                 refresh=False,
                 var_overrides={f"{svc}_image_tag": tag for svc, tag in tags.items()},
