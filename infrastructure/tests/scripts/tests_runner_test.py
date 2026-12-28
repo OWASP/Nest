@@ -10,7 +10,12 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from scripts.commands import CommandRunner
-from scripts.localstack import LOCALSTACK_PORT, LocalStack, OverrideManager
+from scripts.localstack import (
+    LOCALSTACK_PORT,
+    LOCALSTACK_S3_CONTROL_HOST,
+    LocalStack,
+    OverrideManager,
+)
 from scripts.opentofu_tests import ExecutionMode, OpenTofuTests
 from scripts.tests_runner import InfrastructureTestRunner
 
@@ -20,6 +25,7 @@ EXTERNAL_LOCALSTACK_ENDPOINT_URL = (
 LOCALSTACK_ENDPOINT_URL = (
     f"http://localhost:{LOCALSTACK_PORT}"  # NOSONAR: Test-only LocalStack HTTP.
 )
+LOCALSTACK_S3_CONTROL_ENDPOINT_URL = f"http://{LOCALSTACK_S3_CONTROL_HOST}:{LOCALSTACK_PORT}"
 PRIOR_ACCESS_KEY_ID = "prior-access-key"
 PRIOR_ENDPOINT_URL = "http://prior-endpoint"  # NOSONAR: Synthetic test endpoint.
 
@@ -30,9 +36,11 @@ def assert_aws_credentials_set(captured: dict[str, str], expected_endpoint: str)
     assert captured["AWS_ACCESS_KEY_ID"] == fake_credential
     assert captured["AWS_SECRET_ACCESS_KEY"] == fake_credential
     assert captured["AWS_ENDPOINT_URL"] == expected_endpoint
+    assert captured["AWS_ENDPOINT_URL_S3_CONTROL"] == LOCALSTACK_S3_CONTROL_ENDPOINT_URL
     assert "AWS_ACCESS_KEY_ID" not in os.environ
     assert "AWS_SECRET_ACCESS_KEY" not in os.environ
     assert "AWS_ENDPOINT_URL" not in os.environ
+    assert "AWS_ENDPOINT_URL_S3_CONTROL" not in os.environ
 
 
 def capture_aws_env_vars(opentofu_tests: MagicMock) -> dict[str, str]:
@@ -42,6 +50,7 @@ def capture_aws_env_vars(opentofu_tests: MagicMock) -> dict[str, str]:
     def capture(*_args: object, **_kwargs: object) -> None:
         captured["AWS_ACCESS_KEY_ID"] = os.environ["AWS_ACCESS_KEY_ID"]
         captured["AWS_ENDPOINT_URL"] = os.environ["AWS_ENDPOINT_URL"]
+        captured["AWS_ENDPOINT_URL_S3_CONTROL"] = os.environ["AWS_ENDPOINT_URL_S3_CONTROL"]
         captured["AWS_SECRET_ACCESS_KEY"] = os.environ["AWS_SECRET_ACCESS_KEY"]
 
     opentofu_tests.discover_and_run.side_effect = capture
@@ -71,6 +80,7 @@ def integration_runner(
     localstack.port = LOCALSTACK_PORT
     localstack.host = host
     localstack.api_url = api_url
+    localstack.s3_control_api_url = LOCALSTACK_S3_CONTROL_ENDPOINT_URL
     localstack.can_start_container = can_start_container
     localstack.healthy.return_value = healthy
     localstack.image_info.return_value = image

@@ -397,6 +397,45 @@ aws ecs run-task \
         --region AWS_REGION
     ```
 
+## LocalStack
+
+Run the infrastructure locally through LocalStack instead of AWS.
+
+Requirements:
+
+- A LocalStack auth token.
+
+```bash
+export LOCALSTACK_AUTH_TOKEN="<your_auth_token>"
+```
+
+Create the Terraform variable files from the examples:
+
+```bash
+cp infrastructure/state/terraform.localstack.tfvars.example infrastructure/state/terraform.localstack.tfvars
+cp infrastructure/state/terraform.localstack.tfbackend.example infrastructure/state/terraform.localstack.tfbackend
+cp infrastructure/bootstrap/terraform.localstack.tfvars.example infrastructure/bootstrap/terraform.localstack.tfvars
+cp infrastructure/bootstrap/terraform.localstack.tfbackend.example infrastructure/bootstrap/terraform.localstack.tfbackend
+cp infrastructure/live/terraform.localstack.tfvars.example infrastructure/live/terraform.localstack.tfvars
+cp infrastructure/live/terraform.localstack.tfbackend.example infrastructure/live/terraform.localstack.tfbackend
+```
+
+Targets:
+
+- `make infrastructure-up`: start LocalStack and deploy the Terraform state, bootstrap, and live configurations.
+- `make infrastructure-refresh`: build and push the backend and frontend images, then redeploy with the new tags.
+- `make infrastructure-down`: stop and remove LocalStack.
+
+The targets are defined in `infrastructure/make/run.mk`.
+
+Run `make infrastructure-up` only for the initial deployment. Use `make infrastructure-refresh` for every later deployment.
+
+Stop LocalStack with:
+
+```bash
+make infrastructure-down
+```
+
 ## Testing
 
 Local Make targets use Docker (like backend). CI runs Poetry + OpenTofu directly on the runner for speed (cached plugins/venv, no image build).

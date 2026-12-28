@@ -18,6 +18,7 @@ locals {
     ManagedBy   = "Terraform"
     Project     = var.project_name
   }
+  bucket_suffix = var.append_random_resource_name_suffix ? "-${random_id.suffix.hex}" : ""
   # Environments whose bootstrap job runs in GitHub Actions; each gets a bootstrap role and its own bootstrap state bucket.
   # "meta" is the bucket for this stack's own state.
   bootstrap_role_environments = setsubtract(local.state_environments, ["meta"])
@@ -215,7 +216,7 @@ data "aws_iam_policy_document" "state_https_only" {
 resource "aws_s3_bucket" "logs" { # NOSONAR
   for_each = local.state_buckets
 
-  bucket = "${var.project_name}-${each.key}-terraform-state-logs-${random_id.suffix.hex}"
+  bucket = "${var.project_name}-${each.key}-terraform-state-logs${local.bucket_suffix}"
   tags = merge(local.common_tags, {
     Environment = each.key
     Name        = "${var.project_name}-${each.key}-terraform-state-logs"
@@ -289,7 +290,7 @@ resource "aws_s3_bucket_versioning" "logs" {
 resource "aws_s3_bucket" "state" { # NOSONAR
   for_each = local.state_buckets
 
-  bucket              = "${var.project_name}-${each.key}-terraform-state-${random_id.suffix.hex}"
+  bucket              = "${var.project_name}-${each.key}-terraform-state${local.bucket_suffix}"
   object_lock_enabled = true
   tags = merge(local.common_tags, {
     Environment = each.key

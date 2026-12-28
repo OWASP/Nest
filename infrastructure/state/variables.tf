@@ -4,6 +4,12 @@ variable "abort_incomplete_multipart_upload_days" {
   default     = 7
 }
 
+variable "append_random_resource_name_suffix" {
+  description = "Whether to append a random hex suffix to resource names."
+  type        = bool
+  default     = true
+}
+
 variable "aws_region" {
   description = "The AWS region to deploy resources in."
   type        = string
@@ -34,6 +40,12 @@ variable "project_name" {
   default     = "nest"
 }
 
+variable "s3_use_path_style" {
+  description = "Use path-style S3 addressing."
+  type        = bool
+  default     = false
+}
+
 variable "state_environments" {
   description = "A list of environments to create separate state buckets for; `meta` holds this stack's own state."
   type        = list(string)
@@ -41,8 +53,8 @@ variable "state_environments" {
 
   validation {
     condition = alltrue([
-      for env in var.state_environments : contains(["meta", "production", "staging"], env)
+      for env in var.state_environments : contains(["localstack", "meta", "production", "staging"], env)
     ])
-    error_message = "Each environment must be 'meta', 'production' or 'staging'."
+    error_message = "Each environment must be 'localstack', 'meta', 'production' or 'staging'."
   }
 }

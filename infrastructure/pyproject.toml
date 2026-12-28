@@ -12,6 +12,8 @@ packages = [ { include = "scripts" } ]
 
 [tool.poetry.dependencies]
 python = "^3.13"
+awscli = "1.45.62"
+awscli-local = "0.22.2"
 
 [tool.poetry.group.test.dependencies]
 pytest = "9.2.0"

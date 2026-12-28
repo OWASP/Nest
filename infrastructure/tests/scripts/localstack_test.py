@@ -18,6 +18,7 @@ from scripts.errors import (
 from scripts.localstack import (
     LOCALSTACK_CONTAINER_NAME,
     LOCALSTACK_PORT,
+    LOCALSTACK_S3_CONTROL_HOST,
     LocalStack,
     OverrideManager,
 )
@@ -43,6 +44,14 @@ class TestLocalStack:
     def test_init_api_url(self) -> None:
         localstack = LocalStack(host="custom-host", port=9999)
         assert localstack.api_url == CUSTOM_HOST_API_URL
+
+    def test_s3_control_api_url_for_localhost(self) -> None:
+        localstack = LocalStack(host="localhost", port=9999)
+        assert localstack.s3_control_api_url == f"http://{LOCALSTACK_S3_CONTROL_HOST}:9999"
+
+    def test_s3_control_api_url_for_custom_host(self) -> None:
+        localstack = LocalStack(host="custom-host", port=9999)
+        assert localstack.s3_control_api_url == CUSTOM_HOST_API_URL
 
     @patch("scripts.localstack.HTTPConnection")
     def test_info_success(self, mock_connection_cls: MagicMock) -> None:
