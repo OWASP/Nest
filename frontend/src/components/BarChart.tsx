@@ -3,6 +3,7 @@ import { useTheme } from 'next-themes'
 import React from 'react'
 import type { IconType } from 'react-icons'
 import { ApexBarChartDataSeries } from 'types/healthMetrics'
+import { desktopViewMinWidth } from 'utils/constants'
 import { toApexTooltipTheme } from 'utils/toApexTooltipTheme'
 import AnchorTitle from 'components/AnchorTitle'
 import SecondaryCard from 'components/SecondaryCard'
@@ -25,7 +26,7 @@ const BarChart: React.FC<{
   let redColor = '#FF7875'
   let greenColor = '#73D13D'
   let orangeColor = '#FFBB33'
-  if (theme === 'dark') {
+  if ((resolvedTheme ?? theme) === 'dark') {
     themeColor = '#ECECEC'
     redColor = '#FF4D4F'
     greenColor = '#52C41A'
@@ -49,7 +50,7 @@ const BarChart: React.FC<{
   return (
     <SecondaryCard title={<AnchorTitle title={title} />} icon={icon}>
       <Chart
-        key={theme}
+        key={resolvedTheme ?? theme}
         options={{
           chart: {
             animations: {
@@ -70,6 +71,12 @@ const BarChart: React.FC<{
           tooltip: {
             theme: toApexTooltipTheme(resolvedTheme),
           },
+          responsive: [
+            {
+              breakpoint: desktopViewMinWidth,
+              options: { xaxis: { tickAmount: 4 } },
+            },
+          ],
           dataLabels: {
             formatter: (
               val: string | number | number[],
@@ -77,15 +84,11 @@ const BarChart: React.FC<{
             ): string => {
               const idx = opts?.dataPointIndex ?? 0
               const requirement = requirements[idx]
+              const displayVal: string | number = Array.isArray(val) ? val[0] : val
               if (requirement !== undefined) {
-                const displayVal = typeof val === 'number' ? val : Array.isArray(val) ? val[0] : val
                 return `${displayVal} / ${requirement}`
               }
-              return typeof val === 'number'
-                ? String(val)
-                : Array.isArray(val)
-                  ? String(val[0])
-                  : String(val)
+              return String(displayVal)
             },
           },
           colors: [

@@ -22,13 +22,15 @@ class TestStatsQuery:
             mock_project.active_projects_count.return_value = 275
             mock_chapter.active_chapters_count.return_value = 342
             mock_user.objects.count.return_value = 15234
-            mock_filter = mock_chapter.objects.filter.return_value.exclude.return_value
+            mock_filter = mock_chapter.active_chapters.filter.return_value.exclude.return_value
             mock_filter.values.return_value.distinct.return_value.count.return_value = 98
             mock_workspace_cls.get_default_workspace.return_value = mock_workspace
 
             query = StatsQuery()
             result = query.stats_overview()
 
+            mock_chapter.active_chapters.filter.assert_called_once_with(country__isnull=False)
+            mock_chapter.objects.filter.assert_not_called()
             assert result.active_projects_stats == 270
             assert result.active_chapters_stats == 340
             assert result.contributors_stats == 15000
@@ -46,7 +48,7 @@ class TestStatsQuery:
             mock_project.active_projects_count.return_value = 10
             mock_chapter.active_chapters_count.return_value = 10
             mock_user.objects.count.return_value = 1000
-            mock_filter = mock_chapter.objects.filter.return_value.exclude.return_value
+            mock_filter = mock_chapter.active_chapters.filter.return_value.exclude.return_value
             mock_filter.values.return_value.distinct.return_value.count.return_value = 10
             mock_workspace_cls.get_default_workspace.return_value = None
 

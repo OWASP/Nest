@@ -11,12 +11,13 @@ from scripts.images import IMAGE_CONFIG, ImageManager
 from scripts.localstack import LocalStack
 from scripts.utils import (
     chdir_repository_root,
-    configure_terraform_cache,
+    configure_opentofu_cache,
     set_temporary_env,
 )
 
 logger = logging.getLogger(__name__)
 
+LOCALSTACK_META_BUCKET = "nest-meta-terraform-state"
 LOCALSTACK_TFBACKEND = "terraform.localstack.tfbackend"
 LOCALSTACK_TFVARS = "terraform.localstack.tfvars"
 
@@ -55,22 +56,22 @@ class InfrastructureDeployRunner:
         refresh: bool = True,
         var_overrides: dict[str, str] | None = None,
     ) -> None:
-        """Initialize and apply the live/ Terraform configuration.
+        """Initialize and apply the live/ OpenTofu configuration.
 
         Args:
-            refresh (bool): Whether Terraform should refresh state from the
+            refresh (bool): Whether OpenTofu should refresh state from the
                 real infrastructure before planning. Defaults to True.
-            var_overrides (dict[str, str], optional): Terraform variable
+            var_overrides (dict[str, str], optional): OpenTofu variable
                 values that take precedence over the tfvars file.
 
         Raises:
-            RunnerError: If a Terraform command exits with a non-zero status.
+            RunnerError: If an OpenTofu command exits with a non-zero status.
 
         """
         self.init_live()
         live_dir = self.root_dir / LIVE_DIR
         apply_args = [
-            "tflocal",
+            "tofu",
             f"-chdir={live_dir}",
             "apply",
             "-auto-approve",
@@ -87,31 +88,33 @@ class InfrastructureDeployRunner:
             check=False,
         )
         if apply_result.returncode != 0:
-            message = f"terraform apply failed in {live_dir}"
+            message = f"tofu apply failed in {live_dir}"
             raise RunnerError(message)
 
     def apply_state(self) -> None:
-        """Initialize and apply the state/ Terraform configuration.
+        """Initialize and apply the state/ OpenTofu configuration.
 
         Raises:
-            RunnerError: If a Terraform command exits with a non-zero status.
+            RunnerError: If an OpenTofu command exits with a non-zero status.
 
         """
+        self.ensure_state_meta_bucket()
         state_dir = self.root_dir / STATE_DIR
         init_result = self.commands.run(
-            "tflocal",
+            "tofu",
             f"-chdir={state_dir}",
             "init",
+            f"-backend-config={LOCALSTACK_TFBACKEND}",
             "-input=false",  # NOSONAR
             "-reconfigure",
             check=False,
         )
         if init_result.returncode != 0:
-            message = f"terraform init failed in {state_dir}"
+            message = f"tofu init failed in {state_dir}"
             raise RunnerError(message)
 
         apply_result = self.commands.run(
-            "tflocal",
+            "tofu",
             f"-chdir={state_dir}",
             "apply",
             "-auto-approve",
@@ -120,14 +123,14 @@ class InfrastructureDeployRunner:
             check=False,
         )
         if apply_result.returncode != 0:
-            message = f"terraform apply failed in {state_dir}"
+            message = f"tofu apply failed in {state_dir}"
             raise RunnerError(message)
 
     def configure_environment(self) -> None:
-        """Change to the repo root and configure the Terraform plugin cache."""
+        """Change to the repo root and configure the OpenTofu plugin cache."""
         chdir_repository_root(self.root_dir)
         try:
-            configure_terraform_cache()
+            configure_opentofu_cache()
         except OSError as exc:
             logger.warning("Could not configure TF_PLUGIN_CACHE_DIR: %s", exc)
 
@@ -135,10 +138,10 @@ class InfrastructureDeployRunner:
         """Orchestrate a deployment.
 
         Raises:
-            RunnerError: If a Terraform command exits with a non-zero status.
+            RunnerError: If an OpenTofu command exits with a non-zero status.
 
         """
-        self.commands.require("tflocal")
+        self.commands.require("tofu")
         self.localstack.wait_ready()
 
         with (
@@ -150,16 +153,48 @@ class InfrastructureDeployRunner:
             self.apply_live()
         logger.info("Deployment on LocalStack successful!")
 
-    def init_live(self) -> None:
-        """Initialize Terraform for the live/ configuration.
+    def ensure_state_meta_bucket(self) -> None:
+        """Create the LocalStack bucket that holds the state/ stack's own state.
 
         Raises:
-            RunnerError: If terraform init exits with a non-zero status.
+            RunnerError: If the bucket cannot be checked or created.
+
+        """
+        self.commands.require("awslocal")
+        head_result = self.commands.run(
+            "awslocal",
+            "s3api",
+            "head-bucket",
+            "--bucket",
+            LOCALSTACK_META_BUCKET,
+            capture_output=True,
+            check=False,
+        )
+        if head_result.returncode == 0:
+            return
+
+        create_result = self.commands.run(
+            "awslocal",
+            "s3",
+            "mb",
+            f"s3://{LOCALSTACK_META_BUCKET}",
+            capture_output=True,
+            check=False,
+        )
+        if create_result.returncode != 0:
+            message = f"awslocal s3 mb failed for {LOCALSTACK_META_BUCKET}"
+            raise RunnerError(message)
+
+    def init_live(self) -> None:
+        """Initialize OpenTofu for the live/ configuration.
+
+        Raises:
+            RunnerError: If OpenTofu init exits with a non-zero status.
 
         """
         live_dir = self.root_dir / LIVE_DIR
         result = self.commands.run(
-            "tflocal",
+            "tofu",
             f"-chdir={live_dir}",
             "init",
             f"-backend-config={LOCALSTACK_TFBACKEND}",
@@ -168,7 +203,7 @@ class InfrastructureDeployRunner:
             check=False,
         )
         if result.returncode != 0:
-            message = f"terraform init failed in {live_dir}"
+            message = f"tofu init failed in {live_dir}"
             raise RunnerError(message)
 
     def push_images(self) -> dict[str, str]:
@@ -189,10 +224,10 @@ class InfrastructureDeployRunner:
         """Orchestrate a deployment refresh.
 
         Raises:
-            RunnerError: If a Terraform command exits with a non-zero status.
+            RunnerError: If an OpenTofu command exits with a non-zero status.
 
         """
-        self.commands.require("tflocal")
+        self.commands.require("tofu")
         self.localstack.wait_ready()
 
         with (
@@ -203,7 +238,7 @@ class InfrastructureDeployRunner:
             self.init_live()
             tags = self.push_images()
             # TODO(rudransh-shrivastava): LocalStack updates port mappings,
-            # computed endpoints, and more to its preferred configuration after terraform apply.
+            # computed endpoints, and more to its preferred configuration after tofu apply.
             # use -refresh=false to prevent updating them back.
             # Ideal fix is to pass LocalStack preferred configuration via tfvars.
             self.apply_live(

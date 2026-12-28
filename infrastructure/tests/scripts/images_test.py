@@ -181,17 +181,17 @@ class TestImageManager:
 
         assert manager.registry_url() == REGISTRY_HOST
 
-    def test_repository_url_shells_out_to_terraform_output(self) -> None:
+    def test_repository_url_shells_out_to_opentofu_output(self) -> None:
         commands = MagicMock(spec=CommandRunner)
         commands.run.return_value = MagicMock(returncode=0, stdout=f"{BACKEND_REPO_URL}\n")
         manager = build_manager(commands=commands)
 
         result = manager.repository_url("backend")
 
-        commands.require.assert_called_once_with("terraform")
+        commands.require.assert_called_once_with("tofu")
         live_dir = str(Path("/repo-root") / "infrastructure" / "live")
         commands.run.assert_called_once_with(
-            "terraform",
+            "tofu",
             f"-chdir={live_dir}",
             "output",
             "-raw",
@@ -200,10 +200,10 @@ class TestImageManager:
         )
         assert result == BACKEND_REPO_URL
 
-    def test_repository_url_raises_when_terraform_fails(self) -> None:
+    def test_repository_url_raises_when_opentofu_fails(self) -> None:
         commands = MagicMock(spec=CommandRunner)
         commands.run.return_value = MagicMock(returncode=1, stdout="", stderr="err")
         manager = build_manager(commands=commands)
 
-        with pytest.raises(RunnerError, match="terraform output backend_ecr_repository_url"):
+        with pytest.raises(RunnerError, match="tofu output backend_ecr_repository_url"):
             manager.repository_url("backend")

@@ -130,7 +130,7 @@ class ImageManager:
             str: The ECR registry host (e.g. "<account>.dkr.ecr.<region>...").
 
         Raises:
-            RunnerError: If the underlying Terraform output command fails.
+            RunnerError: If the underlying OpenTofu output command fails.
 
         """
         # Any service's repository URL yields the same registry host.
@@ -138,7 +138,7 @@ class ImageManager:
         return self.repository_url(any_service).split("/", 1)[0]
 
     def repository_url(self, service: str) -> str:
-        """Return the ECR repository URL for a service from Terraform output.
+        """Return the ECR repository URL for a service from OpenTofu output.
 
         Args:
             service (str): The service name (e.g., "backend", "frontend").
@@ -147,13 +147,13 @@ class ImageManager:
             str: The full ECR repository URL.
 
         Raises:
-            RunnerError: If the Terraform output command fails.
+            RunnerError: If the OpenTofu output command fails.
 
         """
-        self.commands.require("terraform")
+        self.commands.require("tofu")
         live_dir = self.root_dir / LIVE_DIR
         result = self.commands.run(
-            "terraform",
+            "tofu",
             f"-chdir={live_dir}",
             "output",
             "-raw",
@@ -161,6 +161,6 @@ class ImageManager:
             capture_output=True,
         )
         if result.returncode != 0:
-            message = f"terraform output {service}_ecr_repository_url failed: {result.stderr}"
+            message = f"tofu output {service}_ecr_repository_url failed: {result.stderr}"
             raise RunnerError(message)
         return result.stdout.strip()

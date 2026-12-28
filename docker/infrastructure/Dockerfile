@@ -1,9 +1,9 @@
 ARG OWASP_GID=1000
 ARG OWASP_UID=1000
 
-# Keep hashicorp/terraform digest in sync with docker/code-checks/Dockerfile.
-FROM hashicorp/terraform:1.15.8@sha256:7ae513256f7ce67879e218ae8593d6fbe216ec9e123abe6c94e4e10704857963 AS terraform
-FROM python:3.13.14-alpine3.23@sha256:9fdbf2e3e82628351513560b121e2ee6ce31cac212be9e070c5a5e2769fb5e76 AS builder
+# Keep ghcr.io/opentofu/opentofu digest in sync with docker/code-checks/Dockerfile.
+FROM ghcr.io/opentofu/opentofu:1.13.13-minimal@sha256:2cacb6e552b6f985af5bd6f8b47f7ac23c4454c04c1d738f87f2477b7d9ee7dd AS opentofu
+FROM python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e AS builder
 
 ARG OWASP_GID
 ARG OWASP_UID
@@ -28,7 +28,7 @@ RUN --mount=type=cache,target=${APK_CACHE_DIR} \
 
 COPY --chmod=444 --chown=root:root backend/requirements/build.txt /tmp/
 RUN --mount=type=cache,target=${PIP_CACHE_DIR} \
-    python -m pip install --require-hashes --requirement /tmp/build.txt
+    python -m pip install --only-binary :all: --require-hashes --requirement /tmp/build.txt
 
 RUN mkdir -p /home/owasp/infrastructure && \
     chown -R owasp:owasp /home/owasp/infrastructure
@@ -39,7 +39,7 @@ COPY --chmod=444 --chown=owasp:owasp infrastructure/poetry.lock infrastructure/p
 RUN --mount=type=cache,target=${POETRY_CACHE_DIR},uid=${OWASP_UID},gid=${OWASP_GID} \
     poetry install --no-root --verbose --with test
 
-FROM python:3.13.14-alpine3.23@sha256:9fdbf2e3e82628351513560b121e2ee6ce31cac212be9e070c5a5e2769fb5e76
+FROM python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e
 
 ARG OWASP_GID
 ARG OWASP_UID
@@ -68,10 +68,10 @@ ENV FORCE_COLOR=1 \
 WORKDIR /home/owasp
 USER owasp
 
-COPY --from=terraform --chmod=555 --chown=root:root /bin/terraform /usr/local/bin/terraform
+COPY --from=opentofu --chmod=555 --chown=root:root /usr/local/bin/tofu /usr/local/bin/tofu
 COPY --from=builder --chown=owasp:owasp /home/owasp /home/owasp
 
-# Infrastructure sources are copied (not mounted) so tflocal can write .terraform/
+# Infrastructure sources are copied (not mounted) so OpenTofu can write .terraform/
 # and LocalStack override files inside the container without polluting the host.
 # A read-only mount would fail those writes and a read-write mount would leak them
 # to the host. Copying keeps writes scoped to the container lifetime.

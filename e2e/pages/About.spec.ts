@@ -29,7 +29,7 @@ test.describe('About Page', () => {
 
   test('displays technologies & Tools', async ({ page }) => {
     const technologies = [
-      'Terraform',
+      'OpenTofu',
       'Docker',
       'Jest',
       'Next.js',

@@ -9,6 +9,7 @@ from django.db import transaction
 from django.db.utils import IntegrityError
 from django.utils import timezone
 from graphql import GraphQLError
+from strawberry.relay import GlobalID
 
 from apps.github.models import User as GithubUser
 from apps.mentorship.api.internal.nodes.module import (
@@ -17,6 +18,7 @@ from apps.mentorship.api.internal.nodes.module import (
     ReorderModulesInput,
     UpdateModuleInput,
 )
+from apps.mentorship.api.internal.utils import get_issue_pk
 from apps.mentorship.models import Mentor, Module, Program
 from apps.mentorship.models.issue_user_interest import IssueUserInterest
 from apps.mentorship.models.task import Task
@@ -32,6 +34,9 @@ NOT_MENTOR_CLEAR_DEADLINE_MSG = "Only mentors of this module can clear deadlines
 NOT_MENTOR_SET_DEADLINE_MSG = "Only mentors of this module can set deadlines."
 NOT_MENTOR_UNASSIGN_MSG = "Only mentors of this module can unassign issues."
 NOT_MENTEE_ASSIGNEE_SET_DEADLINE_MSG = "You can only set deadlines for issues assigned to you."
+SHARED_ISSUE_MENTEE_SET_DEADLINE_MSG = (
+    "Deadlines on issues with multiple assignees can only be set by a mentor or program admin."
+)
 
 logger = logging.getLogger(__name__)
 
@@ -152,7 +157,7 @@ class ModuleMutation:
         *,
         module_key: str,
         program_key: str,
-        issue_number: int,
+        issue_id: GlobalID,
         user_login: str,
     ) -> ModuleNode:
         """Assign an issue to a user by updating Issue.assignees within the module scope."""
@@ -173,7 +178,7 @@ class ModuleMutation:
         if gh_user is None:
             raise ObjectDoesNotExist(ASSIGNEE_NOT_FOUND_MSG)
 
-        issue = module.issues.filter(number=issue_number).first()
+        issue = module.issues.filter(pk=get_issue_pk(issue_id)).first()
         if issue is None:
             raise ObjectDoesNotExist(ISSUE_NOT_FOUND_MSG)
 
@@ -191,7 +196,7 @@ class ModuleMutation:
         *,
         module_key: str,
         program_key: str,
-        issue_number: int,
+        issue_id: GlobalID,
         user_login: str,
     ) -> ModuleNode:
         """Unassign an issue from a user by updating Issue.assignees within the module scope."""
@@ -212,9 +217,9 @@ class ModuleMutation:
         if gh_user is None:
             raise ObjectDoesNotExist(ASSIGNEE_NOT_FOUND_MSG)
 
-        issue = module.issues.filter(number=issue_number).first()
+        issue = module.issues.filter(pk=get_issue_pk(issue_id)).first()
         if issue is None:
-            msg = f"Issue {issue_number} not found in this module."
+            msg = "Issue not found in this module."
             raise ObjectDoesNotExist(msg)
 
         issue.assignees.remove(gh_user)
@@ -229,7 +234,7 @@ class ModuleMutation:
         *,
         module_key: str,
         program_key: str,
-        issue_number: int,
+        issue_id: GlobalID,
         deadline_at: datetime,
     ) -> ModuleNode:
         """Set a deadline for a task.
@@ -260,7 +265,7 @@ class ModuleMutation:
         issue = (
             module.issues.select_related("repository")
             .prefetch_related("assignees")
-            .filter(number=issue_number)
+            .filter(pk=get_issue_pk(issue_id))
             .first()
         )
         if issue is None:
@@ -272,8 +277,14 @@ class ModuleMutation:
 
         if is_mentee and not is_mentor and not is_admin:
             github_user = getattr(user, "github_user", None)
-            if github_user is None or not assignees.filter(id=github_user.id).exists():
+            # Check membership and count against the same loaded assignee list that the
+            # loop below updates, so a concurrent assignment can't split the two reads.
+            assignee_ids = {assignee.id for assignee in assignees}
+            if github_user is None or github_user.id not in assignee_ids:
                 raise PermissionDenied(NOT_MENTEE_ASSIGNEE_SET_DEADLINE_MSG)
+            # Mentees may only manage deadlines on issues assigned solely to them.
+            if len(assignee_ids) > 1:
+                raise PermissionDenied(SHARED_ISSUE_MENTEE_SET_DEADLINE_MSG)
 
         normalized_deadline = deadline_at
         if timezone.is_naive(normalized_deadline):
@@ -305,7 +316,7 @@ class ModuleMutation:
         *,
         module_key: str,
         program_key: str,
-        issue_number: int,
+        issue_id: GlobalID,
     ) -> ModuleNode:
         """Clear the deadline for a task.
 
@@ -327,7 +338,7 @@ class ModuleMutation:
         issue = (
             module.issues.select_related("repository")
             .prefetch_related("assignees")
-            .filter(number=issue_number)
+            .filter(pk=get_issue_pk(issue_id))
             .first()
         )
         if issue is None:

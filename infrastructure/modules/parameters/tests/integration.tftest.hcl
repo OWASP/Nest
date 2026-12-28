@@ -1,6 +1,15 @@
+provider "aws" {
+  access_key                  = "test"
+  region                      = "us-east-1"
+  s3_use_path_style           = true
+  secret_key                  = "test"
+  skip_credentials_validation = true
+  skip_metadata_api_check     = true
+  skip_requesting_account_id  = true
+}
+
 variables {
   common_tags                   = { Environment = "test", Project = "nest" }
-  db_password_arn               = "arn:aws:ssm:us-east-1:000000000000:parameter/nest/test/DJANGO_DB_PASSWORD"
   django_allowed_hosts          = "nest.owasp.dev"
   django_allowed_origins        = "https://nest.owasp.dev"
   django_aws_static_bucket_name = "nest-test-static-abcd1234"
@@ -17,8 +26,6 @@ variables {
   next_server_graphql_url       = "https://nest.owasp.dev/graphql"
   nextauth_url                  = "https://nest.owasp.dev"
   project_name                  = "nest"
-  redis_password_arn            = "arn:aws:ssm:us-east-1:000000000000:parameter/nest/test/DJANGO_REDIS_PASSWORD"
-  slack_bot_token_suffix        = "T04T40NHX"
 }
 
 run "parameters_integration_apply" {
@@ -52,15 +59,5 @@ run "parameters_integration_apply" {
   assert {
     condition     = aws_ssm_parameter.nextauth_url.value == var.nextauth_url
     error_message = "SSM nextauth_url parameter value format is incorrect."
-  }
-
-  assert {
-    condition     = aws_ssm_parameter.django_secret_key.name == "/${var.project_name}/${var.environment}/DJANGO_SECRET_KEY"
-    error_message = "SSM django_secret_key parameter path format is incorrect."
-  }
-
-  assert {
-    condition     = aws_ssm_parameter.django_secret_key.type == "SecureString"
-    error_message = "SSM django_secret_key parameter type must be SecureString."
   }
 }

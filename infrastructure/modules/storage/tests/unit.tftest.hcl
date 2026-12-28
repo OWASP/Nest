@@ -12,8 +12,7 @@ run "test_fixtures_bucket_name" {
   command = plan
 
   override_resource {
-    target          = random_id.suffix
-    override_during = plan
+    target = random_id.suffix
     values = {
       hex = "abcd1234"
     }
@@ -38,8 +37,7 @@ run "test_static_bucket_name" {
   command = plan
 
   override_resource {
-    target          = random_id.suffix
-    override_during = plan
+    target = random_id.suffix
     values = {
       hex = "abcd1234"
     }

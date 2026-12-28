@@ -8,7 +8,7 @@ INFRASTRUCTURE_COMPOSE = docker compose \
 	-f docker-compose/infrastructure/compose.yaml
 
 infrastructure-check-auth-token:
-	@if [ -z "$$LOCALSTACK_AUTH_TOKEN" ]; then \
+	@if [ -z "$${LOCALSTACK_AUTH_TOKEN:-}" ]; then \
 		if [ -t 2 ]; then \
 			printf '\033[1;31mError:\033[0m LOCALSTACK_AUTH_TOKEN is not set.\n' >&2; \
 		else \

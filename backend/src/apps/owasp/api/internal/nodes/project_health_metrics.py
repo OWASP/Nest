@@ -41,7 +41,7 @@ class ProjectHealthMetricsNode(strawberry.relay.Node):
         """Resolve project age requirement in days."""
         return root.age_days_requirement
 
-    @strawberry_django.field
+    @strawberry_django.field(only=["nest_created_at"])
     def created_at(self, root: ProjectHealthMetrics) -> datetime:
         """Resolve metrics creation date."""
         return root.nest_created_at

@@ -9,6 +9,7 @@ import pytest
 
 from scripts.commands import CommandRunner
 from scripts.deploy_runner import (
+    LOCALSTACK_META_BUCKET,
     LOCALSTACK_TFBACKEND,
     LOCALSTACK_TFVARS,
     InfrastructureDeployRunner,
@@ -82,18 +83,29 @@ class TestInfrastructureDeployRunner:
         runner.apply_state()
 
         state_dir = str(Path("/repo") / "infrastructure" / "state")
+        commands.require.assert_called_once_with("awslocal")
         commands.run.assert_has_calls(
             [
                 call(
-                    "tflocal",
+                    "awslocal",
+                    "s3api",
+                    "head-bucket",
+                    "--bucket",
+                    LOCALSTACK_META_BUCKET,
+                    capture_output=True,
+                    check=False,
+                ),
+                call(
+                    "tofu",
                     f"-chdir={state_dir}",
                     "init",
+                    f"-backend-config={LOCALSTACK_TFBACKEND}",
                     "-input=false",
                     "-reconfigure",
                     check=False,
                 ),
                 call(
-                    "tflocal",
+                    "tofu",
                     f"-chdir={state_dir}",
                     "apply",
                     "-auto-approve",
@@ -104,20 +116,75 @@ class TestInfrastructureDeployRunner:
             ]
         )
 
-    def test_apply_state_raises_when_init_fails(self) -> None:
+    def test_apply_state_creates_meta_bucket_when_missing(self) -> None:
         commands = MagicMock(spec=CommandRunner)
-        commands.run.return_value = MagicMock(returncode=1)
+        commands.run.side_effect = [
+            MagicMock(returncode=1),
+            MagicMock(returncode=0),
+            MagicMock(returncode=0),
+            MagicMock(returncode=0),
+        ]
         runner = build_runner(commands, MagicMock(spec=LocalStack))
 
-        with pytest.raises(RunnerError, match="terraform init failed"):
+        runner.apply_state()
+
+        commands.run.assert_has_calls(
+            [
+                call(
+                    "awslocal",
+                    "s3api",
+                    "head-bucket",
+                    "--bucket",
+                    LOCALSTACK_META_BUCKET,
+                    capture_output=True,
+                    check=False,
+                ),
+                call(
+                    "awslocal",
+                    "s3",
+                    "mb",
+                    f"s3://{LOCALSTACK_META_BUCKET}",
+                    capture_output=True,
+                    check=False,
+                ),
+            ]
+        )
+
+    def test_apply_state_raises_when_meta_bucket_creation_fails(self) -> None:
+        commands = MagicMock(spec=CommandRunner)
+        commands.run.side_effect = [
+            MagicMock(returncode=1),
+            MagicMock(returncode=1),
+        ]
+        runner = build_runner(commands, MagicMock(spec=LocalStack))
+
+        with pytest.raises(
+            RunnerError,
+            match=f"awslocal s3 mb failed for {LOCALSTACK_META_BUCKET}",
+        ):
+            runner.apply_state()
+
+    def test_apply_state_raises_when_init_fails(self) -> None:
+        commands = MagicMock(spec=CommandRunner)
+        commands.run.side_effect = [
+            MagicMock(returncode=0),
+            MagicMock(returncode=1),
+        ]
+        runner = build_runner(commands, MagicMock(spec=LocalStack))
+
+        with pytest.raises(RunnerError, match="tofu init failed"):
             runner.apply_state()
 
     def test_apply_state_raises_when_apply_fails(self) -> None:
         commands = MagicMock(spec=CommandRunner)
-        commands.run.side_effect = [MagicMock(returncode=0), MagicMock(returncode=1)]
+        commands.run.side_effect = [
+            MagicMock(returncode=0),
+            MagicMock(returncode=0),
+            MagicMock(returncode=1),
+        ]
         runner = build_runner(commands, MagicMock(spec=LocalStack))
 
-        with pytest.raises(RunnerError, match="terraform apply failed"):
+        with pytest.raises(RunnerError, match="tofu apply failed"):
             runner.apply_state()
 
     def test_apply_live_runs_init_and_apply(self) -> None:
@@ -131,7 +198,7 @@ class TestInfrastructureDeployRunner:
         commands.run.assert_has_calls(
             [
                 call(
-                    "tflocal",
+                    "tofu",
                     f"-chdir={live_dir}",
                     "init",
                     f"-backend-config={LOCALSTACK_TFBACKEND}",
@@ -140,7 +207,7 @@ class TestInfrastructureDeployRunner:
                     check=False,
                 ),
                 call(
-                    "tflocal",
+                    "tofu",
                     f"-chdir={live_dir}",
                     "apply",
                     "-auto-approve",
@@ -162,7 +229,7 @@ class TestInfrastructureDeployRunner:
         commands.run.assert_has_calls(
             [
                 call(
-                    "tflocal",
+                    "tofu",
                     f"-chdir={live_dir}",
                     "apply",
                     "-auto-approve",
@@ -187,7 +254,7 @@ class TestInfrastructureDeployRunner:
         commands.run.assert_has_calls(
             [
                 call(
-                    "tflocal",
+                    "tofu",
                     f"-chdir={live_dir}",
                     "apply",
                     "-auto-approve",
@@ -207,7 +274,7 @@ class TestInfrastructureDeployRunner:
         commands.run.return_value = MagicMock(returncode=1)
         runner = build_runner(commands, MagicMock(spec=LocalStack))
 
-        with pytest.raises(RunnerError, match="terraform init failed"):
+        with pytest.raises(RunnerError, match="tofu init failed"):
             runner.apply_live()
 
     def test_apply_live_raises_when_apply_fails(self) -> None:
@@ -215,10 +282,10 @@ class TestInfrastructureDeployRunner:
         commands.run.side_effect = [MagicMock(returncode=0), MagicMock(returncode=1)]
         runner = build_runner(commands, MagicMock(spec=LocalStack))
 
-        with pytest.raises(RunnerError, match="terraform apply failed"):
+        with pytest.raises(RunnerError, match="tofu apply failed"):
             runner.apply_live()
 
-    def test_init_live_runs_terraform_init(self) -> None:
+    def test_init_live_runs_opentofu_init(self) -> None:
         commands = MagicMock(spec=CommandRunner)
         commands.run.return_value = MagicMock(returncode=0)
         runner = build_runner(commands, MagicMock(spec=LocalStack))
@@ -227,7 +294,7 @@ class TestInfrastructureDeployRunner:
 
         live_dir = str(Path("/repo") / "infrastructure" / "live")
         commands.run.assert_called_once_with(
-            "tflocal",
+            "tofu",
             f"-chdir={live_dir}",
             "init",
             f"-backend-config={LOCALSTACK_TFBACKEND}",
@@ -241,7 +308,7 @@ class TestInfrastructureDeployRunner:
         commands.run.return_value = MagicMock(returncode=1)
         runner = build_runner(commands, MagicMock(spec=LocalStack))
 
-        with pytest.raises(RunnerError, match="terraform init failed"):
+        with pytest.raises(RunnerError, match="tofu init failed"):
             runner.init_live()
 
     @patch.dict(os.environ, {}, clear=True)
@@ -268,7 +335,7 @@ class TestInfrastructureDeployRunner:
         ):
             runner.deploy()
 
-        commands.require.assert_called_once_with("tflocal")
+        commands.require.assert_called_once_with("tofu")
         localstack.wait_ready.assert_called_once()
         mock_state.assert_called_once_with()
         mock_live.assert_called_once_with()
@@ -330,7 +397,7 @@ class TestInfrastructureDeployRunner:
         ):
             runner.refresh()
 
-        commands.require.assert_called_once_with("tflocal")
+        commands.require.assert_called_once_with("tofu")
         localstack.wait_ready.assert_called_once()
         mock_init.assert_called_once_with()
         mock_push.assert_called_once_with()
