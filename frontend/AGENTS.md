@@ -24,7 +24,7 @@ Preserve browser back and forward behavior and the page reset on query, sort, or
 
 ## Build and runtime configuration
 
-- For browser settings, check the [example environment](.env.example) and [release image build](../.github/workflows/run-image-build.yaml). The deployed browser bundle gets its public settings at build time. For server-side settings supplied to running containers, check the [Terraform parameters](../infrastructure/modules/parameters/) and the [infrastructure guide](../infrastructure/AGENTS.md).
+- For browser settings, check the [example environment](.env.example) and [release image build](../.github/workflows/run-image-build.yaml). The deployed browser bundle gets its public settings at build time. For server-side settings supplied to running containers, check the [OpenTofu parameters](../infrastructure/modules/parameters/) and the [infrastructure guide](../infrastructure/AGENTS.md).
 - When changing an SSR dependency or Next.js runtime configuration, check [standalone output and tracing](next.config.ts) against the [frontend image](../docker/frontend/Dockerfile). For example, the tracing configuration explicitly includes GraphQL's ESM files for Docker builds. Changes to the E2E GraphQL or CSRF URLs also need to account for the rewrites in Next.js and the [E2E Compose stack](../docker-compose/e2e/compose.yaml).
 
 ## Tests
