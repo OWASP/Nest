@@ -179,7 +179,7 @@ class TestUpdateProjectHealthMetricsScoreCommand:
         return update_qs, pending_qs
 
     def test_handle_raises_when_concurrent_refresh_leaves_metric_pending(self):
-        """Raise CommandError if a concurrent refresh left the skipped metric unscored."""
+        """Raise CommandError if a concurrent refresh left the skipped metric without a score."""
         project = Project(name="Test Project", level="lab")
         metric = ProjectHealthMetrics(id=42, project=project)
         requirements = ProjectHealthRequirements(level=project.level)
