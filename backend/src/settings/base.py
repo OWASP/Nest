@@ -146,6 +146,7 @@ class Base(Configuration):
 
     REDIS_HOST = values.SecretValue(environ_name="REDIS_HOST")
     REDIS_PASSWORD = values.SecretValue(environ_name="REDIS_PASSWORD")
+    REDIS_PORT = values.Value(environ_name="REDIS_PORT", default=6379)
     REDIS_AUTH_ENABLED = values.BooleanValue(environ_name="REDIS_AUTH_ENABLED", default=True)
     REDIS_USE_TLS = values.BooleanValue(environ_name="REDIS_USE_TLS", default=False)
     REDIS_CACHE_OPTIONS: dict = {
@@ -161,7 +162,7 @@ class Base(Configuration):
     CACHES = {
         "default": {
             "BACKEND": "django_redis.cache.RedisCache",
-            "LOCATION": f"{'rediss' if REDIS_USE_TLS else 'redis'}://{REDIS_HOST}:6379",
+            "LOCATION": f"{'rediss' if REDIS_USE_TLS else 'redis'}://{REDIS_HOST}:{REDIS_PORT}",
             "OPTIONS": REDIS_CACHE_OPTIONS,
             "TIMEOUT": 300,
         }
@@ -169,7 +170,7 @@ class Base(Configuration):
 
     RQ_QUEUE_OPTIONS: dict = {
         "HOST": REDIS_HOST,
-        "PORT": 6379,
+        "PORT": REDIS_PORT,
         "PASSWORD": REDIS_PASSWORD,
         "DB": 1,
         "DEFAULT_TIMEOUT": 300,

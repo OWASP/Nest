@@ -5,20 +5,29 @@ import time
 from pathlib import Path
 
 from scripts.commands import CommandRunner
-from scripts.constants import BOOTSTRAP_DIR, LIVE_DIR, STATE_DIR
+from scripts.constants import (
+    BOOTSTRAP_DIR,
+    LIVE_DIR,
+    LOCALSTACK_TFBACKEND,
+    NEST_DUMP_OBJECT_KEY,
+    SOURCE_REPO_DIR,
+    STATE_DIR,
+)
 from scripts.errors import RunnerError
 from scripts.images import IMAGE_CONFIG, ImageManager
 from scripts.localstack import LocalStack
+from scripts.sync_env_runner import InfrastructureEnvSyncRunner
 from scripts.utils import (
     chdir_repository_root,
     configure_opentofu_cache,
-    set_temporary_env,
+    init_live_configuration,
+    localstack_aws_env,
+    read_live_output,
 )
 
 logger = logging.getLogger(__name__)
 
 LOCALSTACK_META_BUCKET = "nest-meta-terraform-state"
-LOCALSTACK_TFBACKEND = "terraform.localstack.tfbackend"
 LOCALSTACK_TFVARS = "terraform.localstack.tfvars"
 
 
@@ -32,6 +41,7 @@ class InfrastructureDeployRunner:
         commands: CommandRunner | None = None,
         images: ImageManager | None = None,
         localstack: LocalStack | None = None,
+        env_sync: InfrastructureEnvSyncRunner | None = None,
     ) -> None:
         """Initialize the infrastructure deployment orchestrator.
 
@@ -40,6 +50,8 @@ class InfrastructureDeployRunner:
             commands (CommandRunner, optional): Command runner instance.
             images (ImageManager, optional): ECR image manager instance.
             localstack (LocalStack, optional): LocalStack manager instance.
+            env_sync (InfrastructureEnvSyncRunner, optional): Environment sync
+                runner instance.
 
         """
         self.root_dir = root_dir or Path(__file__).resolve().parent.parent.parent
@@ -49,6 +61,7 @@ class InfrastructureDeployRunner:
             self.root_dir,
             commands=self.commands,
         )
+        self.env_sync = env_sync or InfrastructureEnvSyncRunner(commands=self.commands)
 
     def apply_bootstrap(self) -> None:
         """Initialize and apply the bootstrap/ OpenTofu configuration.
@@ -172,21 +185,22 @@ class InfrastructureDeployRunner:
         """Orchestrate a deployment.
 
         Raises:
-            RunnerError: If an OpenTofu command exits with a non-zero status.
+            RunnerError: If any deployment step fails.
 
         """
         self.commands.require("tofu")
         self.localstack.wait_ready()
 
-        with (
-            set_temporary_env("AWS_ACCESS_KEY_ID", "test"),
-            set_temporary_env("AWS_ENDPOINT_URL", self.localstack.api_url),
-            set_temporary_env("AWS_ENDPOINT_URL_S3_CONTROL", self.localstack.s3_control_api_url),
-            set_temporary_env("AWS_SECRET_ACCESS_KEY", "test"),
-        ):
+        dump_path = SOURCE_REPO_DIR / "backend" / "data" / NEST_DUMP_OBJECT_KEY
+        if not dump_path.is_file():
+            message = f"{dump_path} not found. Run 'make fetch-nest-dump' and retry."
+            raise RunnerError(message)
+
+        with localstack_aws_env(self.localstack.api_url, self.localstack.s3_control_api_url):
             self.apply_state()
             self.apply_bootstrap()
             self.apply_live()
+            self.upload_nest_dump(dump_path)
         logger.info("Deployment on LocalStack successful!")
 
     def ensure_state_meta_bucket(self) -> None:
@@ -229,18 +243,7 @@ class InfrastructureDeployRunner:
 
         """
         live_dir = self.root_dir / LIVE_DIR
-        result = self.commands.run(
-            "tofu",
-            f"-chdir={live_dir}",
-            "init",
-            f"-backend-config={LOCALSTACK_TFBACKEND}",
-            "-input=false",  # NOSONAR
-            "-reconfigure",
-            check=False,
-        )
-        if result.returncode != 0:
-            message = f"tofu init failed in {live_dir}"
-            raise RunnerError(message)
+        init_live_configuration(self.commands, live_dir, LOCALSTACK_TFBACKEND)
 
     def push_images(self) -> dict[str, str]:
         """Build and push all service images to ECR.
@@ -256,6 +259,21 @@ class InfrastructureDeployRunner:
             self.images.push(service, tag)
         return dict.fromkeys(IMAGE_CONFIG, tag)
 
+    def read_live_output(self, name: str) -> str:
+        """Read a raw output value from the live/ OpenTofu configuration.
+
+        Args:
+            name (str): The OpenTofu output name.
+
+        Returns:
+            str: The raw output value.
+
+        Raises:
+            RunnerError: If the OpenTofu output command fails.
+
+        """
+        return read_live_output(self.commands, self.root_dir / LIVE_DIR, name)
+
     def refresh(self) -> None:
         """Orchestrate a deployment refresh.
 
@@ -266,19 +284,42 @@ class InfrastructureDeployRunner:
         self.commands.require("tofu")
         self.localstack.wait_ready()
 
-        with (
-            set_temporary_env("AWS_ACCESS_KEY_ID", "test"),
-            set_temporary_env("AWS_ENDPOINT_URL", self.localstack.api_url),
-            set_temporary_env("AWS_ENDPOINT_URL_S3_CONTROL", self.localstack.s3_control_api_url),
-            set_temporary_env("AWS_SECRET_ACCESS_KEY", "test"),
-        ):
+        with localstack_aws_env(self.localstack.api_url, self.localstack.s3_control_api_url):
             self.init_live()
             tags = self.push_images()
-            # TODO(rudransh-shrivastava): LocalStack updates port mappings,
-            # computed endpoints, and more to its preferred configuration after tofu apply.
+            # LocalStack updates port mappings, computed endpoints,
+            # and more to its preferred configuration after tofu apply.
             # use -refresh=false to prevent updating them back.
+            # and sync deployment endpoints.
             self.apply_live(
                 refresh=False,
                 var_overrides={f"{svc}_image_tag": tag for svc, tag in tags.items()},
             )
+            self.env_sync.sync_deployment_endpoints()
         logger.info("Deployment on LocalStack successful!")
+
+    def upload_nest_dump(self, dump_path: Path) -> None:
+        """Upload the nest.dump fixture to the LocalStack fixtures bucket.
+
+        Args:
+            dump_path (Path): The local dump file to upload.
+
+        Raises:
+            RunnerError: If the S3 upload fails.
+
+        """
+        bucket = self.read_live_output("fixtures_bucket_name")
+        destination = f"s3://{bucket}/{NEST_DUMP_OBJECT_KEY}"
+        result = self.commands.run(
+            "awslocal",
+            "s3",
+            "cp",
+            str(dump_path),
+            destination,
+            capture_output=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            message = f"upload to {destination} failed: {result.stderr}"
+            raise RunnerError(message)
+        logger.info("Uploaded %s to %s.", NEST_DUMP_OBJECT_KEY, destination)
