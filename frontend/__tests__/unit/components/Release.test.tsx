@@ -162,6 +162,17 @@ describe('Release Component', () => {
     expect(releaseLink).toHaveAttribute('rel', 'noopener noreferrer')
   })
 
+  it.each([
+    ['v1.0#rc', 'v1.0%23rc'],
+    ['releases/v1.0#rc', 'releases/v1.0%23rc'],
+  ])('keeps tag %s in the GitHub release URL path', (tagName, encodedTag) => {
+    render(<Release release={{ ...mockReleases[0], tagName }} />)
+
+    const link = screen.getByRole<HTMLAnchorElement>('link', { name: mockReleases[0].name })
+    expect(link.pathname).toBe(`/our-org/our-awesome-project/releases/tag/${encodedTag}`)
+    expect(link.hash).toBe('')
+  })
+
   it('renders repository name as clickable button', () => {
     render(<Release release={mockReleases[0]} />)
 

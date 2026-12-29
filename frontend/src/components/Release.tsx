@@ -71,7 +71,7 @@ const Release: React.FC<ReleaseProps> = ({
             {release.organizationName && release.repositoryName ? (
               <Link
                 className="text-blue-400 hover:underline"
-                href={`https://github.com/${release.organizationName}/${release.repositoryName}/releases/tag/${release.tagName}`}
+                href={`https://github.com/${release.organizationName}/${release.repositoryName}/releases/tag/${release.tagName.split('/').map(encodeURIComponent).join('/')}`}
                 target="_blank"
                 rel="noopener noreferrer"
               >

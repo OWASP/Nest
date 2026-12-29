@@ -1,5 +1,7 @@
 """Github app release model."""
 
+from urllib.parse import quote
+
 from django.db import models
 
 from apps.common.models import BulkSaveModel, TimestampedModel
@@ -65,7 +67,7 @@ class Release(BulkSaveModel, NodeModel, ReleaseIndexMixin, TimestampedModel):
     @property
     def url(self) -> str:
         """Return release URL."""
-        return f"{self.repository.url}/releases/tag/{self.tag_name}"
+        return f"{self.repository.url}/releases/tag/{quote(self.tag_name, safe='/')}"
 
     def from_github(self, gh_release, author=None, repository=None) -> None:
         """Update the instance based on GitHub release data.
