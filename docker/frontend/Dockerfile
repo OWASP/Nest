@@ -1,4 +1,11 @@
-FROM node:24.18-alpine3.23@sha256:595398b0081eacda8e1c4c5b97b76cd1020e4d58a8ebcb4843b9bca1e79e7436 AS base
+FROM node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f AS base
+
+# Install the pnpm version pinned in package.json (Node 26 images no longer bundle corepack).
+# pnpm's own install.js links its native binary; --ignore-scripts skips it, so it is run explicitly.
+RUN --mount=type=bind,source=package.json,target=/tmp/package.json \
+    npm install -g --ignore-scripts \
+    "pnpm@$(node -p "require('/tmp/package.json').packageManager.split('@')[1].split('+')[0]")" && \
+    node "$(npm root -g)/pnpm/install.js"
 
 # Install dependencies and build the project.
 FROM base AS builder
@@ -6,7 +13,6 @@ FROM base AS builder
 # to understand why libc6-compat might be needed.
 ENV APK_CACHE_DIR="/app/.cache/apk" \
     APK_SYMLINK_DIR="/etc/apk/cache" \
-    COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
     FORCE_COLOR=1 \
     NPM_CONFIG_CACHE="/app/.npm" \
     PNPM_CONFIG_FETCH_RETRIES=5 \
@@ -24,13 +30,13 @@ RUN mkdir -p ${APK_CACHE_DIR} && \
 
 RUN --mount=type=cache,target=${APK_CACHE_DIR} \
     apk --no-cache update && \
-    apk --no-cache add libc6-compat
+    apk --no-cache add "libc6-compat>=1.1.0-r4"
 
 WORKDIR /app
 
 COPY --chmod=444 package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    corepack install && corepack enable pnpm && \
     pnpm install --frozen-lockfile
 
 COPY --chmod=444 next.config.ts postcss.config.js tailwind.config.mjs tsconfig.json ./
@@ -52,58 +58,29 @@ RUN --mount=type=secret,id=RELEASE_VERSION \
     export RELEASE_VERSION && \
     pnpm run build
 
-# Production image, copy all the files and run next.
-FROM base AS runner
+# Production image: Alpine OS + Node binary only (no npm/pnpm).
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS runner
 
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
 
-RUN apk --no-cache update && apk --no-cache upgrade
-
-WORKDIR /tmp
-
-# Fix CVE-2026-23745, CVE-2026-26960, CVE-2026-29786, CVE-2026-31802: Update npm's bundled tar to 7.5.11
-# Fix CVE-2026-25547: Update npm's bundled @isaacs/brace-expansion to 5.0.1
-# Fix CVE-2026-27903, CVE-2026-27904: Update npm's bundled minimatch to 10.2.3
-# Fix CVE-2026-33671: Update npm's bundled picomatch (under tinyglobby) to 4.0.4
-# Note: Must download tar with npm pack BEFORE removing the old tar (npm needs it)
-RUN npm pack tar@7.5.11 && \
-    tar -xzf tar-7.5.11.tgz && \
-    TAR_DIR="/usr/local/lib/node_modules/npm/node_modules/tar" && \
-    rm -rf "${TAR_DIR}" && \
-    cp -r package "${TAR_DIR}" && \
-    chmod -R 755 "${TAR_DIR}" && \
-    rm -rf package tar-7.5.11.tgz && \
-    grep -q 'version.*7.5.11' "${TAR_DIR}/package.json" && \
-    npm pack @isaacs/brace-expansion@5.0.1 && \
-    tar -xzf isaacs-brace-expansion-5.0.1.tgz && \
-    BRACE_DIR="/usr/local/lib/node_modules/npm/node_modules/@isaacs/brace-expansion" && \
-    rm -rf "${BRACE_DIR}" && \
-    mkdir -p /usr/local/lib/node_modules/npm/node_modules/@isaacs && \
-    cp -r package "${BRACE_DIR}" && \
-    chmod -R 755 "${BRACE_DIR}" && \
-    rm -rf package isaacs-brace-expansion-5.0.1.tgz && \
-    grep -q '"version": "5.0.1"' "${BRACE_DIR}/package.json" && \
-    npm pack minimatch@10.2.3 && \
-    tar -xzf minimatch-10.2.3.tgz && \
-    MINIMATCH_DIR="/usr/local/lib/node_modules/npm/node_modules/minimatch" && \
-    rm -rf "${MINIMATCH_DIR}" && \
-    cp -r package "${MINIMATCH_DIR}" && \
-    chmod -R 755 "${MINIMATCH_DIR}" && \
-    rm -rf package minimatch-10.2.3.tgz && \
-    grep -q '"version": "10.2.3"' "${MINIMATCH_DIR}/package.json" && \
-    npm pack picomatch@4.0.4 && \
-    tar -xzf picomatch-4.0.4.tgz && \
-    PICOMATCH_DIR="/usr/local/lib/node_modules/npm/node_modules/tinyglobby/node_modules/picomatch" && \
-    rm -rf "${PICOMATCH_DIR}" && \
-    mkdir -p "/usr/local/lib/node_modules/npm/node_modules/tinyglobby/node_modules" && \
-    cp -r package "${PICOMATCH_DIR}" && \
-    chmod -R 755 "${PICOMATCH_DIR}" && \
-    rm -rf package picomatch-4.0.4.tgz && \
-    grep -q '"version": "4.0.4"' "${PICOMATCH_DIR}/package.json" && \
+# libstdc++ and libatomic (amd64 only) are required by the Node binary (ldd);
+# busybox wget/shell cover ECS health checks.
+# Package floors clear Alpine 3.24 fixes for CVE-2026-140044 and the OpenSSL 3.5.9 advisories.
+RUN apk --no-cache upgrade && \
+    apk --no-cache add \
+        "busybox-binsh>=1.37.0-r35" \
+        "busybox>=1.37.0-r35" \
+        "libatomic>=15.2.0-r5" \
+        "libcrypto3>=3.5.9-r2" \
+        "libssl3>=3.5.9-r2" \
+        "libstdc++>=15.2.0-r5" \
+        "ssl_client>=1.37.0-r35" && \
     addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 -G nodejs nextjs && \
     rm -rf /var/cache/apk/* /var/tmp/* /tmp/*
+
+COPY --from=base --chmod=555 /usr/local/bin/node /usr/local/bin/node
 
 WORKDIR /app
 

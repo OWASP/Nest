@@ -19,10 +19,10 @@ export interface HeaderProps {
   accessLevel?: string
   admins?: Array<{ login: string }>
   mentors?: Array<{ login: string }>
-  isMentee?: boolean
   isActive?: boolean
   isArchived?: boolean
-  healthMetricsData?: Array<{ score?: number }>
+  // Ordered oldest to newest; the badge shows the newest entry's score.
+  healthMetricsData?: Array<{ score?: number | null }>
   showProgramActions?: boolean
   showModuleActions?: boolean
   showArchivedBadge?: boolean
@@ -41,7 +41,6 @@ const Header = ({
   accessLevel,
   admins,
   mentors,
-  isMentee = false,
   isActive = true,
   isArchived = false,
   healthMetricsData,
@@ -51,6 +50,7 @@ const Header = ({
   showHealthMetrics,
 }: HeaderProps) => {
   const { data: session } = useSession() as { data: ExtendedSession | null }
+  const latestHealthScore = healthMetricsData?.at(-1)?.score ?? null
 
   return (
     <>
@@ -64,6 +64,7 @@ const Header = ({
                 programKey={programKey}
                 status={status}
                 setStatus={setStatus}
+                isAdmin={canUpdateStatus}
               />
             )}
             {showModuleActions &&
@@ -74,30 +75,26 @@ const Header = ({
                   accessLevel === 'admin' &&
                   admins?.some((admin) => admin.login === currentUserLogin)
                 const isMentor = mentors?.some((mentor) => mentor.login === currentUserLogin)
-                return isAdmin || isMentor || isMentee ? (
+                // Mentees have no module actions left, so they get no menu.
+                return isAdmin || isMentor ? (
                   <EntityActions
                     type="module"
                     programKey={programKey}
                     moduleKey={moduleKey}
                     isAdmin={isAdmin ? true : undefined}
                     isMentor={isMentor ? true : undefined}
-                    isMentee={isMentee ? true : undefined}
                   />
                 ) : null
               })()}
             {!isActive && <StatusBadge status="inactive" size="md" />}
             {showArchivedBadge && isArchived && <StatusBadge status="archived" size="md" />}
-            {showHealthMetrics &&
-              IS_PROJECT_HEALTH_ENABLED &&
-              healthMetricsData &&
-              healthMetricsData.length > 0 &&
-              healthMetricsData[0].score !== undefined && (
-                <MetricsScoreCircle
-                  score={healthMetricsData[0]?.score}
-                  clickable={true}
-                  onClick={() => scrollToAnchor('issues-trend')}
-                />
-              )}
+            {showHealthMetrics && IS_PROJECT_HEALTH_ENABLED && latestHealthScore !== null && (
+              <MetricsScoreCircle
+                score={latestHealthScore}
+                clickable={true}
+                onClick={() => scrollToAnchor('issues-trend')}
+              />
+            )}
           </div>
         </div>
       </div>

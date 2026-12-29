@@ -6,11 +6,11 @@ import pytest
 from django.db.models import F
 from strawberry.dataloader import DataLoader
 
+from apps.github.api.internal.nodes.issue import MERGED_PULL_REQUESTS_PREFETCH
 from apps.owasp.api.internal.dataloaders.snapshot import (
     CHAPTERS_BY_SNAPSHOT_ID,
     ISSUES_BY_SNAPSHOT_ID,
     PROJECTS_BY_SNAPSHOT_ID,
-    RECENT_ISSUES_LIMIT,
     RELEASES_BY_SNAPSHOT_ID,
     USERS_BY_SNAPSHOT_ID,
     get_snapshot_loaders,
@@ -126,7 +126,7 @@ class TestLoadNewChaptersBySnapshotId:
         assert result == [[mock_chapter_obj]]
 
 
-class TestLoadNewIssuesBySnapshotId:
+class TestLoadIssuesBySnapshotId:
     """Tests for load_issues_by_snapshot_id."""
 
     @patch(
@@ -136,21 +136,24 @@ class TestLoadNewIssuesBySnapshotId:
     @patch("apps.owasp.api.internal.dataloaders.snapshot.Issue")
     @pytest.mark.asyncio
     async def test_builds_queryset_with_correct_chain(self, mock_issue, mock_get_results_by_keys):
-        """Queryset is built with filter, annotate, annotate(row_number), filter, order_by."""
-        snapshot_ids = [1, 2, 3]
+        """Queryset is built with filter, prefetch_related, annotate, window filter, order_by."""
+        keys = [(1, 6, 0, None), (2, 6, 0, None), (3, 6, 0, None)]
         mock_qs = MagicMock()
         mock_filter = mock_issue.objects.filter.return_value
-        mock_windowed = mock_filter.annotate.return_value.annotate.return_value
+        mock_prefetched = mock_filter.prefetch_related.return_value
+        mock_annotated = mock_prefetched.annotate.return_value
+        mock_windowed = mock_annotated.annotate.return_value
         mock_windowed.filter.return_value.order_by.return_value = mock_qs
         mock_get_results_by_keys.return_value = [[], [], []]
 
-        await load_issues_by_snapshot_id(snapshot_ids)
+        await load_issues_by_snapshot_id(keys)
 
-        mock_issue.objects.filter.assert_called_once_with(snapshots__in=snapshot_ids)
-        mock_filter.annotate.assert_called_once_with(snapshot_id=F("snapshots__pk"))
-        mock_filter.annotate.return_value.annotate.assert_called_once()
-        assert "row_number" in mock_filter.annotate.return_value.annotate.call_args.kwargs
-        mock_windowed.filter.assert_called_once_with(row_number__lte=RECENT_ISSUES_LIMIT)
+        mock_issue.objects.filter.assert_called_once_with(snapshots__in=[1, 2, 3])
+        mock_filter.prefetch_related.assert_called_once_with(MERGED_PULL_REQUESTS_PREFETCH)
+        mock_prefetched.annotate.assert_called_once_with(snapshot_id=F("snapshots__pk"))
+        mock_annotated.annotate.assert_called_once()
+        assert "row_number" in mock_annotated.annotate.call_args.kwargs
+        mock_windowed.filter.assert_called_once_with(row_number__gt=0, row_number__lte=6)
         mock_windowed.filter.return_value.order_by.assert_called_once_with(
             "snapshot_id", "-created_at"
         )
@@ -165,17 +168,18 @@ class TestLoadNewIssuesBySnapshotId:
         self, mock_issue, mock_get_results_by_keys
     ):
         """get_results_by_keys receives the queryset, ids, and correct key_field."""
-        snapshot_ids = [10, 20]
+        keys = [(10, 6, 2, None), (20, 6, 2, None)]
         mock_qs = MagicMock()
-        mock_filter = mock_issue.objects.filter.return_value
-        mock_windowed = mock_filter.annotate.return_value.annotate.return_value
+        mock_prefetched = mock_issue.objects.filter.return_value.prefetch_related.return_value
+        mock_windowed = mock_prefetched.annotate.return_value.annotate.return_value
         mock_windowed.filter.return_value.order_by.return_value = mock_qs
         mock_get_results_by_keys.return_value = [[], []]
 
-        await load_issues_by_snapshot_id(snapshot_ids)
+        await load_issues_by_snapshot_id(keys)
 
+        mock_windowed.filter.assert_called_once_with(row_number__gt=2, row_number__lte=8)
         mock_get_results_by_keys.assert_called_once_with(
-            mock_qs, snapshot_ids, key_field="snapshot_id"
+            mock_qs, [10, 20], key_field="snapshot_id"
         )
 
     @patch(
@@ -184,18 +188,23 @@ class TestLoadNewIssuesBySnapshotId:
     )
     @patch("apps.owasp.api.internal.dataloaders.snapshot.Issue")
     @pytest.mark.asyncio
-    async def test_window_filter_enforces_limit(self, mock_issue, mock_get_results_by_keys):
-        """The window function filter enforces the RECENT_ISSUES_LIMIT."""
+    async def test_filters_by_repository_names(self, mock_issue, mock_get_results_by_keys):
+        """Repository names filter is applied before computing row_number."""
+        keys = [(1, 6, 0, ("nest",))]
+        mock_prefetched = mock_issue.objects.filter.return_value.prefetch_related.return_value
+        mock_annotated = mock_prefetched.annotate.return_value
+        mock_repo_filtered = mock_annotated.filter.return_value
         mock_qs = MagicMock()
-        mock_filter = mock_issue.objects.filter.return_value
-        mock_windowed = mock_filter.annotate.return_value.annotate.return_value
-        mock_windowed.filter.return_value.order_by.return_value = mock_qs
-        mock_get_results_by_keys.return_value = [[MagicMock() for _ in range(RECENT_ISSUES_LIMIT)]]
+        mock_repo_filtered.annotate.return_value.filter.return_value.order_by.return_value = (
+            mock_qs
+        )
+        mock_issue_a = MagicMock()
+        mock_get_results_by_keys.return_value = [[mock_issue_a]]
 
-        result = await load_issues_by_snapshot_id([1])
+        result = await load_issues_by_snapshot_id(keys)
 
-        mock_windowed.filter.assert_called_once_with(row_number__lte=RECENT_ISSUES_LIMIT)
-        assert len(result[0]) == RECENT_ISSUES_LIMIT
+        mock_annotated.filter.assert_called_once_with(repository__name__in=("nest",))
+        assert result == [[mock_issue_a]]
 
     @patch(
         "apps.owasp.api.internal.dataloaders.snapshot.get_results_by_keys",
@@ -206,17 +215,17 @@ class TestLoadNewIssuesBySnapshotId:
     async def test_returns_result_from_get_results_by_keys(
         self, mock_issue, mock_get_results_by_keys
     ):
-        """The return value is exactly what get_results_by_keys resolves to."""
+        """The return value maps grouped results back to each requested key."""
         mock_issue_a = MagicMock()
         mock_issue_b = MagicMock()
         expected = [[mock_issue_a, mock_issue_b], [], [mock_issue_a]]
-        mock_filter = mock_issue.objects.filter.return_value
-        mock_filter.annotate.return_value.filter.return_value.order_by.return_value = MagicMock()
         mock_get_results_by_keys.return_value = expected
 
-        result = await load_issues_by_snapshot_id([1, 2, 3])
+        result = await load_issues_by_snapshot_id(
+            [(1, 6, 0, None), (2, 6, 0, None), (3, 6, 0, None)]
+        )
 
-        assert result is expected
+        assert result == expected
 
     @patch(
         "apps.owasp.api.internal.dataloaders.snapshot.get_results_by_keys",
@@ -224,15 +233,12 @@ class TestLoadNewIssuesBySnapshotId:
     )
     @patch("apps.owasp.api.internal.dataloaders.snapshot.Issue")
     @pytest.mark.asyncio
-    async def test_empty_snapshot_ids(self, mock_issue, mock_get_results_by_keys):
-        """An empty snapshot_ids list results in an empty filter and empty return."""
-        mock_filter = mock_issue.objects.filter.return_value
-        mock_filter.annotate.return_value.filter.return_value.order_by.return_value = MagicMock()
-        mock_get_results_by_keys.return_value = []
-
+    async def test_empty_keys(self, mock_issue, mock_get_results_by_keys):
+        """An empty keys list returns an empty list without querying."""
         result = await load_issues_by_snapshot_id([])
 
-        mock_issue.objects.filter.assert_called_once_with(snapshots__in=[])
+        mock_issue.objects.filter.assert_not_called()
+        mock_get_results_by_keys.assert_not_called()
         assert result == []
 
 

@@ -1,10 +1,33 @@
-mock_provider "aws" {}
+mock_provider "aws" {
+  mock_resource "aws_cloudwatch_log_group" {
+    defaults = {
+      arn = "arn:aws:logs:us-east-2:123456789012:log-group:/aws/vpc-flow-logs/nest-test"
+    }
+  }
+
+  mock_resource "aws_iam_policy" {
+    defaults = {
+      arn = "arn:aws:iam::123456789012:policy/nest-test-flow-logs-policy"
+    }
+  }
+
+  mock_resource "aws_iam_role" {
+    defaults = {
+      arn = "arn:aws:iam::123456789012:role/nest-test-flow-logs-role"
+    }
+  }
+
+  mock_resource "aws_nat_gateway" {
+    defaults = {
+      id = "nat-000000000000test"
+    }
+  }
+}
 
 variables {
   availability_zones                  = ["us-east-2a", "us-east-2b", "us-east-2c"]
   aws_region                          = "us-east-2"
   common_tags                         = { Environment = "test", Project = "nest" }
-  enable_nat_gateway                  = true
   enable_vpc_cloudwatch_logs_endpoint = false
   enable_vpc_ecr_api_endpoint         = false
   enable_vpc_ecr_dkr_endpoint         = false
@@ -143,28 +166,11 @@ run "test_internet_gateway_name_format" {
   }
 }
 
-run "test_nat_eip_created_when_enabled" {
-  command = plan
-
-  variables {
-    enable_nat_gateway = true
-  }
-
-  assert {
-    condition     = length(aws_eip.nat) == 1
-    error_message = "NAT EIP must be created when enable_nat_gateway is true."
-  }
-}
-
 run "test_nat_eip_name_format" {
   command = plan
 
-  variables {
-    enable_nat_gateway = true
-  }
-
   assert {
-    condition     = aws_eip.nat[0].tags["Name"] == "${var.project_name}-${var.environment}-nat-eip"
+    condition     = aws_eip.nat.tags["Name"] == "${var.project_name}-${var.environment}-nat-eip"
     error_message = "NAT EIP name must follow format: {project}-{environment}-nat-eip."
   }
 }
@@ -172,65 +178,27 @@ run "test_nat_eip_name_format" {
 run "test_nat_eip_domain_is_vpc" {
   command = plan
 
-  variables {
-    enable_nat_gateway = true
-  }
-
   assert {
-    condition     = aws_eip.nat[0].domain == "vpc"
+    condition     = aws_eip.nat.domain == "vpc"
     error_message = "NAT EIP domain must be VPC."
-  }
-}
-
-run "test_nat_eip_not_created_when_disabled" {
-  command = plan
-
-  variables {
-    enable_nat_gateway = false
-  }
-
-  assert {
-    condition     = length(aws_eip.nat) == 0
-    error_message = "NAT EIP must not be created when enable_nat_gateway is false."
-  }
-}
-
-run "test_nat_gateway_created_when_enabled" {
-  command = plan
-
-  variables {
-    enable_nat_gateway = true
-  }
-
-  assert {
-    condition     = length(aws_nat_gateway.main) == 1
-    error_message = "NAT Gateway must be created when enable_nat_gateway is true."
   }
 }
 
 run "test_nat_gateway_name_format" {
   command = plan
 
-  variables {
-    enable_nat_gateway = true
-  }
-
   assert {
-    condition     = aws_nat_gateway.main[0].tags["Name"] == "${var.project_name}-${var.environment}-nat"
+    condition     = aws_nat_gateway.main.tags["Name"] == "${var.project_name}-${var.environment}-nat"
     error_message = "NAT gateway name must follow format: {project}-{environment}-nat."
   }
 }
 
-run "test_nat_gateway_not_created_when_disabled" {
+run "test_private_route_targets_nat_gateway" {
   command = plan
 
-  variables {
-    enable_nat_gateway = false
-  }
-
   assert {
-    condition     = length(aws_nat_gateway.main) == 0
-    error_message = "NAT Gateway must not be created when enable_nat_gateway is false."
+    condition     = one([for route in aws_route_table.private.route : route if route.cidr_block == "0.0.0.0/0"]).nat_gateway_id == aws_nat_gateway.main.id
+    error_message = "Private route table must route 0.0.0.0/0 through the NAT gateway."
   }
 }
 
@@ -324,5 +292,18 @@ run "test_vpc_endpoint_module_created_when_enabled" {
   assert {
     condition     = length(module.vpc_endpoint) == 1
     error_message = "VPC endpoint module must be created when at least one endpoint is enabled."
+  }
+}
+
+run "test_roles_carry_permissions_boundary" {
+  command = plan
+
+  variables {
+    permissions_boundary_arn = "arn:aws:iam::123456789012:policy/nest-test-permissions-boundary-terraform"
+  }
+
+  assert {
+    condition     = aws_iam_role.flow_logs.permissions_boundary == var.permissions_boundary_arn
+    error_message = "The flow logs role must carry the permissions boundary."
   }
 }

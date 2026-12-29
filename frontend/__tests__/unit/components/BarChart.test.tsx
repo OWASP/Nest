@@ -197,6 +197,16 @@ describe('<BarChart />', () => {
     expect(options.legend.markers.fillColors).toEqual(['#52C41A', '#FF4D4F'])
   })
 
+  it('uses dark mode colors when the system theme resolves to dark', () => {
+    mockUseTheme.mockReturnValue({ theme: 'system', resolvedTheme: 'dark' })
+    render(<BarChart {...mockProps} />)
+    const chartElement = screen.getByTestId('mock-chart')
+    const options = JSON.parse(chartElement.dataset.options || '{}')
+
+    expect(options.chart.foreColor).toBe('#ECECEC')
+    expect(options.legend.markers.fillColors).toEqual(['#52C41A', '#FF4D4F'])
+  })
+
   it('configures chart options correctly', () => {
     renderWithTheme(<BarChart {...mockProps} />)
     const chartElement = screen.getByTestId('mock-chart')
@@ -207,6 +217,8 @@ describe('<BarChart />', () => {
     expect(options.chart.toolbar.show).toBe(false)
     expect(options.plotOptions.bar.horizontal).toBe(true)
     expect(options.plotOptions.bar.columnWidth).toBe('70%')
+    expect(options.xaxis).toBeUndefined()
+    expect(options.responsive).toEqual([{ breakpoint: 768, options: { xaxis: { tickAmount: 4 } } }])
     expect(options.legend.show).toBe(true)
     expect(options.legend.showForSingleSeries).toBe(true)
     expect(options.legend.customLegendItems).toEqual(['Actual', 'Requirement'])

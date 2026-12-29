@@ -4,6 +4,7 @@ from datetime import datetime
 
 import strawberry
 from asgiref.sync import sync_to_async
+from strawberry.relay import GlobalID
 from strawberry.types import Info
 
 from apps.common.utils import normalize_limit
@@ -16,6 +17,7 @@ from apps.github.models.user import User
 from apps.mentorship.api.internal.nodes.enum import ExperienceLevelEnum
 from apps.mentorship.api.internal.nodes.mentor import MentorNode
 from apps.mentorship.api.internal.nodes.program import ProgramNode
+from apps.mentorship.api.internal.utils import get_issue_pk
 from apps.mentorship.models.issue_user_interest import IssueUserInterest
 from apps.mentorship.models.task import Task
 
@@ -68,11 +70,11 @@ class ModuleNode:
         ]
 
     @strawberry.field
-    async def issue_mentees(self, issue_number: int) -> list[UserNode]:
-        """Return mentees assigned to this module's issue identified by its number."""
+    async def issue_mentees(self, issue_id: GlobalID) -> list[UserNode]:
+        """Return mentees assigned to this module's issue identified by its Nest ID."""
         issue_ids = [
-            issue_id
-            async for issue_id in self.issues.filter(number=issue_number).values_list(
+            issue_pk
+            async for issue_pk in self.issues.filter(pk=get_issue_pk(issue_id)).values_list(
                 "id", flat=True
             )
         ]
@@ -118,26 +120,28 @@ class ModuleNode:
 
         async for row in (
             Task.objects.filter(module=self, deadline_at__isnull=False)
-            .order_by("issue__number", "-assigned_at")
-            .values("issue__number", "deadline_at")
+            .order_by("issue_id", "-assigned_at")
+            .values("issue_id", "deadline_at")
         ):
-            num = row["issue__number"]
-            if num not in deadline_map:
-                deadline_map[num] = row["deadline_at"]
+            issue_pk = row["issue_id"]
+            if issue_pk not in deadline_map:
+                deadline_map[issue_pk] = row["deadline_at"]
 
         async for row in (
             Task.objects.filter(module=self, assigned_at__isnull=False)
-            .order_by("issue__number", "-assigned_at")
-            .values("issue__number", "assigned_at")
+            .order_by("issue_id", "-assigned_at")
+            .values("issue_id", "assigned_at")
         ):
-            num = row["issue__number"]
-            if num not in assigned_map:
-                assigned_map[num] = row["assigned_at"]
+            issue_pk = row["issue_id"]
+            if issue_pk not in assigned_map:
+                assigned_map[issue_pk] = row["assigned_at"]
 
         info.context.task_deadlines_by_issue = deadline_map
         info.context.task_assigned_at_by_issue = assigned_map
         if (normalized_limit := normalize_limit(limit, MAX_LIMIT)) is None:
             return []
+
+        offset = max(0, offset)
 
         queryset = self.issues.select_related("repository", "author").prefetch_related(
             "assignees",
@@ -198,8 +202,8 @@ class ModuleNode:
         )
 
     @strawberry.field
-    async def issue_by_number(self, info: Info, number: int) -> IssueNode | None:
-        """Return a single issue by its GitHub number within this module's linked issues."""
+    async def issue_by_id(self, info: Info, issue_id: GlobalID) -> IssueNode | None:
+        """Return a single issue by its Nest ID within this module's linked issues."""
         user = await info.context.request.auser()
         is_admin_or_mentor = self.program and (
             await sync_to_async(self.program.has_admin)(user)
@@ -211,32 +215,30 @@ class ModuleNode:
 
         info.context.current_module = self
 
-        issue = await (
+        issues = (
             self.issues.select_related("repository", "author")
             .prefetch_related(
                 "assignees",
                 "labels",
                 MERGED_PULL_REQUESTS_PREFETCH,
             )
-            .filter(number=number)
-            .afirst()
+            .filter(pk=get_issue_pk(issue_id))
         )
 
-        if issue is not None and is_mentee and not is_admin_or_mentor:
-            github_user = getattr(user, "github_user", None)
+        if is_mentee and not is_admin_or_mentor:
+            github_user = await sync_to_async(getattr)(user, "github_user", None)  # type: ignore[call-arg]
             if github_user is None:
                 return None
-            if not await sync_to_async(issue.assignees.filter(id=github_user.id).exists)():
-                return None
+            issues = issues.filter(assignees=github_user)
 
-        return issue
+        return await issues.afirst()
 
     @strawberry.field
-    async def interested_users(self, issue_number: int) -> list[UserNode]:
-        """Return users interested in this module's issue identified by its number."""
+    async def interested_users(self, issue_id: GlobalID) -> list[UserNode]:
+        """Return users interested in this module's issue identified by its Nest ID."""
         issue_id_list = [
-            issue_id
-            async for issue_id in self.issues.filter(number=issue_number).values_list(
+            issue_pk
+            async for issue_pk in self.issues.filter(pk=get_issue_pk(issue_id)).values_list(
                 "id", flat=True
             )
         ]
@@ -253,17 +255,17 @@ class ModuleNode:
         ]
 
     @strawberry.field
-    async def task_deadline(self, info: Info, issue_number: int) -> datetime | None:
+    async def task_deadline(self, info: Info, issue_id: GlobalID) -> datetime | None:
         """Return the deadline for the latest assigned task linked to this module and issue."""
         mapping = getattr(info.context, "task_deadlines_by_issue", None)
         if mapping is not None:
-            return mapping.get(issue_number)
+            return mapping.get(get_issue_pk(issue_id))
 
         # fallback (single issue query)
         return (
             await Task.objects.filter(
                 module=self,
-                issue__number=issue_number,
+                issue_id=get_issue_pk(issue_id),
                 deadline_at__isnull=False,
             )
             .order_by("-assigned_at")
@@ -272,16 +274,16 @@ class ModuleNode:
         )
 
     @strawberry.field
-    async def task_assigned_at(self, info: Info, issue_number: int) -> datetime | None:
+    async def task_assigned_at(self, info: Info, issue_id: GlobalID) -> datetime | None:
         """Return the latest assignment time for tasks linked to this module and issue."""
         mapping = getattr(info.context, "task_assigned_at_by_issue", None)
         if mapping is not None:
-            return mapping.get(issue_number)
+            return mapping.get(get_issue_pk(issue_id))
 
         return (
             await Task.objects.filter(
                 module=self,
-                issue__number=issue_number,
+                issue_id=get_issue_pk(issue_id),
                 assigned_at__isnull=False,
             )
             .order_by("-assigned_at")

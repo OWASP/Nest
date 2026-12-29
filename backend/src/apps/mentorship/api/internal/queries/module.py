@@ -81,14 +81,37 @@ class ModuleQuery:
         )
 
     @strawberry.field
-    def get_project_modules(self, project_key: str) -> list[ModuleNode]:
+    async def get_project_modules(
+        self, info: strawberry.Info, project_key: str
+    ) -> list[ModuleNode]:
         """Get all modules by project Key. Returns an empty list if project is not found."""
-        return (
-            Module.objects.filter(project__key=project_key)
+        user = await info.context.request.auser()
+        manager = Module.objects if user.is_authenticated else Module.published_modules
+        modules = (
+            manager.filter(project__key=project_key)
             .select_related("program", "project")
             .prefetch_related("mentors__github_user")
             .order_by("order", "started_at")
         )
+
+        if not user.is_authenticated:
+            return [module async for module in modules]
+
+        program_access_cache: dict[Program, bool] = {}
+        accessible_modules: list[Module] = []
+        async for module in modules:
+            program = module.program
+            if program.status == Program.ProgramStatus.PUBLISHED:
+                accessible_modules.append(module)
+                continue
+
+            if program not in program_access_cache:
+                program_access_cache[program] = await sync_to_async(program.user_has_access)(user)
+
+            if program_access_cache[program]:
+                accessible_modules.append(module)
+
+        return accessible_modules
 
     @strawberry.field
     async def get_module(

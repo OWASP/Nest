@@ -1,4 +1,9 @@
-output "terraform_role_arns" {
-  description = "The ARNs of the Terraform IAM roles, keyed by environment."
-  value       = { for env in local.environments : env => aws_iam_role.terraform[env].arn }
+output "permissions_boundary_arn" {
+  description = "The ARN of the permissions boundary every role created by the OpenTofu role must carry."
+  value       = aws_iam_policy.permissions_boundary.arn
+}
+
+output "terraform_role_arn" {
+  description = "The ARN of the OpenTofu IAM role."
+  value       = aws_iam_role.terraform.arn
 }
