@@ -105,6 +105,8 @@ class Command(BaseCommand):
                 desired_issue_ids.update(issue.id for issue in issues)
 
             with transaction.atomic():
+                pr = PullRequest.objects.select_for_update().get(pk=pr.pk)
+
                 existing_ids = set(pr.related_issues.values_list("id", flat=True))
                 previously_linked_ids = set(
                     pr.closing_keyword_issues.values_list("id", flat=True)

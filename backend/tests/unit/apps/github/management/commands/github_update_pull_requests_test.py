@@ -1,4 +1,4 @@
-from contextlib import nullcontext
+from contextlib import contextmanager
 
 import pytest
 
@@ -25,6 +25,7 @@ class TestGithubUpdatePullRequests:
     ):
         """Set up mocks and execute the command."""
         pr = mocker.Mock(name="PullRequest", id=100, number=456)
+        transaction_state = {"active": False}
         pr.repository = repository
         pr.body = body
         pr.related_issues = mocker.Mock()
@@ -41,6 +42,10 @@ class TestGithubUpdatePullRequests:
             pr,
             *(additional_pull_requests or []),
         ]
+        all_prs = [pr, *(additional_pull_requests or [])]
+        pr_objects.select_for_update.return_value.get.side_effect = (
+            lambda pk: next(candidate for candidate in all_prs if candidate.pk == pk)
+        )
         mocker.patch(f"{self.command_path}.PullRequest.objects", pr_objects)
 
         repository_filter = None
@@ -61,10 +66,39 @@ class TestGithubUpdatePullRequests:
         command = Command()
         command.stdout = mocker.Mock()
 
+        @contextmanager
+        def atomic_context():
+            transaction_state["active"] = True
+            try:
+                yield
+            finally:
+                transaction_state["active"] = False
+
         mocker.patch(
             f"{self.command_path}.transaction.atomic",
-            return_value=nullcontext(),
+            atomic_context,
         )
+
+        def assert_in_transaction(mock_method):
+            return_value = mock_method.return_value
+
+            def side_effect(*_args, **_kwargs):
+                assert transaction_state["active"], (
+                    "Relationship operation ran outside transaction"
+                )
+                return return_value
+
+            mock_method.side_effect = side_effect
+
+        for operation in (
+            pr.related_issues.values_list,
+            pr.related_issues.add,
+            pr.related_issues.remove,
+            pr.closing_keyword_issues.values_list,
+            pr.closing_keyword_issues.set,
+            pr.manually_related_issues.values_list,
+        ):
+            assert_in_transaction(operation)
 
         command.handle()
 
