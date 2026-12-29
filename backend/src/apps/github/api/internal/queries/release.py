@@ -41,6 +41,7 @@ class ReleaseQuery:
             is_draft=False,
             is_pre_release=False,
             published_at__isnull=False,
+            repository__isnull=False,
         ).order_by("-published_at")
 
         if login:
