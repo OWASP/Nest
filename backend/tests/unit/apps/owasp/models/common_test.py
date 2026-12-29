@@ -695,6 +695,14 @@ Release Notes: https://github.com/OWASP/www-project-machine-learning-security-to
                 "https://github.com/OWASP/Project-Name.git",
                 "https://github.com/owasp/project-name",
             ),
+            (
+                "https://github.com/OWASP/Project-Name.git?something",
+                "https://github.com/owasp/project-name?something",
+            ),
+            (
+                "https://github.com/OWASP/Project-Name.git#fragment",
+                "https://github.com/owasp/project-name#fragment",
+            ),
         ],
     )
     def test_get_related_url_github_repository_url(self, url, expected):
