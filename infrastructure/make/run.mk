@@ -39,7 +39,7 @@ infrastructure-refresh: infrastructure-check-auth-token ## Refresh an existing d
 	$(INFRASTRUCTURE_COMPOSE) up --build --wait localstack || exit $$?; \
 	$(INFRASTRUCTURE_COMPOSE) run --rm runner python -m scripts.run_deploy --refresh
 
-infrastructure-sync-env: infrastructure-check-auth-token ## Sync backend .env values into LocalStack SSM parameters and Secrets Manager
+infrastructure-sync-env: infrastructure-check-auth-token ## Sync backend and frontend .env values into LocalStack SSM parameters and Secrets Manager
 	@$(MAKE) infrastructure-image-build || exit $$?; \
 	$(INFRASTRUCTURE_COMPOSE) up --build --wait localstack || exit $$?; \
 	$(INFRASTRUCTURE_COMPOSE) run --rm runner python -m scripts.run_sync_env $(SYNC_ENV_ARGS)

@@ -424,7 +424,7 @@ Targets:
 
 - `make infrastructure-up`: start LocalStack and deploy the OpenTofu state, bootstrap, and live configurations.
 - `make infrastructure-refresh`: build and push the backend and frontend images, then redeploy with the new tags.
-- `make infrastructure-sync-env`: sync allow-listed non-secret values from `backend/.env` into SSM Parameter Store and external runtime secrets into Secrets Manager.
+- `make infrastructure-sync-env`: sync allow-listed non-secret values from `backend/.env` into SSM Parameter Store and external runtime secrets from `backend/.env` and `frontend/.env` into Secrets Manager.
 - `make infrastructure-backend-migrate`, `make infrastructure-backend-load-data`, and `make infrastructure-backend-index-data`: run the corresponding backend ECS task.
 - `make infrastructure-down`: stop and remove LocalStack.
 

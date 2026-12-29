@@ -15,7 +15,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
 
     parser = argparse.ArgumentParser(
-        description="Sync backend .env values into LocalStack SSM and Secrets Manager"
+        description="Sync environment values into LocalStack SSM and Secrets Manager"
     )
     parser.add_argument(
         "--configuration",

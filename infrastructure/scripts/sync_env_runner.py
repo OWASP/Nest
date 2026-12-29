@@ -15,7 +15,17 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_ENV_FILE = SOURCE_REPO_DIR / "backend" / ".env"
+BACKEND_SYNCED_SECRETS = (
+    "DJANGO_ALGOLIA_WRITE_API_KEY",
+    "DJANGO_OPEN_AI_SECRET_KEY",
+    "DJANGO_SENTRY_DSN",
+    "DJANGO_SLACK_BOT_TOKEN",
+    "DJANGO_SLACK_SIGNING_SECRET",
+    "GITHUB_TOKEN",
+    "NEST_GITHUB_APP_PRIVATE_KEY",
+)
+DEFAULT_BACKEND_ENV_FILE = SOURCE_REPO_DIR / "backend" / ".env"
+DEFAULT_FRONTEND_ENV_FILE = SOURCE_REPO_DIR / "frontend" / ".env"
 DEPLOYMENT_PARAMETERS = (
     "DJANGO_DB_HOST",
     "DJANGO_DB_PORT",
@@ -25,6 +35,7 @@ DEPLOYMENT_PARAMETERS = (
     "DJANGO_REDIS_USE_TLS",
 )
 DEPLOYMENT_HOST = "localstack"
+FRONTEND_SYNCED_SECRETS = ("NEXT_SERVER_GITHUB_CLIENT_SECRET",)
 PARAMETERS_PAGE_QUERY = "{parameters: Parameters[].{name: Name, type: Type}, nextToken: NextToken}"
 PARAMETERS_PAGE_SIZE = 10
 PARAMETER_PATH = "/nest/production"
@@ -40,16 +51,7 @@ SYNCED_PARAMETERS = (
     "DJANGO_GITHUB_APP_ID",
     "DJANGO_GITHUB_APP_INSTALLATION_ID",
 )
-SYNCED_SECRETS = (
-    "DJANGO_ALGOLIA_WRITE_API_KEY",
-    "DJANGO_OPEN_AI_SECRET_KEY",
-    "DJANGO_SENTRY_DSN",
-    "DJANGO_SLACK_BOT_TOKEN",
-    "DJANGO_SLACK_SIGNING_SECRET",
-    "GITHUB_TOKEN",
-    "NEST_GITHUB_APP_PRIVATE_KEY",
-    "NEXT_SERVER_GITHUB_CLIENT_SECRET",
-)
+SYNCED_SECRETS = (*BACKEND_SYNCED_SECRETS, *FRONTEND_SYNCED_SECRETS)
 TERRAFORM_MANAGED_SECRETS = frozenset(
     {
         "DJANGO_DB_PASSWORD",
@@ -58,6 +60,36 @@ TERRAFORM_MANAGED_SECRETS = frozenset(
         "NEXTAUTH_SECRET",
     }
 )
+
+
+def merge_secret_env_values(
+    backend_env_values: dict[str, str],
+    frontend_env_values: dict[str, str],
+) -> dict[str, str]:
+    """Select runtime secret values from service environment values.
+
+    Args:
+        backend_env_values (dict[str, str]): Values read from the backend .env
+            file.
+        frontend_env_values (dict[str, str]): Values read from the frontend
+            .env file.
+
+    Returns:
+        dict[str, str]: Environment values eligible for runtime secret sync.
+
+    """
+    return {
+        **{
+            name: value
+            for name, value in backend_env_values.items()
+            if name not in FRONTEND_SYNCED_SECRETS
+        },
+        **{
+            name: value
+            for name, value in frontend_env_values.items()
+            if name in FRONTEND_SYNCED_SECRETS
+        },
+    }
 
 
 def strip_surrounding_quotes(value: str) -> str:
@@ -74,18 +106,23 @@ class InfrastructureEnvSyncRunner:
         self,
         *,
         commands: CommandRunner | None = None,
-        env_file: Path | None = None,
+        backend_env_file: Path | None = None,
+        frontend_env_file: Path | None = None,
     ) -> None:
         """Initialize the environment sync runner.
 
         Args:
             commands (CommandRunner, optional): Command runner instance.
-            env_file (Path, optional): The .env file to read values from.
-                Defaults to backend/.env inside the source repository mount.
+            backend_env_file (Path, optional): The backend .env file to read values
+                from. Defaults to backend/.env inside the source repository mount.
+            frontend_env_file (Path, optional): The frontend .env file to read
+                frontend-specific secrets from. Defaults to frontend/.env inside
+                the source repository mount.
 
         """
         self.commands = commands or CommandRunner()
-        self.env_file = env_file or DEFAULT_ENV_FILE
+        self.backend_env_file = backend_env_file or DEFAULT_BACKEND_ENV_FILE
+        self.frontend_env_file = frontend_env_file or DEFAULT_FRONTEND_ENV_FILE
 
     def fetch_deployment_endpoints(self) -> dict[str, str]:
         """Build deployment parameter values from the LocalStack-assigned ports.
@@ -299,8 +336,12 @@ class InfrastructureEnvSyncRunner:
             )
             raise RunnerError(message)
 
-    def read_env_values(self) -> dict[str, str]:
-        """Read environment values from the .env file.
+    def read_env_values(self, path: Path | None = None) -> dict[str, str]:
+        """Read environment values from a .env file.
+
+        Args:
+            path (Path, optional): The .env file to read. Defaults to
+                self.backend_env_file.
 
         Returns:
             dict[str, str]: The environment variable names and values.
@@ -309,12 +350,13 @@ class InfrastructureEnvSyncRunner:
             RunnerError: If the .env file does not exist.
 
         """
-        if not self.env_file.exists():
-            message = f"environment file not found: {self.env_file}"
+        target = path or self.backend_env_file
+        if not target.exists():
+            message = f"environment file not found: {target}"
             raise RunnerError(message)
 
         values: dict[str, str] = {}
-        for line in self.env_file.read_text().splitlines():
+        for line in target.read_text().splitlines():
             entry = line.strip()
             if not entry or entry.startswith("#") or "=" not in entry:
                 continue
@@ -332,7 +374,7 @@ class InfrastructureEnvSyncRunner:
         configuration: str | None = None,
         settings_module: str | None = None,
     ) -> None:
-        """Sync SSM parameter values and external runtime secrets from .env.
+        """Sync SSM parameter values and external runtime secrets.
 
         Args:
             configuration (str, optional): The Django configuration to set.
@@ -341,11 +383,11 @@ class InfrastructureEnvSyncRunner:
                 Defaults to leaving the parameter unchanged.
 
         Raises:
-            RunnerError: If the .env file is missing, an awslocal command fails,
-                or an override has no matching SSM parameter.
+            RunnerError: If the backend .env file is missing, an awslocal
+                command fails, or an override has no matching SSM parameter.
 
         """
-        env_values = self.read_env_values()
+        backend_env_values = self.read_env_values()
         parameters = self.list_parameters()
         parameter_names = {parameter["name"].rsplit("/", 1)[-1] for parameter in parameters}
         deployment_values = (
@@ -379,12 +421,12 @@ class InfrastructureEnvSyncRunner:
             elif env_name in DEPLOYMENT_PARAMETERS:
                 value = deployment_values[env_name]
             elif env_name in SYNCED_PARAMETERS:
-                value = env_values.get(env_name)
+                value = backend_env_values.get(env_name)
                 if value is None:
                     without_env_values.append(env_name)
                     continue
             else:
-                if env_name in env_values:
+                if env_name in backend_env_values:
                     not_allow_listed.append(env_name)
                 continue
             self.put_parameter(
@@ -394,9 +436,11 @@ class InfrastructureEnvSyncRunner:
             )
             synced.append(env_name)
 
-        without_parameters = sorted((set(env_values) & set(SYNCED_PARAMETERS)) - parameter_names)
+        without_parameters = sorted(
+            (set(backend_env_values) & set(SYNCED_PARAMETERS)) - parameter_names
+        )
         missing_deployment = sorted(set(deployment_values) - parameter_names)
-        logger.info("Synced %d parameters from %s.", len(synced), self.env_file)
+        logger.info("Synced %d parameters from %s.", len(synced), self.backend_env_file)
         if deployment_values:
             logger.info(
                 "Synced deployment endpoints: database %s:%s, Redis %s:%s.",
@@ -416,9 +460,16 @@ class InfrastructureEnvSyncRunner:
                 "No SSM parameter for deployment endpoint(s): %s.",
                 ", ".join(missing_deployment),
             )
-        secret_env_names = self.syncable_secret_env_names(env_values)
+        frontend_env_values = (
+            self.read_env_values(self.frontend_env_file) if self.frontend_env_file.exists() else {}
+        )
+        secret_env_values = merge_secret_env_values(
+            backend_env_values,
+            frontend_env_values,
+        )
+        secret_env_names = self.syncable_secret_env_names(secret_env_values)
         if secret_env_names:
-            self.sync_secrets(env_values, secret_env_names)
+            self.sync_secrets(secret_env_values, secret_env_names)
 
     def sync_deployment_endpoints(self) -> None:
         """Sync LocalStack-assigned endpoint values into their SSM parameters.
@@ -462,13 +513,14 @@ class InfrastructureEnvSyncRunner:
 
     def sync_secrets(
         self,
-        env_values: dict[str, str],
+        secret_env_values: dict[str, str],
         secret_env_names: list[str],
     ) -> None:
         """Sync allow-listed external runtime secrets into Secrets Manager.
 
         Args:
-            env_values (dict[str, str]): Environment variable names and values.
+            secret_env_values (dict[str, str]): Secret environment variable
+                names and values.
             secret_env_names (list[str]): Eligible environment variable names.
 
         Raises:
@@ -490,7 +542,7 @@ class InfrastructureEnvSyncRunner:
         synced: list[str] = []
         without_env_values: list[str] = []
         for env_name, secret_name in names_by_env_name.items():
-            value = env_values.get(env_name)
+            value = secret_env_values.get(env_name)
             if value is None:
                 without_env_values.append(env_name)
                 continue
@@ -498,7 +550,12 @@ class InfrastructureEnvSyncRunner:
             synced.append(env_name)
 
         without_secrets = sorted(set(secret_env_names) - set(names_by_env_name))
-        logger.info("Synced %d secret values from %s.", len(synced), self.env_file)
+        logger.info(
+            "Synced %d secret values from backend %s and frontend %s.",
+            len(synced),
+            self.backend_env_file,
+            self.frontend_env_file,
+        )
         if without_env_values:
             logger.info(
                 "No .env value for secret(s): %s.",
@@ -510,11 +567,12 @@ class InfrastructureEnvSyncRunner:
                 ", ".join(without_secrets),
             )
 
-    def syncable_secret_env_names(self, env_values: dict[str, str]) -> list[str]:
+    def syncable_secret_env_names(self, secret_env_values: dict[str, str]) -> list[str]:
         """Return environment variable names eligible for Secrets Manager sync.
 
         Args:
-            env_values (dict[str, str]): Environment variable names and values.
+            secret_env_values (dict[str, str]): Secret environment variable
+                names and values.
 
         Returns:
             list[str]: Sorted environment variable names for external secrets.
@@ -522,7 +580,7 @@ class InfrastructureEnvSyncRunner:
         """
         return sorted(
             name
-            for name in env_values
+            for name in secret_env_values
             if name not in TERRAFORM_MANAGED_SECRETS
             and (name in SYNCED_SECRETS or name.startswith(SLACK_BOT_TOKEN_PREFIX))
         )
