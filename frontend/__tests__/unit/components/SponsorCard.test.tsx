@@ -38,4 +38,16 @@ describe('Sponsor Card tests', () => {
       )
     }
   )
+
+  test.each(['project', 'chapter', 'repository'])(
+    'does not duplicate the prefix when target is already prefixed for type %s',
+    (type) => {
+      render(<SponsorCard {...defaultProps} target={`www-${type}-test-target`} type={type} />)
+      const link = screen.getByRole('link', { name: /Sponsor Test Title/i })
+      expect(link).toHaveAttribute(
+        'href',
+        `https://owasp.org/donate/?reponame=www-${type}-test-target&title=Test%20Title`
+      )
+    }
+  )
 })
