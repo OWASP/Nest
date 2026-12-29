@@ -21,7 +21,7 @@ class StatsQuery:
         active_chapters_stats = Chapter.active_chapters_count()
         contributors_stats = User.objects.count()
         countries_stats = (
-            Chapter.objects.filter(country__isnull=False)
+            Chapter.active_chapters.filter(country__isnull=False)
             .exclude(country="")
             .values("country")
             .distinct()

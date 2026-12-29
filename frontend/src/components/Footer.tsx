@@ -146,7 +146,7 @@ export default function Footer() {
                   href={
                     ENVIRONMENT === 'production'
                       ? `https://github.com/OWASP/Nest/releases/tag/${RELEASE_VERSION}`
-                      : `https://github.com/OWASP/Nest/commit/${RELEASE_VERSION.split('-').pop()}`
+                      : `https://github.com/OWASP/Nest/commit/${RELEASE_VERSION.split('-')[1]}`
                   }
                   rel="noopener noreferrer"
                   target="_blank"

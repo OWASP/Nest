@@ -1,6 +1,7 @@
-output "redis_password_arn" {
-  description = "The SSM Parameter ARN of password of Redis."
-  value       = aws_ssm_parameter.django_redis_password.arn
+output "redis_password_secret_arn" {
+  depends_on  = [aws_secretsmanager_secret_version.django_redis_password]
+  description = "The ARN of the Redis password secret."
+  value       = aws_secretsmanager_secret.django_redis_password.arn
 }
 
 output "redis_primary_endpoint" {

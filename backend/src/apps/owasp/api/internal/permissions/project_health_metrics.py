@@ -22,6 +22,7 @@ class HasDashboardAccess(BasePermission):
             else (
                 (user := info.context.request.user)
                 and user.is_authenticated
+                and user.github_user is not None
                 and user.github_user.is_owasp_staff
             )
         )

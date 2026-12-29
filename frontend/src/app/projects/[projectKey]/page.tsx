@@ -9,7 +9,6 @@ import { FaCodeFork, FaFolderOpen, FaStar } from 'react-icons/fa6'
 import { HiUserGroup } from 'react-icons/hi'
 import { ErrorDisplay, handleAppError } from 'app/global-error'
 import { GetProjectDocument } from 'types/__generated__/projectQueries.generated'
-import type { HealthMetricsProps } from 'types/healthMetrics'
 import type { Issue } from 'types/issue'
 import type { Milestone } from 'types/milestone'
 import type { RepositoryCardProps } from 'types/project'
@@ -33,6 +32,7 @@ import EntityChannelLinks from 'components/EntityChannelLinks'
 import HealthMetrics from 'components/HealthMetrics'
 import LoadingSpinner from 'components/LoadingSpinner'
 import SponsorCard from 'components/SponsorCard'
+import SubscribeButton from 'components/SubscribeButton'
 
 const ProjectDetailsPage = () => {
   const { projectKey } = useParams<{ projectKey: string }>()
@@ -133,12 +133,16 @@ const ProjectDetailsPage = () => {
 
   return (
     <PageWrapper>
-      <Header
-        title={project.name}
-        isActive={project.isActive}
-        isArchived={false}
-        showHealthMetrics={true}
-      />
+      <div className="flex items-center justify-between">
+        <Header
+          title={project.name}
+          isActive={project.isActive}
+          isArchived={false}
+          healthMetricsData={project.healthMetricsList}
+          showHealthMetrics={project.isActive}
+        />
+        <SubscribeButton entityType="project" entityId={project.id} entityName={project.name} />
+      </div>
 
       <Summary summary={project.summary} />
 
@@ -178,9 +182,7 @@ const ProjectDetailsPage = () => {
 
       {IS_PROJECT_HEALTH_ENABLED &&
         project.healthMetricsList &&
-        project.healthMetricsList.length > 0 && (
-          <HealthMetrics data={project.healthMetricsList as unknown as HealthMetricsProps[]} />
-        )}
+        project.healthMetricsList.length > 0 && <HealthMetrics data={project.healthMetricsList} />}
 
       {project.key && project.name && (
         <SponsorCard target={project.key} title={project.name} type="project" />

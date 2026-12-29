@@ -51,7 +51,7 @@ The compatibility alias is the public interface: if it has a `##` help
 description, put it on `migrate`, not on `backend-django-migrate`. Root
 `make help` displays only repository-wide targets and filters out backend
 targets. Prefer a repository-wide aggregator when one exists, such as
-`security-dependency-audit` instead of component-level audit aliases.
+`security-dependency-vulnerability-audit` instead of component-level audit aliases.
 
 List compatibility aliases at the top of the file. Add an
 `# Implementation targets.` comment before variables and replacement targets.

@@ -45,6 +45,12 @@ jest.mock('utils/env.client', () => ({
   IS_PROJECT_HEALTH_ENABLED: true,
 }))
 
+jest.mock('components/SubscribeButton', () => {
+  return function MockSubscribeButton() {
+    return <button data-testid="subscribe-button">Subscribe</button>
+  }
+})
+
 const mockError = {
   error: new Error('GraphQL error'),
 }
@@ -494,6 +500,32 @@ describe('ProjectDetailsPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Test Project')).toBeInTheDocument()
     })
+  })
+
+  test('renders the health score badge in the project header', async () => {
+    render(<ProjectDetailsPage />)
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /health.*85.*score/i })).toBeInTheDocument()
+    })
+  })
+
+  test('does not render the health score badge for an inactive project', async () => {
+    ;(useQuery as unknown as jest.Mock).mockReturnValue({
+      data: {
+        ...mockProjectDetailsData,
+        project: { ...mockProjectDetailsData.project, isActive: false },
+      },
+      error: null,
+      loading: false,
+    })
+
+    render(<ProjectDetailsPage />)
+
+    await waitFor(() => {
+      expect(screen.getByText('Test Project')).toBeInTheDocument()
+    })
+    expect(screen.queryByRole('button', { name: /health.*score/i })).not.toBeInTheDocument()
   })
 
   test('does not render health metrics when healthMetricsList is empty', async () => {

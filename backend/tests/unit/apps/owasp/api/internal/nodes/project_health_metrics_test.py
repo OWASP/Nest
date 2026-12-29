@@ -10,6 +10,11 @@ from tests.unit.apps.common.graphql_node_base_test import GraphQLNodeBaseTest
 
 
 class TestProjectHealthMetricsNode(GraphQLNodeBaseTest):
+    def test_created_at_selects_nest_created_at(self):
+        """Check that the optimizer selects the timestamp read by the resolver."""
+        field = self._get_field_by_name("created_at", ProjectHealthMetricsNode)
+        assert "nest_created_at" in field.store.only
+
     def test_project_health_metrics_node_inheritance(self):
         assert hasattr(ProjectHealthMetricsNode, "__strawberry_definition__")
 

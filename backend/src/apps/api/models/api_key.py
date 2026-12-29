@@ -52,7 +52,7 @@ class ApiKey(models.Model):
     @property
     def is_valid(self):
         """Check if the API key is valid."""
-        return not self.is_revoked and not self.is_expired
+        return not self.is_revoked and not self.is_expired and self.user.is_active
 
     @classmethod
     @transaction.atomic
@@ -77,7 +77,7 @@ class ApiKey(models.Model):
     def authenticate(cls, raw_key: str) -> "ApiKey | None":
         """Authenticate an API key using the raw key."""
         try:
-            api_key = cls.objects.get(hash=cls.generate_hash_key(raw_key))
+            api_key = cls.objects.select_related("user").get(hash=cls.generate_hash_key(raw_key))
         except cls.DoesNotExist:
             return None
 

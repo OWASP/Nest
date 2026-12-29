@@ -2,7 +2,6 @@ mock_provider "aws" {}
 
 variables {
   common_tags                   = { Environment = "test", Project = "nest" }
-  db_password_arn               = "arn:aws:ssm:us-east-2:123456789012:parameter/nest/test/DJANGO_DB_PASSWORD"
   django_allowed_hosts          = "nest.owasp.dev"
   django_allowed_origins        = "https://nest.owasp.dev"
   django_aws_static_bucket_name = "nest-test-static-abcd1234"
@@ -19,8 +18,6 @@ variables {
   next_server_graphql_url       = "https://nest.owasp.dev/graphql"
   nextauth_url                  = "https://nest.owasp.dev"
   project_name                  = "nest"
-  redis_password_arn            = "arn:aws:ssm:us-east-2:123456789012:parameter/nest/test/DJANGO_REDIS_PASSWORD"
-  slack_bot_token_suffix        = "T04T40NHX"
 }
 
 run "test_django_algolia_application_id_path_format" {
@@ -36,22 +33,6 @@ run "test_django_algolia_application_id_is_secure_string" {
   assert {
     condition     = aws_ssm_parameter.django_algolia_application_id.type == "SecureString"
     error_message = "DJANGO_ALGOLIA_APPLICATION_ID must be stored as SecureString."
-  }
-}
-
-run "test_django_algolia_write_api_key_path_format" {
-  command = plan
-  assert {
-    condition     = aws_ssm_parameter.django_algolia_write_api_key.name == "/${var.project_name}/${var.environment}/DJANGO_ALGOLIA_WRITE_API_KEY"
-    error_message = "DJANGO_ALGOLIA_WRITE_API_KEY must follow path: /{project}/{environment}/DJANGO_ALGOLIA_WRITE_API_KEY."
-  }
-}
-
-run "test_django_algolia_write_api_key_is_secure_string" {
-  command = plan
-  assert {
-    condition     = aws_ssm_parameter.django_algolia_write_api_key.type == "SecureString"
-    error_message = "DJANGO_ALGOLIA_WRITE_API_KEY must be stored as SecureString."
   }
 }
 
@@ -243,22 +224,6 @@ run "test_django_github_app_installation_id_path_format" {
   }
 }
 
-run "test_django_open_ai_secret_key_path_format" {
-  command = plan
-  assert {
-    condition     = aws_ssm_parameter.django_open_ai_secret_key.name == "/${var.project_name}/${var.environment}/DJANGO_OPEN_AI_SECRET_KEY"
-    error_message = "DJANGO_OPEN_AI_SECRET_KEY must follow path: /{project}/{environment}/DJANGO_OPEN_AI_SECRET_KEY."
-  }
-}
-
-run "test_django_open_ai_secret_key_is_secure_string" {
-  command = plan
-  assert {
-    condition     = aws_ssm_parameter.django_open_ai_secret_key.type == "SecureString"
-    error_message = "DJANGO_OPEN_AI_SECRET_KEY must be stored as SecureString."
-  }
-}
-
 run "test_django_redis_host_path_format" {
   command = plan
   assert {
@@ -307,22 +272,6 @@ run "test_django_release_version_path_format" {
   }
 }
 
-run "test_django_secret_key_path_format" {
-  command = plan
-  assert {
-    condition     = aws_ssm_parameter.django_secret_key.name == "/${var.project_name}/${var.environment}/DJANGO_SECRET_KEY"
-    error_message = "DJANGO_SECRET_KEY must follow path: /{project}/{environment}/DJANGO_SECRET_KEY."
-  }
-}
-
-run "test_django_secret_key_is_secure_string" {
-  command = plan
-  assert {
-    condition     = aws_ssm_parameter.django_secret_key.type == "SecureString"
-    error_message = "DJANGO_SECRET_KEY must be stored as SecureString."
-  }
-}
-
 run "test_django_settings_module_path_format" {
   command = plan
   assert {
@@ -336,100 +285,6 @@ run "test_django_settings_module_is_string" {
   assert {
     condition     = aws_ssm_parameter.django_settings_module.type == "String"
     error_message = "DJANGO_SETTINGS_MODULE must be stored as String."
-  }
-}
-
-run "test_django_sentry_dsn_path_format" {
-  command = plan
-  assert {
-    condition     = aws_ssm_parameter.django_sentry_dsn.name == "/${var.project_name}/${var.environment}/DJANGO_SENTRY_DSN"
-    error_message = "DJANGO_SENTRY_DSN must follow path: /{project}/{environment}/DJANGO_SENTRY_DSN."
-  }
-}
-
-run "test_django_sentry_dsn_is_secure_string" {
-  command = plan
-  assert {
-    condition     = aws_ssm_parameter.django_sentry_dsn.type == "SecureString"
-    error_message = "DJANGO_SENTRY_DSN must be stored as SecureString."
-  }
-}
-
-run "test_django_slack_bot_token_path_format" {
-  command = plan
-  assert {
-    condition     = aws_ssm_parameter.django_slack_bot_token.name == "/${var.project_name}/${var.environment}/DJANGO_SLACK_BOT_TOKEN"
-    error_message = "DJANGO_SLACK_BOT_TOKEN must follow path: /{project}/{environment}/DJANGO_SLACK_BOT_TOKEN."
-  }
-}
-
-run "test_django_slack_bot_token_is_secure_string" {
-  command = plan
-  assert {
-    condition     = aws_ssm_parameter.django_slack_bot_token.type == "SecureString"
-    error_message = "DJANGO_SLACK_BOT_TOKEN must be stored as SecureString."
-  }
-}
-
-run "test_django_slack_signing_secret_path_format" {
-  command = plan
-  assert {
-    condition     = aws_ssm_parameter.django_slack_signing_secret.name == "/${var.project_name}/${var.environment}/DJANGO_SLACK_SIGNING_SECRET"
-    error_message = "DJANGO_SLACK_SIGNING_SECRET must follow path: /{project}/{environment}/DJANGO_SLACK_SIGNING_SECRET."
-  }
-}
-
-run "test_django_slack_signing_secret_is_secure_string" {
-  command = plan
-  assert {
-    condition     = aws_ssm_parameter.django_slack_signing_secret.type == "SecureString"
-    error_message = "DJANGO_SLACK_SIGNING_SECRET must be stored as SecureString."
-  }
-}
-
-run "test_github_token_is_secure_string" {
-  command = plan
-  assert {
-    condition     = aws_ssm_parameter.github_token.type == "SecureString"
-    error_message = "GITHUB_TOKEN must be stored as SecureString."
-  }
-}
-
-run "test_github_token_path_format" {
-  command = plan
-  assert {
-    condition     = aws_ssm_parameter.github_token.name == "/${var.project_name}/${var.environment}/GITHUB_TOKEN"
-    error_message = "GITHUB_TOKEN must follow path: /{project}/{environment}/GITHUB_TOKEN."
-  }
-}
-
-run "test_nest_github_app_private_key_disabled_by_default" {
-  command = plan
-  assert {
-    condition     = length(aws_ssm_parameter.nest_github_app_private_key) == 0
-    error_message = "NEST_GITHUB_APP_PRIVATE_KEY must not be created when enable_additional_parameters is false."
-  }
-}
-
-run "test_nest_github_app_private_key_is_secure_string" {
-  command = plan
-  variables {
-    enable_additional_parameters = true
-  }
-  assert {
-    condition     = aws_ssm_parameter.nest_github_app_private_key[0].type == "SecureString"
-    error_message = "NEST_GITHUB_APP_PRIVATE_KEY must be stored as SecureString."
-  }
-}
-
-run "test_nest_github_app_private_key_path_format" {
-  command = plan
-  variables {
-    enable_additional_parameters = true
-  }
-  assert {
-    condition     = aws_ssm_parameter.nest_github_app_private_key[0].name == "/${var.project_name}/${var.environment}/NEST_GITHUB_APP_PRIVATE_KEY"
-    error_message = "NEST_GITHUB_APP_PRIVATE_KEY must follow path: /{project}/{environment}/NEST_GITHUB_APP_PRIVATE_KEY."
   }
 }
 
@@ -481,22 +336,6 @@ run "test_next_server_github_client_id_is_string" {
   }
 }
 
-run "test_next_server_github_client_secret_path_format" {
-  command = plan
-  assert {
-    condition     = aws_ssm_parameter.next_server_github_client_secret.name == "/${var.project_name}/${var.environment}/NEXT_SERVER_GITHUB_CLIENT_SECRET"
-    error_message = "NEXT_SERVER_GITHUB_CLIENT_SECRET must follow path: /{project}/{environment}/NEXT_SERVER_GITHUB_CLIENT_SECRET."
-  }
-}
-
-run "test_next_server_github_client_secret_is_secure_string" {
-  command = plan
-  assert {
-    condition     = aws_ssm_parameter.next_server_github_client_secret.type == "SecureString"
-    error_message = "NEXT_SERVER_GITHUB_CLIENT_SECRET must be stored as SecureString."
-  }
-}
-
 run "test_next_server_graphql_url_path_format" {
   command = plan
   assert {
@@ -513,22 +352,6 @@ run "test_next_server_graphql_url_is_string" {
   }
 }
 
-run "test_nextauth_secret_path_format" {
-  command = plan
-  assert {
-    condition     = aws_ssm_parameter.nextauth_secret.name == "/${var.project_name}/${var.environment}/NEXTAUTH_SECRET"
-    error_message = "NEXTAUTH_SECRET must follow path: /{project}/{environment}/NEXTAUTH_SECRET."
-  }
-}
-
-run "test_nextauth_secret_is_secure_string" {
-  command = plan
-  assert {
-    condition     = aws_ssm_parameter.nextauth_secret.type == "SecureString"
-    error_message = "NEXTAUTH_SECRET must be stored as SecureString."
-  }
-}
-
 run "test_nextauth_url_path_format" {
   command = plan
   assert {
@@ -542,67 +365,5 @@ run "test_nextauth_url_is_string" {
   assert {
     condition     = aws_ssm_parameter.nextauth_url.type == "String"
     error_message = "NEXTAUTH_URL must be stored as String."
-  }
-}
-
-run "test_slack_bot_token_disabled_by_default" {
-  command = plan
-  assert {
-    condition     = length(aws_ssm_parameter.slack_bot_token) == 0
-    error_message = "SLACK_BOT_TOKEN must not be created when enable_additional_parameters is false."
-  }
-}
-
-run "test_slack_bot_token_is_secure_string" {
-  command = plan
-  variables {
-    enable_additional_parameters = true
-  }
-  assert {
-    condition     = aws_ssm_parameter.slack_bot_token[0].type == "SecureString"
-    error_message = "SLACK_BOT_TOKEN must be stored as SecureString."
-  }
-}
-
-run "test_slack_bot_token_path_format" {
-  command = plan
-  variables {
-    enable_additional_parameters = true
-  }
-  assert {
-    condition     = aws_ssm_parameter.slack_bot_token[0].name == "/${var.project_name}/${var.environment}/SLACK_BOT_TOKEN_${var.slack_bot_token_suffix}"
-    error_message = "SLACK_BOT_TOKEN must follow path: /{project}/{environment}/SLACK_BOT_TOKEN_{suffix}."
-  }
-}
-
-run "test_django_secret_key_length" {
-  command = plan
-  assert {
-    condition     = random_string.django_secret_key.length == 50
-    error_message = "Django secret key must be 50 characters long."
-  }
-}
-
-run "test_django_secret_key_has_special_chars" {
-  command = plan
-  assert {
-    condition     = random_string.django_secret_key.special == true
-    error_message = "Django secret key must include special characters."
-  }
-}
-
-run "test_nextauth_secret_length" {
-  command = plan
-  assert {
-    condition     = random_string.nextauth_secret.length == 32
-    error_message = "NextAuth secret must be 32 characters long."
-  }
-}
-
-run "test_nextauth_secret_has_special_chars" {
-  command = plan
-  assert {
-    condition     = random_string.nextauth_secret.special == true
-    error_message = "NextAuth secret must include special characters."
   }
 }

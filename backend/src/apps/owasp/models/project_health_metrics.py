@@ -98,8 +98,12 @@ class ProjectHealthMetrics(BulkSaveModel, TimestampedModel):
 
     @property
     def last_commit_days(self) -> int:
-        """Calculate days since last commit."""
-        return (timezone.now() - self.last_committed_at).days if self.last_committed_at else 0
+        """Calculate days since last commit, or the project age if there is none."""
+        return (
+            (timezone.now() - self.last_committed_at).days
+            if self.last_committed_at
+            else self.age_days
+        )
 
     @property
     def last_commit_days_requirement(self) -> int:
@@ -108,11 +112,11 @@ class ProjectHealthMetrics(BulkSaveModel, TimestampedModel):
 
     @property
     def last_pull_request_days(self) -> int:
-        """Calculate days since last pull request."""
+        """Calculate days since last pull request, or the project age if there is none."""
         return (
             (timezone.now() - self.pull_request_last_created_at).days
             if self.pull_request_last_created_at
-            else 0
+            else self.age_days
         )
 
     @property
@@ -122,8 +126,12 @@ class ProjectHealthMetrics(BulkSaveModel, TimestampedModel):
 
     @property
     def last_release_days(self) -> int:
-        """Calculate days since last release."""
-        return (timezone.now() - self.last_released_at).days if self.last_released_at else 0
+        """Calculate days since last release, or the project age if there is none."""
+        return (
+            (timezone.now() - self.last_released_at).days
+            if self.last_released_at
+            else self.age_days
+        )
 
     @property
     def last_release_days_requirement(self) -> int:
@@ -132,11 +140,11 @@ class ProjectHealthMetrics(BulkSaveModel, TimestampedModel):
 
     @property
     def owasp_page_last_update_days(self) -> int:
-        """Calculate days since OWASP page last update."""
+        """Calculate days since OWASP page last update, or the project age if there is none."""
         return (
             (timezone.now() - self.owasp_page_last_updated_at).days
             if self.owasp_page_last_updated_at
-            else 0
+            else self.age_days
         )
 
     @property
