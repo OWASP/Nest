@@ -93,7 +93,9 @@ def get_repository_path(url: str) -> str | None:
         or None if parsing fails.
 
     """
-    match = GITHUB_REPOSITORY_RE.search(url.split("#", maxsplit=1)[0])
+    match = GITHUB_REPOSITORY_RE.search(
+        url.split("?", maxsplit=1)[0].split("#", maxsplit=1)[0]
+    )
     if not match:
         return None
 
