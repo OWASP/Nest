@@ -65,9 +65,7 @@ export const buildContributionCalendar = (
   // Leave room for the first full month when the starting partial month is only one column wide.
   if (monthLabels.W1 && monthLabels.W2) delete monthLabels.W1
 
-  // ApexCharts displays the last series at the top, so reverse to put Monday first.
-  series.reverse()
-
+  // Keep Monday-to-Sunday order for top-to-bottom CSS grid rendering.
   return {
     heatmapSeries: series,
     weeksCount,
