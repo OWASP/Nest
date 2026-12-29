@@ -1,8 +1,5 @@
 output "backend_secret_arns" {
-  depends_on = [
-    aws_secretsmanager_secret_version.django_secret_key,
-    aws_secretsmanager_secret_version.external_runtime,
-  ]
+  depends_on  = [aws_secretsmanager_secret_version.django_secret_key]
   description = "Map of backend credential names to Secrets Manager ARNs."
   value = merge(
     { DJANGO_SECRET_KEY = aws_secretsmanager_secret.django_secret_key.arn },
@@ -11,10 +8,7 @@ output "backend_secret_arns" {
 }
 
 output "frontend_secret_arns" {
-  depends_on = [
-    aws_secretsmanager_secret_version.external_runtime,
-    aws_secretsmanager_secret_version.nextauth_secret,
-  ]
+  depends_on  = [aws_secretsmanager_secret_version.nextauth_secret]
   description = "Map of frontend credential names to Secrets Manager ARNs."
   value = merge(
     { NEXTAUTH_SECRET = aws_secretsmanager_secret.nextauth_secret.arn },

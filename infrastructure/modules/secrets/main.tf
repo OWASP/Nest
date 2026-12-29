@@ -6,6 +6,10 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 6.73.0"
     }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.9.0"
+    }
   }
 }
 
@@ -40,14 +44,15 @@ resource "aws_secretsmanager_secret" "external_runtime" {
   tags                    = var.common_tags
 }
 
-# Copy the SSM secret values into Secrets Manager.
-# SSM remains the source of truth until this resource is removed.
-# TODO(Mr-Rahul-Paul): remove migrated SSM parameters.
-resource "aws_secretsmanager_secret_version" "external_runtime" {
-  for_each = local.external_runtime_secrets
+# Externally managed credentials are set and rotated directly in Secrets Manager,
+# so OpenTofu owns the secret containers but not their values.
+# TODO: remove this block once it has been applied to staging and production.
+removed {
+  from = aws_secretsmanager_secret_version.external_runtime
 
-  secret_id     = aws_secretsmanager_secret.external_runtime[each.key].id
-  secret_string = var.external_secret_values[each.key]
+  lifecycle {
+    destroy = false
+  }
 }
 
 resource "aws_secretsmanager_secret" "django_secret_key" {
@@ -60,7 +65,7 @@ resource "aws_secretsmanager_secret" "django_secret_key" {
 
 resource "aws_secretsmanager_secret_version" "django_secret_key" {
   secret_id     = aws_secretsmanager_secret.django_secret_key.id
-  secret_string = var.django_secret_key
+  secret_string = random_password.django_secret_key.result
 }
 
 resource "aws_secretsmanager_secret" "nextauth_secret" {
@@ -73,5 +78,15 @@ resource "aws_secretsmanager_secret" "nextauth_secret" {
 
 resource "aws_secretsmanager_secret_version" "nextauth_secret" {
   secret_id     = aws_secretsmanager_secret.nextauth_secret.id
-  secret_string = var.nextauth_secret
+  secret_string = random_password.nextauth_secret.result
+}
+
+resource "random_password" "django_secret_key" {
+  length  = 50
+  special = true
+}
+
+resource "random_password" "nextauth_secret" {
+  length  = 32
+  special = true
 }

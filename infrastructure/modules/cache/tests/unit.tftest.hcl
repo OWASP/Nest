@@ -104,24 +104,6 @@ run "test_replication_group_id_format" {
   }
 }
 
-run "test_ssm_parameter_is_secure_string" {
-  command = plan
-
-  assert {
-    condition     = aws_ssm_parameter.django_redis_password.type == "SecureString"
-    error_message = "Redis password must be stored as SecureString."
-  }
-}
-
-run "test_ssm_parameter_path_format" {
-  command = plan
-
-  assert {
-    condition     = aws_ssm_parameter.django_redis_password.name == "/${var.project_name}/${var.environment}/DJANGO_REDIS_PASSWORD"
-    error_message = "SSM parameter must follow path: /{project}/{environment}/DJANGO_REDIS_PASSWORD."
-  }
-}
-
 run "test_subnet_group_uses_provided_subnets" {
   command = plan
 
@@ -139,8 +121,8 @@ run "test_redis_secret_preserves_auth_token" {
   }
 
   assert {
-    condition     = aws_secretsmanager_secret.django_redis_password.name == aws_ssm_parameter.django_redis_password.name
-    error_message = "The Redis secret must use the existing SSM parameter name."
+    condition     = aws_secretsmanager_secret.django_redis_password.name == "/${var.project_name}/${var.environment}/DJANGO_REDIS_PASSWORD"
+    error_message = "The secret must keep the environment namespace and variable name."
   }
 
   assert {
@@ -156,11 +138,6 @@ run "test_redis_secret_preserves_auth_token" {
   assert {
     condition     = aws_secretsmanager_secret_version.django_redis_password.secret_string == aws_elasticache_replication_group.main.auth_token
     error_message = "The Redis secret must store the existing cache auth token."
-  }
-
-  assert {
-    condition     = aws_secretsmanager_secret_version.django_redis_password.secret_string == aws_ssm_parameter.django_redis_password.value
-    error_message = "The Redis secret must match the existing SSM parameter value."
   }
 
   assert {

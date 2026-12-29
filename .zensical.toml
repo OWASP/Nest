@@ -68,6 +68,12 @@ pymdownx.tasklist = {}
 minify_html = true
 
 [project.plugins.privacy]
+assets_exclude = [
+  "imasdk.googleapis.com/*",
+  "img.shields.io/*",
+  "pagead2.googlesyndication.com/*",
+  "s0.2mdn.net/*",
+]
 
 [project.plugins.search]
 

@@ -3,6 +3,14 @@ name: Image build
 on:
   workflow_call:
     inputs:
+      aws_account_id:
+        description: AWS account ID of the environment
+        required: true
+        type: string
+      aws_region:
+        description: AWS region of the environment (e.g., us-east-2)
+        required: true
+        type: string
       aws_role_name:
         description: AWS role name to assume
         required: true
@@ -39,40 +47,54 @@ on:
         description: Frontend ECR repository name
         required: true
         type: string
+      next_public_api_url:
+        description: Public API URL (e.g., https://nest.owasp.dev/)
+        required: true
+        type: string
+      next_public_csrf_url:
+        description: Public CSRF URL (e.g., https://nest.owasp.dev/csrf/)
+        required: true
+        type: string
+      next_public_environment:
+        description: Public environment name (e.g., staging)
+        required: true
+        type: string
+      next_public_graphql_url:
+        description: Public GraphQL URL (e.g., https://nest.owasp.dev/graphql/)
+        required: true
+        type: string
+      next_public_gtm_id:
+        description: Public Google Analytics measurement ID (e.g., G-XXXXXXXXXX)
+        required: true
+        type: string
+      next_public_idx_url:
+        description: Public search index URL (e.g., https://nest.owasp.dev/idx/)
+        required: true
+        type: string
+      next_public_is_project_health_enabled:
+        description: Enable project health features in the frontend
+        required: true
+        type: boolean
+      next_public_posthog_host:
+        description: Public PostHog host; leave empty to disable PostHog
+        required: false
+        default: ''
+        type: string
+      next_public_posthog_key:
+        description: Public PostHog project API key; leave empty to disable PostHog
+        required: false
+        default: ''
+        type: string
+      next_public_sentry_dsn:
+        description: Public Sentry DSN of the frontend
+        required: true
+        type: string
       release_version:
         description: The release version to set
         required: true
         type: string
     secrets:
-      AWS_ACCESS_KEY_ID:
-        required: true
-      AWS_ACCOUNT_ID:
-        required: true
-      AWS_ROLE_EXTERNAL_ID:
-        required: true
-      AWS_SECRET_ACCESS_KEY:
-        required: true
-      NEXT_PUBLIC_GTM_ID:
-        required: true
-      NEXT_PUBLIC_IS_PROJECT_HEALTH_ENABLED:
-        required: true
-      NEXT_PUBLIC_POSTHOG_HOST:
-        required: true
-      NEXT_PUBLIC_POSTHOG_KEY:
-        required: true
       SENTRY_AUTH_TOKEN:
-        required: true
-      VITE_API_URL:
-        required: true
-      VITE_CSRF_URL:
-        required: true
-      VITE_ENVIRONMENT:
-        required: true
-      VITE_GRAPHQL_URL:
-        required: true
-      VITE_IDX_URL:
-        required: true
-      VITE_SENTRY_DSN:
         required: true
 
 env:
@@ -85,15 +107,16 @@ jobs:
     name: Image build
     environment: ${{ inputs.environment }}
     env:
-      BACKEND_CACHE_REF: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com/${{ inputs.backend_ecr_cache_repo }}:cache
-      BACKEND_IMAGE: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com/${{ inputs.backend_ecr_repo }}:${{ inputs.release_version
+      BACKEND_CACHE_REF: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.backend_ecr_cache_repo }}:cache
+      BACKEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.backend_ecr_repo }}:${{ inputs.release_version
         }}
-      FRONTEND_CACHE_REF: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com/${{ inputs.frontend_ecr_cache_repo }}:cache
-      FRONTEND_IMAGE: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com/${{ inputs.frontend_ecr_repo }}:${{ inputs.release_version
+      FRONTEND_CACHE_REF: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.frontend_ecr_cache_repo }}:cache
+      FRONTEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.frontend_ecr_repo }}:${{ inputs.release_version
         }}
       RELEASE_VERSION: ${{ inputs.release_version }}
     permissions:
       contents: read
+      id-token: write
     runs-on: ubuntu-26.04-arm
     steps:
       - name: Check out repository
@@ -105,16 +128,13 @@ jobs:
         uses: docker/setup-buildx-action@594f3bf4285d9ea8dc53c9a0c9c4092420091003  # v4.4.0
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5  # v6.3.1
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e  # v6.3.2
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-region: ${{ vars.AWS_REGION }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ inputs.aws_region }}
           role-duration-seconds: 3600
-          role-external-id: ${{ secrets.AWS_ROLE_EXTERNAL_ID }}
           role-session-name: ${{ inputs.aws_role_session_name }}
           role-skip-session-tagging: true
-          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/${{ inputs.aws_role_name }}
+          role-to-assume: arn:aws:iam::${{ inputs.aws_account_id }}:role/${{ inputs.aws_role_name }}
 
       - name: Login to Amazon ECR
         uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783  # v2.2.0
@@ -148,17 +168,17 @@ jobs:
 
       - name: Prepare frontend public environment
         env:
-          NEXT_PUBLIC_API_URL: ${{ secrets.VITE_API_URL }}
-          NEXT_PUBLIC_CSRF_URL: ${{ secrets.VITE_CSRF_URL }}
-          NEXT_PUBLIC_ENVIRONMENT: ${{ secrets.VITE_ENVIRONMENT }}
-          NEXT_PUBLIC_GRAPHQL_URL: ${{ secrets.VITE_GRAPHQL_URL }}
-          NEXT_PUBLIC_GTM_ID: ${{ secrets.NEXT_PUBLIC_GTM_ID }}
-          NEXT_PUBLIC_IDX_URL: ${{ secrets.VITE_IDX_URL }}
-          NEXT_PUBLIC_IS_PROJECT_HEALTH_ENABLED: ${{ secrets.NEXT_PUBLIC_IS_PROJECT_HEALTH_ENABLED }}
-          NEXT_PUBLIC_POSTHOG_HOST: ${{ secrets.NEXT_PUBLIC_POSTHOG_HOST }}
-          NEXT_PUBLIC_POSTHOG_KEY: ${{ secrets.NEXT_PUBLIC_POSTHOG_KEY }}
+          NEXT_PUBLIC_API_URL: ${{ inputs.next_public_api_url }}
+          NEXT_PUBLIC_CSRF_URL: ${{ inputs.next_public_csrf_url }}
+          NEXT_PUBLIC_ENVIRONMENT: ${{ inputs.next_public_environment }}
+          NEXT_PUBLIC_GRAPHQL_URL: ${{ inputs.next_public_graphql_url }}
+          NEXT_PUBLIC_GTM_ID: ${{ inputs.next_public_gtm_id }}
+          NEXT_PUBLIC_IDX_URL: ${{ inputs.next_public_idx_url }}
+          NEXT_PUBLIC_IS_PROJECT_HEALTH_ENABLED: ${{ inputs.next_public_is_project_health_enabled }}
+          NEXT_PUBLIC_POSTHOG_HOST: ${{ inputs.next_public_posthog_host }}
+          NEXT_PUBLIC_POSTHOG_KEY: ${{ inputs.next_public_posthog_key }}
           NEXT_PUBLIC_RELEASE_VERSION: ${{ env.RELEASE_VERSION }}
-          NEXT_PUBLIC_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
+          NEXT_PUBLIC_SENTRY_DSN: ${{ inputs.next_public_sentry_dsn }}
         run: |
           umask 377
           cat > frontend/.env <<EOF

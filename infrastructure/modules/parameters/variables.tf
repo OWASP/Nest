@@ -95,8 +95,3 @@ variable "project_name" {
   description = "The name of the project."
   type        = string
 }
-
-variable "slack_bot_token_suffix" {
-  description = "The Suffix for the Slack bot token."
-  type        = string
-}
