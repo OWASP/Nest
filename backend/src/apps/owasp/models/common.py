@@ -288,7 +288,7 @@ class RepositoryBasedEntityModel(models.Model):
             parsed_url = urlparse(url)
             path_parts = parsed_url.path.split("/", 3)
             path_parts[2] = path_parts[2].removesuffix(".git")
-            normalized_path = "/".join(path_parts)
+            normalized_path = "/".join(path_parts[:3])
             return parsed_url._replace(path=normalized_path).geturl().lower()
 
         if match := GITHUB_USER_RE.match(url):
