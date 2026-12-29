@@ -147,7 +147,7 @@ const CreateModulePage = () => {
       } else if (unmappedErrors.length > 0) {
         addToast({
           title: 'Create Failed',
-          description: 'There was an error creating the program.',
+          description: unmappedErrors[0] || 'There was an error creating the module.',
           color: 'danger',
           variant: 'solid',
           timeout: 3000,

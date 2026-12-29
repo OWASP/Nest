@@ -167,7 +167,7 @@ const EditModulePage = () => {
       } else if (unmappedErrors.length > 0) {
         addToast({
           title: 'Update Failed',
-          description: 'There was an error updating the program.',
+          description: unmappedErrors[0] || 'There was an error updating the module.',
           color: 'danger',
           variant: 'solid',
           timeout: 3000,

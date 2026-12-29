@@ -430,4 +430,63 @@ describe('CreateModulePage', () => {
       expect(handleAppError).not.toHaveBeenCalled()
     })
   }, 15000)
+
+  it('displays fallback toast description when unmapped GraphQL error message is empty', async () => {
+    const user = userEvent.setup({ delay: null })
+
+    ;(useSession as jest.Mock).mockReturnValue({
+      data: { user: { login: 'admin-user' } },
+      status: 'authenticated',
+    })
+    ;(useQuery as unknown as jest.Mock).mockReturnValue({
+      data: {
+        managementProgram: {
+          admins: [{ login: 'admin-user' }],
+          startedAt: '2025-01-15T00:00:00Z',
+          endedAt: '2025-12-31T00:00:00Z',
+        },
+      },
+      loading: false,
+    })
+
+    const mockCreateModuleEmptyError = jest.fn().mockRejectedValue({
+      errors: [{ message: '' }],
+    })
+    ;(useMutation as unknown as jest.Mock).mockReturnValue([
+      mockCreateModuleEmptyError,
+      { loading: false },
+    ])
+
+    render(<CreateModulePage />)
+
+    await user.type(screen.getByLabelText('Name'), 'Test Module 4')
+    await user.type(screen.getByLabelText(/Description/i), 'Desc 4')
+    await user.type(screen.getByLabelText(/Start Date/i), '2025-07-15')
+    await user.type(screen.getByLabelText(/End Date/i), '2025-08-15')
+
+    const projectInput = await waitFor(() =>
+      screen.getByPlaceholderText('Start typing project name...')
+    )
+    await user.type(projectInput, 'Aw')
+
+    await waitFor(() => {
+      expect(mockQuery).toHaveBeenCalled()
+    })
+
+    const projectOption = await waitFor(() => screen.getByText('Awesome Project'))
+    await user.click(projectOption)
+
+    await user.click(screen.getByRole('button', { name: /Create Module/i }))
+
+    await waitFor(() => {
+      expect(mockCreateModuleEmptyError).toHaveBeenCalled()
+      expect(addToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Create Failed',
+          description: 'There was an error creating the module.',
+          color: 'danger',
+        })
+      )
+    })
+  }, 15000)
 })
