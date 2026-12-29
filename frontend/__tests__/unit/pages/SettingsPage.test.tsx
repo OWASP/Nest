@@ -222,9 +222,11 @@ describe('SettingsPage Component', () => {
       expect(screen.queryByText('Confirm Delete')).not.toBeInTheDocument()
     })
 
-    test('calls delete mutation when Yes, Delete is clicked', async () => {
-      setupMocks({ data: mockActiveSubscriptions })
-      render(<SettingsPage />)
+    test('preserves edits in another card during and after a delete refetch', async () => {
+      const [first, second] = mockMultipleSubscriptions.mySnapshotSubscriptions
+      setupMocks({ data: mockMultipleSubscriptions })
+      const { rerender } = render(<SettingsPage />)
+      fireEvent.change(screen.getByDisplayValue(second.name), { target: { value: 'Draft' } })
       const deleteButtons = screen.getAllByText('Delete')
       fireEvent.click(deleteButtons[0])
 
@@ -234,7 +236,17 @@ describe('SettingsPage Component', () => {
 
       await waitFor(() => {
         expect(mockDeleteMutation).toHaveBeenCalledWith({ variables: { subscriptionId: 1 } })
+        expect(mockRefetch).toHaveBeenCalledTimes(1)
       })
+
+      setupMocks({ data: mockMultipleSubscriptions, loading: true })
+      rerender(<SettingsPage />)
+      expect(screen.getByDisplayValue('Draft')).toBeInTheDocument()
+
+      setupMocks({ data: { mySnapshotSubscriptions: [second] } })
+      rerender(<SettingsPage />)
+      expect(screen.queryByDisplayValue(first.name)).not.toBeInTheDocument()
+      expect(screen.getByDisplayValue('Draft')).toBeInTheDocument()
     })
 
     test('shows an error and skips the mutation when the subscription ID cannot be decoded', async () => {
@@ -263,7 +275,34 @@ describe('SettingsPage Component', () => {
   })
 
   describe('Update Subscription Flow', () => {
-    test('saves edited subscription with full update variables and refetches', async () => {
+    test('preserves unsaved edits in another card after saving', async () => {
+      const { addToast } = jest.requireMock('@heroui/toast')
+      const [first, second] = mockMultipleSubscriptions.mySnapshotSubscriptions
+      setupMocks({ data: mockMultipleSubscriptions })
+      const { rerender } = render(<SettingsPage />)
+
+      fireEvent.change(screen.getByDisplayValue(first.name), { target: { value: 'Weekly edit' } })
+      fireEvent.change(screen.getByDisplayValue(second.name), { target: { value: 'Draft' } })
+      fireEvent.click(screen.getAllByRole('button', { name: 'Save Changes' })[0])
+
+      await waitFor(() => {
+        expect(mockUpdateMutation).toHaveBeenCalledTimes(1)
+        expect(addToast).toHaveBeenCalledWith({
+          title: 'Updated',
+          description: 'Your preferences have been saved.',
+          color: 'success',
+        })
+      })
+      expect(mockRefetch).not.toHaveBeenCalled()
+
+      setupMocks({
+        data: { mySnapshotSubscriptions: [{ ...first, name: 'Weekly edit' }, second] },
+      })
+      rerender(<SettingsPage />)
+      expect(screen.getByDisplayValue('Draft')).toBeInTheDocument()
+    })
+
+    test('saves edited subscription with full update variables without refetching', async () => {
       const { addToast } = jest.requireMock('@heroui/toast')
       setupMocks({ data: mockActiveSubscriptions })
       render(<SettingsPage />)
@@ -304,7 +343,7 @@ describe('SettingsPage Component', () => {
         description: 'Your preferences have been saved.',
         color: 'success',
       })
-      expect(mockRefetch).toHaveBeenCalled()
+      expect(mockRefetch).not.toHaveBeenCalled()
     })
 
     test('shows error toast when update returns ok: false', async () => {
@@ -385,6 +424,7 @@ describe('SettingsPage Component', () => {
       fireEvent.click(screen.getByText('Create Subscription'))
 
       await waitFor(() => {
+        expect(mockRefetch).toHaveBeenCalledTimes(1)
         expect(mockCreateMutation).toHaveBeenCalledWith(
           expect.objectContaining({
             variables: expect.objectContaining({
@@ -402,7 +442,7 @@ describe('SettingsPage Component', () => {
 
   describe('Loading State', () => {
     test('shows loading spinner when query is loading', () => {
-      setupMocks({ loading: true })
+      setupMocks({ data: undefined, loading: true })
       render(<SettingsPage />)
       expect(screen.getAllByAltText('Loading indicator').length).toBeGreaterThan(0)
       expect(
