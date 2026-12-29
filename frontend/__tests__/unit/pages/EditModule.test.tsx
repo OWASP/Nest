@@ -272,6 +272,14 @@ describe('EditModulePage', () => {
 
     await waitFor(() => {
       expect(mockUpdateModule).toHaveBeenCalled()
+      expect(addToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Update Failed',
+          description: 'Mutation failed',
+          color: 'danger',
+        })
+      )
+      expect(screen.queryByText('Mutation failed')).not.toBeInTheDocument()
     })
   })
 
@@ -322,6 +330,16 @@ describe('EditModulePage', () => {
 
     await waitFor(() => {
       expect(mockUpdateModule).toHaveBeenCalled()
+      expect(addToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Update Failed',
+          description: 'Permission denied: You do not have permission to edit this module',
+          color: 'danger',
+        })
+      )
+      expect(
+        screen.queryByText('Permission denied: You do not have permission to edit this module')
+      ).not.toBeInTheDocument()
     })
   })
 

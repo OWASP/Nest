@@ -257,7 +257,7 @@ describe('CreateModulePage', () => {
       expect(moduleForm).toBeInTheDocument()
     })
   })
-  it('handles form submission error by displaying inline error', async () => {
+  it('handles form submission error by displaying an error toast', async () => {
     const user = userEvent.setup({ delay: null })
 
     ;(useSession as jest.Mock).mockReturnValue({
@@ -304,10 +304,14 @@ describe('CreateModulePage', () => {
 
     await waitFor(() => {
       expect(mockCreateModuleError).toHaveBeenCalled()
-      // Error is displayed inline via validationErrors, not via addToast
-      expect(addToast).not.toHaveBeenCalledWith(
-        expect.objectContaining({ title: 'Creation Failed' })
+      expect(addToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Create Failed',
+          description: 'Network error',
+          color: 'danger',
+        })
       )
+      expect(screen.queryByText('Network error')).not.toBeInTheDocument()
     })
   }, 15000)
   it('handles non-Error submission failure via handleAppError', async () => {

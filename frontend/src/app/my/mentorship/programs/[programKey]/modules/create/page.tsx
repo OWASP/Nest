@@ -145,7 +145,13 @@ const CreateModulePage = () => {
       if (hasValidationErrors) {
         setValidationErrors(errors)
       } else if (unmappedErrors.length > 0) {
-        setValidationErrors({ name: unmappedErrors[0] })
+        addToast({
+          title: 'Create Failed',
+          description: 'There was an error creating the program.',
+          color: 'danger',
+          variant: 'solid',
+          timeout: 3000,
+        })
       } else {
         handleAppError(error)
       }

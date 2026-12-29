@@ -165,7 +165,13 @@ const EditModulePage = () => {
       if (hasValidationErrors) {
         setValidationErrors(errors)
       } else if (unmappedErrors.length > 0) {
-        setValidationErrors({ name: unmappedErrors[0] })
+        addToast({
+          title: 'Update Failed',
+          description: 'There was an error updating the program.',
+          color: 'danger',
+          variant: 'solid',
+          timeout: 3000,
+        })
       } else {
         handleAppError(err)
       }
