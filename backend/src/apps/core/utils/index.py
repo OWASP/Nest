@@ -150,6 +150,7 @@ def get_params_for_index(index_name: str) -> dict:
                 "idx_url",
             ]
             params["aroundLatLngViaIP"] = True
+            params["aroundRadius"] = "all"
 
         case "programs":
             params["attributesToRetrieve"] = [

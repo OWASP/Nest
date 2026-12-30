@@ -112,6 +112,7 @@ class TestGetParamsForIndex:
         assert "idx_country" in params["attributesToRetrieve"]
         assert "idx_region" in params["attributesToRetrieve"]
         assert params["aroundLatLngViaIP"]
+        assert params["aroundRadius"] == "all"
 
     def test_get_params_for_programs(self):
         """Test parameters for programs index."""
