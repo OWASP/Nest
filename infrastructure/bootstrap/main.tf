@@ -260,8 +260,8 @@ data "aws_iam_policy_document" "part_one" {
     actions = [
       "ecs:CreateService",
       "ecs:DeleteService",
-      "ecs:DescribeServices",
-      "ecs:UpdateService",
+      "ecs:TagResource",
+      "ecs:UntagResource",
     ]
     resources = ["arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:service/${var.project_name}-${var.environment}-*/*"]
   }

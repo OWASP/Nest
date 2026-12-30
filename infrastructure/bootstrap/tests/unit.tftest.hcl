@@ -211,6 +211,21 @@ run "test_pretty_json_exceeds_limit_for_part_one" {
   }
 }
 
+run "test_ecs_service_tagging_permissions" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for action in ["ecs:TagResource", "ecs:UntagResource"] :
+      contains(one([
+        for statement in jsondecode(data.aws_iam_policy_document.part_one.json).Statement :
+        statement.Action if statement.Sid == "ECSServiceManagement"
+      ]), action)
+    ])
+    error_message = "ECSServiceManagement must allow tagging ECS services, which CreateService requires when tags are set."
+  }
+}
+
 run "test_autoscaling_permissions_in_part_two" {
   command = plan
 
