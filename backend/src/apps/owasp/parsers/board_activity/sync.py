@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import re
@@ -392,15 +393,16 @@ def target_paths(
         yield tree_path
 
 
-def fetch_file_content(path: str) -> str | None:
+def fetch_file_content(path: str, blob_sha: str) -> str | None:
     """Fetch the raw content of a file from the www-board repository.
 
     Args:
         path (str): Repo-relative path of the file.
+        blob_sha (str): Expected git blob SHA for the file.
 
     Returns:
         str | None: The file content, empty string for an empty body, or ``None`` when
-            the fetch failed or returned a non-2xx response.
+            the fetch failed, returned a non-OK response, or had a mismatched checksum.
 
     """
     url = RAW_FILE_URL_TEMPLATE.format(path=path)
@@ -412,6 +414,16 @@ def fetch_file_content(path: str) -> str | None:
 
     if not response.ok:
         logger.warning("Non-OK status %s for %s", response.status_code, url)
+        return None
+
+    raw_content = response.content
+    # Git hashes the blob header and original bytes, not the decoded text.
+    header = f"blob {len(raw_content)}\0".encode()
+    actual_sha = hashlib.sha1(header + raw_content, usedforsecurity=False).hexdigest()
+    if actual_sha != blob_sha:
+        logger.error(
+            "Blob checksum mismatch for %s: expected %s, got %s", path, blob_sha, actual_sha
+        )
         return None
 
     return response.text
@@ -440,7 +452,7 @@ def sync_file(
     if existing and existing.source_checksum == blob_sha and not force:
         return SyncStatus.UNCHANGED
 
-    content = fetch_file_content(path)
+    content = fetch_file_content(path, blob_sha)
     if content is None:
         logger.error("Failed to fetch content for %s", path)
         return SyncStatus.ERRORED

@@ -1,8 +1,10 @@
 """Tests for board_activity.sync."""
 
+from io import BytesIO
 from unittest.mock import Mock
 
 import pytest
+from requests import Response
 from requests.exceptions import RequestException
 
 from apps.owasp.parsers.board_activity import sync
@@ -148,13 +150,38 @@ class TestFetchFileContent:
 
     def test_returns_text_on_2xx(self, mocker):
         """A 200 response returns the body text."""
-        response = Mock(ok=True, status_code=200, text="hello")
+        response = Mock(ok=True, status_code=200, content=b"hello", text="hello")
         mocker.patch(
             "apps.owasp.parsers.board_activity.sync.requests.get",
             return_value=response,
         )
 
-        assert sync.fetch_file_content("p.md") == "hello"
+        blob_sha = "b6fc4c620b67d95f953a5c1c1230aaab5db5a1b0"
+        assert sync.fetch_file_content("p.md", blob_sha) == "hello"
+
+    def test_hashes_original_bytes_before_decoding(self, mocker):
+        """Accept matching content with multibyte characters and CRLF line endings."""
+        content = "Board minutes\r\nCafé\n"
+        response = Response()
+        response.status_code = 200
+        response.encoding = "utf-8"
+        response.raw = BytesIO(content.encode())
+        mocker.patch(
+            "apps.owasp.parsers.board_activity.sync.requests.get",
+            return_value=response,
+        )
+
+        assert (
+            sync.fetch_file_content("p.md", "58cc96959c76dfe1d0eb3d5327771ddc04fceea7")
+            == content
+        )
+
+    def test_returns_empty_string_for_matching_empty_blob(self, mocker):
+        """Preserve empty-file handling when the checksum matches."""
+        response = Mock(ok=True, content=b"", text="")
+        mocker.patch("apps.owasp.parsers.board_activity.sync.requests.get", return_value=response)
+
+        assert sync.fetch_file_content("p.md", "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391") == ""
 
     def test_returns_none_on_non_ok(self, mocker):
         """A non-ok response returns None so sync_file can treat it as ERRORED."""
@@ -164,7 +191,7 @@ class TestFetchFileContent:
             return_value=response,
         )
 
-        assert sync.fetch_file_content("p.md") is None
+        assert sync.fetch_file_content("p.md", "sha") is None
 
     def test_returns_none_on_request_exception(self, mocker):
         """A connection error returns None rather than propagating."""
@@ -173,7 +200,7 @@ class TestFetchFileContent:
             side_effect=RequestException("boom"),
         )
 
-        assert sync.fetch_file_content("p.md") is None
+        assert sync.fetch_file_content("p.md", "sha") is None
 
 
 class TestSyncFile:
@@ -221,6 +248,65 @@ class TestSyncFile:
         result = sync.sync_file("p.md", "abc", force=True)
 
         assert result == sync.SyncStatus.UPDATED
+
+    @pytest.mark.parametrize("force,dry_run", [(False, False), (True, False), (False, True)])
+    @pytest.mark.parametrize("content", [b"old meeting", b""])
+    def test_checksum_mismatch_prevents_parse_and_write(self, mocker, force, dry_run, content):
+        """Reject inconsistent bytes before parsing, including forced and dry-run syncs."""
+        expected_sha = "71b0e8412687363b1040c1afe0d111f9f4731a05"
+        existing = Mock(source_checksum=expected_sha if force else "old_sha")
+        mocker.patch(
+            "apps.owasp.models.board_meeting.BoardMeeting.objects.filter",
+            return_value=Mock(first=Mock(return_value=existing)),
+        )
+        response = Mock(ok=True, content=content, text=content.decode())
+        mock_fetch = mocker.patch(
+            "apps.owasp.parsers.board_activity.sync.requests.get", return_value=response
+        )
+        mock_openai = mocker.patch("apps.owasp.parsers.board_activity.sync.OpenAi")
+        mock_upsert = mocker.patch("apps.owasp.parsers.board_activity.sync.translator.upsert")
+
+        result = sync.sync_file("p.md", expected_sha, force=force, dry_run=dry_run)
+
+        assert result == sync.SyncStatus.ERRORED
+        mock_fetch.assert_called_once()
+        mock_openai.assert_not_called()
+        mock_upsert.assert_not_called()
+
+    def test_normal_sync_retries_after_checksum_mismatch(self, mocker):
+        """Retry the same tree SHA when inconsistent content was not saved."""
+        old_sha = "324866402231e1bef241e42aa1cd80c01d73004d"
+        new_sha = "71b0e8412687363b1040c1afe0d111f9f4731a05"
+        existing = Mock(source_checksum=old_sha)
+        mocker.patch(
+            "apps.owasp.models.board_meeting.BoardMeeting.objects.filter",
+            return_value=Mock(first=Mock(return_value=existing)),
+        )
+        mocker.patch(
+            "apps.owasp.parsers.board_activity.sync.requests.get",
+            side_effect=[
+                Mock(ok=True, content=b"old meeting", text="old meeting"),
+                Mock(ok=True, content=b"new meeting", text="new meeting"),
+            ],
+        )
+        parsed = Mock()
+        client = Mock()
+        client.set_prompt.return_value = client
+        client.set_input.return_value = client
+        client.parse.return_value = parsed
+        mock_openai = mocker.patch(
+            "apps.owasp.parsers.board_activity.sync.OpenAi", return_value=client
+        )
+        mock_upsert = mocker.patch("apps.owasp.parsers.board_activity.sync.translator.upsert")
+
+        assert sync.sync_file("p.md", new_sha) == sync.SyncStatus.ERRORED
+        mock_openai.assert_not_called()
+        mock_upsert.assert_not_called()
+        assert existing.source_checksum == old_sha
+
+        assert sync.sync_file("p.md", new_sha) == sync.SyncStatus.UPDATED
+        client.set_input.assert_called_once_with("new meeting")
+        mock_upsert.assert_called_once_with(parsed, source_path="p.md", source_checksum=new_sha)
 
     def test_empty_content_skips(self, mocker):
         """Empty fetch response yields SKIPPED without an LLM call."""
