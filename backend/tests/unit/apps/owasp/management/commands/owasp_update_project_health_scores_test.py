@@ -7,6 +7,7 @@ from django.core.management import call_command
 from django.utils import timezone
 
 from apps.owasp.management.commands.owasp_update_project_health_scores import Command
+from apps.owasp.models.enums.project import ProjectLevel
 from apps.owasp.models.project import Project
 from apps.owasp.models.project_health_metrics import ProjectHealthMetrics
 from apps.owasp.models.project_health_requirements import ProjectHealthRequirements
@@ -14,6 +15,7 @@ from apps.owasp.models.project_health_requirements import ProjectHealthRequireme
 EXPECTED_SCORE = 34.0
 MAX_SCORE = 100.0
 MISSING_DATES_WEIGHT = 24.0
+OPEN_PULL_REQUESTS_WEIGHT = 6.0
 REQUIREMENT_DAYS = 365
 
 
@@ -48,7 +50,7 @@ class TestUpdateProjectHealthMetricsScoreCommand:
             "last_release_days": (5, 6),
             "last_commit_days": (5, 6),
             "open_issues_count": (7, 6),
-            "open_pull_requests_count": (5, 6),
+            "open_pull_requests_count": (7, 6),
             "owasp_page_last_update_days": (5, 6),
             "last_pull_request_days": (5, 6),
             "recent_releases_count": (5, 6),
@@ -158,3 +160,46 @@ class TestUpdateProjectHealthMetricsScoreCommand:
         call_command("owasp_update_project_health_scores", stdout=self.stdout)
 
         assert metric.score == MAX_SCORE
+
+    @pytest.mark.parametrize(
+        ("level", "threshold"),
+        [
+            pytest.param(ProjectLevel.INCUBATOR, 5, id="incubator"),
+            pytest.param(ProjectLevel.LAB, 4, id="lab"),
+            pytest.param(ProjectLevel.PRODUCTION, 3, id="production"),
+            pytest.param(ProjectLevel.FLAGSHIP, 3, id="flagship"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        ("delta", "earns_points"),
+        [
+            pytest.param(None, True, id="zero"),
+            pytest.param(-1, True, id="below-threshold"),
+            pytest.param(0, True, id="at-threshold"),
+            pytest.param(1, False, id="above-threshold"),
+        ],
+    )
+    def test_handle_scores_open_pull_requests_as_upper_bound(
+        self, level, threshold, delta, earns_points
+    ):
+        """Test open pull requests earn points at or below the level threshold."""
+        open_pull_requests_count = 0 if delta is None else threshold + delta
+        project = Project(name="Test Project", level=level)
+        metric = ProjectHealthMetrics(
+            created_at=timezone.now(),
+            is_funding_requirements_compliant=True,
+            is_leader_requirements_compliant=True,
+            open_pull_requests_count=open_pull_requests_count,
+            project=project,
+        )
+        requirements = ProjectHealthRequirements(
+            level=level,
+            open_pull_requests_count=threshold,
+        )
+        self.mock_metrics.return_value.select_related.return_value = [metric]
+        self.mock_requirements.return_value = [requirements]
+
+        call_command("owasp_update_project_health_scores", stdout=self.stdout)
+
+        expected_score = MAX_SCORE if earns_points else MAX_SCORE - OPEN_PULL_REQUESTS_WEIGHT
+        assert metric.score == expected_score
