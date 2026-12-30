@@ -14,7 +14,7 @@ terraform {
 }
 
 locals {
-  db_password          = local.generate_db_password ? random_password.db_password[0].result : var.db_password
+  db_password          = local.generate_db_password ? random_password.db_password.result : var.db_password
   generate_db_password = var.db_password == null || var.db_password == ""
 }
 
@@ -27,11 +27,14 @@ resource "aws_db_subnet_group" "main" {
 }
 
 resource "random_password" "db_password" {
-  count  = local.generate_db_password ? 1 : 0
   length = 32
   # Avoid special characters that might cause issues.
   override_special = "!#$%&*()-_=+[]{}<>:?"
   special          = true
+
+  lifecycle {
+    enabled = nonsensitive(local.generate_db_password)
+  }
 }
 
 resource "aws_db_instance" "main" {
@@ -93,8 +96,6 @@ resource "aws_secretsmanager_secret_version" "django_db_password" {
 }
 
 resource "aws_iam_role" "rds_proxy" {
-  count = var.enable_rds_proxy ? 1 : 0
-
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -112,11 +113,13 @@ resource "aws_iam_role" "rds_proxy" {
   tags = merge(var.common_tags, {
     Name = "${var.project_name}-${var.environment}-rds-proxy-role"
   })
+
+  lifecycle {
+    enabled = var.enable_rds_proxy
+  }
 }
 
 resource "aws_iam_role_policy" "rds_proxy" {
-  count = var.enable_rds_proxy ? 1 : 0
-
   name = "${var.project_name}-${var.environment}-rds-proxy-policy"
   policy = jsonencode({
     Version = "2012-10-17"
@@ -133,12 +136,14 @@ resource "aws_iam_role_policy" "rds_proxy" {
       }
     ]
   })
-  role = aws_iam_role.rds_proxy[0].id
+  role = aws_iam_role.rds_proxy.id
+
+  lifecycle {
+    enabled = var.enable_rds_proxy
+  }
 }
 
 resource "aws_db_proxy" "main" {
-  count = var.enable_rds_proxy ? 1 : 0
-
   auth {
     auth_scheme = "SECRETS"
     description = "Database credentials"
@@ -151,7 +156,7 @@ resource "aws_db_proxy" "main" {
   idle_client_timeout = 1800
   name                = "${var.project_name}-${var.environment}-proxy"
   require_tls         = true
-  role_arn            = aws_iam_role.rds_proxy[0].arn
+  role_arn            = aws_iam_role.rds_proxy.arn
 
   tags = merge(var.common_tags, {
     Name = "${var.project_name}-${var.environment}-rds-proxy"
@@ -160,6 +165,8 @@ resource "aws_db_proxy" "main" {
   vpc_subnet_ids         = var.db_subnet_ids
 
   lifecycle {
+    enabled = var.enable_rds_proxy
+
     precondition {
       condition     = length(var.proxy_security_group_ids) > 0
       error_message = "proxy_security_group_ids must be provided when enable_rds_proxy is true."
@@ -168,20 +175,25 @@ resource "aws_db_proxy" "main" {
 }
 
 resource "aws_db_proxy_default_target_group" "main" {
-  count = var.enable_rds_proxy ? 1 : 0
-
   connection_pool_config {
     connection_borrow_timeout    = 120
     max_connections_percent      = 100
     max_idle_connections_percent = 50
   }
 
-  db_proxy_name = aws_db_proxy.main[0].name
+  db_proxy_name = aws_db_proxy.main.name
+
+  lifecycle {
+    enabled = var.enable_rds_proxy
+  }
 }
 
 resource "aws_db_proxy_target" "main" {
-  count                  = var.enable_rds_proxy ? 1 : 0
   db_instance_identifier = aws_db_instance.main.identifier
-  db_proxy_name          = aws_db_proxy.main[0].name
-  target_group_name      = aws_db_proxy_default_target_group.main[0].name
+  db_proxy_name          = aws_db_proxy.main.name
+  target_group_name      = aws_db_proxy_default_target_group.main.name
+
+  lifecycle {
+    enabled = var.enable_rds_proxy
+  }
 }

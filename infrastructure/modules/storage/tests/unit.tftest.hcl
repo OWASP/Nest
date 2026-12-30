@@ -62,7 +62,7 @@ run "test_shared_data_bucket_not_created_by_default" {
   command = plan
 
   assert {
-    condition     = length(module.shared_data_bucket) == 0
+    condition     = module.shared_data_bucket == null
     error_message = "Shared data bucket must not be created when create_shared_data_bucket is false."
   }
 }
@@ -75,7 +75,7 @@ run "test_shared_data_bucket_created_when_enabled" {
   }
 
   assert {
-    condition     = length(module.shared_data_bucket) == 1
+    condition     = module.shared_data_bucket != null
     error_message = "Shared data bucket must be created when create_shared_data_bucket is true."
   }
 }

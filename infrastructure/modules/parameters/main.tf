@@ -98,7 +98,6 @@ resource "aws_ssm_parameter" "django_db_user" {
 }
 
 resource "aws_ssm_parameter" "django_github_app_id" {
-  count       = var.enable_additional_parameters ? 1 : 0
   description = "Django GitHub App ID."
   name        = "/${var.project_name}/${var.environment}/DJANGO_GITHUB_APP_ID"
   tags        = var.common_tags
@@ -106,12 +105,12 @@ resource "aws_ssm_parameter" "django_github_app_id" {
   value       = "to-be-set-in-aws-console"
 
   lifecycle {
+    enabled        = var.enable_additional_parameters
     ignore_changes = [value]
   }
 }
 
 resource "aws_ssm_parameter" "django_github_app_installation_id" {
-  count       = var.enable_additional_parameters ? 1 : 0
   description = "Django GitHub App installation ID."
   name        = "/${var.project_name}/${var.environment}/DJANGO_GITHUB_APP_INSTALLATION_ID"
   tags        = var.common_tags
@@ -119,6 +118,7 @@ resource "aws_ssm_parameter" "django_github_app_installation_id" {
   value       = "to-be-set-in-aws-console"
 
   lifecycle {
+    enabled        = var.enable_additional_parameters
     ignore_changes = [value]
   }
 }

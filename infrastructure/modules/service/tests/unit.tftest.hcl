@@ -245,7 +245,7 @@ run "test_auto_scaling_disabled_by_default" {
   command = plan
 
   assert {
-    condition     = length(aws_appautoscaling_target.main) == 0
+    condition     = aws_appautoscaling_target.main == null
     error_message = "Auto scaling must be disabled by default."
   }
 }
@@ -258,7 +258,7 @@ run "test_auto_scaling_enabled_when_configured" {
   }
 
   assert {
-    condition     = length(aws_appautoscaling_target.main) == 1
+    condition     = aws_appautoscaling_target.main != null
     error_message = "Auto scaling must be enabled when enable_auto_scaling is true."
   }
 }
@@ -275,9 +275,9 @@ run "test_auto_scaling_policy_uses_configured_values" {
 
   assert {
     condition = (
-      aws_appautoscaling_policy.cpu[0].target_tracking_scaling_policy_configuration[0].target_value == 80 &&
-      aws_appautoscaling_policy.cpu[0].target_tracking_scaling_policy_configuration[0].scale_in_cooldown == 240 &&
-      aws_appautoscaling_policy.cpu[0].target_tracking_scaling_policy_configuration[0].scale_out_cooldown == 90
+      aws_appautoscaling_policy.cpu.target_tracking_scaling_policy_configuration[0].target_value == 80 &&
+      aws_appautoscaling_policy.cpu.target_tracking_scaling_policy_configuration[0].scale_in_cooldown == 240 &&
+      aws_appautoscaling_policy.cpu.target_tracking_scaling_policy_configuration[0].scale_out_cooldown == 90
     )
     error_message = "Auto scaling policy must use configured CPU target and cooldown values."
   }

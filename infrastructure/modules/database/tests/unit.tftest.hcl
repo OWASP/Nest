@@ -82,7 +82,7 @@ run "test_password_generated_when_not_provided" {
   command = plan
 
   assert {
-    condition     = length(random_password.db_password) == 1
+    condition     = try(random_password.db_password.length, null) != null
     error_message = "Database password must be generated when not provided."
   }
 }
@@ -95,7 +95,7 @@ run "test_password_not_generated_when_provided" {
   }
 
   assert {
-    condition     = length(random_password.db_password) == 0
+    condition     = random_password.db_password == null
     error_message = "Database password must not be generated when provided."
   }
 
@@ -114,7 +114,7 @@ run "test_proxy_created_when_enabled" {
   }
 
   assert {
-    condition     = length(aws_db_proxy.main) == 1
+    condition     = aws_db_proxy.main != null
     error_message = "RDS proxy must be created when enable_rds_proxy is true."
   }
 }
@@ -128,7 +128,7 @@ run "test_proxy_engine_family" {
   }
 
   assert {
-    condition     = aws_db_proxy.main[0].engine_family == "POSTGRESQL"
+    condition     = aws_db_proxy.main.engine_family == "POSTGRESQL"
     error_message = "RDS proxy engine family must be POSTGRESQL."
   }
 }
@@ -137,7 +137,7 @@ run "test_proxy_not_created_when_disabled" {
   command = plan
 
   assert {
-    condition     = length(aws_db_proxy.main) == 0
+    condition     = aws_db_proxy.main == null
     error_message = "RDS proxy must not be created when enable_rds_proxy is false."
   }
 }
@@ -151,7 +151,7 @@ run "test_proxy_requires_tls" {
   }
 
   assert {
-    condition     = aws_db_proxy.main[0].require_tls
+    condition     = aws_db_proxy.main.require_tls
     error_message = "RDS proxy must require TLS."
   }
 }
@@ -217,7 +217,7 @@ run "test_roles_carry_permissions_boundary" {
   }
 
   assert {
-    condition     = aws_iam_role.rds_proxy[0].permissions_boundary == var.permissions_boundary_arn
+    condition     = aws_iam_role.rds_proxy.permissions_boundary == var.permissions_boundary_arn
     error_message = "The RDS proxy role must carry the permissions boundary."
   }
 }

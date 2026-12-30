@@ -58,7 +58,7 @@ run "storage_integration_apply_with_shared_data_bucket" {
   }
 
   assert {
-    condition     = length(module.shared_data_bucket) == 1
+    condition     = module.shared_data_bucket != null
     error_message = "Shared data bucket was not created when create_shared_data_bucket is true."
   }
 

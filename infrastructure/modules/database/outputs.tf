@@ -6,5 +6,5 @@ output "db_password_secret_arn" {
 
 output "db_proxy_endpoint" {
   description = "The endpoint of the RDS proxy."
-  value       = var.enable_rds_proxy ? aws_db_proxy.main[0].endpoint : aws_db_instance.main.address
+  value       = var.enable_rds_proxy ? aws_db_proxy.main.endpoint : aws_db_instance.main.address
 }
