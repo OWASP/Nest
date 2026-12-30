@@ -213,6 +213,12 @@ class TestFormatLinksForSlack:
             ),
             ("[mail](mailto:someone@example.com)", "[mail](mailto:someone@example.com)"),
             ("[bare](https://)", "[bare](https://)"),
+            ("[](https://example.com)", "[](https://example.com)"),
+            ("[a] (https://example.com)", "[a] (https://example.com)"),
+            (
+                "[a](https://x.test/[b](https://y.test) c)",
+                "[a](https://x.test/[b](https://y.test) c)",
+            ),
             ("[x](" * 50, "[x](" * 50),
         ],
     )
