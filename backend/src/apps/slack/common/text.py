@@ -194,17 +194,29 @@ def sanitize_mrkdwn(text: str) -> str:
 _INLINE_CODE_PATTERN = re.compile(r"`([^`]*)`")
 _BARE_URL_PATTERN = re.compile(r"https?://\S+")
 # Trailing characters that are almost always surrounding prose rather than
-# part of the URL itself (sentence punctuation and Slack formatting markers),
-# so they're excluded from the protected span and left for later passes.
-_URL_TRAILING_PUNCTUATION = frozenset(".,!?:;)*_~>")
+# part of the URL itself (sentence punctuation), so they're excluded from the
+# protected span and left for later passes. Formatting markers are handled
+# separately in `_protect_bare_url`, since a lone trailing marker (no partner
+# elsewhere in the matched token) behaves like punctuation, but a matched
+# pair glued onto the URL (e.g. "https://example.com*bold*") is prose
+# formatting that got swept up by the greedy `\S+` match, not URL content.
+_URL_TRAILING_PUNCTUATION = frozenset(".,!?:;)>")
 _FORMAT_MARKERS = frozenset("*_~")
 _BOUNDARY_WHITESPACE = frozenset(" \t\n\r\f\v")
 # "\x00" and "\x01" are the sentinel bytes wrapping protected code/URL
 # placeholders, so a marker immediately beside one is still at a real
 # boundary even though the placeholder's own content hasn't been restored yet.
 _PLACEHOLDER_SENTINELS = frozenset("\x00\x01")
-_BOUNDARY_BEFORE = _BOUNDARY_WHITESPACE | _PLACEHOLDER_SENTINELS | frozenset("([\"'")
-_BOUNDARY_AFTER = _BOUNDARY_WHITESPACE | _PLACEHOLDER_SENTINELS | frozenset(".,!?:;)]\"'")
+# Punctuation that can sit on either side of a formatting span (e.g. both
+# ",*bold*" and "*bold*," occur in real prose), so both boundary sets share
+# the same punctuation characters rather than each carrying a different
+# subset. "/" is included so prose like "*a*/*b*" doesn't force the scanner
+# to skip past a valid nearby closer while searching for a far one (bare
+# URLs are already hidden behind placeholders by the time this runs, so a
+# literal "/" reaching here is always prose, never a path separator).
+_BOUNDARY_PUNCTUATION = frozenset("()[]\"'.,!?:;/")
+_BOUNDARY_BEFORE = _BOUNDARY_WHITESPACE | _PLACEHOLDER_SENTINELS | _BOUNDARY_PUNCTUATION
+_BOUNDARY_AFTER = _BOUNDARY_WHITESPACE | _PLACEHOLDER_SENTINELS | _BOUNDARY_PUNCTUATION
 # A long run of the same marker character nested around itself (e.g.
 # thousands of "*" in a row) peels one layer per scan, which costs
 # quadratic time even with the no_closer memoization below, since each
@@ -266,7 +278,19 @@ def _strip_format_markers(text: str) -> str:
             # find a valid closer in this frame's span, so a long run of
             # unmatched openers (e.g. repeated "*a ") doesn't trigger a
             # forward scan to the end of the span for every single one.
-            and (i == frame.start or text[i - 1] in _BOUNDARY_BEFORE)
+            and (
+                i == frame.start
+                or text[i - 1] in _BOUNDARY_BEFORE
+                # A *different* marker character immediately before also
+                # counts as a boundary, so glued-together spans of distinct
+                # markers (e.g. "*bold*_italic_") both strip. The *same*
+                # marker character is deliberately excluded here: that case
+                # is handled by recursing into the outer pair's content
+                # instead (see "**double**" below), and treating it as a
+                # boundary too would make the scanner prefer the wrong
+                # (nearer, same-character) closer and break that nesting.
+                or (text[i - 1] in _FORMAT_MARKERS and text[i - 1] != char)
+            )
             and i + 1 < end
             and text[i + 1] not in _BOUNDARY_WHITESPACE
         ):
@@ -274,7 +298,9 @@ def _strip_format_markers(text: str) -> str:
             closed_at = None
             while j != -1:
                 if text[j - 1] not in _BOUNDARY_WHITESPACE and (
-                    j + 1 == end or text[j + 1] in _BOUNDARY_AFTER
+                    j + 1 == end
+                    or text[j + 1] in _BOUNDARY_AFTER
+                    or (text[j + 1] in _FORMAT_MARKERS and text[j + 1] != char)
                 ):
                     closed_at = j
                     break
@@ -332,13 +358,31 @@ def strip_markdown(text: str) -> str:
 
     # Protect any remaining bare URLs (not part of a labeled Slack link),
     # keeping sentence-final punctuation outside the protected span so a
-    # trailing period doesn't get swallowed into the URL.
+    # trailing period doesn't get swallowed into the URL. A trailing
+    # formatting marker is handled specially: if it closes a matching marker
+    # found earlier in the same matched token (e.g. the greedy "\S+" match
+    # swept up "*bold*" glued onto a URL with no separating space), the
+    # whole pair is excluded from the protected span so it can still be
+    # stripped as formatting; a lone trailing marker with no such partner is
+    # just treated like trailing punctuation. The end index is only moved
+    # backward during the scan, with the url/trailing split performed once
+    # via a single slice each, instead of copying a shrinking string on
+    # every iteration.
     def _protect_bare_url(match: re.Match) -> str:
         url = match.group(0)
-        trailing = ""
-        while url and url[-1] in _URL_TRAILING_PUNCTUATION:
-            trailing = url[-1] + trailing
-            url = url[:-1]
+        end = len(url)
+        while end > 0:
+            char = url[end - 1]
+            if char in _URL_TRAILING_PUNCTUATION:
+                end -= 1
+                continue
+            if char in _FORMAT_MARKERS:
+                open_at = url.rfind(char, 0, end - 1)
+                end = open_at if open_at != -1 else end - 1
+                continue
+            break
+        trailing = url[end:]
+        url = url[:end]
         url_spans.append(url)
         return f"\x01{nonce}{len(url_spans) - 1}\x01{trailing}"
 
@@ -350,9 +394,14 @@ def strip_markdown(text: str) -> str:
     # code span (protected first) can end up with the code placeholder
     # captured inside the stored URL text. Restoring URLs first reveals any
     # such nested code placeholder so the code pass that follows resolves it.
-    for index, url in enumerate(url_spans):
-        text = text.replace(f"\x01{nonce}{index}\x01", url)
-    for index, code in enumerate(code_spans):
-        text = text.replace(f"\x00{nonce}{index}\x00", code)
+    # Each category is restored in a single regex pass rather than one
+    # `str.replace()` call per token, since the latter rescans the whole
+    # string once per placeholder and becomes quadratic for many tokens.
+    if url_spans:
+        url_placeholder = re.compile(re.escape(f"\x01{nonce}") + r"(\d+)\x01")
+        text = url_placeholder.sub(lambda m: url_spans[int(m.group(1))], text)
+    if code_spans:
+        code_placeholder = re.compile(re.escape(f"\x00{nonce}") + r"(\d+)\x00")
+        text = code_placeholder.sub(lambda m: code_spans[int(m.group(1))], text)
 
     return text

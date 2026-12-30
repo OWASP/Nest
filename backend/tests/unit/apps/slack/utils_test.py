@@ -165,6 +165,22 @@ class TestStripMarkdown:
                 "https://example.com/`x`",
                 "https://example.com/x",
             ),
+            (
+                "https://example.com,*bold*",
+                "https://example.com,bold",
+            ),
+            (
+                "https://example.com*bold*",
+                "https://example.combold",
+            ),
+            (
+                "*bold*_italic_",
+                "bolditalic",
+            ),
+            (
+                "*a*/*b*",
+                "a/b",
+            ),
         ],
     )
     def test_process_mrkdwn(self, input_text, expected_output):
@@ -208,6 +224,36 @@ class TestStripMarkdown:
         # Quadratic scaling would make this roughly (8x)^2 = 64x slower. A much
         # looser bound catches that regression without an absolute wall-clock
         # threshold that could flake under CI load.
+        assert large_duration < max(small_duration * 20, 0.5)
+
+    def test_url_with_marker_suffix_does_not_scan_quadratically(self):
+        """Trimming a long formatting-marker run glued onto a URL should stay linear."""
+        small = "https://example.com/" + "*" * 2000
+        large = "https://example.com/" + "*" * 16000  # 8x the input
+
+        start = time.perf_counter()
+        strip_markdown(small)
+        small_duration = time.perf_counter() - start
+
+        start = time.perf_counter()
+        strip_markdown(large)
+        large_duration = time.perf_counter() - start
+
+        assert large_duration < max(small_duration * 20, 0.5)
+
+    def test_many_placeholders_restore_without_quadratic_scans(self):
+        """Restoring many protected code spans should stay linear in input size."""
+        small = " ".join(["`x`"] * 2000)
+        large = " ".join(["`x`"] * 16000)  # 8x the input
+
+        start = time.perf_counter()
+        strip_markdown(small)
+        small_duration = time.perf_counter() - start
+
+        start = time.perf_counter()
+        strip_markdown(large)
+        large_duration = time.perf_counter() - start
+
         assert large_duration < max(small_duration * 20, 0.5)
 
 
