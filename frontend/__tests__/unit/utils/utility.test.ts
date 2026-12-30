@@ -1,4 +1,4 @@
-import { getCsrfToken, handleSocialUrls } from 'utils/utility'
+import { getCsrfToken, getFilteredIcons, handleSocialUrls } from 'utils/utility'
 
 jest.mock('server/fetchCsrfToken', () => ({
   fetchCsrfToken: jest.fn(() => Promise.resolve('abc123')),
@@ -90,5 +90,30 @@ describe('handleSocialUrls', () => {
   test('preserves the original URL and order', () => {
     const urls = ['https://twitter.com/owasp', 'https://www.meetup.com/owasp-london/']
     expect(handleSocialUrls(urls).map((item) => item.url)).toEqual(urls)
+  })
+})
+
+describe('getFilteredIcons', () => {
+  test('omits updatedAt when the entity has no updated date', () => {
+    expect(
+      getFilteredIcons({ name: 'Test Project', updatedAt: null } as never, [
+        'starsCount',
+        'updatedAt',
+      ])
+    ).toEqual({})
+  })
+
+  test('omits createdAt when the date string is invalid', () => {
+    expect(
+      getFilteredIcons({ name: 'Test Project', createdAt: 'not-a-date' } as never, ['createdAt'])
+    ).toEqual({})
+  })
+
+  test('still formats valid dates as relative times', () => {
+    const result = getFilteredIcons(
+      { name: 'Test Project', createdAt: '2020-01-01T00:00:00Z' } as never,
+      ['createdAt']
+    )
+    expect(result.createdAt).toMatch(/ago$/)
   })
 })
