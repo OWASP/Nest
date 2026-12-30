@@ -156,6 +156,53 @@ class TestFetchFileContent:
 
         assert sync.fetch_file_content("p.md") == "hello"
 
+    def test_returns_text_when_expected_sha_matches(self, mocker):
+        """A 200 response returns decoded text when raw bytes match expected_sha."""
+        raw = b"meeting A\n"
+        sha = sync.compute_git_blob_sha(raw)
+        response = Mock(ok=True, status_code=200, content=raw, text=raw.decode("utf-8"))
+        mocker.patch(
+            "apps.owasp.parsers.board_activity.sync.requests.get",
+            return_value=response,
+        )
+
+        assert sync.fetch_file_content("p.md", expected_sha=sha) == "meeting A\n"
+
+    def test_returns_none_when_expected_sha_mismatches(self, mocker):
+        """A 200 response returns None when raw bytes do not match expected_sha."""
+        raw_a = b"meeting A\n"
+        sha_b = sync.compute_git_blob_sha(b"meeting B\n")
+        response = Mock(ok=True, status_code=200, content=raw_a, text=raw_a.decode("utf-8"))
+        mocker.patch(
+            "apps.owasp.parsers.board_activity.sync.requests.get",
+            return_value=response,
+        )
+
+        assert sync.fetch_file_content("p.md", expected_sha=sha_b) is None
+
+    def test_returns_none_when_empty_body_mismatches_expected_sha(self, mocker):
+        """An empty 200 body returns None when expected_sha is for non-empty content."""
+        sha_b = sync.compute_git_blob_sha(b"meeting B\n")
+        response = Mock(ok=True, status_code=200, content=b"", text="")
+        mocker.patch(
+            "apps.owasp.parsers.board_activity.sync.requests.get",
+            return_value=response,
+        )
+
+        assert sync.fetch_file_content("p.md", expected_sha=sha_b) is None
+
+    def test_returns_empty_string_when_empty_body_matches_empty_blob_sha(self, mocker):
+        """An empty 200 body returns empty string when expected_sha is the empty blob SHA."""
+        empty_sha = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+        assert sync.compute_git_blob_sha(b"") == empty_sha
+        response = Mock(ok=True, status_code=200, content=b"", text="")
+        mocker.patch(
+            "apps.owasp.parsers.board_activity.sync.requests.get",
+            return_value=response,
+        )
+
+        assert sync.fetch_file_content("p.md", expected_sha=empty_sha) == ""
+
     def test_returns_none_on_non_ok(self, mocker):
         """A non-ok response returns None so sync_file can treat it as ERRORED."""
         response = Mock(ok=False, status_code=404, text="error body")
@@ -337,6 +384,74 @@ class TestSyncFile:
         result = sync.sync_file("p.md", "sha")
 
         assert result == sync.SyncStatus.CREATED
+
+    @pytest.mark.parametrize(
+        ("force", "dry_run"),
+        [
+            (False, False),
+            (True, False),
+            (False, True),
+        ],
+    )
+    def test_blob_sha_mismatch_returns_errored_without_upsert(self, mocker, force, dry_run):
+        """Mismatched raw bytes return ERRORED without calling OpenAI or upsert."""
+        raw_a = b"meeting A\n"
+        sha_a = sync.compute_git_blob_sha(raw_a)
+        sha_b = sync.compute_git_blob_sha(b"meeting B\n")
+        existing = Mock(source_checksum=sha_a)
+        mock_qs = Mock()
+        mock_qs.first.return_value = existing
+        mocker.patch(
+            "apps.owasp.models.board_meeting.BoardMeeting.objects.filter",
+            return_value=mock_qs,
+        )
+        mocker.patch(
+            "apps.owasp.parsers.board_activity.sync.requests.get",
+            return_value=Mock(ok=True, status_code=200, content=raw_a, text=raw_a.decode("utf-8")),
+        )
+        mock_openai = mocker.patch("apps.owasp.parsers.board_activity.sync.OpenAi")
+        mock_upsert = mocker.patch("apps.owasp.parsers.board_activity.sync.translator.upsert")
+
+        result = sync.sync_file("p.md", sha_b, force=force, dry_run=dry_run)
+
+        assert result == sync.SyncStatus.ERRORED
+        mock_openai.assert_not_called()
+        mock_upsert.assert_not_called()
+
+    def test_normal_sync_recovers_after_blob_sha_mismatch(self, mocker):
+        """A later normal sync retries and updates once matching bytes are served."""
+        raw_a = b"meeting A\n"
+        raw_b = b"meeting B\n"
+        sha_a = sync.compute_git_blob_sha(raw_a)
+        sha_b = sync.compute_git_blob_sha(raw_b)
+        existing = Mock(source_checksum=sha_a)
+        mock_qs = Mock()
+        mock_qs.first.return_value = existing
+        mocker.patch(
+            "apps.owasp.models.board_meeting.BoardMeeting.objects.filter",
+            return_value=mock_qs,
+        )
+        mocker.patch(
+            "apps.owasp.parsers.board_activity.sync.requests.get",
+            side_effect=[
+                Mock(ok=True, status_code=200, content=raw_a, text=raw_a.decode("utf-8")),
+                Mock(ok=True, status_code=200, content=raw_b, text=raw_b.decode("utf-8")),
+            ],
+        )
+        parsed = Mock()
+        client = Mock()
+        client.set_prompt.return_value = client
+        client.set_input.return_value = client
+        client.parse.return_value = parsed
+        mocker.patch("apps.owasp.parsers.board_activity.sync.OpenAi", return_value=client)
+        mock_upsert = mocker.patch("apps.owasp.parsers.board_activity.sync.translator.upsert")
+
+        first = sync.sync_file("p.md", sha_b)
+        second = sync.sync_file("p.md", sha_b)
+
+        assert first == sync.SyncStatus.ERRORED
+        assert second == sync.SyncStatus.UPDATED
+        mock_upsert.assert_called_once_with(parsed, source_path="p.md", source_checksum=sha_b)
 
 
 class TestRun:
