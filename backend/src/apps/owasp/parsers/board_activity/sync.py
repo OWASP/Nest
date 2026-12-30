@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import re
@@ -392,15 +393,32 @@ def target_paths(
         yield tree_path
 
 
-def fetch_file_content(path: str) -> str | None:
+def compute_git_blob_sha(content: bytes) -> str:
+    """Compute the Git blob SHA-1 hex digest for raw file bytes.
+
+    Args:
+        content (bytes): Raw file bytes.
+
+    Returns:
+        str: Hexadecimal Git blob SHA-1 digest.
+
+    """
+    header = f"blob {len(content)}\0".encode("ascii")
+    return hashlib.sha1(header + content, usedforsecurity=False).hexdigest()
+
+
+def fetch_file_content(path: str, *, expected_sha: str | None = None) -> str | None:
     """Fetch the raw content of a file from the www-board repository.
 
     Args:
         path (str): Repo-relative path of the file.
+        expected_sha (str, optional): Expected Git blob SHA-1 digest of the raw
+            response bytes. Defaults to None.
 
     Returns:
         str | None: The file content, empty string for an empty body, or ``None`` when
-            the fetch failed or returned a non-2xx response.
+            the fetch failed, returned a non-2xx response, or failed checksum
+            verification.
 
     """
     url = RAW_FILE_URL_TEMPLATE.format(path=path)
@@ -413,6 +431,17 @@ def fetch_file_content(path: str) -> str | None:
     if not response.ok:
         logger.warning("Non-OK status %s for %s", response.status_code, url)
         return None
+
+    if expected_sha is not None:
+        actual_sha = compute_git_blob_sha(response.content)
+        if actual_sha != expected_sha:
+            logger.error(
+                "Blob SHA mismatch for %s: expected %s, got %s",
+                path,
+                expected_sha,
+                actual_sha,
+            )
+            return None
 
     return response.text
 
@@ -440,7 +469,7 @@ def sync_file(
     if existing and existing.source_checksum == blob_sha and not force:
         return SyncStatus.UNCHANGED
 
-    content = fetch_file_content(path)
+    content = fetch_file_content(path, expected_sha=blob_sha)
     if content is None:
         logger.error("Failed to fetch content for %s", path)
         return SyncStatus.ERRORED
