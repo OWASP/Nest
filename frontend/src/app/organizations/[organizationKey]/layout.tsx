@@ -23,7 +23,7 @@ export async function generateMetadata({
     },
   })
   const organization = data?.organization
-  const title = organization?.name ?? organization?.login ?? ''
+  const title = organization?.name || organization?.login || ''
 
   return organization
     ? generateSeoMetadata({

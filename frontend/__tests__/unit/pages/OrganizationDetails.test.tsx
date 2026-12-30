@@ -239,6 +239,23 @@ describe('OrganizationDetailsPage', () => {
       expect(screen.getByRole('heading', { name: 'Test Organization' })).toBeInTheDocument()
     })
   })
+  test('falls back to login when organization has no display name', async () => {
+    ;(useQuery as unknown as jest.Mock).mockReturnValue({
+      data: {
+        ...mockOrganizationDetailsData,
+        organization: { ...mockOrganizationDetailsData.organization, name: '' },
+      },
+      error: null,
+      loading: false,
+    })
+
+    render(<OrganizationDetailsPage />)
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'test-org' })).toBeInTheDocument()
+    })
+  })
+
   test('renders repositories with organization details', async () => {
     const dataWithRepos = {
       ...mockOrganizationDetailsData,

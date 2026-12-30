@@ -121,7 +121,7 @@ const OrganizationDetailsPage = () => {
 
   return (
     <PageWrapper>
-      <Header title={organization.name} isActive={true} isArchived={false} />
+      <Header title={organization.name || organization.login} isActive={true} isArchived={false} />
 
       <Summary summary={organization.description} />
 
