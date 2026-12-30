@@ -278,7 +278,7 @@ module "owasp_crp_recalculate_scores_task" {
   aws_region                   = var.aws_region
   command                      = ["/bin/sh", "-c", "EXEC_MODE=direct make owasp-crp-recalculate-scores"]
   common_tags                  = var.common_tags
-  container_parameters_arns    = var.container_parameters_arns
+  container_secrets_refs       = var.container_secrets_refs
   cpu                          = var.crp_recalculate_scores_task_cpu
   ecs_cluster_arn              = aws_ecs_cluster.main.arn
   ecs_tasks_execution_role_arn = aws_iam_role.ecs_tasks_execution_role.arn
