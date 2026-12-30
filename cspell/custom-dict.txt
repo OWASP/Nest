@@ -37,6 +37,7 @@ ICN
 Illia
 Ime
 Iyonsi
+Juicet
 Kateryna
 Kerlyn
 Keshav
@@ -66,6 +67,7 @@ RUF
 SARIF
 SEO
 SLF
+SQLG
 SRE
 Sivagangai
 SnowFROC
@@ -83,6 +85,7 @@ WSL
 Wandji
 Whistleblower
 Wörld
+XEEHQ
 Xmark
 ZYXW
 a2eeef
@@ -90,6 +93,7 @@ acodec
 agentic
 ahmedxgouda
 algoliasearch
+anb
 ansa
 apexcharts
 apk
@@ -134,8 +138,6 @@ ephemerals
 euo
 facebookexternalhit
 fdp
-fossology
-fossologyscanner
 fpr
 gamesec
 geocoders
@@ -189,6 +191,7 @@ mentee
 menteemodule_set
 mentees
 mern
+meteorjson
 millify
 misconfig
 mkv
@@ -199,7 +202,6 @@ nestbot
 ngx
 nohup
 noinput
-nomos
 nosniff
 notab
 nspname
@@ -229,6 +231,7 @@ pypa
 pypoetry
 pyyaml
 quasis
+rahul
 realip
 rediss
 relativedelta
@@ -236,6 +239,7 @@ replicationgroup
 repositorycontributor
 requirepass
 rhysd
+rootfs
 rqworker
 rsc
 rudransh

@@ -1,26 +1,6 @@
-export type ApexLineChartSeries = {
+export type LineChartSeries = {
   name: string
   data: number[]
-}
-
-export type ApexBarChartDataSeries = {
-  x: string
-  y: number
-  fill?: string
-  fillColor?: string
-  strokeColor?: string
-  meta?: unknown
-  goals?: {
-    barHeightOffset?: number
-    columnWidthOffset?: number
-    name?: string
-    value: number
-    strokeColor?: string
-    strokeDashArray?: number
-    strokeHeight?: number
-    strokeWidth?: number
-    strokeLineCap?: 'butt' | 'round' | 'square'
-  }[]
 }
 
 export type HealthMetricsProps = {
@@ -45,7 +25,7 @@ export type HealthMetricsProps = {
   projectName?: string
   projectKey?: string
   recentReleasesCount?: number
-  score?: number
+  score?: number | null
   starsCount?: number
   totalIssuesCount?: number
   totalReleasesCount?: number

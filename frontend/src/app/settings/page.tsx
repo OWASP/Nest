@@ -563,7 +563,6 @@ function SubscriptionContent() {
           description: 'Your preferences have been saved.',
           color: 'success',
         })
-        refetch()
       } else {
         addToast({ title: 'Error', description: result.message, color: 'danger' })
       }
@@ -662,7 +661,7 @@ function SubscriptionContent() {
     })
   }
 
-  if (loading) {
+  if (loading && !data) {
     return <LoadingSpinner />
   }
 

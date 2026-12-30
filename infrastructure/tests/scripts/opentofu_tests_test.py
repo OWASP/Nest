@@ -1,4 +1,4 @@
-"""Tests for ``scripts.terraform_tests``."""
+"""Tests for ``scripts.opentofu_tests``."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import pytest
 
 from scripts.commands import CommandRunner
 from scripts.errors import TestRunnerError
-from scripts.terraform_tests import ExecutionMode, TerraformTests
+from scripts.opentofu_tests import ExecutionMode, OpenTofuTests
 
 
 class TestExecutionMode:
@@ -21,8 +21,8 @@ class TestExecutionMode:
         assert actual == expected
 
 
-class TestTerraformTests:
-    """Tests for ``TerraformTests``."""
+class TestOpenTofuTests:
+    """Tests for ``OpenTofuTests``."""
 
     @patch("pathlib.Path.exists")
     @patch("os.walk")
@@ -52,10 +52,10 @@ class TestTerraformTests:
 
         commands = MagicMock(spec=CommandRunner)
         commands.run.return_value = MagicMock(returncode=0, stdout="", stderr="")
-        TerraformTests(commands).discover_and_run(ExecutionMode.UNIT)
+        OpenTofuTests(commands).discover_and_run(ExecutionMode.UNIT)
 
         commands.run.assert_any_call(
-            "terraform",
+            "tofu",
             "-chdir=infrastructure/modules/storage",
             "init",
             "-backend=false",
@@ -64,7 +64,7 @@ class TestTerraformTests:
             capture_output=True,
         )
         commands.run.assert_any_call(
-            "terraform",
+            "tofu",
             "-chdir=infrastructure/modules/storage",
             "test",
             "-filter=tests/unit.tftest.hcl",
@@ -90,14 +90,14 @@ class TestTerraformTests:
 
         commands = MagicMock(spec=CommandRunner)
         with pytest.raises(TestRunnerError, match="No unit tests were found"):
-            TerraformTests(commands).discover_and_run(ExecutionMode.UNIT)
+            OpenTofuTests(commands).discover_and_run(ExecutionMode.UNIT)
 
     @patch("pathlib.Path.iterdir")
     def test_find_test_files_error(self, mock_iterdir: MagicMock) -> None:
         mock_iterdir.side_effect = OSError("Permission denied")
-        terraform_tests = TerraformTests()
+        opentofu_tests = OpenTofuTests()
         with pytest.raises(TestRunnerError, match="could not read /dummy/dir"):
-            terraform_tests.find_test_files("/dummy/dir", ExecutionMode.UNIT)
+            opentofu_tests.find_test_files("/dummy/dir", ExecutionMode.UNIT)
 
     @pytest.mark.parametrize(
         ("filename", "mode", "expected"),
@@ -117,7 +117,7 @@ class TestTerraformTests:
         ],
     )
     def test_match_test_mode(self, filename: str, mode: ExecutionMode, expected: bool) -> None:
-        assert TerraformTests.match_test_mode(filename, mode) is expected
+        assert OpenTofuTests.match_test_mode(filename, mode) is expected
 
     def test_run_module_tests_init_failure(self) -> None:
         commands = MagicMock(spec=CommandRunner)
@@ -126,27 +126,23 @@ class TestTerraformTests:
             stdout="",
             stderr="Error: Failed to query available provider packages",
         )
-        terraform_tests = TerraformTests(commands)
-        with pytest.raises(
-            TestRunnerError, match="terraform init failed in dummy_dir"
-        ) as exc_info:
-            terraform_tests.run_module_tests("dummy_dir", ["unit.tftest.hcl"])
+        opentofu_tests = OpenTofuTests(commands)
+        with pytest.raises(TestRunnerError, match="tofu init failed in dummy_dir") as exc_info:
+            opentofu_tests.run_module_tests("dummy_dir", ["unit.tftest.hcl"])
         assert "Failed to query available provider packages" in str(exc_info.value)
 
     def test_run_module_tests_test_failure(self) -> None:
         commands = MagicMock(spec=CommandRunner)
         commands.run.side_effect = [
-            MagicMock(returncode=0, stdout="Terraform initialized!\n", stderr=""),
+            MagicMock(returncode=0, stdout="OpenTofu initialized!\n", stderr=""),
             MagicMock(
                 returncode=1,
                 stdout="tests/unit.tftest.hcl... fail\n",
                 stderr="Error: test failed\n",
             ),
         ]
-        terraform_tests = TerraformTests(commands)
-        with pytest.raises(
-            TestRunnerError, match="terraform test failed in dummy_dir"
-        ) as exc_info:
-            terraform_tests.run_module_tests("dummy_dir", ["unit.tftest.hcl"])
+        opentofu_tests = OpenTofuTests(commands)
+        with pytest.raises(TestRunnerError, match="tofu test failed in dummy_dir") as exc_info:
+            opentofu_tests.run_module_tests("dummy_dir", ["unit.tftest.hcl"])
         assert "tests/unit.tftest.hcl... fail" in str(exc_info.value)
         assert "Error: test failed" in str(exc_info.value)

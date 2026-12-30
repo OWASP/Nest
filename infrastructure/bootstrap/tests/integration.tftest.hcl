@@ -16,8 +16,7 @@ run "bootstrap_integration_apply_staging" {
   command = apply
 
   variables {
-    aws_role_external_id = "localstack-staging-external-id"
-    environment          = "staging"
+    environment = "staging"
   }
 
   assert {
@@ -65,8 +64,7 @@ run "bootstrap_integration_apply_production" {
   command = apply
 
   variables {
-    aws_role_external_id = "localstack-production-external-id"
-    environment          = "production"
+    environment = "production"
   }
 
   assert {

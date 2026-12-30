@@ -4,6 +4,7 @@ import { useSearchPage } from 'hooks/useSearchPage'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { FaRightToBracket } from 'react-icons/fa6'
+import { handleAppError } from 'app/global-error'
 import { fetchAlgoliaData } from 'server/fetchAlgoliaData'
 import { GetChapterCountriesDocument } from 'types/__generated__/chapterQueries.generated'
 import type { AlgoliaResponse } from 'types/algolia'
@@ -66,7 +67,7 @@ const ChaptersPage = () => {
       )
       setGeoLocData(data.hits)
     }
-    fetchData()
+    void fetchData().catch(handleAppError)
   }, [currentPage, selectedCountry])
 
   const handleCountryChange = (country: string) => {

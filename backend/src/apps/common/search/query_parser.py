@@ -119,16 +119,27 @@ class QueryParser:
         - Only supports implicit AND logic between conditions
     """
 
-    # Grammar definitions (class-level constants).
-    FIELD_NAME = Regex(r"[a-z0-9_]+")
-    QUOTED_VALUE = QuotedString(quote_char='"', esc_char="\\", unquote_results=False)
-    UNQUOTED_VALUE = Word(alphanums + '+-.<>=/_"')
-    FIELD_VALUE = QUOTED_VALUE | UNQUOTED_VALUE
-    COMPARISON_OPERATOR = PyparsingOptional(one_of(">= <= > < ="), default="=")
-    COMPARISON_PATTERN = Group(COMPARISON_OPERATOR + UNQUOTED_VALUE)
-    DATE_PATTERN = Regex(r"\d{4}-\d{2}-\d{2}") | Regex(r"\d{8}")  # YYYY-MM-DD or YYYYMMDD format.
-    BOOLEAN_TRUE_VALUES = {"true", "1", "yes", "on"}
     BOOLEAN_FALSE_VALUES = {"false", "0", "no", "off"}
+    BOOLEAN_TRUE_VALUES = {"true", "1", "yes", "on"}
+    COMPARISON_OPERATOR = PyparsingOptional(one_of(">= <= > < ="), default="=")
+    DATE_PATTERN = Regex(r"\d{4}-\d{2}-\d{2}") | Regex(r"\d{8}")
+    ESCAPE_CHAR = "\\"
+    FIELD_NAME = Regex(r"[a-z0-9_]+")
+    QUOTATION_CHAR = '"'
+    QUOTED_VALUE = QuotedString(
+        esc_char=ESCAPE_CHAR,
+        quote_char=QUOTATION_CHAR,
+        unquote_results=False,
+    )
+    QUOTED_VALUE_DECODED = QuotedString(
+        convert_whitespace_escapes=False,
+        esc_char=ESCAPE_CHAR,
+        quote_char=QUOTATION_CHAR,
+    )
+    UNQUOTED_VALUE = Word(alphanums + '+-.<>=/_"')
+    COMPARISON_PATTERN = Group(COMPARISON_OPERATOR + UNQUOTED_VALUE)
+    DECODED_STRING_VALUE = QUOTED_VALUE_DECODED | UNQUOTED_VALUE
+    FIELD_VALUE = QUOTED_VALUE | UNQUOTED_VALUE
 
     def __init__(
         self,
@@ -484,6 +495,27 @@ class QueryParser:
         """
         try:
             return QueryParser.FIELD_VALUE.parse_string(value, parse_all=True)[0]
+        except ParseException as e:
+            raise QueryParserError(
+                message=f"Invalid string value: {e!s}", error_type="STRING_VALUE_ERROR"
+            ) from e
+
+    @staticmethod
+    def decode_string_value(value: str) -> str:
+        """Decode a string search value.
+
+        Args:
+            value (str): Parsed string value, with or without quote delimiters.
+
+        Returns:
+            str: Value with quote delimiters removed and escapes decoded.
+
+        Raises:
+            QueryParserError: If value is not a valid string token.
+
+        """
+        try:
+            return QueryParser.DECODED_STRING_VALUE.parse_string(value, parse_all=True)[0]
         except ParseException as e:
             raise QueryParserError(
                 message=f"Invalid string value: {e!s}", error_type="STRING_VALUE_ERROR"

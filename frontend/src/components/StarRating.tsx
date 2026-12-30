@@ -1,7 +1,7 @@
 'use client'
 
 import { Button } from '@heroui/button'
-import { useState } from 'react'
+import { type KeyboardEvent, useRef, useState } from 'react'
 import { FaStar } from 'react-icons/fa6'
 import { IconWrapper } from 'wrappers/IconWrapper'
 
@@ -34,6 +34,7 @@ const StarRating = ({
   size = 'md',
 }: StarRatingProps) => {
   const [previewed, setPreviewed] = useState(0)
+  const starButtons = useRef<(HTMLButtonElement | null)[]>([])
   const sizeClass = SIZE_CLASSES[size]
 
   if (!onChange) {
@@ -56,6 +57,30 @@ const StarRating = ({
   }
 
   const displayed = previewed || value
+  const tabStop = STARS.includes(value) ? value : 1
+
+  const handleKeyDown = (event: KeyboardEvent, index: number) => {
+    if (isDisabled) return
+
+    let direction: number
+    switch (event.key) {
+      case 'ArrowRight':
+      case 'ArrowDown':
+        direction = 1
+        break
+      case 'ArrowLeft':
+      case 'ArrowUp':
+        direction = -1
+        break
+      default:
+        return
+    }
+
+    event.preventDefault()
+    const nextIndex = (index + direction + MAX_RATING) % MAX_RATING
+    starButtons.current[nextIndex]?.focus()
+    onChange(STARS[nextIndex])
+  }
 
   return (
     <fieldset
@@ -64,7 +89,7 @@ const StarRating = ({
       role="radiogroup"
     >
       <legend className="sr-only">{label}</legend>
-      {STARS.map((star) => (
+      {STARS.map((star, index) => (
         <span
           key={star}
           onMouseEnter={() => !isDisabled && setPreviewed(star)}
@@ -79,8 +104,13 @@ const StarRating = ({
             disableAnimation
             isDisabled={isDisabled}
             isIconOnly
+            onKeyDown={(event) => handleKeyDown(event, index)}
             onPress={() => onChange(star)}
+            ref={(button: HTMLButtonElement | null) => {
+              starButtons.current[index] = button
+            }}
             role="radio"
+            tabIndex={!isDisabled && star === tabStop ? 0 : -1}
             type="button"
           >
             <IconWrapper

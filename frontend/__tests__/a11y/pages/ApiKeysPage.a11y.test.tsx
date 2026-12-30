@@ -65,11 +65,6 @@ describe.each([
   })
 
   it('should have no violations when Revoke Confirmation is open', async () => {
-    // Suppress jsdom TreeWalker limitation with @react-aria/focus FocusScope
-    jest.spyOn(console, 'error').mockImplementation((...args) => {
-      if (typeof args[0] === 'string' && args[0].includes('TreeWalker')) return
-      throw new Error(`Console error: ${args.join(' ')}`)
-    })
     mockUseQuery.mockReturnValue({ data: mockApiKeys, loading: false })
 
     const { container } = render(<ApiKeysPage />)
@@ -81,6 +76,5 @@ describe.each([
 
     const results = await axe(container)
     expect(results).toHaveNoViolations()
-    jest.restoreAllMocks()
   })
 })

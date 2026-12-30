@@ -84,6 +84,40 @@ describe('ContributionStats', () => {
     })
   })
 
+  describe('Release Contributions', () => {
+    it('displays the release count alongside other contribution statistics', () => {
+      const stats = {
+        ...mockStats,
+        releases: 13,
+        total: 230,
+      }
+
+      render(<ContributionStats {...defaultProps} stats={stats} />)
+
+      expect(screen.getByText('Releases')).toBeInTheDocument()
+      expect(screen.getByText('13')).toBeInTheDocument()
+      expect(screen.getByText('230')).toBeInTheDocument()
+    })
+
+    it('displays zero when the release count is zero', () => {
+      const stats = {
+        ...mockStats,
+        releases: 0,
+      }
+
+      render(<ContributionStats {...defaultProps} stats={stats} />)
+
+      expect(screen.getByText('Releases')).toBeInTheDocument()
+      expect(screen.getByText('0')).toBeInTheDocument()
+    })
+
+    it('omits the release counter when release data is unavailable', () => {
+      render(<ContributionStats {...defaultProps} />)
+
+      expect(screen.queryByText('Releases')).not.toBeInTheDocument()
+    })
+  })
+
   describe('Edge Cases - No Data', () => {
     it('handles undefined stats gracefully', () => {
       render(<ContributionStats title="No Stats" stats={undefined} />)

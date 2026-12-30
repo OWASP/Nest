@@ -1,0 +1,65 @@
+name: Setup OpenTofu Environment
+description: >
+  Installs OpenTofu and configures the provider cache.
+  The CLI version is taken from the ghcr.io/opentofu/opentofu image tag in
+  docker/code-checks/Dockerfile unless opentofu_version is set.
+  NOTE: The calling job must check out the repository before using this
+  action - local composite actions can only be resolved by the runner
+  after checkout, so an internal checkout here would be unreachable.
+  NOTE: The calling job must also set the TF_PLUGIN_CACHE_DIR env var
+  at the workflow or job level; this action reads it implicitly for
+  both the cache directory creation and the plugin cache step.
+
+inputs:
+  dockerfile:
+    default: docker/code-checks/Dockerfile
+    description: Dockerfile whose ghcr.io/opentofu/opentofu image tag pins the CLI version
+    required: false
+  opentofu_version:
+    default: ''
+    description: Optional OpenTofu version override (defaults to the Dockerfile image tag)
+    required: false
+
+runs:
+  steps:
+    - name: Resolve OpenTofu version
+      id: resolve-opentofu-version
+      env:
+        DOCKERFILE: ${{ inputs.dockerfile }}
+        OPENTOFU_VERSION_OVERRIDE: ${{ inputs.opentofu_version }}
+      run: |
+        set -euo pipefail
+        if [[ -n "${OPENTOFU_VERSION_OVERRIDE}" ]]; then
+          version="${OPENTOFU_VERSION_OVERRIDE}"
+        else
+          version="$(
+            sed -nE 's|^FROM[[:space:]]+ghcr\.io/opentofu/opentofu:([^[:space:]@-]+).*|\1|p' \
+              "${DOCKERFILE}" | head -n 1
+          )"
+          if [[ -z "${version}" ]]; then
+            echo "Error: could not parse ghcr.io/opentofu/opentofu tag from ${DOCKERFILE}" >&2
+            exit 1
+          fi
+        fi
+        echo "Using OpenTofu version ${version}"
+        echo "version=${version}" >> "${GITHUB_OUTPUT}"
+      shell: bash
+
+    - name: Install OpenTofu
+      uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4  # v2.0.2
+      with:
+        tofu_version: ${{ steps.resolve-opentofu-version.outputs.version }}
+        tofu_wrapper: false
+
+    - name: Create plugin cache directory
+      env:
+        TF_PLUGIN_CACHE_DIR: ${{ env.TF_PLUGIN_CACHE_DIR }}
+      run: mkdir -p "$TF_PLUGIN_CACHE_DIR"
+      shell: bash
+
+    - name: Cache OpenTofu plugins
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        key: ${{ runner.os }}-${{ runner.arch }}-opentofu-${{ hashFiles('infrastructure/**/.terraform.lock.hcl') }}
+        path: ${{ env.TF_PLUGIN_CACHE_DIR }}
+  using: composite

@@ -25,7 +25,9 @@ test.describe('Project Health Metrics Details Page', () => {
       'Health',
       'Score',
     ]
-    await expect(page.getByText(metricsLatest.projectName)).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: metricsLatest.projectName, exact: true })
+    ).toBeVisible()
     await expect(page.getByText(metricsLatest.score.toString())).toBeVisible()
     for (const header of headers) {
       await expect(page.getByText(header, { exact: true })).toBeVisible()

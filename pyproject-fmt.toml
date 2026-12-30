@@ -1,0 +1,15 @@
+# Dependabot's Poetry updater only rewrites a dependency when it sits under
+# a [tool.poetry.dependencies] or [tool.poetry.group.<name>.dependencies]
+# header.
+#
+# Short tables fold those into dotted keys (dependencies.django = "").
+# The updater then leaves the file unchanged, and security updates fail with
+# "Dependency file content did not change".
+#
+# Add each new Poetry dependency group here.
+expand_tables = [
+  "tool.poetry.dependencies",
+  "tool.poetry.group.fuzz.dependencies",
+  "tool.poetry.group.test.dependencies",
+  "tool.poetry.group.video.dependencies",
+]

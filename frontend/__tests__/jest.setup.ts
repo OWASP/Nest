@@ -23,13 +23,14 @@ jest.mock('react-leaflet-cluster', () => {
   }
 })
 
-// ApexCharts 7.0 CJS switched from `module.exports = ApexCharts` to
-// `exports.default = ApexCharts`. react-apexcharts 2.1.1 constructs
-// `new require('apexcharts/client')()` without unwrapping `.default`.
-jest.mock('apexcharts/client', () => {
-  const actual = jest.requireActual('apexcharts/client') as { default?: unknown }
-  return actual.default ?? actual
-})
+// Recharts ResponsiveContainer relies on ResizeObserver, which jsdom does not implement.
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}
 
 jest.mock('next-auth/react', () => {
   return {
@@ -120,10 +121,6 @@ jest.mock('next/image', () => ({
 
 beforeAll(() => {
   if (globalThis !== undefined) {
-    jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
-      return setTimeout(cb, 0)
-    })
-
     Object.defineProperty(globalThis, 'runAnimationFrameCallbacks', {
       value: () => {},
       configurable: true,
@@ -139,6 +136,14 @@ beforeAll(() => {
 })
 
 beforeEach(() => {
+  // Installed before every test so a jest.restoreAllMocks() call can't leave them unpaired.
+  jest.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
+    return setTimeout(cb, 0)
+  })
+  jest.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation((id) => {
+    clearTimeout(id)
+  })
+
   jest.spyOn(console, 'error').mockImplementation((...args) => {
     throw new Error(`Console error: ${args.join(' ')}`)
   })

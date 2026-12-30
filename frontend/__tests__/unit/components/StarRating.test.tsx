@@ -1,4 +1,6 @@
 import { fireEvent, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { render } from 'wrappers/testUtil'
 import StarRating, { MAX_RATING } from 'components/StarRating'
 
@@ -72,6 +74,51 @@ describe('StarRating', () => {
           'aria-checked',
           String(star === 2)
         )
+      }
+    })
+
+    it.each([
+      [0, '1 star'],
+      [3, '3 stars'],
+    ])('uses one Tab stop when the rating is %i', async (value, starName) => {
+      const user = userEvent.setup()
+      render(
+        <>
+          <StarRating value={value} onChange={jest.fn()} />
+          <textarea aria-label="Comment" />
+        </>
+      )
+      const star = screen.getByRole('radio', { name: starName })
+
+      await user.tab()
+      expect(star).toHaveFocus()
+      await user.tab()
+      expect(screen.getByRole('textbox', { name: 'Comment' })).toHaveFocus()
+      await user.tab({ shift: true })
+      expect(star).toHaveFocus()
+    })
+
+    it('moves focus and selection with all arrow keys, wrapping at both ends', async () => {
+      const user = userEvent.setup()
+
+      function Rating() {
+        const [value, setValue] = useState(0)
+        return <StarRating value={value} onChange={setValue} />
+      }
+
+      render(<Rating />)
+      await user.tab()
+
+      for (const [key, starName] of [
+        ['ArrowRight', '2 stars'],
+        ['ArrowDown', '3 stars'],
+        ['ArrowUp', '2 stars'],
+        ['ArrowLeft', '1 star'],
+        ['ArrowLeft', '5 stars'],
+        ['ArrowRight', '1 star'],
+      ]) {
+        await user.keyboard(`{${key}}`)
+        expect(screen.getByRole('radio', { name: starName, checked: true })).toHaveFocus()
       }
     })
 
