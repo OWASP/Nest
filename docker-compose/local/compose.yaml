@@ -71,6 +71,7 @@ services:
     ports:
       - 8001:8001
     volumes:
+      - ../../AI_POLICY.md:/home/owasp/AI_POLICY.md:ro
       - ../../backend:/home/owasp/backend:ro
       - ../../CODE_OF_CONDUCT.md:/home/owasp/CODE_OF_CONDUCT.md:ro
       - ../../CONTRIBUTING.md:/home/owasp/CONTRIBUTING.md:ro
