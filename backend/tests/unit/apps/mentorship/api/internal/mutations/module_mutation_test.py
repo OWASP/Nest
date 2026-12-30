@@ -5,20 +5,18 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
-from django.db.models import Q
 from django.db.utils import IntegrityError
 from django.utils import timezone
 from graphql import GraphQLError
 from strawberry.relay import GlobalID
 
 from apps.mentorship.api.internal.mutations.module import (
-    KEY_MAX_LENGTH,
-    NAME_MAX_LENGTH,
+    MODULE_DUPLICATE_NAME_MSG,
+    MODULE_SIMILAR_NAME_MSG,
     ModuleMutation,
     _validate_module_dates,
     resolve_mentors_from_logins,
 )
-from apps.mentorship.models import Module
 from apps.mentorship.models.task import Task
 
 
@@ -30,6 +28,15 @@ def _mock_transaction_atomic():
         patch("django.db.transaction.Atomic.__exit__", return_value=False),
     ):
         yield
+
+
+@pytest.fixture(autouse=True)
+def mock_validate_name():
+    """Mock shared name validator across mutation tests using mocked models."""
+    with patch(
+        "apps.mentorship.api.internal.mutations.module.validate_unique_mentorship_name"
+    ) as mock_validate:
+        yield mock_validate
 
 
 class TestResolveMentorsFromLogins:
@@ -230,7 +237,6 @@ class TestModuleMutationCreateModule:
 
         mock_mod = MagicMock()
         mock_mod.experience_level = "intermediate"
-        mock_module.objects.filter.return_value.values_list.return_value.first.return_value = None
         mock_module.objects.create.return_value = mock_mod
 
         mock_resolve.return_value = set()
@@ -313,7 +319,6 @@ class TestModuleMutationCreateModule:
 
         mock_mod = MagicMock()
         mock_mod.experience_level = "advanced"
-        mock_module.objects.filter.return_value.values_list.return_value.first.return_value = None
         mock_module.objects.create.return_value = mock_mod
 
         mock_resolve.return_value = set()
@@ -359,7 +364,6 @@ class TestModuleMutationCreateModule:
 
         mock_mod = MagicMock()
         mock_mod.experience_level = "intermediate"
-        mock_module.objects.filter.return_value.values_list.return_value.first.return_value = None
         mock_module.objects.create.return_value = mock_mod
 
         mock_resolve.return_value = set()
@@ -370,47 +374,57 @@ class TestModuleMutationCreateModule:
         assert result == mock_mod
         mock_prog.save.assert_not_called()
 
+    @patch("apps.mentorship.api.internal.mutations.module.resolve_mentors_from_logins")
     @patch("apps.mentorship.api.internal.mutations.module.Module")
     @patch("apps.mentorship.api.internal.mutations.module.Project")
     @patch("apps.mentorship.api.internal.mutations.module.Program")
     @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
-    def test_create_module_duplicate_name(
-        self, mock_validate, mock_program, mock_project, mock_module
+    def test_create_module_calls_name_validator(
+        self,
+        mock_validate,
+        mock_program,
+        mock_project,
+        mock_module,
+        mock_resolve,
+        mock_validate_name,
     ):
-        """Test GraphQLError when a module with the exact same name exists in the program."""
+        """Delegate module name validation on create scoped to the parent program."""
         user = MagicMock()
         info = self._make_info(user)
         input_data = self._make_input_data(name="Web Security")
 
         mock_prog = MagicMock()
         mock_prog.has_admin.return_value = True
+        mock_prog.experience_levels = ["intermediate"]
         mock_program.objects.get.return_value = mock_prog
         mock_project.objects.get.return_value = MagicMock()
         mock_validate.return_value = (input_data.started_at, input_data.ended_at)
-        mock_module.objects.filter.return_value.values_list.return_value.first.return_value = (
-            "Web Security"
-        )
+        mock_mod = MagicMock()
+        mock_mod.experience_level = "intermediate"
+        mock_module.objects.create.return_value = mock_mod
+        mock_resolve.return_value = set()
 
         mutation = ModuleMutation()
-        with pytest.raises(GraphQLError) as raised:
-            mutation.create_module(info, input_data)
+        mutation.create_module(info, input_data)
 
-        assert "This module name already exists in this program." in str(raised.value)
-        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
-        mock_module.objects.filter.assert_called_once_with(
-            Q(name="Web Security") | Q(key="web-security"), program=mock_prog
+        mock_validate_name.assert_called_once_with(
+            mock_module,
+            "Web Security",
+            entity_label="Module",
+            duplicate_message=MODULE_DUPLICATE_NAME_MSG,
+            similar_message=MODULE_SIMILAR_NAME_MSG,
+            filters={"program": mock_prog},
+            exclude_pk=None,
         )
-        mock_module.objects.filter.return_value.exclude.assert_not_called()
-        mock_module.objects.create.assert_not_called()
 
     @patch("apps.mentorship.api.internal.mutations.module.Module")
     @patch("apps.mentorship.api.internal.mutations.module.Project")
     @patch("apps.mentorship.api.internal.mutations.module.Program")
     @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
-    def test_create_module_slug_collision(
-        self, mock_validate, mock_program, mock_project, mock_module
+    def test_create_module_name_validation_error_skips_create(
+        self, mock_validate, mock_program, mock_project, mock_module, mock_validate_name
     ):
-        """Test GraphQLError when a different module name is too similar in the program."""
+        """Abort module creation without saving when shared name validation fails."""
         user = MagicMock()
         info = self._make_info(user)
         input_data = self._make_input_data(name="Web-Security")
@@ -420,97 +434,15 @@ class TestModuleMutationCreateModule:
         mock_program.objects.get.return_value = mock_prog
         mock_project.objects.get.return_value = MagicMock()
         mock_validate.return_value = (input_data.started_at, input_data.ended_at)
-        mock_module.objects.filter.return_value.values_list.return_value.first.return_value = (
-            "Web Security"
+        mock_validate_name.side_effect = GraphQLError(
+            MODULE_SIMILAR_NAME_MSG,
+            extensions={"code": "VALIDATION_ERROR", "field": "name"},
         )
 
         mutation = ModuleMutation()
-        with pytest.raises(GraphQLError) as raised:
+        with pytest.raises(GraphQLError):
             mutation.create_module(info, input_data)
 
-        assert (
-            "This name is too similar to an existing module's name in this program. "
-            "Please choose a different one."
-        ) in str(raised.value)
-        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
-        mock_module.objects.filter.assert_called_once_with(
-            Q(name="Web-Security") | Q(key="web-security"), program=mock_prog
-        )
-        mock_module.objects.filter.return_value.exclude.assert_not_called()
-        mock_module.objects.create.assert_not_called()
-
-    @patch("apps.mentorship.api.internal.mutations.module.Project")
-    @patch("apps.mentorship.api.internal.mutations.module.Program")
-    @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
-    def test_create_module_empty_slug(self, mock_validate, mock_program, mock_project):
-        """Test GraphQLError when module name produces an empty slug."""
-        user = MagicMock()
-        info = self._make_info(user)
-        input_data = self._make_input_data(name="---")
-
-        mock_prog = MagicMock()
-        mock_prog.has_admin.return_value = True
-        mock_program.objects.get.return_value = mock_prog
-        mock_project.objects.get.return_value = MagicMock()
-        mock_validate.return_value = (input_data.started_at, input_data.ended_at)
-
-        mutation = ModuleMutation()
-        with pytest.raises(GraphQLError) as raised:
-            mutation.create_module(info, input_data)
-
-        assert "must include at least one A-Z letter or 0-9 digit" in str(raised.value)
-        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
-
-    @patch("apps.mentorship.api.internal.mutations.module.Module")
-    @patch("apps.mentorship.api.internal.mutations.module.Project")
-    @patch("apps.mentorship.api.internal.mutations.module.Program")
-    @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
-    def test_create_module_name_too_long_with_short_slug(
-        self, mock_validate, mock_program, mock_project, mock_module
-    ):
-        """Test GraphQLError when module name exceeds column limit even if slug is shorter."""
-        user = MagicMock()
-        info = self._make_info(user)
-        input_data = self._make_input_data(name="a" * 199 + "!" * 50)
-
-        mock_prog = MagicMock()
-        mock_prog.has_admin.return_value = True
-        mock_program.objects.get.return_value = mock_prog
-        mock_project.objects.get.return_value = MagicMock()
-        mock_validate.return_value = (input_data.started_at, input_data.ended_at)
-
-        mutation = ModuleMutation()
-        with pytest.raises(GraphQLError) as raised:
-            mutation.create_module(info, input_data)
-
-        assert "Module name is too long." in str(raised.value)
-        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
-        mock_module.objects.create.assert_not_called()
-
-    @patch("apps.mentorship.api.internal.mutations.module.Module")
-    @patch("apps.mentorship.api.internal.mutations.module.Project")
-    @patch("apps.mentorship.api.internal.mutations.module.Program")
-    @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
-    def test_create_module_key_too_long(
-        self, mock_validate, mock_program, mock_project, mock_module
-    ):
-        """Test GraphQLError when the generated key exceeds the key field length."""
-        user = MagicMock()
-        info = self._make_info(user)
-        input_data = self._make_input_data(name="\ufb03" * 70)
-
-        mock_prog = MagicMock()
-        mock_prog.has_admin.return_value = True
-        mock_program.objects.get.return_value = mock_prog
-        mock_project.objects.get.return_value = MagicMock()
-        mock_validate.return_value = (input_data.started_at, input_data.ended_at)
-
-        mutation = ModuleMutation()
-        with pytest.raises(GraphQLError) as raised:
-            mutation.create_module(info, input_data)
-
-        assert "too long" in str(raised.value)
-        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
         mock_module.objects.create.assert_not_called()
 
     @patch("apps.mentorship.api.internal.mutations.module.Module")
@@ -530,7 +462,6 @@ class TestModuleMutationCreateModule:
         mock_program.objects.get.return_value = mock_prog
         mock_project.objects.get.return_value = MagicMock()
         mock_validate.return_value = (input_data.started_at, input_data.ended_at)
-        mock_module.objects.filter.return_value.values_list.return_value.first.return_value = None
         mock_module.objects.create.side_effect = IntegrityError(
             'duplicate key value violates unique constraint "unique_module_key_in_program"'
         )
@@ -562,7 +493,6 @@ class TestModuleMutationCreateModule:
         mock_program.objects.get.return_value = mock_prog
         mock_project.objects.get.return_value = MagicMock()
         mock_validate.return_value = (input_data.started_at, input_data.ended_at)
-        mock_module.objects.filter.return_value.values_list.return_value.first.return_value = None
         mock_module.objects.create.side_effect = IntegrityError("other db failure")
 
         mutation = ModuleMutation()
@@ -1476,10 +1406,6 @@ class TestModuleMutationUpdateModule:
         info.context.request.user = user
         return info
 
-    def _mock_conflict(self, mock_module, value=None):
-        exclude_qs = mock_module.objects.filter.return_value.exclude.return_value
-        exclude_qs.values_list.return_value.first.return_value = value
-
     def _make_input_data(self, **overrides):
         defaults = {
             "key": "mod-1",
@@ -1524,7 +1450,6 @@ class TestModuleMutationUpdateModule:
         mock_mod.program.admins.filter.return_value.exists.return_value = True
         mod_qs = mock_module.objects.select_related.return_value
         mod_qs.select_for_update.return_value.get.return_value = mock_mod
-        self._mock_conflict(mock_module)
         mock_module.objects.filter.return_value.exclude.return_value.exists.return_value = False
 
         mock_creator = MagicMock()
@@ -1625,7 +1550,6 @@ class TestModuleMutationUpdateModule:
         mock_mod.program.admins.filter.return_value.exists.return_value = True
         mod_qs = mock_module.objects.select_related.return_value
         mod_qs.select_for_update.return_value.get.return_value = mock_mod
-        self._mock_conflict(mock_module)
         mock_module.objects.filter.return_value.exclude.return_value.exists.return_value = True
 
         mock_mentor.objects.get.return_value = MagicMock()
@@ -1659,7 +1583,6 @@ class TestModuleMutationUpdateModule:
         mock_mod.program.admins.filter.return_value.exists.return_value = True
         mod_qs = mock_module.objects.select_related.return_value
         mod_qs.select_for_update.return_value.get.return_value = mock_mod
-        self._mock_conflict(mock_module)
         mock_module.objects.filter.return_value.exclude.return_value.exists.return_value = False
 
         mock_mentor.objects.get.return_value = MagicMock()
@@ -1672,45 +1595,11 @@ class TestModuleMutationUpdateModule:
         assert "advanced" in mock_mod.program.experience_levels
         mock_mod.program.save.assert_called_once_with(update_fields=["experience_levels"])
 
-    @patch("apps.mentorship.api.internal.mutations.module.Project")
-    @patch("apps.mentorship.api.internal.mutations.module.Module")
-    @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
-    def test_update_module_slug_collision(self, mock_validate, mock_module, mock_project):
-        """Test GraphQLError when updated module name collides on key in same program."""
-        user = MagicMock()
-        info = self._make_info(user)
-        input_data = self._make_input_data(name="Web-Security", mentor_logins=["mentor1"])
-
-        mock_mod = MagicMock()
-        mock_mod.id = 1
-        mock_mod.pk = 1
-        mock_mod.program.has_admin.return_value = True
-        mod_qs = mock_module.objects.select_related.return_value
-        mod_qs.select_for_update.return_value.get.return_value = mock_mod
-        mock_validate.return_value = (input_data.started_at, input_data.ended_at)
-        mock_project.objects.get.return_value = MagicMock()
-        self._mock_conflict(mock_module, "Web Security")
-
-        mutation = ModuleMutation()
-        with pytest.raises(GraphQLError) as raised:
-            mutation.update_module(info, input_data)
-
-        assert (
-            "This name is too similar to an existing module's name in this program. "
-            "Please choose a different one."
-        ) in str(raised.value)
-        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
-        mock_module.objects.filter.assert_called_once_with(
-            Q(name="Web-Security") | Q(key="web-security"), program=mock_mod.program
-        )
-        mock_module.objects.filter.return_value.exclude.assert_called_once_with(pk=1)
-        mock_mod.mentors.set.assert_not_called()
-        mock_mod.save.assert_not_called()
-
     def _setup_update(self, mock_validate, mock_module, mock_project, input_data):
         mock_mod = MagicMock()
         mock_mod.id = 1
         mock_mod.pk = 1
+        mock_mod.name = "Original Module"
         mock_mod.program.has_admin.return_value = True
         mod_qs = mock_module.objects.select_related.return_value
         mod_qs.select_for_update.return_value.get.return_value = mock_mod
@@ -1721,94 +1610,48 @@ class TestModuleMutationUpdateModule:
     @patch("apps.mentorship.api.internal.mutations.module.Project")
     @patch("apps.mentorship.api.internal.mutations.module.Module")
     @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
-    def test_update_module_duplicate_name(self, mock_validate, mock_module, mock_project):
-        """Test GraphQLError when updated module name exactly matches another module."""
-        info = self._make_info(MagicMock())
-        input_data = self._make_input_data(name="Web Security", mentor_logins=["mentor1"])
-        mock_mod = self._setup_update(mock_validate, mock_module, mock_project, input_data)
-        self._mock_conflict(mock_module, "Web Security")
-
-        mutation = ModuleMutation()
-        with pytest.raises(GraphQLError) as raised:
-            mutation.update_module(info, input_data)
-
-        assert "This module name already exists in this program." in str(raised.value)
-        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
-        mock_module.objects.filter.assert_called_once_with(
-            Q(name="Web Security") | Q(key="web-security"), program=mock_mod.program
-        )
-        mock_module.objects.filter.return_value.exclude.assert_called_once_with(pk=1)
-        mock_mod.mentors.set.assert_not_called()
-        mock_mod.save.assert_not_called()
-
-    @patch("apps.mentorship.api.internal.mutations.module.Project")
-    @patch("apps.mentorship.api.internal.mutations.module.Module")
-    @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
-    def test_update_module_empty_slug(self, mock_validate, mock_module, mock_project):
-        """Test GraphQLError when updated module name produces an empty slug."""
-        info = self._make_info(MagicMock())
-        input_data = self._make_input_data(name="---")
-        mock_mod = self._setup_update(mock_validate, mock_module, mock_project, input_data)
-
-        mutation = ModuleMutation()
-        with pytest.raises(GraphQLError) as raised:
-            mutation.update_module(info, input_data)
-
-        assert "must include at least one A-Z letter or 0-9 digit" in str(raised.value)
-        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
-        mock_mod.save.assert_not_called()
-
-    @patch("apps.mentorship.api.internal.mutations.module.Project")
-    @patch("apps.mentorship.api.internal.mutations.module.Module")
-    @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
-    def test_update_module_non_ascii_name_rejected(self, mock_validate, mock_module, mock_project):
-        """Names with only non-ASCII letters yield an empty slug and a clear message."""
-        info = self._make_info(MagicMock())
-        input_data = self._make_input_data(name="\u0938\u0941\u0930\u0915\u094d\u0937\u093e")
-        mock_mod = self._setup_update(mock_validate, mock_module, mock_project, input_data)
-
-        mutation = ModuleMutation()
-        with pytest.raises(GraphQLError) as raised:
-            mutation.update_module(info, input_data)
-
-        assert "must include at least one A-Z letter or 0-9 digit" in str(raised.value)
-        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
-        mock_mod.save.assert_not_called()
-
-    @patch("apps.mentorship.api.internal.mutations.module.Project")
-    @patch("apps.mentorship.api.internal.mutations.module.Module")
-    @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
-    def test_update_module_name_too_long_with_short_slug(
-        self, mock_validate, mock_module, mock_project
+    def test_update_module_calls_name_validator(
+        self, mock_validate, mock_module, mock_project, mock_validate_name
     ):
-        """Test GraphQLError when updated module name exceeds column limit."""
+        """Delegate changed-name validation on update with program filter and exclude_pk."""
         info = self._make_info(MagicMock())
-        input_data = self._make_input_data(name="a" * 199 + "!" * 50)
+        input_data = self._make_input_data(name="Web-Security", mentor_logins=None)
         mock_mod = self._setup_update(mock_validate, mock_module, mock_project, input_data)
+        mock_mod.program.experience_levels = ["advanced"]
 
         mutation = ModuleMutation()
-        with pytest.raises(GraphQLError) as raised:
-            mutation.update_module(info, input_data)
+        mutation.update_module(info, input_data)
 
-        assert "Module name is too long." in str(raised.value)
-        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
-        mock_mod.save.assert_not_called()
+        mock_validate_name.assert_called_once_with(
+            mock_module,
+            "Web-Security",
+            entity_label="Module",
+            duplicate_message=MODULE_DUPLICATE_NAME_MSG,
+            similar_message=MODULE_SIMILAR_NAME_MSG,
+            filters={"program": mock_mod.program},
+            exclude_pk=1,
+        )
 
     @patch("apps.mentorship.api.internal.mutations.module.Project")
     @patch("apps.mentorship.api.internal.mutations.module.Module")
     @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
-    def test_update_module_key_too_long(self, mock_validate, mock_module, mock_project):
-        """Test GraphQLError when updated module name generates an oversized key."""
+    def test_update_module_name_validation_error_skips_save(
+        self, mock_validate, mock_module, mock_project, mock_validate_name
+    ):
+        """Abort module update without updating mentors or saving when validation fails."""
         info = self._make_info(MagicMock())
-        input_data = self._make_input_data(name="\ufb03" * 70)
+        input_data = self._make_input_data(name="Web-Security", mentor_logins=["mentor1"])
         mock_mod = self._setup_update(mock_validate, mock_module, mock_project, input_data)
+        mock_validate_name.side_effect = GraphQLError(
+            MODULE_SIMILAR_NAME_MSG,
+            extensions={"code": "VALIDATION_ERROR", "field": "name"},
+        )
 
         mutation = ModuleMutation()
-        with pytest.raises(GraphQLError) as raised:
+        with pytest.raises(GraphQLError):
             mutation.update_module(info, input_data)
 
-        assert "too long" in str(raised.value)
-        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+        mock_mod.mentors.set.assert_not_called()
         mock_mod.save.assert_not_called()
 
     @patch("apps.mentorship.api.internal.mutations.module.Project")
@@ -1835,23 +1678,6 @@ class TestModuleMutationUpdateModule:
     @patch("apps.mentorship.api.internal.mutations.module.Project")
     @patch("apps.mentorship.api.internal.mutations.module.Module")
     @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
-    def test_update_module_excludes_current_module(self, mock_validate, mock_module, mock_project):
-        """Test the uniqueness check excludes the module being updated."""
-        info = self._make_info(MagicMock())
-        input_data = self._make_input_data(name="Updated Module")
-        mock_mod = self._setup_update(mock_validate, mock_module, mock_project, input_data)
-        mock_mod.program.experience_levels = ["advanced"]
-        self._mock_conflict(mock_module)
-
-        mutation = ModuleMutation()
-        mutation.update_module(info, input_data)
-
-        mock_module.objects.filter.return_value.exclude.assert_called_once_with(pk=1)
-        mock_mod.save.assert_called_once()
-
-    @patch("apps.mentorship.api.internal.mutations.module.Project")
-    @patch("apps.mentorship.api.internal.mutations.module.Module")
-    @patch("apps.mentorship.api.internal.mutations.module._validate_module_dates")
     def test_update_module_key_integrity_error(self, mock_validate, mock_module, mock_project):
         """Test GraphQLError fallback when update_module save hits unique_module_key_in_program."""
         user = MagicMock()
@@ -1866,7 +1692,6 @@ class TestModuleMutationUpdateModule:
         mod_qs.select_for_update.return_value.get.return_value = mock_mod
         mock_validate.return_value = (input_data.started_at, input_data.ended_at)
         mock_project.objects.get.return_value = MagicMock()
-        self._mock_conflict(mock_module)
         mock_mod.save.side_effect = IntegrityError(
             'duplicate key value violates unique constraint "unique_module_key_in_program"'
         )
@@ -2261,9 +2086,3 @@ class TestModuleMutationMenteeDeadline:
         updated_tasks, updated_fields = mock_task.objects.bulk_update.call_args.args
         assert [task.deadline_at for task in updated_tasks] == [self.DEADLINE, self.DEADLINE]
         assert "deadline_at" in updated_fields
-
-
-def test_module_key_max_length_matches_model():
-    """The validation limits follow the model's key and name fields."""
-    assert Module.key.field.max_length == KEY_MAX_LENGTH
-    assert Module.name.field.max_length == NAME_MAX_LENGTH
