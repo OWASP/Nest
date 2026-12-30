@@ -368,6 +368,14 @@ def strip_markdown(text: str) -> str:
     # backward during the scan, with the url/trailing split performed once
     # via a single slice each, instead of copying a shrinking string on
     # every iteration.
+    #
+    # Known trade-off: a URL whose path genuinely ends in a complete
+    # marker-delimited segment (e.g. ".../a_b_") is indistinguishable, from
+    # this token alone, from prose glued onto a URL with no separating space
+    # (e.g. ".../path*bold*") -- both are just "<url-ish prefix><marker>
+    # content<marker>" with nothing after. There's no reliable syntactic
+    # signal here to tell those apart, so this intentionally favors fixing
+    # the far more common glued-prose case.
     def _protect_bare_url(match: re.Match) -> str:
         url = match.group(0)
         end = len(url)
