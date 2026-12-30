@@ -30,12 +30,13 @@ def validate_unique_mentorship_name(
     entity_label: str,
     duplicate_message: str,
     similar_message: str,
-    max_name_length: int,
-    max_key_length: int,
     filters: dict | None = None,
     exclude_pk: int | None = None,
 ) -> None:
     """Validate that a mentorship entity name is usable and unique."""
+    max_name_length = model_class._meta.get_field("name").max_length  # noqa: SLF001
+    max_key_length = model_class._meta.get_field("key").max_length  # noqa: SLF001
+
     if len(name) > max_name_length:
         msg = f"{entity_label} name is too long. Please use a shorter name."
         raise GraphQLError(msg, extensions={"code": "VALIDATION_ERROR", "field": "name"})

@@ -22,8 +22,6 @@ from apps.mentorship.models import Admin, Program
 from apps.mentorship.models.program_admin import ProgramAdmin
 from apps.nest.api.internal.permissions import IsAuthenticated
 
-KEY_MAX_LENGTH = Program.key.field.max_length
-NAME_MAX_LENGTH = Program.name.field.max_length
 PROGRAM_DUPLICATE_NAME_MSG = "A program with this name already exists."
 PROGRAM_SIMILAR_NAME_MSG = (
     "This name is too similar to an existing program's name. Please choose a different one."
@@ -70,8 +68,6 @@ def validate_program_name(name: str, *, exclude_pk: int | None = None) -> None:
         entity_label="Program",
         duplicate_message=PROGRAM_DUPLICATE_NAME_MSG,
         similar_message=PROGRAM_SIMILAR_NAME_MSG,
-        max_name_length=NAME_MAX_LENGTH,
-        max_key_length=KEY_MAX_LENGTH,
         exclude_pk=exclude_pk,
     )
 
@@ -135,6 +131,7 @@ class ProgramMutation:
             raise ValidationError(msg)
 
         validate_program_name(input_data.name)
+
         if input_data.mentees_limit < 0:
             msg = "Mentees limit cannot be negative."
             logger.warning(

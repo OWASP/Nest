@@ -38,8 +38,6 @@ SHARED_ISSUE_MENTEE_SET_DEADLINE_MSG = (
     "Deadlines on issues with multiple assignees can only be set by a mentor or program admin."
 )
 
-KEY_MAX_LENGTH = Module.key.field.max_length
-NAME_MAX_LENGTH = Module.name.field.max_length
 MODULE_DUPLICATE_NAME_MSG = "This module name already exists in this program."
 MODULE_SIMILAR_NAME_MSG = (
     "This name is too similar to an existing module's name in this program. "
@@ -99,8 +97,6 @@ def validate_module_name(program: Program, name: str, *, exclude_pk: int | None 
         entity_label="Module",
         duplicate_message=MODULE_DUPLICATE_NAME_MSG,
         similar_message=MODULE_SIMILAR_NAME_MSG,
-        max_name_length=NAME_MAX_LENGTH,
-        max_key_length=KEY_MAX_LENGTH,
         filters={"program": program},
         exclude_pk=exclude_pk,
     )
