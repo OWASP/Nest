@@ -71,12 +71,20 @@ describe('<Pagination />', () => {
     const { container } = renderComponent({ currentPage: 1, totalPages: 3 })
     const prevBtn = within(container).getByRole('button', { name: 'Go to previous page' })
     expect(prevBtn).toBeDisabled()
+    expect(prevBtn).toHaveAttribute('data-disabled', 'true')
+    expect(prevBtn).not.toHaveAttribute('tabindex')
+    fireEvent.click(prevBtn)
+    expect(onPageChange).not.toHaveBeenCalled()
   })
 
   it('disables Next on last page', () => {
     const { container } = renderComponent({ currentPage: 3, totalPages: 3 })
     const nextBtn = within(container).getByRole('button', { name: 'Go to next page' })
     expect(nextBtn).toBeDisabled()
+    expect(nextBtn).toHaveAttribute('data-disabled', 'true')
+    expect(nextBtn).not.toHaveAttribute('tabindex')
+    fireEvent.click(nextBtn)
+    expect(onPageChange).not.toHaveBeenCalled()
   })
 
   it('calls onPageChange with correct page number on button clicks', () => {

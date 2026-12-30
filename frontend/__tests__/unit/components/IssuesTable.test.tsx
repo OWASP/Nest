@@ -198,6 +198,20 @@ describe('<IssuesTable />', () => {
       const closedBadges = screen.getAllByText('Closed')
       expect(closedBadges.length).toBeGreaterThan(0)
     })
+
+    it('renders Open status badge for an open issue with a merged pull request', () => {
+      const openIssueWithMergedPr: IssueRow = {
+        objectID: '5',
+        number: 127,
+        title: 'Open Issue With Merged PR',
+        state: 'open',
+        isMerged: true,
+        labels: [],
+      }
+      render(<IssuesTable issues={[openIssueWithMergedPr]} />)
+      expect(screen.getByText('Open')).toBeInTheDocument()
+      expect(screen.queryByText('Closed')).not.toBeInTheDocument()
+    })
   })
 
   describe('Labels', () => {

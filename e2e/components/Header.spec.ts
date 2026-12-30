@@ -73,6 +73,27 @@ test.describe('Header - Mobile (iPhone 13)', () => {
     await expect(page.getByRole('button', { name: /menu/i })).toBeVisible()
   })
 
+  test('should skip drawer links when the menu is closed', async ({ page }) => {
+    await page.waitForLoadState('load')
+
+    const header = page.getByRole('banner')
+    const menuButton = header.getByRole('button', { name: 'Open main menu' })
+    const drawer = header.locator('.fixed.inset-y-0')
+
+    await menuButton.press('Tab')
+    await expect(header.locator(':focus')).toHaveCount(0)
+
+    await menuButton.click()
+    await expect(drawer).not.toHaveAttribute('inert')
+    await menuButton.press('Tab')
+    await expect(drawer.getByRole('link', { name: 'OWASP Logo Nest' })).toBeFocused()
+
+    await menuButton.click()
+    await expect(drawer).toHaveAttribute('inert', '')
+    await menuButton.press('Tab')
+    await expect(header.locator(':focus')).toHaveCount(0)
+  })
+
   test('should show button when menu clicked', async ({ page }) => {
     const menuButton = page.getByRole('button', { name: /menu/i })
     await menuButton.click()

@@ -52,6 +52,7 @@ NOSONAR
 NPROCESSORS
 Nadu
 Nagori
+Naman
 Nominatim
 ONLN
 OSSF
@@ -67,6 +68,7 @@ RUF
 SARIF
 SEO
 SLF
+SQLG
 SRE
 Sivagangai
 SnowFROC
@@ -84,6 +86,7 @@ WSL
 Wandji
 Whistleblower
 Wörld
+XEEHQ
 Xmark
 ZYXW
 a2eeef
@@ -189,6 +192,7 @@ mentee
 menteemodule_set
 mentees
 mern
+meteorjson
 millify
 misconfig
 mkv
@@ -228,6 +232,7 @@ pypa
 pypoetry
 pyyaml
 quasis
+rahul
 realip
 rediss
 relativedelta

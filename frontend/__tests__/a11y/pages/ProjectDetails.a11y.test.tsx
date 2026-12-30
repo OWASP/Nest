@@ -16,15 +16,6 @@ jest.mock('@apollo/client/react', () => ({
   useMutation: jest.fn(() => [jest.fn(), { loading: false }]),
 }))
 
-jest.mock('react-apexcharts', () => {
-  return {
-    __esModule: true,
-    default: () => {
-      return <div data-testid="mock-apexcharts">Mock ApexChart</div>
-    },
-  }
-})
-
 describe.each([
   { theme: 'light', name: 'light' },
   { theme: 'dark', name: 'dark' },

@@ -3,6 +3,14 @@ name: Image sign
 on:
   workflow_call:
     inputs:
+      aws_account_id:
+        description: AWS account ID of the environment
+        required: true
+        type: string
+      aws_region:
+        description: AWS region of the environment (e.g., us-east-2)
+        required: true
+        type: string
       aws_role_name:
         description: AWS role name to assume
         required: true
@@ -32,15 +40,6 @@ on:
         description: The release version to sign
         required: true
         type: string
-    secrets:
-      AWS_ACCESS_KEY_ID:
-        required: true
-      AWS_ACCOUNT_ID:
-        required: true
-      AWS_ROLE_EXTERNAL_ID:
-        required: true
-      AWS_SECRET_ACCESS_KEY:
-        required: true
 
 env:
   COSIGN_CERTIFICATE_IDENTITY_REGEXP: ^https://github.com/${{ github.repository }}/
@@ -54,9 +53,9 @@ jobs:
     name: Sign images
     environment: ${{ inputs.environment }}
     env:
-      BACKEND_IMAGE: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com/${{ inputs.backend_ecr_repo }}:${{ inputs.release_version
+      BACKEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.backend_ecr_repo }}:${{ inputs.release_version
         }}
-      FRONTEND_IMAGE: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com/${{ inputs.frontend_ecr_repo }}:${{ inputs.release_version
+      FRONTEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.frontend_ecr_repo }}:${{ inputs.release_version
         }}
     permissions:
       id-token: write
@@ -68,16 +67,13 @@ jobs:
           persist-credentials: false
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5  # v6.3.1
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e  # v6.3.2
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-region: ${{ vars.AWS_REGION }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ inputs.aws_region }}
           role-duration-seconds: 3600
-          role-external-id: ${{ secrets.AWS_ROLE_EXTERNAL_ID }}
           role-session-name: ${{ inputs.aws_role_session_name }}
           role-skip-session-tagging: true
-          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/${{ inputs.aws_role_name }}
+          role-to-assume: arn:aws:iam::${{ inputs.aws_account_id }}:role/${{ inputs.aws_role_name }}
 
       - name: Login to Amazon ECR
         uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783  # v2.2.0
@@ -93,7 +89,6 @@ jobs:
 
   sign-sbom:
     name: Sign SBOM
-    environment: ${{ inputs.environment }}
     permissions:
       actions: read
       attestations: write
@@ -191,7 +186,6 @@ jobs:
   upload-release-sbom:
     name: Upload release SBOM
     if: inputs.environment == 'production'
-    environment: ${{ inputs.environment }}
     needs:
       - sign-sbom
     permissions:
