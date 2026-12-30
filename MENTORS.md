@@ -30,7 +30,11 @@ Kateryna is OWASP Nest Project Leader who enjoys mentoring open source contribut
 
 ### Naman Jain
 
-[GitHub](https://github.com/naman9271) • [LinkedIn](https://linkedin.com/in/naman9271) • [India (IST)](https://time-time.net/time/new-delhi-india.php)
+Software Engineer | GSoC'25 & CNCF LFX Mentor
+
+[GitHub](https://github.com/naman9271) • [LinkedIn](https://linkedin.com/in/naman9271) • [Slack](https://owasp.slack.com/team/U0AMHJ50GAZ) • [India (IST)](https://time-time.net/time/new-delhi-india.php)
+
+Naman Jain is a software engineer and open-source mentor with experience in backend engineering, cloud-native technologies, and AI research. He has contributed to open-source organisations including Jitsi, CNCF KubeStellar, and OWASP. He actively contributes to OWASP Nest through feature development, code reviews, and mentoring contributors, with a passion for building scalable systems and growing open-source communities.
 
 ### Rudransh Shrivastava
 
