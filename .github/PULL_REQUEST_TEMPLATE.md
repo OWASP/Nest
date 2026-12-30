@@ -22,7 +22,6 @@ Add the PR description here.
 
 ## Checklist
 
-- [ ] **Required:** I followed the [contributing workflow](https://github.com/OWASP/Nest/blob/main/CONTRIBUTING.md#contributing-workflow)
-- [ ] **Required:** I verified that my code works as intended and resolves the issue as described
-- [ ] **Required:** I ran all required checks and tests locally; all warnings addressed and failures resolved
-- [ ] I used AI for code, documentation, tests, or communication related to this PR
+- [ ] **Required:** I followed the [contributing guidelines](https://github.com/OWASP/Nest/blob/main/CONTRIBUTING.md), including the contributing workflow
+- [ ] **Required:** I followed the [AI policy](https://github.com/OWASP/Nest/blob/main/AI_POLICY.md)
+- [ ] **Required:** I verified that this PR resolves the issue, and I can explain every change in it

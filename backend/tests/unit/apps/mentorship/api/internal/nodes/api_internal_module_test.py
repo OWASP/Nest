@@ -402,6 +402,22 @@ class TestModuleNodeResolvers:
             issues_list = mock_module_node.mock_issues(limit=0)
         assert issues_list == []
 
+    @pytest.mark.parametrize(
+        ("offset", "expected_start"),
+        [(-5, 0), (-1, 0), (0, 0), (3, 3)],
+    )
+    def test_module_node_issues_offset(self, mock_module_node, offset, expected_start):
+        """Test the issues resolver clamps a negative offset to zero before slicing."""
+        mock_qs = mock_module_node.issues.select_related.return_value.prefetch_related.return_value
+        ordered = mock_qs.order_by.return_value
+        ordered.__getitem__.return_value = [MagicMock()]
+
+        with patch("apps.mentorship.models.task.Task.objects"):
+            issues_list = mock_module_node.mock_issues(limit=10, offset=offset)
+
+        assert len(issues_list) == 1
+        ordered.__getitem__.assert_called_once_with(slice(expected_start, expected_start + 10))
+
     def test_module_node_issues_no_label(self, mock_module_node):
         """Test the issues resolver without label filter."""
         mock_qs = mock_module_node.issues.select_related.return_value.prefetch_related.return_value

@@ -124,6 +124,12 @@ variable "kms_key_arn" {
   type        = string
 }
 
+variable "permissions_boundary_arn" {
+  description = "The ARN of the permissions boundary to set on the IAM roles."
+  type        = string
+  default     = null
+}
+
 variable "project_name" {
   description = "The name of the project."
   type        = string

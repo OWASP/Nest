@@ -100,16 +100,6 @@ The backend uses the following environment variables (configured in `backend/.en
 - **Example Value**: `localhost,127.0.0.1`
 - **Usage**: Restricts HTTP Host header to prevent host header attacks.
 
-### `DJANGO_AWS_ACCESS_KEY_ID`
-
-- **Description**: AWS access key ID.
-- **Usage**: Used for authenticating with AWS services (e.g., S3).
-
-### `DJANGO_AWS_SECRET_ACCESS_KEY`
-
-- **Description**: AWS secret access key.
-- **Usage**: Used along with access key ID to authenticate AWS API requests.
-
 ### `DJANGO_CONFIGURATION`
 
 - **Description**: Specifies the Django configuration to use.

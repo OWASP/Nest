@@ -16,9 +16,8 @@ override_data {
 }
 
 variables {
-  aws_role_external_id = "test-external-id"
-  environment          = "staging"
-  project_name         = "nest"
+  environment  = "staging"
+  project_name = "nest"
 }
 
 run "test_resource_names" {
@@ -30,44 +29,136 @@ run "test_resource_names" {
       aws_iam_policy.part_one.name == "${var.project_name}-${var.environment}-part-one-terraform",
       aws_iam_policy.part_two.name == "${var.project_name}-${var.environment}-part-two-terraform",
       aws_iam_policy.part_three.name == "${var.project_name}-${var.environment}-part-three-terraform",
+      aws_iam_policy.permissions_boundary.name == "${var.project_name}-${var.environment}-permissions-boundary-terraform",
     ])
     error_message = "Bootstrap resource names must follow the '<project_name>-<environment>-<resource>' format."
   }
 
   assert {
     condition = alltrue([
-      jsondecode(aws_iam_role.terraform.assume_role_policy).Statement[0].Condition.StringEquals["sts:ExternalId"] == var.aws_role_external_id,
-      strcontains(jsondecode(aws_iam_role.terraform.assume_role_policy).Statement[0].Principal.AWS, "/${var.project_name}-${var.environment}"),
+      length(jsondecode(aws_iam_role.terraform.assume_role_policy).Statement) == 1,
+      jsondecode(aws_iam_role.terraform.assume_role_policy).Statement[0].Action == ["sts:AssumeRoleWithWebIdentity"],
+      jsondecode(aws_iam_role.terraform.assume_role_policy).Statement[0].Principal == { Federated = "arn:aws:iam::160885282306:oidc-provider/token.actions.githubusercontent.com" },
+      jsondecode(aws_iam_role.terraform.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:aud"] == "sts.amazonaws.com",
+      jsondecode(aws_iam_role.terraform.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:OWASP/Nest:environment:${var.environment}",
     ])
-    error_message = "IAM role assume role policy must verify the trusted principal is scoped to the environment and the external ID is correct."
+    error_message = "The role must trust only GitHub OIDC, limited to this repository's matching GitHub environment and the STS audience."
   }
 }
 
-run "test_oidc_trust_disabled_by_default" {
+run "test_role_cannot_change_its_own_identity" {
   command = plan
 
   assert {
-    condition     = length(jsondecode(aws_iam_role.terraform.assume_role_policy).Statement) == 1
-    error_message = "The role must trust only the environment IAM user unless GitHub OIDC is enabled."
+    condition = alltrue([
+      length(jsondecode(aws_iam_role_policy.self_protection.policy).Statement) == 1,
+      jsondecode(aws_iam_role_policy.self_protection.policy).Statement[0].Effect == "Deny",
+      toset(jsondecode(aws_iam_role_policy.self_protection.policy).Statement[0].NotAction) == toset(["iam:Get*", "iam:List*"]),
+      toset(jsondecode(aws_iam_role_policy.self_protection.policy).Statement[0].Resource) == toset([
+        "arn:aws:iam::160885282306:policy/${var.project_name}-${var.environment}-*-terraform",
+        "arn:aws:iam::160885282306:role/${var.project_name}-${var.environment}-bootstrap",
+        "arn:aws:iam::160885282306:role/${var.project_name}-${var.environment}-terraform",
+      ]),
+    ])
+    error_message = "The OpenTofu role must be denied every non-read IAM action on itself, its policies and the bootstrap role."
   }
 }
 
-run "test_oidc_trust_is_scoped_to_environment" {
+run "test_role_changes_require_permissions_boundary" {
   command = plan
 
-  variables {
-    github_oidc_enabled = true
+  assert {
+    condition = alltrue([
+      for statement in jsondecode(data.aws_iam_policy_document.part_three.json).Statement :
+      statement.Condition == { StringEquals = { "iam:PermissionsBoundary" = "arn:aws:iam::160885282306:policy/${var.project_name}-${var.environment}-permissions-boundary-terraform" } }
+      if statement.Sid == "IAMBoundedRoleManagement"
+    ])
+    error_message = "Role creation and permission changes must require the environment's permissions boundary."
+  }
+
+  assert {
+    condition = toset(one([
+      for statement in jsondecode(data.aws_iam_policy_document.part_three.json).Statement :
+      statement.Action if statement.Sid == "IAMBoundedRoleManagement"
+      ])) == toset([
+      "iam:AttachRolePolicy",
+      "iam:CreateRole",
+      "iam:DeleteRolePolicy",
+      "iam:DetachRolePolicy",
+      "iam:PutRolePermissionsBoundary",
+      "iam:PutRolePolicy",
+    ])
+    error_message = "IAMBoundedRoleManagement must hold exactly the actions that create a role or change its permissions."
   }
 
   assert {
     condition = alltrue([
-      length(jsondecode(aws_iam_role.terraform.assume_role_policy).Statement) == 2,
-      jsondecode(aws_iam_role.terraform.assume_role_policy).Statement[1].Action == ["sts:AssumeRoleWithWebIdentity"],
-      jsondecode(aws_iam_role.terraform.assume_role_policy).Statement[1].Principal.Federated == "arn:aws:iam::160885282306:oidc-provider/token.actions.githubusercontent.com",
-      jsondecode(aws_iam_role.terraform.assume_role_policy).Statement[1].Condition.StringEquals["token.actions.githubusercontent.com:aud"] == "sts.amazonaws.com",
-      jsondecode(aws_iam_role.terraform.assume_role_policy).Statement[1].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:OWASP/Nest:environment:${var.environment}",
+      for action in ["AttachRolePolicy", "CreateRole", "DeleteRolePermissionsBoundary", "DeleteRolePolicy", "DetachRolePolicy", "PutRolePermissionsBoundary", "PutRolePolicy"] :
+      !contains(one([
+        for statement in jsondecode(data.aws_iam_policy_document.part_two.json).Statement :
+        statement.Action if statement.Sid == "IAMManagement"
+      ]), "iam:${action}")
     ])
-    error_message = "The OIDC trust must be limited to this repository's matching GitHub environment and the STS audience."
+    error_message = "IAMManagement must not allow creating a role or changing its permissions without the boundary."
+  }
+}
+
+run "test_permissions_boundary_content" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for statement in jsondecode(data.aws_iam_policy_document.permissions_boundary.json).Statement :
+      alltrue([for action in flatten([statement.Action]) : !startswith(action, "iam:") && !startswith(action, "sts:") && action != "*"])
+      if statement.Effect == "Allow" && statement.Sid != "IAMPassRoleToECSTasks"
+    ])
+    error_message = "The permissions boundary must not allow IAM or STS actions other than passing roles to ECS tasks."
+  }
+
+  assert {
+    condition = one([
+      for statement in jsondecode(data.aws_iam_policy_document.permissions_boundary.json).Statement :
+      statement if statement.Sid == "IAMPassRoleToECSTasks"
+    ]).Condition == { StringEquals = { "iam:PassedToService" = "ecs-tasks.amazonaws.com" } }
+    error_message = "The permissions boundary must limit iam:PassRole to ECS tasks."
+  }
+
+  assert {
+    condition = [
+      for statement in jsondecode(data.aws_iam_policy_document.permissions_boundary.json).Statement :
+      statement.Sid if statement.Effect == "Allow" && contains(flatten([statement.Resource]), "*")
+    ] == ["ECRAuth"]
+    error_message = "Only the ECR registry login may be allowed on every resource in the permissions boundary."
+  }
+
+  assert {
+    condition = alltrue([
+      for statement in jsondecode(data.aws_iam_policy_document.permissions_boundary.json).Statement :
+      alltrue([for resource in flatten([statement.Resource]) : strcontains(resource, "${var.project_name}-${var.environment}") || strcontains(resource, "/${var.project_name}/${var.environment}/") || strcontains(resource, ":key/*")])
+      if statement.Effect == "Allow" && statement.Sid != "ECRAuth"
+    ])
+    error_message = "Every allowed resource in the permissions boundary must be scoped to the environment."
+  }
+
+  assert {
+    condition = one([
+      for statement in jsondecode(data.aws_iam_policy_document.permissions_boundary.json).Statement :
+      statement if statement.Sid == "KMSKeyUsage"
+    ]).Condition == { "ForAnyValue:StringEquals" = { "kms:ResourceAliases" = "alias/${var.project_name}-${var.environment}" } }
+    error_message = "The permissions boundary must limit KMS usage to the environment's application key."
+  }
+
+  assert {
+    condition = one([
+      for statement in jsondecode(data.aws_iam_policy_document.permissions_boundary.json).Statement :
+      statement if statement.Sid == "S3DenyStateBuckets"
+    ]).Effect == "Deny"
+    error_message = "The permissions boundary must deny access to the OpenTofu state buckets."
+  }
+
+  assert {
+    condition     = length(data.aws_iam_policy_document.permissions_boundary.minified_json) <= local.iam_policy_size_limit
+    error_message = "The permissions boundary is ${length(data.aws_iam_policy_document.permissions_boundary.minified_json)} characters, exceeding the IAM managed policy size limit of ${local.iam_policy_size_limit} characters."
   }
 }
 
