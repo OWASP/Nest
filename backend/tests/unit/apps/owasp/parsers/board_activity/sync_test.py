@@ -172,8 +172,7 @@ class TestFetchFileContent:
         )
 
         assert (
-            sync.fetch_file_content("p.md", "58cc96959c76dfe1d0eb3d5327771ddc04fceea7")
-            == content
+            sync.fetch_file_content("p.md", "58cc96959c76dfe1d0eb3d5327771ddc04fceea7") == content
         )
 
     def test_returns_empty_string_for_matching_empty_blob(self, mocker):
@@ -249,7 +248,7 @@ class TestSyncFile:
 
         assert result == sync.SyncStatus.UPDATED
 
-    @pytest.mark.parametrize("force,dry_run", [(False, False), (True, False), (False, True)])
+    @pytest.mark.parametrize(("force", "dry_run"), [(False, False), (True, False), (False, True)])
     @pytest.mark.parametrize("content", [b"old meeting", b""])
     def test_checksum_mismatch_prevents_parse_and_write(self, mocker, force, dry_run, content):
         """Reject inconsistent bytes before parsing, including forced and dry-run syncs."""
