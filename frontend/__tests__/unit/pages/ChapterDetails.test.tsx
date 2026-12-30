@@ -4,27 +4,10 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { render } from 'wrappers/testUtil'
 import ChapterDetailsPage from 'app/chapters/[chapterKey]/page'
 
-interface HeatmapChartProps {
-  type?: string
-  series?: Array<{ data: Array<{ date: string; y: number | null }> }>
-}
-
-const mockHeatmapChart = jest.fn<void, [HeatmapChartProps]>()
-
 jest.mock('@apollo/client/react', () => ({
   ...jest.requireActual('@apollo/client/react'),
   useQuery: jest.fn(),
 }))
-
-jest.mock('react-apexcharts', () => {
-  return {
-    __esModule: true,
-    default: (props: HeatmapChartProps) => {
-      if (props.type === 'heatmap') mockHeatmapChart(props)
-      return <div data-testid="mock-apexcharts">Mock ApexChart</div>
-    },
-  }
-})
 
 const mockRouter = {
   push: jest.fn(),
@@ -270,7 +253,7 @@ describe('chapterDetailsPage Component', () => {
       if (!activity) throw new Error('The contribution summary has not rendered')
       expect(within(activity).getByText('Total').nextElementSibling).toHaveTextContent(/^11$/)
       expect(screen.queryByText('Displayed period:')).not.toBeInTheDocument()
-      expect(mockHeatmapChart).not.toHaveBeenCalled()
+      expect(screen.queryByRole('region', { name: /Activity calendar/i })).not.toBeInTheDocument()
     }
   )
 
@@ -302,15 +285,13 @@ describe('chapterDetailsPage Component', () => {
         error: null,
         loading: false,
       })
-      render(<ChapterDetailsPage />)
-      await waitFor(() => expect(mockHeatmapChart).toHaveBeenCalled())
+      const { container } = render(<ChapterDetailsPage />)
+      await screen.findByRole('region', { name: /Activity calendar/i })
       expect(screen.getByText(caption)).toBeVisible()
       const activity = screen.getByText('Chapter Contribution Activity').closest('section')
       if (!activity) throw new Error('The contribution summary has not rendered')
       expect(within(activity).getByText('Total').nextElementSibling).toHaveTextContent(/^2$/)
-      const cells = mockHeatmapChart.mock.lastCall?.[0].series?.flatMap((day) => day.data)
-      expect(cells?.reduce((sum, point) => sum + (point.y ?? 0), 0)).toBe(2)
-      expect(cells?.find((point) => point.date === '2026-10-20')).toMatchObject({ y: 1 })
+      expect(container.querySelector('[data-date="2026-10-20"]')).toHaveAttribute('data-count', '1')
     } finally {
       jest.useRealTimers()
     }

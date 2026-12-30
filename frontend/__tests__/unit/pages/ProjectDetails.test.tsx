@@ -5,13 +5,6 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { render } from 'wrappers/testUtil'
 import ProjectDetailsPage from 'app/projects/[projectKey]/page'
 
-interface HeatmapChartProps {
-  type?: string
-  series?: Array<{ data: Array<{ date: string; y: number | null }> }>
-}
-
-const mockHeatmapChart = jest.fn<void, [HeatmapChartProps]>()
-
 jest.mock('@apollo/client/react', () => ({
   ...jest.requireActual('@apollo/client/react'),
   useQuery: jest.fn(),
@@ -21,15 +14,13 @@ jest.mock('@heroui/toast', () => ({
   addToast: jest.fn(),
 }))
 
-jest.mock('react-apexcharts', () => {
-  return {
-    __esModule: true,
-    default: (props: HeatmapChartProps) => {
-      if (props.type === 'heatmap') mockHeatmapChart(props)
-      return <div data-testid="mock-apexcharts">Mock ApexChart</div>
-    },
-  }
-})
+const expectCalendarContributionTotal = (calendar: HTMLElement, expectedTotal: number) => {
+  const cells = Array.from(calendar.querySelectorAll<HTMLElement>('[data-date]'))
+  const positiveCells = cells.filter((cell) => Number(cell.dataset.count ?? 0) > 0)
+  const totalCount = cells.reduce((sum, cell) => sum + Number(cell.dataset.count ?? 0), 0)
+  expect(positiveCells).toHaveLength(expectedTotal)
+  expect(totalCount).toBe(expectedTotal)
+}
 
 const mockRouter = {
   push: jest.fn(),
@@ -379,7 +370,7 @@ describe('ProjectDetailsPage', () => {
       if (!activity) throw new Error('The contribution summary has not rendered')
       expect(within(activity).getByText('Total').nextElementSibling).toHaveTextContent(/^85$/)
       expect(screen.queryByText('Displayed period:')).not.toBeInTheDocument()
-      expect(mockHeatmapChart).not.toHaveBeenCalled()
+      expect(screen.queryByRole('region', { name: /Activity calendar/i })).not.toBeInTheDocument()
     }
   )
 
@@ -404,10 +395,11 @@ describe('ProjectDetailsPage', () => {
       loading: false,
     })
     render(<ProjectDetailsPage />)
-    await waitFor(() => expect(mockHeatmapChart).toHaveBeenCalled())
+    const calendar = await screen.findByRole('region', { name: /Activity calendar/i })
     expect(screen.getByText('Jan 1 — 31, 2024')).toBeVisible()
-    const cells = mockHeatmapChart.mock.lastCall?.[0].series?.flatMap((day) => day.data)
-    expect(cells?.reduce((sum, point) => sum + (point.y ?? 0), 0)).toBe(2)
+    expect(calendar.querySelector('[data-date="2024-01-02"]')).toHaveAttribute('data-count', '1')
+    expect(calendar.querySelector('[data-date="2024-01-30"]')).toHaveAttribute('data-count', '1')
+    expectCalendarContributionTotal(calendar, 2)
   })
 
   test('renders contribution activity when only contributionData is provided', async () => {
@@ -457,7 +449,7 @@ describe('ProjectDetailsPage', () => {
       })
 
       render(<ProjectDetailsPage />)
-      await waitFor(() => expect(mockHeatmapChart).toHaveBeenCalled())
+      const calendar = await screen.findByRole('region', { name: /Activity calendar/i })
       expect(screen.getByText('Oct 22, 2025 — 2026')).toBeVisible()
 
       const activity = screen.getByText('Project Contribution Activity').closest('section')
@@ -465,11 +457,8 @@ describe('ProjectDetailsPage', () => {
       const totalLabel = within(activity).getByText('Total')
       expect(totalLabel.nextElementSibling).toHaveTextContent(/^2$/)
 
-      const series = mockHeatmapChart.mock.lastCall?.[0].series
-      if (!series) throw new Error('The heatmap has no series')
-      const cells = series.flatMap((day) => day.data)
-      expect(cells.reduce((sum, point) => sum + (point.y ?? 0), 0)).toBe(2)
-      expect(cells.find((point) => point.date === '2026-10-20')).toMatchObject({ y: 1 })
+      expect(calendar.querySelector('[data-date="2026-10-20"]')).toHaveAttribute('data-count', '1')
+      expectCalendarContributionTotal(calendar, 2)
     } finally {
       jest.useRealTimers()
     }

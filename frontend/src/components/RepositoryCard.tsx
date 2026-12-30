@@ -1,28 +1,58 @@
 import { useRouter } from 'next/navigation'
 import type React from 'react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { FaExclamationCircle } from 'react-icons/fa'
 import { FaCodeFork, FaStar } from 'react-icons/fa6'
 import { HiUserGroup } from 'react-icons/hi'
 import type { RepositoryCardListProps, RepositoryCardProps } from 'types/project'
 import InfoItem from 'components/InfoItem'
-import ShowMoreButton from 'components/ShowMoreButton'
+import PaginationButtons from 'components/PaginationButtons'
 import StatusBadge from 'components/StatusBadge'
 import { TruncatedText } from 'components/TruncatedText'
+
+// Each click reveals this many more repositories, the way the pull request lists page.
+const REPOSITORIES_PER_PAGE = 8
 
 const RepositoryCard: React.FC<RepositoryCardListProps> = ({
   maxInitialDisplay = 4,
   repositories,
 }) => {
-  const [showAllRepositories, setShowAllRepositories] = useState(false)
+  const [visibleCount, setVisibleCount] = useState(maxInitialDisplay)
+  const paginationRef = useRef<HTMLDivElement>(null)
+  const hasPaged = useRef(false)
 
-  const toggleRepositories = () => setShowAllRepositories(!showAllRepositories)
+  // A different list is a different card, so it starts again at the first four.
+  const repositorySignature = (repositories ?? [])
+    .map((repository) => `${repository.organization?.login ?? ''}/${repository.key ?? ''}`)
+    .join('|')
+
+  useEffect(() => {
+    setVisibleCount(maxInitialDisplay)
+  }, [repositorySignature, maxInitialDisplay])
+
+  // A button that has nothing left to do unmounts, which drops focus to the document.
+  // Put it back on whichever button is still there.
+  useEffect(() => {
+    if (!hasPaged.current) return
+    if (document.activeElement === null || document.activeElement === document.body) {
+      paginationRef.current?.querySelector('button')?.focus()
+    }
+  }, [visibleCount])
 
   if (!repositories) return null
 
-  const displayedRepositories = showAllRepositories
-    ? repositories
-    : repositories.slice(0, maxInitialDisplay)
+  const displayedRepositories = repositories.slice(0, visibleCount)
+
+  const showMore = () => {
+    hasPaged.current = true
+    setVisibleCount((count) => count + REPOSITORIES_PER_PAGE)
+  }
+
+  const showLess = () => {
+    hasPaged.current = true
+    setVisibleCount(maxInitialDisplay)
+  }
+
   return (
     <div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
@@ -35,7 +65,15 @@ const RepositoryCard: React.FC<RepositoryCardListProps> = ({
           )
         })}
       </div>
-      {repositories.length > maxInitialDisplay && <ShowMoreButton onToggle={toggleRepositories} />}
+      <div ref={paginationRef}>
+        <PaginationButtons
+          isLoading={false}
+          onShowLess={showLess}
+          onShowMore={showMore}
+          showLess={visibleCount > maxInitialDisplay}
+          showMore={visibleCount < repositories.length}
+        />
+      </div>
     </div>
   )
 }
