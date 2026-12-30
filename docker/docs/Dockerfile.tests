@@ -63,7 +63,7 @@ USER owasp
 WORKDIR /home/owasp/docs
 
 COPY --from=builder --chmod=555 --chown=root:root /home/owasp/docs /home/owasp/docs
-COPY --chmod=444 --chown=root:root .zensical.toml CODE_OF_CONDUCT.md CONTRIBUTING.md README.md /home/owasp/
+COPY --chmod=444 --chown=root:root .zensical.toml AI_POLICY.md CODE_OF_CONDUCT.md CONTRIBUTING.md README.md /home/owasp/
 COPY --chmod=444 --chown=root:root backend/README.md /home/owasp/backend/README.md
 COPY --chmod=444 --chown=root:root backend/src/apps/api/README.md /home/owasp/backend/src/apps/api/README.md
 COPY --chmod=444 --chown=root:root backend/src/apps/slack/README.md /home/owasp/backend/src/apps/slack/README.md
