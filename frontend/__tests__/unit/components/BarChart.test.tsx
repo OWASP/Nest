@@ -289,8 +289,8 @@ describe('BarChart Component', () => {
       'dark'
     )
 
-    expect(screen.getByTestId('bar-row-Low')).toHaveAttribute('data-fill', '#FAAD14')
-    expect(screen.getByTestId('bar-row-Mid')).toHaveAttribute('data-fill', '#FF4D4F')
+    expect(screen.getByTestId('bar-row-Low')).toHaveAttribute('data-fill', '#FF4D4F')
+    expect(screen.getByTestId('bar-row-Mid')).toHaveAttribute('data-fill', '#FAAD14')
     expect(screen.getByTestId('bar-row-High')).toHaveAttribute('data-fill', '#52C41A')
   })
 
