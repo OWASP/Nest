@@ -429,3 +429,11 @@ class TestExtractJsonFromMarkdown:
         payload = json.dumps({"feedback": 'Review ```json\n{"ok": true}\n```'})
         content = f"Here: ```{payload}``` Done."
         assert extract_json_from_markdown(content) == payload
+
+    def test_quoted_prose_before_json_fence(self):
+        content = 'Here is the 6" result: ```json {"key":1}```'
+        assert extract_json_from_markdown(content) == '{"key":1}'
+
+    def test_quoted_prose_before_generic_fence(self):
+        content = 'Here is the 6" result: ``` {"key":1}```'
+        assert extract_json_from_markdown(content) == '{"key":1}'

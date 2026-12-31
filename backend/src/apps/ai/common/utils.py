@@ -1,8 +1,10 @@
 """AI utils."""
 
+import json
 import logging
 import re
 import time
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 
 from openai import OpenAI, OpenAIError
@@ -82,17 +84,32 @@ def extract_json_from_markdown(content: str) -> str:
     if "```" not in content:
         return content
 
-    # Hide quoted strings while preserving offsets into the original response.
-    masked = re.sub(r'"(?:[^"\\\r\n]|\\.)*"', lambda m: " " * len(m[0]), content)
+    decoder = json.JSONDecoder()
+    with suppress(json.JSONDecodeError):
+        decoder.decode(content)
+        return content
 
-    for marker in ("```json", "```"):
-        start = masked.find(marker)
-        if start != -1:
-            start += len(marker)
-            end = masked.find("```", start)
-            return content[start : end if end != -1 else None].strip()
+    opening = re.compile(r"```(json)?\s*")
+    fallback = None
+    pos = 0
+    while match := opening.search(content, pos):
+        start = match.end()
+        # Skip the entire JSON value so embedded fences cannot close the block.
+        search_from = start
+        with suppress(json.JSONDecodeError):
+            _, search_from = decoder.raw_decode(content, start)
 
-    return content
+        end = content.find("```", search_from)
+        payload = content[start : end if end != -1 else None].strip()
+        if match[1]:
+            return payload
+        if fallback is None:
+            fallback = payload
+        if end == -1:
+            break
+        pos = end + 3
+
+    return fallback if fallback is not None else content
 
 
 def regenerate_chunks_for_context(context: Context):
