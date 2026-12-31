@@ -3,49 +3,26 @@
 Before the first **staging** CI/CD run you must:
 
 1. **IAM role `nest-staging-terraform` (lifecycle)**
-   - The staging pipeline assumes this role (see the "STSStateManagement" resource below).
-   - For the initial run, manual creation may be required before running the CI/CD deployment pipeline (see [infrastructure/bootstrap/README.md](../bootstrap/README.md)).
+   - The staging pipeline assumes this role through GitHub OIDC; no IAM user or access key is involved.
+   - For the initial run, manual creation is required before running the CI/CD deployment pipeline (see [infrastructure/bootstrap/README.md](../bootstrap/README.md)).
    - Subsequent automated bootstrap runs update the existing role and policies.
 
-2. **Create the `nest-staging` IAM user** and attach the inline permissions documented below. This user is used to assume the `nest-staging-terraform` role.
-
-3. **Ensure backend resources exist** and replace the placeholders in the policy and pipeline configuration:
-   - **AWS_ACCOUNT_ID** — Your AWS account ID (used in the role ARN).
-
-## Inline Permissions
-
-Use the following inline permissions for the `nest-staging` IAM User.
-*Note*: replace the placeholder `AWS_ACCOUNT_ID` with the appropriate value before running the pipeline.
-
-```json
-{
-    "Version": "2012-10-17",
-        "Statement": [
-        {
-            "Sid": "STSStateManagement",
-            "Effect": "Allow",
-            "Action": [
-                "sts:AssumeRole",
-                "sts:TagSession"
-            ],
-            "Resource": "arn:aws:iam::AWS_ACCOUNT_ID:role/nest-staging-terraform"
-        }
-    ]
-}
-```
+2. **Ensure backend resources exist** and set `aws_account_id`, `bootstrap_tf_state_bucket_name` and `tf_state_bucket_name` in the environment's `ci-cd-*.yaml`.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
 
 | Name | Version |
 | ---- | ------- |
-| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | ~> 1.17.0 |
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | ~> 1.13.0 |
 | <a name="requirement_aws"></a> [aws](#requirement\_aws) | ~> 6.73.0 |
 | <a name="requirement_random"></a> [random](#requirement\_random) | ~> 3.9.0 |
 
 ## Providers
 
-No providers.
+| Name | Version |
+| ---- | ------- |
+| <a name="provider_aws"></a> [aws](#provider\_aws) | 6.73.0 |
 
 ## Modules
 
@@ -69,7 +46,9 @@ No providers.
 
 ## Resources
 
-No resources.
+| Name | Type |
+| ---- | ---- |
+| [aws_caller_identity.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/caller_identity) | data source |
 
 ## Inputs
 
@@ -120,8 +99,8 @@ No resources.
 | <a name="input_frontend_max_count"></a> [frontend\_max\_count](#input\_frontend\_max\_count) | The maximum number of tasks for auto scaling. | `number` | `6` | no |
 | <a name="input_frontend_min_count"></a> [frontend\_min\_count](#input\_frontend\_min\_count) | The minimum number of tasks for auto scaling. | `number` | `2` | no |
 | <a name="input_frontend_use_fargate_spot"></a> [frontend\_use\_fargate\_spot](#input\_frontend\_use\_fargate\_spot) | Whether to use Fargate Spot for frontend tasks. | `bool` | `true` | no |
-| <a name="input_observability_dashboard_admin_password_kms_key_arn"></a> [observability\_dashboard\_admin\_password\_kms\_key\_arn](#input\_observability\_dashboard\_admin\_password\_kms\_key\_arn) | Customer-managed KMS key ARN for the dashboard admin password parameter; null uses the AWS-managed SSM key. | `string` | `null` | no |
-| <a name="input_observability_dashboard_admin_password_parameter_arn"></a> [observability\_dashboard\_admin\_password\_parameter\_arn](#input\_observability\_dashboard\_admin\_password\_parameter\_arn) | Externally managed SSM SecureString ARN for the initial observability dashboard admin password. | `string` | `null` | no |
+| <a name="input_observability_dashboard_admin_password_kms_key_arn"></a> [observability\_dashboard\_admin\_password\_kms\_key\_arn](#input\_observability\_dashboard\_admin\_password\_kms\_key\_arn) | Customer-managed KMS key ARN for the dashboard admin password secret; null uses the AWS-managed Secrets Manager key. | `string` | `null` | no |
+| <a name="input_observability_dashboard_admin_password_secret_arn"></a> [observability\_dashboard\_admin\_password\_secret\_arn](#input\_observability\_dashboard\_admin\_password\_secret\_arn) | Externally managed AWS Secrets Manager secret ARN for the initial observability dashboard admin password. | `string` | `null` | no |
 | <a name="input_observability_dashboard_desired_count"></a> [observability\_dashboard\_desired\_count](#input\_observability\_dashboard\_desired\_count) | Observability dashboard task count; leave zero until credentials and access are configured. | `number` | `0` | no |
 | <a name="input_observability_dashboard_domain_name"></a> [observability\_dashboard\_domain\_name](#input\_observability\_dashboard\_domain\_name) | Public observability dashboard hostname, without scheme or path; null leaves public URL configuration unset. | `string` | `null` | no |
 | <a name="input_observability_dashboard_image"></a> [observability\_dashboard\_image](#input\_observability\_dashboard\_image) | Digest-pinned observability dashboard image; null leaves the dashboard runtime disabled. | `string` | `null` | no |

@@ -1,0 +1,30 @@
+name: Install backend runtime dependencies
+
+description: >-
+  Installs Python and Poetry, and installs backend runtime dependencies only.
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: '3.13'
+
+    - name: Install Poetry
+      uses: ./.github/actions/install-poetry
+
+    - name: Cache Poetry downloads
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        key: poetry-runtime-downloads-${{ runner.os }}-${{ runner.arch }}-python-3.13-${{ hashFiles('backend/poetry.lock') }}
+        path: backend/.cache/pypoetry
+        restore-keys: |
+          poetry-runtime-downloads-${{ runner.os }}-${{ runner.arch }}-python-3.13-
+
+    - name: Install backend runtime dependencies
+      env:
+        POETRY_INSTALLER_ONLY_BINARY: ':all:'
+      run: poetry install --no-interaction --no-root --only main --only video
+      shell: bash
+      working-directory: backend

@@ -1,4 +1,4 @@
-"""Terraform test runner utilities."""
+"""OpenTofu test runner utilities."""
 
 from __future__ import annotations
 
@@ -21,18 +21,18 @@ SEARCH_PATHS = ("infrastructure/bootstrap", "infrastructure/modules")
 
 
 class ExecutionMode(StrEnum):
-    """Terraform test execution modes."""
+    """OpenTofu test execution modes."""
 
     UNIT = "unit"
     INTEGRATION = "integration"
 
 
-class TerraformTests:
-    """Terraform module test runner."""
+class OpenTofuTests:
+    """OpenTofu module test runner."""
 
     @staticmethod
     def emit_output(result: CompletedProcess[str]) -> None:
-        """Write captured Terraform output to the parent streams.
+        """Write captured OpenTofu output to the parent streams.
 
         Args:
             result (CompletedProcess[str]): The completed process containing stdout and stderr.
@@ -45,18 +45,18 @@ class TerraformTests:
 
     @staticmethod
     def failure_message(action: str, module_dir: str, result: CompletedProcess[str]) -> str:
-        """Build a self-documenting failure message with Terraform diagnostics.
+        """Build a self-documenting failure message with OpenTofu diagnostics.
 
         Args:
-            action (str): The Terraform action that failed.
-            module_dir (str): The directory of the Terraform module.
+            action (str): The OpenTofu action that failed.
+            module_dir (str): The directory of the OpenTofu module.
             result (CompletedProcess[str]): The completed process containing the failure output.
 
         Returns:
             str: A formatted failure message including stdout and stderr diagnostics.
 
         """
-        message = f"terraform {action} failed in {module_dir}"
+        message = f"tofu {action} failed in {module_dir}"
         details = "\n".join(
             part.rstrip() for part in (result.stdout, result.stderr) if part and part.strip()
         )
@@ -81,18 +81,20 @@ class TerraformTests:
         *,
         search_paths: tuple[str, ...] = SEARCH_PATHS,
     ) -> None:
-        """Initialize the Terraform test runner.
+        """Initialize the OpenTofu test runner.
 
         Args:
-            commands (CommandRunner, optional): Command runner instance.
+            commands (CommandRunner, optional): Command runner instance. Defaults to
+                a new CommandRunner instance.
             search_paths (tuple[str, ...], optional): Directory paths to search for tests.
+                Defaults to SEARCH_PATHS.
 
         """
         self.commands = commands or CommandRunner()
         self.search_paths = search_paths
 
     def discover_and_run(self, mode: ExecutionMode) -> None:
-        """Discover and run Terraform tests for the given mode.
+        """Discover and run OpenTofu tests for the given mode.
 
         Args:
             mode (ExecutionMode): The test execution mode.
@@ -122,7 +124,7 @@ class TerraformTests:
         """Return sorted ``tests`` directories under the search roots.
 
         Returns:
-            list[str]: A sorted list of absolute paths to test directories.
+            list[str]: A sorted list of paths to test directories.
 
         """
         test_dirs: list[str] = []
@@ -160,18 +162,18 @@ class TerraformTests:
             raise TestRunnerError(message) from exc
 
     def run_module_tests(self, module_dir: str, test_files: list[str]) -> None:
-        """Initialize and test a Terraform module with the given filters.
+        """Initialize and test an OpenTofu module with the given filters.
 
         Args:
-            module_dir (str): The directory of the Terraform module to test.
+            module_dir (str): The directory of the OpenTofu module to test.
             test_files (list[str]): A list of test filenames to pass as filters.
 
         Raises:
-            TestRunnerError: If Terraform fails to initialize or if any tests fail.
+            TestRunnerError: If OpenTofu fails to initialize or if any tests fail.
 
         """
         init_result = self.commands.run(
-            "terraform",
+            "tofu",
             f"-chdir={module_dir}",
             "init",
             "-backend=false",
@@ -185,7 +187,7 @@ class TerraformTests:
 
         filter_args = [f"-filter=tests/{test_file}" for test_file in test_files]
         test_result = self.commands.run(
-            "terraform",
+            "tofu",
             f"-chdir={module_dir}",
             "test",
             *filter_args,

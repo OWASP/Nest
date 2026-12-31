@@ -30,26 +30,26 @@ variable "environment" {
   type        = string
 }
 
-variable "dashboard_admin_password_parameter_arn" {
-  description = "ARN of an externally managed SSM SecureString containing the initial dashboard admin password."
+variable "dashboard_admin_password_secret_arn" {
+  description = "ARN of an externally managed AWS Secrets Manager secret containing the initial dashboard admin password."
   type        = string
   default     = null
   validation {
-    condition     = var.dashboard_admin_password_parameter_arn == null ? true : can(regex("^arn:aws[a-z-]*:ssm:[a-z0-9-]+:[0-9]{12}:parameter/.+$", var.dashboard_admin_password_parameter_arn))
-    error_message = "Provide an SSM parameter ARN, not a plaintext password."
+    condition     = var.dashboard_admin_password_secret_arn == null ? true : can(regex("^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:.+$", var.dashboard_admin_password_secret_arn))
+    error_message = "Provide a Secrets Manager secret ARN, not a plaintext password."
   }
 }
 
 variable "dashboard_admin_password_kms_key_arn" {
-  description = "Customer-managed KMS key ARN for the password parameter; null uses the AWS-managed SSM key."
+  description = "Customer-managed KMS key ARN for the password secret; null uses the AWS-managed Secrets Manager key."
   type        = string
   default     = null
   validation {
     condition = var.dashboard_admin_password_kms_key_arn == null ? true : (
-      var.dashboard_admin_password_parameter_arn != null &&
+      var.dashboard_admin_password_secret_arn != null &&
       can(regex("^arn:aws[a-z-]*:kms:[a-z0-9-]+:[0-9]{12}:key/.+$", var.dashboard_admin_password_kms_key_arn))
     )
-    error_message = "A password KMS key requires a password parameter ARN and must be a KMS key ARN."
+    error_message = "A password KMS key requires a password secret ARN and must be a KMS key ARN."
   }
 }
 
@@ -87,8 +87,8 @@ variable "dashboard_desired_count" {
   type        = number
   default     = 0
   validation {
-    condition     = contains([0, 1], var.dashboard_desired_count) && (var.dashboard_desired_count == 0 || (var.dashboard_image != null && var.dashboard_admin_password_parameter_arn != null))
-    error_message = "The dashboard supports zero or one task; starting requires an image and admin password parameter ARN."
+    condition     = contains([0, 1], var.dashboard_desired_count) && (var.dashboard_desired_count == 0 || (var.dashboard_image != null && var.dashboard_admin_password_secret_arn != null))
+    error_message = "The dashboard supports zero or one task; starting requires an image and admin password secret ARN."
   }
 }
 
@@ -101,6 +101,12 @@ variable "log_retention_in_days" {
   description = "The number of days to retain observability container logs."
   type        = number
   default     = 90
+}
+
+variable "permissions_boundary_arn" {
+  description = "The ARN of the permissions boundary to set on the IAM roles."
+  type        = string
+  default     = null
 }
 
 variable "project_name" {

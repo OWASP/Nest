@@ -1,5 +1,5 @@
 terraform {
-  required_version = "~> 1.17.0"
+  required_version = "~> 1.13.0"
 
   required_providers {
     aws = {
@@ -202,8 +202,9 @@ resource "aws_iam_role" "ecs_task_execution_role" {
       }
     ]
   })
-  name = "${local.name_prefix}-execution-role"
-  tags = var.common_tags
+  name                 = "${local.name_prefix}-execution-role"
+  permissions_boundary = var.permissions_boundary_arn
+  tags                 = var.common_tags
 }
 
 resource "aws_iam_policy" "ecs_task_execution_policy" {

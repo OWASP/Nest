@@ -1,4 +1,34 @@
-mock_provider "aws" {}
+mock_provider "aws" {
+  mock_resource "aws_ecs_cluster" {
+    defaults = {
+      arn = "arn:aws:ecs:us-east-2:123456789012:cluster/nest-test-observability-cluster"
+    }
+  }
+
+  mock_resource "aws_ecs_task_definition" {
+    defaults = {
+      arn = "arn:aws:ecs:us-east-2:123456789012:task-definition/nest-test-observability:1"
+    }
+  }
+
+  mock_resource "aws_iam_policy" {
+    defaults = {
+      arn = "arn:aws:iam::123456789012:policy/nest-test-observability-policy"
+    }
+  }
+
+  mock_resource "aws_iam_role" {
+    defaults = {
+      arn = "arn:aws:iam::123456789012:role/nest-test-observability-role"
+    }
+  }
+
+  mock_resource "aws_service_discovery_service" {
+    defaults = {
+      arn = "arn:aws:servicediscovery:us-east-2:123456789012:service/srv-0123456789abcdef"
+    }
+  }
+}
 
 variables {
   app_security_group_ids = ["sg-backend", "sg-frontend", "sg-tasks"]
@@ -190,5 +220,18 @@ run "test_service_discovery_configured" {
   assert {
     condition     = output.endpoint == "victoriametrics.${var.project_name}-${var.environment}-observability.internal:${var.port}"
     error_message = "The endpoint output must combine the Cloud Map service hostname, private namespace, and configured port."
+  }
+}
+
+run "test_execution_role_carries_permissions_boundary" {
+  command = plan
+
+  variables {
+    permissions_boundary_arn = "arn:aws:iam::123456789012:policy/nest-test-permissions-boundary-terraform"
+  }
+
+  assert {
+    condition     = aws_iam_role.ecs_task_execution_role.permissions_boundary == var.permissions_boundary_arn
+    error_message = "The observability execution role must carry the configured permissions boundary."
   }
 }

@@ -1,5 +1,5 @@
 terraform {
-  required_version = "~> 1.17.0"
+  required_version = "~> 1.13.0"
 
   required_providers {
     aws = {
@@ -14,15 +14,48 @@ terraform {
   }
 }
 
+data "aws_caller_identity" "current" {}
+
 locals {
+  backend_runtime_secret_arns = toset(concat(
+    values(module.secrets.backend_secret_arns),
+    [module.cache.redis_password_secret_arn, module.database.db_password_secret_arn],
+  ))
+  backend_runtime_secrets_refs = merge(
+    module.parameters.backend_ssm_parameter_arns,
+    module.secrets.backend_secret_arns,
+    {
+      DJANGO_DB_PASSWORD    = module.database.db_password_secret_arn
+      DJANGO_REDIS_PASSWORD = module.cache.redis_password_secret_arn
+    }
+  )
   common_tags = {
     Environment = var.environment
     ManagedBy   = "Terraform"
     Project     = var.project_name
   }
-  fixtures_bucket_name    = coalesce(var.fixtures_bucket_name, "${var.project_name}-${var.environment}-fixtures")
-  observability_image     = regex("(?m)^FROM (victoriametrics/victoria-metrics:\\S+)", file("${path.root}/../../docker/victoriametrics/Dockerfile"))[0]
+  fixtures_bucket_name         = coalesce(var.fixtures_bucket_name, "${var.project_name}-${var.environment}-fixtures")
+  frontend_runtime_secret_arns = toset(values(module.secrets.frontend_secret_arns))
+  frontend_runtime_secrets_refs = merge(
+    module.parameters.frontend_ssm_parameter_arns,
+    module.secrets.frontend_secret_arns,
+  )
   grafana_routing_enabled = var.enable_observability && var.observability_dashboard_image != null && var.observability_dashboard_domain_name != null
+  observability_image     = regex("(?m)^FROM (victoriametrics/victoria-metrics:\\S+)", file("${path.root}/../../docker/victoriametrics/Dockerfile"))[0]
+  # Created by the bootstrap stack; the OpenTofu role may only manage roles that carry it.
+  permissions_boundary_arn = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${var.project_name}-${var.environment}-permissions-boundary-terraform"
+}
+
+# The generated credentials moved from the parameters module to the secrets module.
+# TODO: remove these blocks once they have been applied to staging and production.
+moved {
+  from = module.parameters.random_password.django_secret_key
+  to   = module.secrets.random_password.django_secret_key
+}
+
+moved {
+  from = module.parameters.random_password.nextauth_secret
+  to   = module.secrets.random_password.nextauth_secret
 }
 
 module "alb" {
@@ -60,9 +93,11 @@ module "backend" {
   kms_key_arn                     = module.kms.key_arn
   max_count                       = var.backend_max_count
   min_count                       = var.backend_min_count
-  parameters_arns                 = module.parameters.django_ssm_parameter_arns
   private_subnet_ids              = module.networking.private_subnet_ids
+  permissions_boundary_arn        = local.permissions_boundary_arn
   project_name                    = var.project_name
+  secret_arns                     = local.backend_runtime_secret_arns
+  secrets_refs                    = local.backend_runtime_secrets_refs
   security_group_id               = module.security.backend_sg_id
   service_name                    = "backend"
   target_group_arn                = module.alb.backend_target_group_arn
@@ -104,6 +139,7 @@ module "database" {
   enable_rds_proxy               = var.enable_rds_proxy
   environment                    = var.environment
   kms_key_arn                    = module.kms.key_arn
+  permissions_boundary_arn       = local.permissions_boundary_arn
   project_name                   = var.project_name
   proxy_security_group_ids       = [module.security.rds_proxy_sg_id]
   secret_recovery_window_in_days = var.secret_recovery_window_in_days
@@ -127,9 +163,11 @@ module "frontend" {
   kms_key_arn                     = module.kms.key_arn
   max_count                       = var.frontend_max_count
   min_count                       = var.frontend_min_count
-  parameters_arns                 = module.parameters.frontend_ssm_parameter_arns
   private_subnet_ids              = module.networking.private_subnet_ids
+  permissions_boundary_arn        = local.permissions_boundary_arn
   project_name                    = var.project_name
+  secret_arns                     = local.frontend_runtime_secret_arns
+  secrets_refs                    = local.frontend_runtime_secrets_refs
   security_group_id               = module.security.frontend_sg_id
   service_name                    = "frontend"
   target_group_arn                = module.alb.frontend_target_group_arn
@@ -174,6 +212,7 @@ module "networking" {
   environment                         = var.environment
   kms_key_arn                         = module.kms.key_arn
   private_subnet_cidrs                = var.private_subnet_cidrs
+  permissions_boundary_arn            = local.permissions_boundary_arn
   project_name                        = var.project_name
   public_subnet_cidrs                 = var.public_subnet_cidrs
   vpc_cidr                            = var.vpc_cidr
@@ -188,20 +227,21 @@ module "observability" {
     module.security.frontend_sg_id,
     module.security.tasks_sg_id,
   ]
-  assign_public_ip                       = false
-  aws_region                             = var.aws_region
-  common_tags                            = local.common_tags
-  dashboard_admin_password_kms_key_arn   = var.observability_dashboard_admin_password_kms_key_arn
-  dashboard_admin_password_parameter_arn = var.observability_dashboard_admin_password_parameter_arn
-  dashboard_desired_count                = var.observability_dashboard_desired_count
-  dashboard_domain_name                  = var.observability_dashboard_domain_name
-  dashboard_image                        = var.observability_dashboard_image
-  environment                            = var.environment
-  image                                  = local.observability_image
-  kms_key_arn                            = module.kms.key_arn
-  project_name                           = var.project_name
-  subnet_ids                             = module.networking.private_subnet_ids
-  vpc_id                                 = module.networking.vpc_id
+  assign_public_ip                     = false
+  aws_region                           = var.aws_region
+  common_tags                          = local.common_tags
+  dashboard_admin_password_kms_key_arn = var.observability_dashboard_admin_password_kms_key_arn
+  dashboard_admin_password_secret_arn  = var.observability_dashboard_admin_password_secret_arn
+  dashboard_desired_count              = var.observability_dashboard_desired_count
+  dashboard_domain_name                = var.observability_dashboard_domain_name
+  dashboard_image                      = var.observability_dashboard_image
+  environment                          = var.environment
+  image                                = local.observability_image
+  kms_key_arn                          = module.kms.key_arn
+  permissions_boundary_arn             = local.permissions_boundary_arn
+  project_name                         = var.project_name
+  subnet_ids                           = module.networking.private_subnet_ids
+  vpc_id                               = module.networking.vpc_id
 
   dashboard_load_balancer = local.grafana_routing_enabled ? {
     target_group_arn  = module.alb.grafana_target_group_arn
@@ -213,7 +253,6 @@ module "parameters" {
   source = "../modules/parameters"
 
   common_tags                   = local.common_tags
-  db_password_arn               = module.database.db_password_arn
   django_configuration          = var.django_configuration
   django_allowed_hosts          = var.domain_name
   django_allowed_origins        = "https://${var.domain_name}"
@@ -231,20 +270,15 @@ module "parameters" {
   next_server_graphql_url       = "https://${var.domain_name}/graphql/"
   nextauth_url                  = "https://${var.domain_name}"
   project_name                  = var.project_name
-  redis_password_arn            = module.cache.redis_password_arn
-  slack_bot_token_suffix        = var.slack_bot_token_suffix
 }
 
 module "secrets" {
   source = "../modules/secrets"
 
   common_tags                    = local.common_tags
-  django_secret_key              = module.parameters.django_secret_key
   enable_additional_secrets      = var.enable_additional_parameters
   environment                    = var.environment
-  external_secret_values         = module.parameters.external_secret_values
   kms_key_arn                    = module.kms.key_arn
-  nextauth_secret                = module.parameters.nextauth_secret
   project_name                   = var.project_name
   secret_recovery_window_in_days = var.secret_recovery_window_in_days
   slack_bot_token_suffix         = var.slack_bot_token_suffix
@@ -280,7 +314,7 @@ module "tasks" {
 
   aws_region                    = var.aws_region
   common_tags                   = local.common_tags
-  container_parameters_arns     = module.parameters.django_ssm_parameter_arns
+  container_secrets_refs        = local.backend_runtime_secrets_refs
   ecr_repository_arn            = module.backend.ecr_repository_arn
   ecr_repository_url            = module.backend.ecr_repository_url
   ecs_sg_id                     = module.security.tasks_sg_id
@@ -291,6 +325,8 @@ module "tasks" {
   image_tag                     = var.backend_image_tag
   kms_key_arn                   = module.kms.key_arn
   private_subnet_ids            = module.networking.private_subnet_ids
+  permissions_boundary_arn      = local.permissions_boundary_arn
   project_name                  = var.project_name
+  secret_arns                   = local.backend_runtime_secret_arns
   use_fargate_spot              = var.tasks_use_fargate_spot
 }

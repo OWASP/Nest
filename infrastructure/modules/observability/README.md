@@ -3,9 +3,9 @@ The Grafana release repository is created with the observability module when
 `<project>-<environment>-grafana`, immutable tags, push scanning, and the same
 seven-image retention policy as the application repositories.
 
-The existing Terraform CI role can publish to this repository through its
+The existing OpenTofu CI role can publish to this repository through its
 environment-scoped ECR permissions. A separate Grafana ECS execution role has
-pull-only access to this repository. Logging and parameter-read permissions are
+pull-only access to this repository. Logging and secret-read permissions are
 added when the corresponding Grafana runtime settings are configured. The repository
 must exist before the first CI image push. Image publishing is handled by CI;
 runtime resources are configured as described below.
@@ -92,36 +92,42 @@ until credentials and browser access are configured.
 
 ### Initial admin credentials
 
-Use an externally managed SSM **SecureString**, following the existing runtime
-parameter approach. Supply its ARN through `dashboard_admin_password_parameter_arn`
-in the live configuration. The module does not create or read the parameter
-value; ECS injects it as `GF_SECURITY_ADMIN_PASSWORD` at task startup. The initial
-username is Grafana's default `admin`. Choose a strong, non-default password.
+Use an externally managed **AWS Secrets Manager** secret, following the
+project's runtime secret approach (under `/<project>/<environment>/*` or
+`<project>-<environment>-*` so it stays within the IAM permissions boundary).
+Supply its ARN through `dashboard_admin_password_secret_arn` in the live
+configuration (`observability_dashboard_admin_password_secret_arn`). The module
+does not create or read the secret value; ECS injects it as
+`GF_SECURITY_ADMIN_PASSWORD` at task startup. The initial username is Grafana's
+default `admin`. Choose a strong, non-default password.
 
 For a customer-managed encryption key, also supply
-`dashboard_admin_password_kms_key_arn` and ensure its key policy permits the Grafana
-execution role. Leave that input null for the AWS-managed SSM key. Permissions
-are scoped to the supplied parameter and optional key. The parameter must be
-reachable from the private task over HTTPS (through the configured network path).
+`dashboard_admin_password_kms_key_arn` and ensure its key policy permits the
+Grafana execution role. Leave that input null for the AWS-managed Secrets
+Manager key. Permissions are scoped to the supplied secret and optional key
+(restricted via `kms:ViaService` for Secrets Manager). The secret must be
+reachable from the private task over HTTPS (through the configured network
+path).
 
-Without a parameter ARN, initial admin creation remains disabled and Terraform
+Without a secret ARN, initial admin creation remains disabled and OpenTofu
 rejects a nonzero Grafana task count. Supplying an ARN does not verify that the
-parameter exists, is SecureString, or contains a strong password; those are
-deployment prerequisites. No password value belongs in Git, image build inputs,
-Terraform variables, or Terraform outputs.
+secret exists or contains a strong password; those are deployment prerequisites.
+No password value belongs in Git, image build inputs, OpenTofu variables, or
+OpenTofu outputs.
 
-This password is for first-time database bootstrap. Changing the SSM value does
-not rotate an existing Grafana user's password; use Grafana's supported password
-reset procedure. ECS reads secret values when a task starts, not continuously.
-Preserve the EFS database and test login/restart behavior in staging. The release
-workflow still needs to pass the parameter ARN alongside the image settings.
+This password is for first-time database bootstrap. Changing the Secrets
+Manager value does not rotate an existing Grafana user's password; use
+Grafana's supported password reset procedure. ECS reads secret values when a
+task starts, not continuously. Preserve the EFS database and test login/restart
+behavior in staging. The release workflow still needs to pass the secret ARN
+alongside the image settings.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
 
 | Name | Version |
 | ---- | ------- |
-| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | ~> 1.17.0 |
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | ~> 1.13.0 |
 | <a name="requirement_aws"></a> [aws](#requirement\_aws) | ~> 6.73.0 |
 
 ## Providers
@@ -186,8 +192,8 @@ No modules.
 | <a name="input_aws_region"></a> [aws\_region](#input\_aws\_region) | The AWS region where the module is deployed. | `string` | n/a | yes |
 | <a name="input_common_tags"></a> [common\_tags](#input\_common\_tags) | A map of common tags to apply to all resources. | `map(string)` | `{}` | no |
 | <a name="input_cpu"></a> [cpu](#input\_cpu) | The CPU units for the observability Fargate task. | `number` | `512` | no |
-| <a name="input_dashboard_admin_password_kms_key_arn"></a> [dashboard\_admin\_password\_kms\_key\_arn](#input\_dashboard\_admin\_password\_kms\_key\_arn) | Customer-managed KMS key ARN for the password parameter; null uses the AWS-managed SSM key. | `string` | `null` | no |
-| <a name="input_dashboard_admin_password_parameter_arn"></a> [dashboard\_admin\_password\_parameter\_arn](#input\_dashboard\_admin\_password\_parameter\_arn) | ARN of an externally managed SSM SecureString containing the initial dashboard admin password. | `string` | `null` | no |
+| <a name="input_dashboard_admin_password_kms_key_arn"></a> [dashboard\_admin\_password\_kms\_key\_arn](#input\_dashboard\_admin\_password\_kms\_key\_arn) | Customer-managed KMS key ARN for the password secret; null uses the AWS-managed Secrets Manager key. | `string` | `null` | no |
+| <a name="input_dashboard_admin_password_secret_arn"></a> [dashboard\_admin\_password\_secret\_arn](#input\_dashboard\_admin\_password\_secret\_arn) | ARN of an externally managed AWS Secrets Manager secret containing the initial dashboard admin password. | `string` | `null` | no |
 | <a name="input_dashboard_desired_count"></a> [dashboard\_desired\_count](#input\_dashboard\_desired\_count) | Dashboard task count (0 or 1). Keep zero until credentials and access are configured. | `number` | `0` | no |
 | <a name="input_dashboard_domain_name"></a> [dashboard\_domain\_name](#input\_dashboard\_domain\_name) | Public dashboard hostname, without scheme or path; null leaves public URL configuration unset. | `string` | `null` | no |
 | <a name="input_dashboard_image"></a> [dashboard\_image](#input\_dashboard\_image) | Digest-pinned dashboard image; null omits dashboard runtime resources. | `string` | `null` | no |
@@ -198,6 +204,7 @@ No modules.
 | <a name="input_kms_key_arn"></a> [kms\_key\_arn](#input\_kms\_key\_arn) | The ARN of the KMS key used to encrypt the EFS file system. | `string` | n/a | yes |
 | <a name="input_log_retention_in_days"></a> [log\_retention\_in\_days](#input\_log\_retention\_in\_days) | The number of days to retain observability container logs. | `number` | `90` | no |
 | <a name="input_memory"></a> [memory](#input\_memory) | The memory (in MiB) for the observability Fargate task. | `number` | `1024` | no |
+| <a name="input_permissions_boundary_arn"></a> [permissions\_boundary\_arn](#input\_permissions\_boundary\_arn) | The ARN of the permissions boundary to set on the IAM roles. | `string` | `null` | no |
 | <a name="input_port"></a> [port](#input\_port) | The port the observability backend listens on for ingest and queries. | `number` | `8428` | no |
 | <a name="input_project_name"></a> [project\_name](#input\_project\_name) | The name of the project. | `string` | n/a | yes |
 | <a name="input_retention_period"></a> [retention\_period](#input\_retention\_period) | The VictoriaMetrics data retention period. A value without a suffix is in months, so the default "12" means 12 months (duration suffixes like 1y, 30d, 1w are also supported). | `string` | `"12"` | no |

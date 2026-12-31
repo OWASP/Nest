@@ -1,4 +1,34 @@
-mock_provider "aws" {}
+mock_provider "aws" {
+  mock_resource "aws_ecs_cluster" {
+    defaults = {
+      arn = "arn:aws:ecs:us-east-2:123456789012:cluster/nest-test-observability-cluster"
+    }
+  }
+
+  mock_resource "aws_ecs_task_definition" {
+    defaults = {
+      arn = "arn:aws:ecs:us-east-2:123456789012:task-definition/nest-test-observability-grafana:1"
+    }
+  }
+
+  mock_resource "aws_iam_policy" {
+    defaults = {
+      arn = "arn:aws:iam::123456789012:policy/nest-test-observability-policy"
+    }
+  }
+
+  mock_resource "aws_iam_role" {
+    defaults = {
+      arn = "arn:aws:iam::123456789012:role/nest-test-observability-role"
+    }
+  }
+
+  mock_resource "aws_service_discovery_service" {
+    defaults = {
+      arn = "arn:aws:servicediscovery:us-east-2:123456789012:service/srv-0123456789abcdef"
+    }
+  }
+}
 
 variables {
   app_security_group_ids = ["sg-backend"]
@@ -78,21 +108,18 @@ run "grafana_private_single_instance_runtime" {
   }
 
   override_resource {
-    target          = aws_efs_access_point.grafana[0]
-    override_during = plan
-    values          = { id = "efs-ap-0123456789abcdef0" }
+    target = aws_efs_access_point.grafana[0]
+    values = { id = "efs-ap-0123456789abcdef0" }
   }
 
   override_resource {
-    target          = aws_security_group.grafana[0]
-    override_during = plan
-    values          = { id = "sg-0123456789abcdef1" }
+    target = aws_security_group.grafana[0]
+    values = { id = "sg-0123456789abcdef1" }
   }
 
   override_resource {
-    target          = aws_security_group.vm
-    override_during = plan
-    values          = { id = "sg-0123456789abcdef2" }
+    target = aws_security_group.vm
+    values = { id = "sg-0123456789abcdef2" }
   }
 
   assert {
@@ -154,47 +181,48 @@ run "grafana_private_single_instance_runtime" {
   }
 }
 
-run "grafana_bootstraps_with_ssm_password" {
+run "grafana_bootstraps_with_secrets_manager_password" {
   command = plan
   variables {
-    dashboard_image                        = "example.com/grafana@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-    dashboard_desired_count                = 1
-    dashboard_admin_password_parameter_arn = "arn:aws:ssm:us-east-2:123456789012:parameter/nest/test/grafana/admin-password"
+    dashboard_image                     = "example.com/grafana@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    dashboard_desired_count             = 1
+    dashboard_admin_password_secret_arn = "arn:aws:secretsmanager:us-east-2:123456789012:secret:/nest/test/grafana/admin-password-AbCdEf"
   }
   assert {
     condition = (
       aws_ecs_service.grafana[0].desired_count == 1 &&
       one(local.dashboard_container_definition.secrets).name == "GF_SECURITY_ADMIN_PASSWORD" &&
-      one(local.dashboard_container_definition.secrets).valueFrom == var.dashboard_admin_password_parameter_arn &&
+      one(local.dashboard_container_definition.secrets).valueFrom == var.dashboard_admin_password_secret_arn &&
       !contains([for e in local.dashboard_container_definition.environment : e.name], "GF_SECURITY_ADMIN_PASSWORD") &&
       { for e in local.dashboard_container_definition.environment : e.name => e.value }["GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION"] == "false"
     )
-    error_message = "ECS must inject the bootstrap password by reference, never as a plaintext environment setting."
+    error_message = "ECS must inject the bootstrap password by Secrets Manager reference, never as a plaintext environment setting."
   }
   assert {
     condition = (
       length(jsondecode(aws_iam_role_policy.grafana_password[0].policy).Statement) == 1 &&
-      jsondecode(aws_iam_role_policy.grafana_password[0].policy).Statement[0].Resource == var.dashboard_admin_password_parameter_arn &&
-      jsondecode(aws_iam_role_policy.grafana_password[0].policy).Statement[0].Action == ["ssm:GetParameters"]
+      jsondecode(aws_iam_role_policy.grafana_password[0].policy).Statement[0].Resource == var.dashboard_admin_password_secret_arn &&
+      jsondecode(aws_iam_role_policy.grafana_password[0].policy).Statement[0].Action == ["secretsmanager:GetSecretValue"]
     )
-    error_message = "Read permission must cover only the supplied parameter; the default SSM key needs no custom key grant."
+    error_message = "Read permission must cover only the supplied secret; the default Secrets Manager key needs no custom key grant."
   }
 }
 
 run "grafana_password_custom_key" {
   command = plan
   variables {
-    dashboard_image                        = "example.com/grafana@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-    dashboard_admin_password_parameter_arn = "arn:aws:ssm:us-east-2:123456789012:parameter/nest/test/grafana/admin-password"
-    dashboard_admin_password_kms_key_arn   = "arn:aws:kms:us-east-2:123456789012:key/12345678-1234-1234-1234-123456789012"
+    dashboard_image                      = "example.com/grafana@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    dashboard_admin_password_secret_arn  = "arn:aws:secretsmanager:us-east-2:123456789012:secret:/nest/test/grafana/admin-password-AbCdEf"
+    dashboard_admin_password_kms_key_arn = "arn:aws:kms:us-east-2:123456789012:key/12345678-1234-1234-1234-123456789012"
   }
   assert {
     condition = (
       length(jsondecode(aws_iam_role_policy.grafana_password[0].policy).Statement) == 2 &&
       jsondecode(aws_iam_role_policy.grafana_password[0].policy).Statement[1].Resource == var.dashboard_admin_password_kms_key_arn &&
-      jsondecode(aws_iam_role_policy.grafana_password[0].policy).Statement[1].Action == ["kms:Decrypt"]
+      jsondecode(aws_iam_role_policy.grafana_password[0].policy).Statement[1].Action == ["kms:Decrypt"] &&
+      jsondecode(aws_iam_role_policy.grafana_password[0].policy).Statement[1].Condition.StringEquals["kms:ViaService"] == "secretsmanager.${var.aws_region}.amazonaws.com"
     )
-    error_message = "Decryption must be scoped to the supplied customer-managed key."
+    error_message = "Decryption must be scoped to the supplied customer-managed key via Secrets Manager."
   }
 }
 
@@ -210,9 +238,20 @@ run "grafana_rejects_start_without_password" {
 run "grafana_rejects_plaintext_password" {
   command = plan
   variables {
-    dashboard_admin_password_parameter_arn = "not-an-arn"
+    dashboard_admin_password_secret_arn = "not-an-arn"
   }
-  expect_failures = [var.dashboard_admin_password_parameter_arn]
+  expect_failures = [var.dashboard_admin_password_secret_arn]
+}
+
+run "grafana_role_carries_permissions_boundary" {
+  command = plan
+  variables {
+    permissions_boundary_arn = "arn:aws:iam::123456789012:policy/nest-test-permissions-boundary-terraform"
+  }
+  assert {
+    condition     = aws_iam_role.grafana_execution.permissions_boundary == var.permissions_boundary_arn
+    error_message = "The Grafana execution role must carry the configured permissions boundary."
+  }
 }
 
 run "grafana_rejects_multiple_writers" {
@@ -236,8 +275,7 @@ run "grafana_pull_permissions_are_repository_scoped" {
   command = plan
 
   override_resource {
-    target          = aws_ecr_repository.grafana
-    override_during = plan
+    target = aws_ecr_repository.grafana
     values = {
       arn            = "arn:aws:ecr:us-east-2:123456789012:repository/nest-test-grafana"
       repository_url = "123456789012.dkr.ecr.us-east-2.amazonaws.com/nest-test-grafana"
@@ -258,8 +296,7 @@ run "grafana_pull_permissions_are_repository_scoped" {
   }
 
   override_resource {
-    target          = aws_iam_policy.grafana_image_pull
-    override_during = plan
+    target = aws_iam_policy.grafana_image_pull
     values = {
       arn = "arn:aws:iam::123456789012:policy/nest-test-observability-grafana-image-pull"
     }
@@ -293,9 +330,8 @@ run "grafana_alb_attachment" {
     }
   }
   override_resource {
-    target          = aws_security_group.grafana[0]
-    override_during = plan
-    values          = { id = "sg-0123456789abcdef1" }
+    target = aws_security_group.grafana[0]
+    values = { id = "sg-0123456789abcdef1" }
   }
   assert {
     condition = (

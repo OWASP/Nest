@@ -292,13 +292,13 @@ variable "frontend_use_fargate_spot" {
 }
 
 variable "observability_dashboard_admin_password_kms_key_arn" {
-  description = "Customer-managed KMS key ARN for the dashboard admin password parameter; null uses the AWS-managed SSM key."
+  description = "Customer-managed KMS key ARN for the dashboard admin password secret; null uses the AWS-managed Secrets Manager key."
   type        = string
   default     = null
 }
 
-variable "observability_dashboard_admin_password_parameter_arn" {
-  description = "Externally managed SSM SecureString ARN for the initial observability dashboard admin password."
+variable "observability_dashboard_admin_password_secret_arn" {
+  description = "Externally managed AWS Secrets Manager secret ARN for the initial observability dashboard admin password."
   type        = string
   default     = null
 }

@@ -25,11 +25,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check Terraform version drift
-        run: make check-terraform-version
+      - name: Check OpenTofu version drift
+        run: make check-opentofu-version
 
-      - name: Setup Terraform environment
-        uses: ./.github/actions/setup-terraform-environment
+      - name: Setup OpenTofu environment
+        uses: ./.github/actions/setup-opentofu-environment
 
       - name: Install infrastructure dependencies
         uses: ./.github/actions/install-infrastructure-dependencies
@@ -70,8 +70,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Terraform environment
-        uses: ./.github/actions/setup-terraform-environment
+      - name: Setup OpenTofu environment
+        uses: ./.github/actions/setup-opentofu-environment
 
       - name: Install infrastructure dependencies
         uses: ./.github/actions/install-infrastructure-dependencies

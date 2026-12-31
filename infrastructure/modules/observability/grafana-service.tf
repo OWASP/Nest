@@ -10,8 +10,8 @@ locals {
     environment = concat([
       { name = "GF_AUTH_ANONYMOUS_ENABLED", value = "false" },
       { name = "GF_USERS_ALLOW_SIGN_UP", value = "false" },
-      # Never bootstrap admin/admin when the password parameter is absent.
-      { name = "GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION", value = var.dashboard_admin_password_parameter_arn == null ? "true" : "false" },
+      # Never bootstrap admin/admin when the password secret is absent.
+      { name = "GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION", value = var.dashboard_admin_password_secret_arn == null ? "true" : "false" },
       { name = "GF_DATABASE_WAL", value = "false" },
       { name = "GF_LOG_MODE", value = "console" },
       { name = "O11Y_METRICS_URL", value = "http://${aws_service_discovery_service.vm.name}.${aws_service_discovery_private_dns_namespace.vm.name}:${var.port}" }
@@ -20,9 +20,9 @@ locals {
       { name = "GF_SERVER_ROOT_URL", value = "https://${var.dashboard_domain_name}/" },
       { name = "GF_SECURITY_COOKIE_SECURE", value = "true" }
     ])
-    secrets = var.dashboard_admin_password_parameter_arn == null ? [] : [{
+    secrets = var.dashboard_admin_password_secret_arn == null ? [] : [{
       name      = "GF_SECURITY_ADMIN_PASSWORD"
-      valueFrom = var.dashboard_admin_password_parameter_arn
+      valueFrom = var.dashboard_admin_password_secret_arn
     }]
     portMappings = [{ containerPort = 3000, hostPort = 3000, protocol = "tcp" }]
     healthCheck = {
@@ -45,18 +45,23 @@ locals {
 }
 
 resource "aws_iam_role_policy" "grafana_password" {
-  count = local.dashboard_enabled && var.dashboard_admin_password_parameter_arn != null ? 1 : 0
+  count = local.dashboard_enabled && var.dashboard_admin_password_secret_arn != null ? 1 : 0
   name  = "grafana-password"
   role  = aws_iam_role.grafana_execution.id
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = concat([{
       Effect   = "Allow"
-      Action   = ["ssm:GetParameters"]
-      Resource = var.dashboard_admin_password_parameter_arn
+      Action   = ["secretsmanager:GetSecretValue"]
+      Resource = var.dashboard_admin_password_secret_arn
       }], var.dashboard_admin_password_kms_key_arn == null ? [] : [{
-      Effect   = "Allow"
-      Action   = ["kms:Decrypt"]
+      Effect = "Allow"
+      Action = ["kms:Decrypt"]
+      Condition = {
+        StringEquals = {
+          "kms:ViaService" = "secretsmanager.${var.aws_region}.amazonaws.com"
+        }
+      }
       Resource = var.dashboard_admin_password_kms_key_arn
     }])
   })

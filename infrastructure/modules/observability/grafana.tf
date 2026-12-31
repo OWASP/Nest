@@ -43,8 +43,9 @@ resource "aws_iam_role" "grafana_execution" {
       }
     ]
   })
-  name = "${local.name_prefix}-grafana-execution-role"
-  tags = var.common_tags
+  name                 = "${local.name_prefix}-grafana-execution-role"
+  permissions_boundary = var.permissions_boundary_arn
+  tags                 = var.common_tags
 }
 
 resource "aws_iam_policy" "grafana_image_pull" {
