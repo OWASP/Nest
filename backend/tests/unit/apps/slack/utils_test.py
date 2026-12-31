@@ -131,6 +131,8 @@ class TestFormatLinksForSlack:
                 "Parentheses in the label: [see (this)](https://example.com/z)",
                 "Parentheses in the label: <https://example.com/z|see (this)>",
             ),
+            ("[a](https://e.test/?filter=a|b)", "<https://e.test/?filter=a%7Cb|a>"),
+            ("[b](https://e.test/path|part?x=1|2)", "<https://e.test/path%7Cpart?x=1%7C2|b>"),
         ],
     )
     def test_format_links_for_slack(self, input_text, expected_output):
