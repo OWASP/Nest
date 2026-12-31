@@ -47,4 +47,9 @@ volumes:
   db-data:
     name: db-data-YOUR-SUFFIX
 ```
-If you already have a `backend/.env`, change `DJANGO_MEILISEARCH_URL` from `http://meilisearch:7700` to `http://search:7700` and recreate the backend, because the old `meilisearch` hostname no longer exists.
+
+If you already have a `backend/.env`, change `DJANGO_MEILISEARCH_URL` from
+`http://meilisearch:7700` to `http://search:7700` and recreate the backend,
+because the old `meilisearch` hostname no longer exists. Recreate it with
+`--remove-orphans` as well, so the old `nest-meilisearch` container does not keep
+holding port 7700.
