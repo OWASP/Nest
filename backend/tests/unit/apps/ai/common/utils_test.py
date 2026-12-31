@@ -474,3 +474,15 @@ class TestExtractJsonFromMarkdown:
     def test_partially_valid_json_before_labeled_block(self):
         content = '```\n123 invalid\n```\n{"example":1}\n```json\n{"key":2}\n```'
         assert extract_json_from_markdown(content) == '{"key":2}'
+
+    def test_closing_fence_between_json_string_and_prose_quote(self):
+        content = '```json "hello"```"'
+        assert extract_json_from_markdown(content) == '"hello"'
+
+    def test_first_valid_labeled_payload_before_another_opener(self):
+        content = '```json\n{"first":1}\n```json\n{"second":2}\n```'
+        assert extract_json_from_markdown(content) == '{"first":1}'
+
+    def test_first_valid_labeled_payload_before_invalid_block(self):
+        content = '```json\n{"first":1}\n```json\ninvalid\n```'
+        assert extract_json_from_markdown(content) == '{"first":1}'

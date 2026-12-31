@@ -89,12 +89,17 @@ def extract_json_from_markdown(content: str) -> str:
         decoder.decode(content)
         return content
 
-    # Skip literal fence examples in prose, such as "```".
-    pattern = r"""(["'])`{3,}(?:json)?\1|(?P<fence>`{3,})(?P<label>json)?\s*"""
-    fences = (m for m in re.finditer(pattern, content) if m["fence"])
+    pattern = r"(?P<fence>`{3,})(?P<label>json)?\s*"
+    quoted = re.compile(r"""(["'])`{3,}(?:json)?\1""")
+    fences = re.finditer(pattern, content)
     fallback = None
     opening = next(fences, None)
     while opening:
+        # Only skip quoted examples when looking for an opening fence.
+        if opening.start() and quoted.match(content, opening.start() - 1):
+            opening = next(fences, None)
+            continue
+
         width = len(opening["fence"])
         start = opening.end()
         end = start
@@ -108,17 +113,13 @@ def extract_json_from_markdown(content: str) -> str:
         else:
             marker = None
 
-        if marker and marker["label"]:
-            opening = marker
-            continue
-
         stop = marker.start() if marker else len(content)
         if end > start and not content[end:stop].strip():
             if opening["label"]:
                 return content[start:end]
             if fallback is None:
                 fallback = content[start:end]
-        opening = next(fences, None)
+        opening = marker if marker and marker["label"] else next(fences, None)
 
     return fallback if fallback is not None else content
 
