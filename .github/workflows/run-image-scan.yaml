@@ -23,6 +23,11 @@ on:
         description: Backend ECR repository name
         required: true
         type: string
+      enable_grafana_image:
+        description: Scan the Grafana release image with Trivy
+        required: false
+        default: false
+        type: boolean
       environment:
         description: The workflow environment to use for scanning (e.g., staging, production)
         required: true
@@ -94,7 +99,7 @@ jobs:
           make frontend-image-sbom FRONTEND_IMAGE_NAME="$FRONTEND_IMAGE"
 
       - name: Scan Grafana image
-        if: vars.ENABLE_GRAFANA_IMAGE == 'true'
+        if: inputs.enable_grafana_image
         uses: ./.github/actions/run-trivy-check
         with:
           command: |

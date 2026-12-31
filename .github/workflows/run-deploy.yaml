@@ -81,6 +81,11 @@ on:
         description: Enable cron tasks
         required: true
         type: boolean
+      enable_grafana_image:
+        description: Verify the Grafana release image before deployment
+        required: false
+        default: false
+        type: boolean
       enable_rds_proxy:
         description: Enable RDS proxy
         required: true
@@ -193,7 +198,7 @@ jobs:
           bash .github/scripts/verify-ecr-image-sbom.sh verify "$FRONTEND_IMAGE"
 
       - name: Verify Grafana release image
-        if: vars.ENABLE_GRAFANA_IMAGE == 'true'
+        if: inputs.enable_grafana_image
         run: |
           bash .github/scripts/cosign-image-by-digest.sh verify "$GRAFANA_IMAGE"
           bash .github/scripts/verify-ecr-image-sbom.sh verify "$GRAFANA_IMAGE"

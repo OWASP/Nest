@@ -35,6 +35,11 @@ on:
         description: Backend OWASP UID
         required: true
         type: string
+      enable_grafana_image:
+        description: Build and push the Grafana release image
+        required: false
+        default: false
+        type: boolean
       environment:
         description: GitHub environment name
         required: true
@@ -142,17 +147,17 @@ jobs:
         uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783  # v2.2.0
 
       - name: Check Grafana repository exists
-        if: vars.ENABLE_GRAFANA_IMAGE == 'true'
+        if: inputs.enable_grafana_image
         env:
           GRAFANA_REPOSITORY: nest-${{ inputs.environment }}-grafana
         run: |
           if ! aws ecr describe-repositories --repository-names "$GRAFANA_REPOSITORY" >/dev/null; then
-            echo "::error::Provision the Grafana ECR repository before enabling ENABLE_GRAFANA_IMAGE."
+            echo "::error::Provision the Grafana ECR repository before enabling enable_grafana_image."
             exit 1
           fi
 
       - name: Build Grafana image
-        if: vars.ENABLE_GRAFANA_IMAGE == 'true'
+        if: inputs.enable_grafana_image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         with:
           context: .

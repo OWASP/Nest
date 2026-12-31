@@ -13,10 +13,11 @@ runtime resources are configured as described below.
 ## Grafana image releases
 
 The existing image build, scan, sign, and deployment workflows include optional
-Grafana steps. Set the GitHub environment variable `ENABLE_GRAFANA_IMAGE` to
-`true` for staging or production only after that environment's Grafana ECR
-repository exists. Leave it unset while preparing the infrastructure; the
-backend and frontend release process then runs without Grafana.
+Grafana steps. Set `enable_grafana_image: true` in the environment's CI/CD
+workflow (`ci-cd-staging.yaml` or `ci-cd-production.yaml`) only after that
+environment's Grafana ECR repository exists. Leave it unset (defaults to
+`false`) while preparing the infrastructure; the backend and frontend release
+process then runs without Grafana.
 
 The build checks the repository exists, builds `docker/grafana/Dockerfile` for
 ARM64, and pushes `nest-<environment>-grafana:<release_version>`. Dashboard JSON
@@ -26,13 +27,13 @@ admin password are runtime configuration, not build inputs.
 Trivy scans the published image using the repository's existing security policy.
 Only after scanning succeeds does Cosign sign the image by digest. The signing
 job verifies the signature and checks the embedded BuildKit SBOM. Deployment
-repeats both checks before applying Terraform. Grafana's SBOM is embedded in the
+repeats both checks before applying OpenTofu. Grafana's SBOM is embedded in the
 image manifest; it is not currently included in the separate backend/frontend
 CycloneDX release attachments.
 
 Publishing does not start a Grafana ECS service. The task definition and service
 are configured separately, as are application OTLP settings and egress rules in #5406.
-The opt-in flag does not enable Terraform's `enable_observability` setting.
+The opt-in flag does not enable OpenTofu's `enable_observability` setting.
 
 ## Grafana HTTPS access
 
@@ -45,8 +46,8 @@ can reach that port on Grafana's security group.
 
 The shared ACM certificate includes the Grafana hostname as a Subject
 Alternative Name (SAN), and `aws_acm_certificate_validation` waits for DNS
-validation of all SANs. Because DNS records are managed outside Terraform,
-`terraform apply` will wait (and can time out) until the Grafana validation
+validation of all SANs. Because DNS records are managed outside OpenTofu,
+`tofu apply` will wait (and can time out) until the Grafana validation
 CNAME is published at the DNS provider. Follow the
 [DNS setup](../../README.md#configure-domain) to add the ACM validation CNAME
 during certificate rollout and point the Grafana hostname at the ALB. Grafana
@@ -60,7 +61,7 @@ not permitted by Nest's policy) and browser compatibility is unverified. Before
 rollout, test login, datasource queries, and dashboard rendering in a browser
 and check the console for blocked scripts, styles, workers, or connections;
 also verify persistence after a task restart. Release automation still needs to
-pass the verified image digest and environment settings to Terraform.
+pass the verified image digest and environment settings to OpenTofu.
 
 ## Grafana runtime
 
@@ -68,7 +69,7 @@ pass the verified image digest and environment settings to Terraform.
 create Grafana runtime resources. Supply the published ECR image pinned by digest
 to create its task definition, service, log group, security group, and EFS access
 point. `dashboard_desired_count` defaults to zero. Both inputs are exposed, with an `observability_` prefix, in the
-live Terraform configuration; the release workflow does not yet supply them.
+live OpenTofu configuration; the release workflow does not yet supply them.
 
 The service shares the observability ECS cluster and private subnets. It uses
 on-demand ARM64 Fargate with 0.25 vCPU and 512 MiB RAM, runs as UID/GID 472, and
