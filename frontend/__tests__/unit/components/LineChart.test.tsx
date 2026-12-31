@@ -1,46 +1,99 @@
 import { render, screen } from '@testing-library/react'
 import { useTheme } from 'next-themes'
+import React from 'react'
 import { FaChartLine } from 'react-icons/fa'
-import type { ApexLineChartSeries } from 'types/healthMetrics'
-import LineChart from 'components/LineChart'
+import type { LineChartSeries } from 'types/healthMetrics'
+import LineChart, { formatLineChartYAxis } from 'components/LineChart'
 
-// Mock dependencies
 jest.mock('next-themes', () => ({
   useTheme: jest.fn(),
 }))
 
-// Store the formatter function globally so tests can access it
-let mockFormatter: ((value: number) => string) | null = null
-
-jest.mock('next/dynamic', () => {
-  return jest.fn().mockImplementation(() => {
-    const MockChart = ({ options, series, height }) => {
-      // Store the formatter function globally for tests to access
-      if (options.yaxis?.labels?.formatter) {
-        mockFormatter = options.yaxis.labels.formatter
-      }
-
-      return (
-        <div
-          data-testid="mock-chart"
-          data-options={JSON.stringify({
-            ...options,
-            yaxis: {
-              ...options.yaxis,
-              labels: {
-                ...options.yaxis?.labels,
-                // Don't serialize the function, just indicate it exists
-                formatter: 'function',
-              },
-            },
-          })}
-          data-series={JSON.stringify(series)}
-          data-height={height}
-        />
-      )
-    }
-    return MockChart
-  })
+jest.mock('recharts', () => {
+  const actual = jest.requireActual('recharts')
+  return {
+    ...actual,
+    ResponsiveContainer: ({ children }: { children: React.ReactNode }) => (
+      <div style={{ width: 600, height: 200 }}>{children}</div>
+    ),
+    LineChart: ({
+      data,
+      children,
+    }: {
+      data?: Array<Record<string, unknown>>
+      children: React.ReactNode
+    }) => (
+      <div data-testid="mock-chart" data-chart-data={JSON.stringify(data)}>
+        {children}
+      </div>
+    ),
+    CartesianGrid: () => null,
+    Legend: ({
+      labelStyle,
+      wrapperStyle,
+    }: {
+      labelStyle?: React.CSSProperties
+      wrapperStyle?: React.CSSProperties
+    }) => (
+      <div
+        data-testid="recharts-legend"
+        data-label-color={labelStyle?.color ?? ''}
+        data-wrapper-color={wrapperStyle?.color ?? ''}
+      />
+    ),
+    Line: ({ dataKey }: { dataKey: string }) => <div data-testid={`line-${dataKey}`} />,
+    Tooltip: ({
+      contentStyle,
+      formatter,
+    }: {
+      contentStyle?: React.CSSProperties
+      formatter?: (value: unknown) => unknown
+    }) => (
+      <div
+        data-testid="recharts-tooltip"
+        data-bg={contentStyle?.backgroundColor ?? ''}
+        data-color={contentStyle?.color ?? ''}
+        data-formatted-tooltip={formatter ? String(formatter(64.156509)) : ''}
+      />
+    ),
+    XAxis: ({
+      interval,
+      minTickGap,
+      stroke,
+    }: {
+      interval?: number | string
+      minTickGap?: number
+      stroke?: string
+    }) => (
+      <div
+        data-testid="recharts-xaxis"
+        data-interval={interval ?? ''}
+        data-min-tick-gap={minTickGap ?? ''}
+        data-stroke={stroke ?? ''}
+      />
+    ),
+    YAxis: ({
+      allowDecimals,
+      domain,
+      stroke,
+      tickFormatter,
+    }: {
+      allowDecimals?: boolean
+      domain?: unknown
+      stroke?: string
+      tickFormatter?: (value: number) => string
+    }) => (
+      <div
+        data-testid="recharts-yaxis"
+        data-allow-decimals={String(allowDecimals)}
+        data-domain={JSON.stringify(domain)}
+        data-stroke={stroke ?? ''}
+        data-formatted-sample={
+          tickFormatter ? `${tickFormatter(1500)}|${tickFormatter(42.567)}` : ''
+        }
+      />
+    ),
+  }
 })
 
 jest.mock('components/AnchorTitle', () => {
@@ -66,7 +119,7 @@ describe('LineChart', () => {
         name: 'Test Series',
         data: [10, 20, 30, 40, 50],
       },
-    ] as ApexLineChartSeries[],
+    ] as LineChartSeries[],
   }
 
   beforeEach(() => {
@@ -77,268 +130,112 @@ describe('LineChart', () => {
       themes: ['light', 'dark'],
       systemTheme: 'light',
     })
-    // Reset the mock formatter
-    mockFormatter = null
   })
 
   afterEach(() => {
     jest.clearAllMocks()
   })
 
-  describe('Renders successfully with minimal required props', () => {
-    it('renders with title and series only', () => {
-      render(<LineChart {...defaultProps} />)
+  it('renders with title, light theme colors, and Y-axis formatting', () => {
+    render(<LineChart {...defaultProps} icon={FaChartLine} />)
 
-      expect(screen.getByTestId('secondary-card')).toBeInTheDocument()
-      expect(screen.getByTestId('anchor-title')).toBeInTheDocument()
-      expect(screen.getByTestId('mock-chart')).toBeInTheDocument()
-      expect(screen.getByText('Test Chart')).toBeInTheDocument()
-    })
+    expect(screen.getByTestId('secondary-card')).toBeInTheDocument()
+    expect(screen.getByTestId('anchor-title')).toHaveTextContent('Test Chart')
+    expect(screen.getByTestId('mock-chart')).toBeInTheDocument()
+    expect(screen.getByTestId('line-Test Series')).toBeInTheDocument()
+    expect(screen.queryByTestId('recharts-legend')).not.toBeInTheDocument()
+    expect(screen.getByTestId('recharts-xaxis')).toHaveAttribute('data-stroke', '#1E1E2C')
+    expect(screen.getByTestId('recharts-xaxis')).toHaveAttribute(
+      'data-interval',
+      'preserveStartEnd'
+    )
+    expect(screen.getByTestId('recharts-yaxis')).toHaveAttribute('data-stroke', '#1E1E2C')
+    expect(screen.getByTestId('recharts-yaxis')).toHaveAttribute(
+      'data-formatted-sample',
+      '1.5K|42.57'
+    )
+    expect(screen.getByTestId('recharts-tooltip')).toHaveAttribute('data-bg', '#FFFFFF')
+    expect(screen.getByTestId('recharts-tooltip')).toHaveAttribute('data-color', '#1E1E2C')
   })
 
-  describe('Prop-based behavior', () => {
-    it('passes title to AnchorTitle component', () => {
-      render(<LineChart {...defaultProps} title="Custom Title" />)
+  it('wires round prop to YAxis tickFormatter', () => {
+    render(<LineChart {...defaultProps} round={true} />)
 
-      expect(screen.getByText('Custom Title')).toBeInTheDocument()
-    })
-
-    it('passes icon to SecondaryCard when provided', () => {
-      const iconProp = FaChartLine
-      render(<LineChart {...defaultProps} icon={iconProp} />)
-
-      const secondaryCard = screen.getByTestId('secondary-card')
-      expect(secondaryCard).toBeInTheDocument()
-    })
-
-    it('renders without icon when not provided', () => {
-      render(<LineChart {...defaultProps} />)
-
-      const secondaryCard = screen.getByTestId('secondary-card')
-      expect(secondaryCard).toBeInTheDocument()
-    })
-
-    it('passes series data to Chart component', () => {
-      const testSeries = [
-        { name: 'Series 1', data: [1, 2, 3] },
-        { name: 'Series 2', data: [4, 5, 6] },
-      ] as ApexLineChartSeries[]
-
-      render(<LineChart {...defaultProps} series={testSeries} />)
-
-      const chart = screen.getByTestId('mock-chart')
-      expect(chart).toHaveAttribute('data-series', JSON.stringify(testSeries))
-    })
-
-    it('passes labels to chart options when provided', () => {
-      const labels = ['Jan', 'Feb', 'Mar']
-      render(<LineChart {...defaultProps} labels={labels} />)
-
-      const chart = screen.getByTestId('mock-chart')
-      const options = JSON.parse(chart.dataset.options || '{}')
-      expect(options.xaxis.categories).toEqual(labels)
-    })
-
-    it('does not set categories when labels not provided', () => {
-      render(<LineChart {...defaultProps} />)
-
-      const chart = screen.getByTestId('mock-chart')
-      const options = JSON.parse(chart.dataset.options || '{}')
-      expect(options.xaxis.categories).toBeUndefined()
-    })
+    expect(screen.getByTestId('recharts-yaxis')).toHaveAttribute('data-formatted-sample', '1.5K|43')
   })
 
-  describe('Theme-based behavior', () => {
-    it('uses light theme colors when theme is light', () => {
-      mockUseTheme.mockReturnValue({
-        theme: 'light',
-        setTheme: jest.fn(),
-        resolvedTheme: 'light',
-        themes: ['light', 'dark'],
-        systemTheme: 'light',
-      })
+  it('transforms multi-series and labels into Recharts data rows with themed legend', () => {
+    const testSeries: LineChartSeries[] = [
+      { name: 'Series 1', data: [1, 2, 3] },
+      { name: 'Series 2', data: [4, 5, 6] },
+    ]
+    const labels = ['Jan', 'Feb', 'Mar']
 
-      render(<LineChart {...defaultProps} />)
+    render(<LineChart title="Multi" series={testSeries} labels={labels} />)
 
-      const chart = screen.getByTestId('mock-chart')
-      const options = JSON.parse(chart.dataset.options || '{}')
-      expect(options.chart.foreColor).toBe('#1E1E2C')
-      expect(options.tooltip.theme).toBe('light')
-    })
-
-    it('uses dark theme colors when theme is dark', () => {
-      mockUseTheme.mockReturnValue({
-        theme: 'dark',
-        setTheme: jest.fn(),
-        resolvedTheme: 'dark',
-        themes: ['light', 'dark'],
-        systemTheme: 'dark',
-      })
-
-      render(<LineChart {...defaultProps} />)
-
-      const chart = screen.getByTestId('mock-chart')
-      const options = JSON.parse(chart.dataset.options || '{}')
-      expect(options.chart.foreColor).toBe('#ECECEC')
-      expect(options.tooltip.theme).toBe('dark')
-    })
+    const chart = screen.getByTestId('mock-chart')
+    expect(JSON.parse(chart.dataset.chartData || '[]')).toEqual([
+      { label: 'Jan', 'Series 1': 1, 'Series 2': 4 },
+      { label: 'Feb', 'Series 1': 2, 'Series 2': 5 },
+      { label: 'Mar', 'Series 1': 3, 'Series 2': 6 },
+    ])
+    const legend = screen.getByTestId('recharts-legend')
+    expect(legend).toHaveAttribute('data-label-color', '#1E1E2C')
+    expect(legend).toHaveAttribute('data-wrapper-color', '#1E1E2C')
   })
 
-  describe('Chart configuration', () => {
-    it('sets fixed height to 200', () => {
-      render(<LineChart {...defaultProps} />)
+  it('configures XAxis overlap handling, YAxis auto domain/decimals, and Tooltip formatting', () => {
+    const points = Array.from({ length: 20 }, (_, i) => i)
 
-      const chart = screen.getByTestId('mock-chart')
-      expect(chart).toHaveAttribute('data-height', '200')
-    })
+    const { rerender } = render(
+      <LineChart title="Rounded" series={[{ name: 'S', data: points }]} round />
+    )
+    expect(screen.getByTestId('recharts-xaxis')).toHaveAttribute(
+      'data-interval',
+      'preserveStartEnd'
+    )
+    expect(screen.getByTestId('recharts-xaxis')).toHaveAttribute('data-min-tick-gap', '24')
+    expect(screen.getByTestId('recharts-yaxis')).toHaveAttribute('data-domain', '["auto","auto"]')
+    expect(screen.getByTestId('recharts-yaxis')).toHaveAttribute('data-allow-decimals', 'false')
+    expect(screen.getByTestId('recharts-tooltip')).toHaveAttribute('data-formatted-tooltip', '64')
 
-    it('configures chart options correctly', () => {
-      render(<LineChart {...defaultProps} />)
-
-      const chart = screen.getByTestId('mock-chart')
-      const options = JSON.parse(chart.dataset.options || '{}')
-
-      expect(options.chart.toolbar.show).toBe(false)
-      expect(options.xaxis.tickAmount).toBe(10)
-      expect(options.stroke.curve).toBe('smooth')
-    })
-
-    it('includes yaxis formatter function', () => {
-      render(<LineChart {...defaultProps} />)
-
-      const chart = screen.getByTestId('mock-chart')
-      const options = JSON.parse(chart.dataset.options || '{}')
-
-      expect(options.yaxis.labels.formatter).toBe('function')
-      expect(mockFormatter).toBeDefined()
-      expect(typeof mockFormatter).toBe('function')
-    })
+    rerender(<LineChart title="Unrounded" series={[{ name: 'S', data: points }]} round={false} />)
+    expect(screen.getByTestId('recharts-yaxis')).toHaveAttribute('data-allow-decimals', 'true')
+    expect(screen.getByTestId('recharts-tooltip')).toHaveAttribute(
+      'data-formatted-tooltip',
+      '64.16'
+    )
   })
 
-  describe('Y-axis formatter logic', () => {
-    it('formats values >= 1000 with K suffix', () => {
-      render(<LineChart {...defaultProps} />)
-
-      expect(mockFormatter).toBeDefined()
-      expect(mockFormatter(1000)).toBe('1.0K')
-      expect(mockFormatter(1500)).toBe('1.5K')
-      expect(mockFormatter(10000)).toBe('10.0K')
-    })
-
-    it('formats values < 1000 with 2 decimal places by default', () => {
-      render(<LineChart {...defaultProps} />)
-
-      expect(mockFormatter).toBeDefined()
-      expect(mockFormatter(999)).toBe('999.00')
-      expect(mockFormatter(50.5)).toBe('50.50')
-      expect(mockFormatter(0)).toBe('0.00')
-    })
-
-    it('formats values < 1000 with 0 decimal places when round is true', () => {
-      render(<LineChart {...defaultProps} round={true} />)
-
-      expect(mockFormatter).toBeDefined()
-      expect(mockFormatter(999)).toBe('999')
-      expect(mockFormatter(50.5)).toBe('51')
-      expect(mockFormatter(0.7)).toBe('1')
-    })
+  it('formats Y-axis values with K suffix and rounding', () => {
+    expect(formatLineChartYAxis(1500)).toBe('1.5K')
+    expect(formatLineChartYAxis(1000)).toBe('1.0K')
+    expect(formatLineChartYAxis(42.567, false)).toBe('42.57')
+    expect(formatLineChartYAxis(42.567, true)).toBe('43')
   })
 
-  describe('Default values and fallbacks', () => {
-    it('works without optional labels prop', () => {
-      render(<LineChart title="Test" series={defaultProps.series} />)
-
-      expect(screen.getByTestId('mock-chart')).toBeInTheDocument()
+  it('applies dark mode colors including resolved system theme', () => {
+    mockUseTheme.mockReturnValue({
+      theme: 'system',
+      setTheme: jest.fn(),
+      resolvedTheme: 'dark',
+      themes: ['light', 'dark'],
+      systemTheme: 'dark',
     })
 
-    it('works without optional icon prop', () => {
-      render(<LineChart title="Test" series={defaultProps.series} />)
-
-      expect(screen.getByTestId('secondary-card')).toBeInTheDocument()
-    })
-
-    it('works without optional round prop (defaults to false)', () => {
-      render(<LineChart title="Test" series={defaultProps.series} />)
-
-      expect(mockFormatter).toBeDefined()
-      expect(mockFormatter(50.5)).toBe('50.50') // 2 decimal places when round is falsy
-    })
-  })
-
-  describe('Edge cases and invalid inputs', () => {
-    it('handles empty series array', () => {
-      render(<LineChart title="Test" series={[]} />)
-
-      const chart = screen.getByTestId('mock-chart')
-      expect(chart).toHaveAttribute('data-series', '[]')
-    })
-
-    it('handles empty labels array', () => {
-      render(<LineChart {...defaultProps} labels={[]} />)
-
-      const chart = screen.getByTestId('mock-chart')
-      const options = JSON.parse(chart.dataset.options || '{}')
-      expect(options.xaxis.categories).toEqual([])
-    })
-
-    it('handles undefined theme gracefully', () => {
-      mockUseTheme.mockReturnValue({
-        theme: undefined,
-        setTheme: jest.fn(),
-        resolvedTheme: undefined,
-        themes: ['light', 'dark'],
-        systemTheme: 'light',
-      })
-
-      render(<LineChart {...defaultProps} />)
-
-      const chart = screen.getByTestId('mock-chart')
-      const options = JSON.parse(chart.dataset.options || '{}')
-      // Should default to light theme color when theme is undefined
-      expect(options.chart.foreColor).toBe('#1E1E2C')
-    })
-  })
-
-  describe('DOM structure and accessibility', () => {
-    it('renders SecondaryCard as container', () => {
-      render(<LineChart {...defaultProps} />)
-
-      expect(screen.getByTestId('secondary-card')).toBeInTheDocument()
-    })
-
-    it('renders AnchorTitle with proper title', () => {
-      render(<LineChart {...defaultProps} />)
-
-      expect(screen.getByTestId('anchor-title')).toBeInTheDocument()
-      expect(screen.getByText('Test Chart')).toBeInTheDocument()
-    })
-
-    it('renders chart within card content', () => {
-      render(<LineChart {...defaultProps} />)
-
-      const cardContent = screen.getByTestId('card-content')
-      const chart = screen.getByTestId('mock-chart')
-
-      expect(cardContent).toContainElement(chart)
-    })
-  })
-
-  describe('Component integration', () => {
-    it('uses theme key for Chart component to handle theme changes', () => {
-      const { rerender } = render(<LineChart {...defaultProps} />)
-
-      mockUseTheme.mockReturnValue({
-        theme: 'dark',
-        setTheme: jest.fn(),
-        resolvedTheme: 'dark',
-        themes: ['light', 'dark'],
-        systemTheme: 'dark',
-      })
-
-      rerender(<LineChart {...defaultProps} />)
-
-      // Chart should re-render with new theme-based key
-      expect(screen.getByTestId('mock-chart')).toBeInTheDocument()
-    })
+    render(
+      <LineChart
+        title="Dark Multi"
+        series={[
+          { name: 'S1', data: [1, 2] },
+          { name: 'S2', data: [3, 4] },
+        ]}
+      />
+    )
+    expect(screen.getByTestId('recharts-xaxis')).toHaveAttribute('data-stroke', '#ECECEC')
+    expect(screen.getByTestId('recharts-yaxis')).toHaveAttribute('data-stroke', '#ECECEC')
+    expect(screen.getByTestId('recharts-legend')).toHaveAttribute('data-label-color', '#ECECEC')
+    expect(screen.getByTestId('recharts-tooltip')).toHaveAttribute('data-bg', '#1F2937')
+    expect(screen.getByTestId('recharts-tooltip')).toHaveAttribute('data-color', '#ECECEC')
   })
 })
