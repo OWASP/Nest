@@ -89,31 +89,36 @@ def extract_json_from_markdown(content: str) -> str:
         decoder.decode(content)
         return content
 
-    opening = re.compile(r"(`{3,})(json)?\s*")
-    closing = re.compile(r"\s*(`{3,}|\Z)")
+    # Skip literal fence examples in prose, such as "```".
+    pattern = r"""(["'])`{3,}(?:json)?\1|(?P<fence>`{3,})(?P<label>json)?\s*"""
+    fences = (m for m in re.finditer(pattern, content) if m["fence"])
     fallback = None
-    pos = 0
-    while match := opening.search(content, pos):
-        fence, label = match.groups()
-        start = match.end()
-        try:
+    opening = next(fences, None)
+    while opening:
+        width = len(opening["fence"])
+        start = opening.end()
+        end = start
+        with suppress(json.JSONDecodeError):
             _, end = decoder.raw_decode(content, start)
-        except json.JSONDecodeError:
-            # A fence mentioned in prose must not consume the next opener.
-            pos = start
+
+        # Consume the closer even for invalid blocks, but never consume a new JSON opener.
+        for marker in fences:
+            if marker.start() >= end and (marker["label"] or len(marker["fence"]) >= width):
+                break
+        else:
+            marker = None
+
+        if marker and marker["label"]:
+            opening = marker
             continue
 
-        pos = end
-        close = closing.match(content, end)
-        if close is None or (close[1] and len(close[1]) < len(fence)):
-            continue
-
-        payload = content[start:end]
-        if label:
-            return payload
-        if fallback is None:
-            fallback = payload
-        pos = close.end()
+        stop = marker.start() if marker else len(content)
+        if end > start and not content[end:stop].strip():
+            if opening["label"]:
+                return content[start:end]
+            if fallback is None:
+                fallback = content[start:end]
+        opening = next(fences, None)
 
     return fallback if fallback is not None else content
 

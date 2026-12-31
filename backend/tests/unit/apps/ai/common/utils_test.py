@@ -454,3 +454,23 @@ class TestExtractJsonFromMarkdown:
     def test_json_fence_after_valid_generic_block(self):
         content = '``` {"first":1} ```\n````json {"second":2} ````'
         assert extract_json_from_markdown(content) == '{"second":2}'
+
+    def test_rejected_block_does_not_hide_labeled_json(self):
+        content = '```\nnot JSON\n```\n{"example":1}\n```json\n{"key":2}\n```'
+        assert extract_json_from_markdown(content) == '{"key":2}'
+
+    def test_rejected_block_does_not_capture_unfenced_json(self):
+        content = '```json\ninvalid\n```\n{"example":1}'
+        assert extract_json_from_markdown(content) == content
+
+    def test_rejected_block_before_generic_json(self):
+        content = '```\nnot JSON\n```\n{"example":1}\n```\n{"key":2}\n```'
+        assert extract_json_from_markdown(content) == '{"key":2}'
+
+    def test_labeled_opener_after_unclosed_invalid_block(self):
+        content = '```\ninvalid\n```json\n{"key":2}\n```'
+        assert extract_json_from_markdown(content) == '{"key":2}'
+
+    def test_partially_valid_json_before_labeled_block(self):
+        content = '```\n123 invalid\n```\n{"example":1}\n```json\n{"key":2}\n```'
+        assert extract_json_from_markdown(content) == '{"key":2}'
