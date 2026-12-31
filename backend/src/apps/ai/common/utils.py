@@ -1,6 +1,7 @@
 """AI utils."""
 
 import logging
+import re
 import time
 from datetime import UTC, datetime, timedelta
 
@@ -78,10 +79,15 @@ def extract_json_from_markdown(content: str) -> str:
         str: The extracted JSON content with code block markers removed
 
     """
-    if "```json" in content:
-        return content.split("```json")[1].split("```", maxsplit=1)[0].strip()
-    if "```" in content:
-        return content.split("```")[1].split("```", maxsplit=1)[0].strip()
+    for marker in ("```json", "```"):
+        match = re.search(
+            rf"^[ \t]*{marker}(.*?)(?:```[ \t]*\r?$|\Z)",
+            content,
+            flags=re.MULTILINE | re.DOTALL,
+        )
+        if match:
+            return match.group(1).strip()
+
     return content
 
 
