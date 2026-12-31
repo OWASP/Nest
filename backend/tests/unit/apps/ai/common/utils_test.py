@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, call, patch
 
@@ -383,3 +384,35 @@ class TestExtractJsonFromMarkdown:
         content = '```json\n\n  {"key": "value"}  \n\n```'
         result = extract_json_from_markdown(content)
         assert result == '{"key": "value"}'
+
+    def test_preserves_raw_json_with_code_fences(self):
+        """Preserve Markdown code fences inside raw JSON string values."""
+        payload = json.dumps({"feedback": "Review ```python\nprint(1)\n```"})
+
+        assert extract_json_from_markdown(payload) == payload
+
+    def test_preserves_code_fences_in_wrapped_json(self):
+        """Preserve embedded code fences when removing outer Markdown fences."""
+        payload = json.dumps({"feedback": "Review ```python\nprint(1)\n```"})
+        content = f"Here is the result:\n```json\n{payload}\n```\nDone."
+
+        assert extract_json_from_markdown(content) == payload
+
+    def test_generic_block_with_embedded_json_marker(self):
+        """Preserve embedded JSON markers inside a generic Markdown block."""
+        payload = json.dumps({"feedback": 'Example ```json\n{"ok": true}\n```'})
+        content = f"```\n{payload}\n```"
+
+        assert extract_json_from_markdown(content) == payload
+
+    def test_extracts_single_line_fenced_json(self):
+        """Preserve support for single-line fenced JSON."""
+        content = '```json {"key": "value"}```'
+
+        assert extract_json_from_markdown(content) == '{"key": "value"}'
+
+    def test_extracts_json_without_closing_fence(self):
+        """Preserve extraction when the closing fence is missing."""
+        content = '```json\n{"key": "value"}'
+
+        assert extract_json_from_markdown(content) == '{"key": "value"}'
