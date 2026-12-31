@@ -206,3 +206,18 @@ run "test_subnet_group_uses_provided_subnets" {
     error_message = "Subnet group must use the provided subnet IDs."
   }
 }
+
+run "test_roles_carry_permissions_boundary" {
+  command = plan
+
+  variables {
+    enable_rds_proxy         = true
+    permissions_boundary_arn = "arn:aws:iam::123456789012:policy/nest-test-permissions-boundary-terraform"
+    proxy_security_group_ids = ["sg-proxy12345"]
+  }
+
+  assert {
+    condition     = aws_iam_role.rds_proxy[0].permissions_boundary == var.permissions_boundary_arn
+    error_message = "The RDS proxy role must carry the permissions boundary."
+  }
+}

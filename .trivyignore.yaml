@@ -105,8 +105,9 @@ misconfigurations:
   - id: AVD-AWS-0176  # IAM DB auth deferred; app uses Secrets Manager credentials today
     paths:
       - infrastructure/modules/database/main.tf
-  - id: AVD-AWS-0342  # EventBridge PassRole required to run ECS tasks
+  - id: AVD-AWS-0342  # EventBridge PassRole required to run ECS tasks; the permissions boundary must allow it too
     paths:
+      - infrastructure/bootstrap/main.tf
       - infrastructure/modules/tasks/main.tf
 
 vulnerabilities:

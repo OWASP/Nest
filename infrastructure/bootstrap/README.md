@@ -7,6 +7,24 @@ Only a single role is created per apply, multiple environments require multiple 
 
 The role is denied every non-read IAM action on itself, its own policies and the `nest-<environment>-bootstrap` role, so a deploy job cannot widen its own access.
 
+The stack also creates the `nest-<environment>-permissions-boundary-terraform` policy.
+The role may only create a role, or change a role's policies, while that role carries the policy as its permissions boundary, so a deploy job cannot create a role more powerful than the application needs.
+The boundary mirrors what the roles in `infrastructure/modules` need, scoped to the environment's own resources:
+
+| Roles | May |
+| ----- | --- |
+| ECS execution roles | log in to ECR, pull from `nest-<environment>-*` repositories, write to `/aws/ecs/nest-<environment>-*` log groups, read the environment's parameters and secrets |
+| ECS task roles | read and write the `nest-<environment>-static-*` bucket, read the `nest-<environment>-fixtures-*` bucket |
+| EventBridge role | run `nest-<environment>-*` task definitions on the environment's clusters and pass roles to ECS tasks |
+| RDS proxy role | read the `nest-<environment>-db-credentials` secret |
+| VPC flow logs role | write to the `/aws/vpc-flow-logs/nest-<environment>` log group |
+
+KMS use is limited to decrypting and generating data keys with the `alias/nest-<environment>` key, and the OpenTofu state buckets are denied outright.
+
+> [!NOTE]
+> A permission that is missing from the boundary has no effect even when a role's policy grants it.
+> When a role in `infrastructure/modules` needs a new permission, or `fixtures_bucket_name` is set to a name outside `nest-<environment>-fixtures`, extend the boundary as well.
+
 In CI/CD the stack is applied by the `nest-<environment>-bootstrap` role created in `infrastructure/state`.
 The `nest-bootstrap` IAM user is only needed to apply it locally, e.g. for a new environment.
 
@@ -108,6 +126,7 @@ No modules.
 | [aws_iam_policy.part_one](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_policy) | resource |
 | [aws_iam_policy.part_three](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_policy) | resource |
 | [aws_iam_policy.part_two](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_policy) | resource |
+| [aws_iam_policy.permissions_boundary](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_policy) | resource |
 | [aws_iam_role.terraform](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
 | [aws_iam_role_policy.self_protection](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
 | [aws_iam_role_policy_attachment.attach_part_one](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment) | resource |
@@ -117,6 +136,7 @@ No modules.
 | [aws_iam_policy_document.part_one](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
 | [aws_iam_policy_document.part_three](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
 | [aws_iam_policy_document.part_two](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
+| [aws_iam_policy_document.permissions_boundary](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
 | [aws_iam_policy_document.self_protection](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy_document) | data source |
 
 ## Inputs
@@ -133,5 +153,6 @@ No modules.
 
 | Name | Description |
 | ---- | ----------- |
+| <a name="output_permissions_boundary_arn"></a> [permissions\_boundary\_arn](#output\_permissions\_boundary\_arn) | The ARN of the permissions boundary every role created by the OpenTofu role must carry. |
 | <a name="output_terraform_role_arn"></a> [terraform\_role\_arn](#output\_terraform\_role\_arn) | The ARN of the OpenTofu IAM role. |
 <!-- END_TF_DOCS -->

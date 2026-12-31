@@ -28,6 +28,12 @@ jobs:
             release_version="$RELEASE_TAG"
           else
             release_version="$(date '+%Y.%m.%d')-${GITHUB_SHA::7}"
+
+            # Non-main deploys get a short hash of the branch name as a suffix.
+            if [ "$GITHUB_REF_NAME" != "main" ]; then
+              branch_hash="$(printf '%s' "$GITHUB_REF_NAME" | sha256sum | cut -c1-7)"
+              release_version="${release_version}-${branch_hash}"
+            fi
           fi
 
           if [[ ! "$release_version" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then

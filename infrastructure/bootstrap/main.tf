@@ -20,6 +20,10 @@ locals {
 
   # IAM managed policy size limit in characters
   iam_policy_size_limit = 6144
+
+  # Named like the role's own policies so the bootstrap role may manage it and the OpenTofu role may not change it.
+  permissions_boundary_arn  = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${local.permissions_boundary_name}"
+  permissions_boundary_name = "${var.project_name}-${var.environment}-permissions-boundary-terraform"
 }
 
 data "aws_caller_identity" "current" {}
@@ -417,15 +421,11 @@ data "aws_iam_policy_document" "part_two" {
     sid    = "IAMManagement"
     effect = "Allow"
     actions = [
-      "iam:AttachRolePolicy",
       "iam:CreatePolicy",
       "iam:CreatePolicyVersion",
-      "iam:CreateRole",
       "iam:DeletePolicy",
       "iam:DeletePolicyVersion",
       "iam:DeleteRole",
-      "iam:DeleteRolePolicy",
-      "iam:DetachRolePolicy",
       "iam:GetPolicy",
       "iam:GetPolicyVersion",
       "iam:GetRole",
@@ -434,7 +434,6 @@ data "aws_iam_policy_document" "part_two" {
       "iam:ListInstanceProfilesForRole",
       "iam:ListPolicyVersions",
       "iam:ListRolePolicies",
-      "iam:PutRolePolicy",
       "iam:TagPolicy",
       "iam:TagRole",
       "iam:UntagPolicy",
@@ -607,7 +606,178 @@ data "aws_iam_policy_document" "self_protection" {
   }
 }
 
+# The most any role created by the OpenTofu role can do, whatever policies are attached to it.
+# It mirrors what the roles in infrastructure/modules need: extend it together with their policies.
+data "aws_iam_policy_document" "permissions_boundary" {
+  # ECS execution roles: registry login is account-wide by design.
+  statement {
+    sid       = "ECRAuth"
+    effect    = "Allow"
+    actions   = ["ecr:GetAuthorizationToken"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid    = "ECRPull"
+    effect = "Allow"
+    actions = [
+      "ecr:BatchCheckLayerAvailability",
+      "ecr:BatchGetImage",
+      "ecr:GetDownloadUrlForLayer",
+    ]
+    resources = ["arn:aws:ecr:${var.aws_region}:${data.aws_caller_identity.current.account_id}:repository/${var.project_name}-${var.environment}-*"]
+  }
+
+  # EventBridge role: start the scheduled tasks.
+  statement {
+    sid    = "ECSRunTask"
+    effect = "Allow"
+    actions = [
+      "ecs:RunTask",
+    ]
+    resources = ["arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:task-definition/${var.project_name}-${var.environment}-*:*"]
+    condition {
+      test     = "ArnLike"
+      variable = "ecs:cluster"
+      values   = ["arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:cluster/${var.project_name}-${var.environment}-*"]
+    }
+  }
+
+  statement {
+    sid    = "IAMPassRoleToECSTasks"
+    effect = "Allow"
+    actions = [
+      "iam:PassRole",
+    ]
+    resources = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.project_name}-${var.environment}-*"]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["ecs-tasks.amazonaws.com"]
+    }
+  }
+
+  # Only the environment's application key, never the state keys.
+  statement {
+    sid    = "KMSKeyUsage"
+    effect = "Allow"
+    actions = [
+      "kms:Decrypt",
+      "kms:GenerateDataKey*",
+    ]
+    resources = ["arn:aws:kms:${var.aws_region}:${data.aws_caller_identity.current.account_id}:key/*"]
+    condition {
+      test     = "ForAnyValue:StringEquals"
+      variable = "kms:ResourceAliases"
+      values   = ["alias/${var.project_name}-${var.environment}"]
+    }
+  }
+
+  statement {
+    sid    = "LogsECSWrite"
+    effect = "Allow"
+    actions = [
+      "logs:CreateLogStream",
+      "logs:PutLogEvents",
+    ]
+    resources = ["arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/aws/ecs/${var.project_name}-${var.environment}-*"]
+  }
+
+  statement {
+    sid    = "LogsVPCFlowLogsWrite"
+    effect = "Allow"
+    actions = [
+      "logs:CreateLogGroup",
+      "logs:CreateLogStream",
+      "logs:DescribeLogGroups",
+      "logs:DescribeLogStreams",
+      "logs:PutLogEvents",
+    ]
+    resources = [
+      "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/aws/vpc-flow-logs/${var.project_name}-${var.environment}",
+      "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:log-group:/aws/vpc-flow-logs/${var.project_name}-${var.environment}:*",
+    ]
+  }
+
+  statement {
+    sid     = "S3DenyStateBuckets"
+    effect  = "Deny"
+    actions = ["s3:*"]
+    resources = [
+      "arn:aws:s3:::*-terraform-state*",
+      "arn:aws:s3:::*-terraform-state*/*",
+    ]
+  }
+
+  statement {
+    sid       = "S3FixturesRead"
+    effect    = "Allow"
+    actions   = ["s3:GetObject"]
+    resources = ["arn:aws:s3:::${var.project_name}-${var.environment}-fixtures-*/*"]
+  }
+
+  statement {
+    sid    = "S3StaticReadWrite"
+    effect = "Allow"
+    actions = [
+      "s3:DeleteObject",
+      "s3:GetObject",
+      "s3:ListBucket",
+      "s3:PutObject",
+    ]
+    resources = [
+      "arn:aws:s3:::${var.project_name}-${var.environment}-static-*",
+      "arn:aws:s3:::${var.project_name}-${var.environment}-static-*/*",
+    ]
+  }
+
+  statement {
+    sid    = "SecretsRead"
+    effect = "Allow"
+    actions = [
+      "secretsmanager:GetSecretValue",
+    ]
+    resources = [
+      "arn:aws:secretsmanager:${var.aws_region}:${data.aws_caller_identity.current.account_id}:secret:${var.project_name}-${var.environment}-*",
+      "arn:aws:secretsmanager:${var.aws_region}:${data.aws_caller_identity.current.account_id}:secret:/${var.project_name}/${var.environment}/*",
+    ]
+  }
+
+  statement {
+    sid    = "SSMParametersRead"
+    effect = "Allow"
+    actions = [
+      "ssm:GetParameter",
+      "ssm:GetParameters",
+    ]
+    resources = ["arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/${var.project_name}/${var.environment}/*"]
+  }
+}
+
 data "aws_iam_policy_document" "part_three" {
+  # Roles may only be created, or have their permissions changed, while they carry the permissions boundary.
+  statement {
+    sid    = "IAMBoundedRoleManagement"
+    effect = "Allow"
+    actions = [
+      "iam:AttachRolePolicy",
+      "iam:CreateRole",
+      "iam:DeleteRolePolicy",
+      "iam:DetachRolePolicy",
+      "iam:PutRolePermissionsBoundary",
+      "iam:PutRolePolicy",
+    ]
+    resources = [
+      "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.project_name}-${var.environment}-*",
+      "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.project_name}-*-${var.environment}-*",
+    ]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PermissionsBoundary"
+      values   = [local.permissions_boundary_arn]
+    }
+  }
+
   statement {
     sid    = "SecretsManagerManagement"
     effect = "Allow"
@@ -711,6 +881,12 @@ resource "aws_iam_policy" "part_three" {
       error_message = "part_three minified policy is ${length(data.aws_iam_policy_document.part_three.minified_json)} characters, exceeding the IAM managed policy size limit of ${local.iam_policy_size_limit} characters."
     }
   }
+}
+
+resource "aws_iam_policy" "permissions_boundary" {
+  description = "Permissions boundary for every role the OpenTofu role creates."
+  name        = local.permissions_boundary_name
+  policy      = data.aws_iam_policy_document.permissions_boundary.json
 }
 
 resource "aws_iam_role_policy_attachment" "attach_part_one" {

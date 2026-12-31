@@ -37,11 +37,13 @@ ICN
 Illia
 Ime
 Iyonsi
+Jitsi
 Juicet
 Kateryna
 Kerlyn
 Keshav
 Kriti
+LFX
 Manyi
 Mifos
 Mondal
@@ -52,6 +54,7 @@ NOSONAR
 NPROCESSORS
 Nadu
 Nagori
+Naman
 Nominatim
 ONLN
 OSSF

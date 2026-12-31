@@ -29,6 +29,7 @@ run "test_resource_names" {
       aws_iam_policy.part_one.name == "${var.project_name}-${var.environment}-part-one-terraform",
       aws_iam_policy.part_two.name == "${var.project_name}-${var.environment}-part-two-terraform",
       aws_iam_policy.part_three.name == "${var.project_name}-${var.environment}-part-three-terraform",
+      aws_iam_policy.permissions_boundary.name == "${var.project_name}-${var.environment}-permissions-boundary-terraform",
     ])
     error_message = "Bootstrap resource names must follow the '<project_name>-<environment>-<resource>' format."
   }
@@ -60,6 +61,104 @@ run "test_role_cannot_change_its_own_identity" {
       ]),
     ])
     error_message = "The OpenTofu role must be denied every non-read IAM action on itself, its policies and the bootstrap role."
+  }
+}
+
+run "test_role_changes_require_permissions_boundary" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for statement in jsondecode(data.aws_iam_policy_document.part_three.json).Statement :
+      statement.Condition == { StringEquals = { "iam:PermissionsBoundary" = "arn:aws:iam::160885282306:policy/${var.project_name}-${var.environment}-permissions-boundary-terraform" } }
+      if statement.Sid == "IAMBoundedRoleManagement"
+    ])
+    error_message = "Role creation and permission changes must require the environment's permissions boundary."
+  }
+
+  assert {
+    condition = toset(one([
+      for statement in jsondecode(data.aws_iam_policy_document.part_three.json).Statement :
+      statement.Action if statement.Sid == "IAMBoundedRoleManagement"
+      ])) == toset([
+      "iam:AttachRolePolicy",
+      "iam:CreateRole",
+      "iam:DeleteRolePolicy",
+      "iam:DetachRolePolicy",
+      "iam:PutRolePermissionsBoundary",
+      "iam:PutRolePolicy",
+    ])
+    error_message = "IAMBoundedRoleManagement must hold exactly the actions that create a role or change its permissions."
+  }
+
+  assert {
+    condition = alltrue([
+      for action in ["AttachRolePolicy", "CreateRole", "DeleteRolePermissionsBoundary", "DeleteRolePolicy", "DetachRolePolicy", "PutRolePermissionsBoundary", "PutRolePolicy"] :
+      !contains(one([
+        for statement in jsondecode(data.aws_iam_policy_document.part_two.json).Statement :
+        statement.Action if statement.Sid == "IAMManagement"
+      ]), "iam:${action}")
+    ])
+    error_message = "IAMManagement must not allow creating a role or changing its permissions without the boundary."
+  }
+}
+
+run "test_permissions_boundary_content" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for statement in jsondecode(data.aws_iam_policy_document.permissions_boundary.json).Statement :
+      alltrue([for action in flatten([statement.Action]) : !startswith(action, "iam:") && !startswith(action, "sts:") && action != "*"])
+      if statement.Effect == "Allow" && statement.Sid != "IAMPassRoleToECSTasks"
+    ])
+    error_message = "The permissions boundary must not allow IAM or STS actions other than passing roles to ECS tasks."
+  }
+
+  assert {
+    condition = one([
+      for statement in jsondecode(data.aws_iam_policy_document.permissions_boundary.json).Statement :
+      statement if statement.Sid == "IAMPassRoleToECSTasks"
+    ]).Condition == { StringEquals = { "iam:PassedToService" = "ecs-tasks.amazonaws.com" } }
+    error_message = "The permissions boundary must limit iam:PassRole to ECS tasks."
+  }
+
+  assert {
+    condition = [
+      for statement in jsondecode(data.aws_iam_policy_document.permissions_boundary.json).Statement :
+      statement.Sid if statement.Effect == "Allow" && contains(flatten([statement.Resource]), "*")
+    ] == ["ECRAuth"]
+    error_message = "Only the ECR registry login may be allowed on every resource in the permissions boundary."
+  }
+
+  assert {
+    condition = alltrue([
+      for statement in jsondecode(data.aws_iam_policy_document.permissions_boundary.json).Statement :
+      alltrue([for resource in flatten([statement.Resource]) : strcontains(resource, "${var.project_name}-${var.environment}") || strcontains(resource, "/${var.project_name}/${var.environment}/") || strcontains(resource, ":key/*")])
+      if statement.Effect == "Allow" && statement.Sid != "ECRAuth"
+    ])
+    error_message = "Every allowed resource in the permissions boundary must be scoped to the environment."
+  }
+
+  assert {
+    condition = one([
+      for statement in jsondecode(data.aws_iam_policy_document.permissions_boundary.json).Statement :
+      statement if statement.Sid == "KMSKeyUsage"
+    ]).Condition == { "ForAnyValue:StringEquals" = { "kms:ResourceAliases" = "alias/${var.project_name}-${var.environment}" } }
+    error_message = "The permissions boundary must limit KMS usage to the environment's application key."
+  }
+
+  assert {
+    condition = one([
+      for statement in jsondecode(data.aws_iam_policy_document.permissions_boundary.json).Statement :
+      statement if statement.Sid == "S3DenyStateBuckets"
+    ]).Effect == "Deny"
+    error_message = "The permissions boundary must deny access to the OpenTofu state buckets."
+  }
+
+  assert {
+    condition     = length(data.aws_iam_policy_document.permissions_boundary.minified_json) <= local.iam_policy_size_limit
+    error_message = "The permissions boundary is ${length(data.aws_iam_policy_document.permissions_boundary.minified_json)} characters, exceeding the IAM managed policy size limit of ${local.iam_policy_size_limit} characters."
   }
 }
 

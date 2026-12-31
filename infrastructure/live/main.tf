@@ -14,6 +14,8 @@ terraform {
   }
 }
 
+data "aws_caller_identity" "current" {}
+
 locals {
   backend_runtime_secret_arns = toset(concat(
     values(module.secrets.backend_secret_arns),
@@ -38,6 +40,8 @@ locals {
     module.parameters.frontend_ssm_parameter_arns,
     module.secrets.frontend_secret_arns,
   )
+  # Created by the bootstrap stack; the OpenTofu role may only manage roles that carry it.
+  permissions_boundary_arn = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${var.project_name}-${var.environment}-permissions-boundary-terraform"
 }
 
 # The generated credentials moved from the parameters module to the secrets module.
@@ -87,6 +91,7 @@ module "backend" {
   max_count                       = var.backend_max_count
   min_count                       = var.backend_min_count
   private_subnet_ids              = module.networking.private_subnet_ids
+  permissions_boundary_arn        = local.permissions_boundary_arn
   project_name                    = var.project_name
   secret_arns                     = local.backend_runtime_secret_arns
   secrets_refs                    = local.backend_runtime_secrets_refs
@@ -131,6 +136,7 @@ module "database" {
   enable_rds_proxy               = var.enable_rds_proxy
   environment                    = var.environment
   kms_key_arn                    = module.kms.key_arn
+  permissions_boundary_arn       = local.permissions_boundary_arn
   project_name                   = var.project_name
   proxy_security_group_ids       = [module.security.rds_proxy_sg_id]
   secret_recovery_window_in_days = var.secret_recovery_window_in_days
@@ -155,6 +161,7 @@ module "frontend" {
   max_count                       = var.frontend_max_count
   min_count                       = var.frontend_min_count
   private_subnet_ids              = module.networking.private_subnet_ids
+  permissions_boundary_arn        = local.permissions_boundary_arn
   project_name                    = var.project_name
   secret_arns                     = local.frontend_runtime_secret_arns
   secrets_refs                    = local.frontend_runtime_secrets_refs
@@ -202,6 +209,7 @@ module "networking" {
   environment                         = var.environment
   kms_key_arn                         = module.kms.key_arn
   private_subnet_cidrs                = var.private_subnet_cidrs
+  permissions_boundary_arn            = local.permissions_boundary_arn
   project_name                        = var.project_name
   public_subnet_cidrs                 = var.public_subnet_cidrs
   vpc_cidr                            = var.vpc_cidr
@@ -283,6 +291,7 @@ module "tasks" {
   image_tag                     = var.backend_image_tag
   kms_key_arn                   = module.kms.key_arn
   private_subnet_ids            = module.networking.private_subnet_ids
+  permissions_boundary_arn      = local.permissions_boundary_arn
   project_name                  = var.project_name
   secret_arns                   = local.backend_runtime_secret_arns
   use_fargate_spot              = var.tasks_use_fargate_spot
