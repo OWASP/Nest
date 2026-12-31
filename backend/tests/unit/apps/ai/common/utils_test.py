@@ -437,3 +437,20 @@ class TestExtractJsonFromMarkdown:
     def test_quoted_prose_before_generic_fence(self):
         content = 'Here is the 6" result: ``` {"key":1}```'
         assert extract_json_from_markdown(content) == '{"key":1}'
+
+    def test_four_backtick_json_fence(self):
+        content = '````json\n{"key":1}\n````'
+        assert extract_json_from_markdown(content) == '{"key":1}'
+
+    def test_quoted_backticks_before_json_fence(self):
+        content = 'Use "```" fences for the result:\n```json\n{"key":1}\n```'
+        assert extract_json_from_markdown(content) == '{"key":1}'
+
+    def test_long_generic_fence_with_embedded_backticks(self):
+        payload = json.dumps({"feedback": 'Review ```json\n{"key":1}\n```'})
+        content = f"````\n{payload}\n`````"
+        assert extract_json_from_markdown(content) == payload
+
+    def test_json_fence_after_valid_generic_block(self):
+        content = '``` {"first":1} ```\n````json {"second":2} ````'
+        assert extract_json_from_markdown(content) == '{"second":2}'

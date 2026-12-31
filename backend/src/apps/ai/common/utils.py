@@ -89,25 +89,31 @@ def extract_json_from_markdown(content: str) -> str:
         decoder.decode(content)
         return content
 
-    opening = re.compile(r"```(json)?\s*")
+    opening = re.compile(r"(`{3,})(json)?\s*")
+    closing = re.compile(r"\s*(`{3,}|\Z)")
     fallback = None
     pos = 0
     while match := opening.search(content, pos):
+        fence, label = match.groups()
         start = match.end()
-        # Skip the entire JSON value so embedded fences cannot close the block.
-        search_from = start
-        with suppress(json.JSONDecodeError):
-            _, search_from = decoder.raw_decode(content, start)
+        try:
+            _, end = decoder.raw_decode(content, start)
+        except json.JSONDecodeError:
+            # A fence mentioned in prose must not consume the next opener.
+            pos = start
+            continue
 
-        end = content.find("```", search_from)
-        payload = content[start : end if end != -1 else None].strip()
-        if match[1]:
+        pos = end
+        close = closing.match(content, end)
+        if close is None or (close[1] and len(close[1]) < len(fence)):
+            continue
+
+        payload = content[start:end]
+        if label:
             return payload
         if fallback is None:
             fallback = payload
-        if end == -1:
-            break
-        pos = end + 3
+        pos = close.end()
 
     return fallback if fallback is not None else content
 
