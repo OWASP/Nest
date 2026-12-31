@@ -486,3 +486,28 @@ class TestExtractJsonFromMarkdown:
     def test_first_valid_labeled_payload_before_invalid_block(self):
         content = '```json\n{"first":1}\n```json\ninvalid\n```'
         assert extract_json_from_markdown(content) == '{"first":1}'
+
+    def test_generic_block_after_unclosed_invalid_block(self):
+        content = '```\ninvalid\n```\n{"key":2}\n```'
+        assert extract_json_from_markdown(content) == '{"key":2}'
+
+    def test_generic_block_after_invalid_json_prefix(self):
+        content = '```\n123 invalid\n```\n{"key":2}\n```'
+        assert extract_json_from_markdown(content) == '{"key":2}'
+
+    def test_recovered_generic_block_preserves_embedded_fences(self):
+        payload = json.dumps({"feedback": "Example ```json 1 ```"})
+        content = f"```\ninvalid\n```\n{payload}\n```"
+        assert extract_json_from_markdown(content) == payload
+
+    def test_rejected_generic_block_does_not_capture_unfenced_json(self):
+        content = '```\ninvalid\n```\n{"example":1}'
+        assert extract_json_from_markdown(content) == content
+
+    def test_quoted_fence_in_rejected_block_before_generic_json(self):
+        content = '```\ninvalid\n"```"\n```\n```\n{"key":2}\n```'
+        assert extract_json_from_markdown(content) == '{"key":2}'
+
+    def test_quoted_fence_in_rejected_block_before_unfenced_json(self):
+        content = '```\ninvalid\n"```"\n```\n{"example":1}'
+        assert extract_json_from_markdown(content) == content

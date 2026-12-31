@@ -93,10 +93,12 @@ def extract_json_from_markdown(content: str) -> str:
     quoted = re.compile(r"""(["'])`{3,}(?:json)?\1""")
     fences = re.finditer(pattern, content)
     fallback = None
+    recovered = None
+    recovering = False
     opening = next(fences, None)
     while opening:
-        # Only skip quoted examples when looking for an opening fence.
         if opening.start() and quoted.match(content, opening.start() - 1):
+            recovering = False
             opening = next(fences, None)
             continue
 
@@ -106,22 +108,38 @@ def extract_json_from_markdown(content: str) -> str:
         with suppress(json.JSONDecodeError):
             _, end = decoder.raw_decode(content, start)
 
-        # Consume the closer even for invalid blocks, but never consume a new JSON opener.
+        # When retrying a possible closer, keep the next opener available.
         for marker in fences:
-            if marker.start() >= end and (marker["label"] or len(marker["fence"]) >= width):
+            if marker.start() < end:
+                continue
+            # A quote at the payload boundary can belong to a decoded JSON string.
+            if marker.start() > end and quoted.match(content, marker.start() - 1):
+                continue
+            if recovering or marker["label"] or len(marker["fence"]) >= width:
                 break
         else:
             marker = None
 
         stop = marker.start() if marker else len(content)
-        if end > start and not content[end:stop].strip():
+        valid = end > start and not content[end:stop].strip()
+        if recovering:
+            # Only recover a complete block. A regular block still takes priority.
+            if valid and marker and not marker["label"] and len(marker["fence"]) >= width:
+                recovered = content[start:end]
+            recovering = False
+            opening = marker
+            continue
+
+        if valid:
             if opening["label"]:
                 return content[start:end]
             if fallback is None:
                 fallback = content[start:end]
-        opening = marker if marker and marker["label"] else next(fences, None)
+        elif marker and not marker["label"] and recovered is None:
+            recovering = True
+        opening = marker if marker and (marker["label"] or recovering) else next(fences, None)
 
-    return fallback if fallback is not None else content
+    return fallback or recovered or content
 
 
 def regenerate_chunks_for_context(context: Context):
