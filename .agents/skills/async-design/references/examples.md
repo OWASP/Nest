@@ -24,10 +24,12 @@ def organization_name(self, root: Issue) -> str | None:
         else None
     )
 
+
 @strawberry_django.field(prefetch_related=["labels"])
 def labels(self, root: Issue) -> list[str]:
     """Resolve label names for the issue."""
     return [label.name for label in root.labels.all()]
+
 
 @strawberry_django.field(prefetch_related=[MERGED_PULL_REQUESTS_PREFETCH])
 def is_merged(self, root: Issue) -> bool:
@@ -122,12 +124,11 @@ def project_name(self) -> str | None:
     """Get the project name for this module."""
     return self.project.name if self.project else None
 
+
 @strawberry.field
 def issue_by_id(self, info: Info, issue_id: GlobalID) -> IssueNode | None:
     user = info.context.request.user
-    is_admin_or_mentor = self.program and (
-        self.program.has_admin(user) or self.has_mentor(user)
-    )
+    is_admin_or_mentor = self.program and (self.program.has_admin(user) or self.has_mentor(user))
     is_mentee = self.has_mentee(user)
     if not is_admin_or_mentor and not is_mentee:
         return None
@@ -150,6 +151,7 @@ async def project_name(self) -> str | None:
     """Get the project name for this module."""
     project = await sync_to_async(lambda: self.project)()
     return project.name if project else None
+
 
 @strawberry.field
 async def issue_by_id(self, info: Info, issue_id: GlobalID) -> IssueNode | None:
@@ -214,9 +216,7 @@ For single-object `.get()` queries:
 async def organization(self, *, login: str) -> OrganizationNode | None:
     """Resolve organization by login."""
     try:
-        return await Organization.objects.aget(
-            is_owasp_related_organization=True, login=login
-        )
+        return await Organization.objects.aget(is_owasp_related_organization=True, login=login)
     except Organization.DoesNotExist:
         return None
 ```
@@ -274,9 +274,7 @@ async def create_snapshot_subscription(
         "include_projects": validated.include_projects,
     }
     try:
-        subscription = await sync_to_async(_create_subscription_atomic)(
-            user, validated, fields
-        )
+        subscription = await sync_to_async(_create_subscription_atomic)(user, validated, fields)
     except ValidationError as e:
         return SnapshotSubscriptionResult(ok=False, code="VALIDATION_ERROR", message=e.message)
 
