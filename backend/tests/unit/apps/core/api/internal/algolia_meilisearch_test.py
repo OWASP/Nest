@@ -10,7 +10,7 @@ from meilisearch.errors import MeilisearchApiError, MeilisearchCommunicationErro
 
 from apps.core.api.internal.algolia import algolia_search, get_search_results
 
-MEILISEARCH_URL = "http://meilisearch:7700"
+MEILISEARCH_URL = "http://search:7700"
 
 
 def build_request(index_name, *, query="", page=1, hits_per_page=25, facet_filters=None):
