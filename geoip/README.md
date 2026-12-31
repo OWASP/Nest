@@ -59,6 +59,8 @@ docker compose -f docker-compose/local/compose.yaml --project-name=nest-local ex
     python manage.py search_reindex projects
 ```
 
+These commands assume the stack was started with the command above. If you started it another way, use the project name you started it with.
+
 The indexes can also be built before the switch, by setting the backend for that one
 command, which leaves the running server on `algolia` while they fill:
 
