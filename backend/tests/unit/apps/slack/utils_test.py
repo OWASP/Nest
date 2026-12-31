@@ -181,6 +181,18 @@ class TestStripMarkdown:
                 "*a*/*b*",
                 "a/b",
             ),
+            (
+                "*a*-*b*",
+                "a-b",
+            ),
+            (
+                "*a*+*b*",
+                "a+b",
+            ),
+            (
+                "*a*|*b*",
+                "a|b",
+            ),
         ],
     )
     def test_process_mrkdwn(self, input_text, expected_output):

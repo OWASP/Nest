@@ -203,20 +203,27 @@ _BARE_URL_PATTERN = re.compile(r"https?://\S+")
 _URL_TRAILING_PUNCTUATION = frozenset(".,!?:;)>")
 _FORMAT_MARKERS = frozenset("*_~")
 _BOUNDARY_WHITESPACE = frozenset(" \t\n\r\f\v")
-# "\x00" and "\x01" are the sentinel bytes wrapping protected code/URL
-# placeholders, so a marker immediately beside one is still at a real
-# boundary even though the placeholder's own content hasn't been restored yet.
-_PLACEHOLDER_SENTINELS = frozenset("\x00\x01")
-# Punctuation that can sit on either side of a formatting span (e.g. both
-# ",*bold*" and "*bold*," occur in real prose), so both boundary sets share
-# the same punctuation characters rather than each carrying a different
-# subset. "/" is included so prose like "*a*/*b*" doesn't force the scanner
-# to skip past a valid nearby closer while searching for a far one (bare
-# URLs are already hidden behind placeholders by the time this runs, so a
-# literal "/" reaching here is always prose, never a path separator).
-_BOUNDARY_PUNCTUATION = frozenset("()[]\"'.,!?:;/")
-_BOUNDARY_BEFORE = _BOUNDARY_WHITESPACE | _PLACEHOLDER_SENTINELS | _BOUNDARY_PUNCTUATION
-_BOUNDARY_AFTER = _BOUNDARY_WHITESPACE | _PLACEHOLDER_SENTINELS | _BOUNDARY_PUNCTUATION
+
+
+def _is_boundary(char: str) -> bool:
+    """Whether a character next to a marker can act as a valid span edge.
+
+    Rather than keeping an allowlist of specific punctuation characters
+    (which breaks for every punctuation mark not already on the list, e.g.
+    "*a*-*b*" or "*a*|*b*" glued with no separating space), any character
+    that isn't alphanumeric counts as a boundary: whitespace, all
+    punctuation (including the "\\x00"/"\\x01" placeholder sentinels, which
+    are control bytes and so already non-alphanumeric), symbols, and emoji.
+    This only widens what counts as a boundary relative to a fixed
+    allowlist, so it can't make a previously-rejected position valid.
+
+    Format marker characters themselves are excluded here even though
+    they're non-alphanumeric: a *different* marker counts as a boundary
+    (handled by a separate check alongside this one, e.g. "*bold*_italic_"),
+    but the *same* marker must not, or the scanner would prefer the wrong,
+    nearer same-character closer and break nested spans like "**double**".
+    """
+    return char not in _FORMAT_MARKERS and not char.isalnum()
 # A long run of the same marker character nested around itself (e.g.
 # thousands of "*" in a row) peels one layer per scan, which costs
 # quadratic time even with the no_closer memoization below, since each
@@ -280,7 +287,7 @@ def _strip_format_markers(text: str) -> str:
             # forward scan to the end of the span for every single one.
             and (
                 i == frame.start
-                or text[i - 1] in _BOUNDARY_BEFORE
+                or _is_boundary(text[i - 1])
                 # A *different* marker character immediately before also
                 # counts as a boundary, so glued-together spans of distinct
                 # markers (e.g. "*bold*_italic_") both strip. The *same*
@@ -299,7 +306,7 @@ def _strip_format_markers(text: str) -> str:
             while j != -1:
                 if text[j - 1] not in _BOUNDARY_WHITESPACE and (
                     j + 1 == end
-                    or text[j + 1] in _BOUNDARY_AFTER
+                    or _is_boundary(text[j + 1])
                     or (text[j + 1] in _FORMAT_MARKERS and text[j + 1] != char)
                 ):
                     closed_at = j
