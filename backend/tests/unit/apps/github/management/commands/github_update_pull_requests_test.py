@@ -2,6 +2,7 @@ from contextlib import contextmanager
 
 import pytest
 
+import apps.github.management.commands.github_update_pull_requests as command_module
 from apps.github.management.commands.github_update_pull_requests import Command
 
 
@@ -22,6 +23,7 @@ class TestGithubUpdatePullRequests:
         target_repository=None,
         issue_query_results=None,
         additional_pull_requests=None,
+        deleted_pull_request_ids=None,
     ):
         """Set up mocks and execute the command."""
         pr = mocker.Mock(name="PullRequest", id=100, pk=100, number=456)
@@ -44,12 +46,22 @@ class TestGithubUpdatePullRequests:
         for candidate in all_prs:
             candidate.pk = candidate.id
 
+        deleted_pull_request_ids = set(deleted_pull_request_ids or [])
+
         pr_objects.values_list.return_value = [
-            candidate.pk for candidate in all_prs
+            pr.pk,
+            *deleted_pull_request_ids,
+            *(candidate.pk for candidate in all_prs[1:]),
         ]
 
+        def get_pull_request(pk):
+            if pk in deleted_pull_request_ids:
+                raise command_module.PullRequest.DoesNotExist
+
+            return next(candidate for candidate in all_prs if candidate.pk == pk)
+
         pr_objects.select_related.return_value.select_for_update.return_value.get.side_effect = (
-            lambda pk: next(candidate for candidate in all_prs if candidate.pk == pk)
+            get_pull_request
         )
         mocker.patch(f"{self.command_path}.PullRequest.objects", pr_objects)
 
@@ -247,7 +259,7 @@ class TestGithubUpdatePullRequests:
         pr.related_issues.add.assert_not_called()
         pr.closing_keyword_issues.set.assert_not_called()
 
-    def test_handle_skips_oversized_issue_number_and_processes_next_pr(self, mocker):
+    def test_handle_skips_deleted_pr_and_processes_next_pr(self, mocker):
         repository = mocker.Mock(name="Repository", id=1)
         issue = mocker.Mock(name="Issue", id=10, number=123)
 
@@ -268,6 +280,7 @@ class TestGithubUpdatePullRequests:
             body=f"Closes #{'9' * 4301}",
             issues=[issue],
             additional_pull_requests=[valid_pr],
+            deleted_pull_request_ids=[999],
         )
 
         issue_queryset.filter.assert_called_once_with(
