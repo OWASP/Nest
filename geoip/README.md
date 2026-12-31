@@ -45,7 +45,7 @@ container: Compose reads that file when it creates the container, so a running o
 the value it started with and the commands below would still see `algolia`.
 
 ```text
-docker compose -f docker-compose/local/compose.yaml up -d --force-recreate backend
+docker compose -f docker-compose/local/compose.yaml --project-name=nest-local up --remove-orphans -d --force-recreate backend
 ```
 
 Then build both indexes from inside the container: the search service host name and the
