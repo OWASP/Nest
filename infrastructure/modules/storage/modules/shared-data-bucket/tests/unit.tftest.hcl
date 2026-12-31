@@ -87,12 +87,36 @@ run "test_bucket_policy_includes_public_read_and_https_deny" {
   }
 
   assert {
-    condition = alltrue([
-      strcontains(aws_s3_bucket_policy.nest_shared_data.policy, "AllowPublicReadNestDump"),
-      strcontains(aws_s3_bucket_policy.nest_shared_data.policy, "HTTPSOnly"),
-      strcontains(aws_s3_bucket_policy.nest_shared_data.policy, "aws:SecureTransport"),
-      strcontains(aws_s3_bucket_policy.nest_shared_data.policy, var.public_read_object_key),
-    ])
-    error_message = "Bucket policy must allow public GetObject on the configured key and deny insecure transport."
+    condition = [
+      for statement in jsondecode(aws_s3_bucket_policy.nest_shared_data.policy).Statement :
+      statement if statement.Effect == "Allow"
+      ] == [
+      {
+        Action    = ["s3:GetObject"]
+        Effect    = "Allow"
+        Principal = "*"
+        Resource = [
+          "arn:aws:s3:::test-owasp-nest-shared-data/${var.public_read_object_key}",
+          "arn:aws:s3:::test-owasp-nest-shared-data/${var.public_read_object_key}.sigstore.json",
+        ]
+        Sid = "AllowPublicReadNestDump"
+      },
+    ]
+    error_message = "Only the current fixture and adjacent signature bundle may be read."
+  }
+
+  assert {
+    condition = one([
+      for statement in jsondecode(aws_s3_bucket_policy.nest_shared_data.policy).Statement :
+      statement if statement.Sid == "HTTPSOnly"
+      ]) == {
+      Action    = "s3:*"
+      Condition = { Bool = { "aws:SecureTransport" = "false" } }
+      Effect    = "Deny"
+      Principal = { AWS = "*" }
+      Resource  = ["arn:aws:s3:::test-owasp-nest-shared-data", "arn:aws:s3:::test-owasp-nest-shared-data/*"]
+      Sid       = "HTTPSOnly"
+    }
+    error_message = "The bucket and every object must reject insecure transport."
   }
 }

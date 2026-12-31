@@ -41,8 +41,11 @@ resource "aws_s3_bucket_policy" "nest_shared_data" {
         Action    = ["s3:GetObject"]
         Effect    = "Allow"
         Principal = "*"
-        Resource  = ["${aws_s3_bucket.nest_shared_data.arn}/${var.public_read_object_key}"]
-        Sid       = "AllowPublicReadNestDump"
+        Resource = [
+          "${aws_s3_bucket.nest_shared_data.arn}/${var.public_read_object_key}",
+          "${aws_s3_bucket.nest_shared_data.arn}/${var.public_read_object_key}.sigstore.json",
+        ]
+        Sid = "AllowPublicReadNestDump"
       },
       {
         Action = "s3:*"

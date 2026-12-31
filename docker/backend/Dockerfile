@@ -101,6 +101,20 @@ RUN rm -rf /home/owasp/.cache && \
 
 USER owasp
 
+# Fixture verification is a developer/CI tool and is kept out of the runtime image.
+FROM builder-base AS fixture-tools
+
+ARG OWASP_GID
+ARG OWASP_UID
+
+ENV POETRY_INSTALLER_ONLY_BINARY=:all:
+
+RUN --mount=type=cache,target=${POETRY_CACHE_DIR},uid=${OWASP_UID},gid=${OWASP_GID} \
+    poetry install --no-root --verbose --only main,dev
+
+ENV PATH="/home/owasp/.venv/bin:$PATH"
+COPY scripts scripts
+
 # Optional video image for community snapshot video generation.
 FROM builder-base AS builder-video
 

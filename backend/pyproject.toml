@@ -9,6 +9,7 @@ description = "Your gateway to OWASP"
 authors = [ "Arkadii Yakovets <arkadii.yakovets@owasp.org>" ]
 readme = "README.md"
 packages = [ { include = "apps", from = "src" } ]
+group.dev.dependencies.sigstore = "4.6.0"
 
 [tool.poetry.dependencies]
 python = "^3.13"

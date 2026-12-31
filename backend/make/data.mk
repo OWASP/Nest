@@ -72,18 +72,41 @@ backend-data-enrich:
 	@$(MAKE) owasp-enrich-events
 	@$(MAKE) owasp-enrich-projects
 
-backend-data-fetch-nest-dump:
-	@args=(
+# Use a private host-side file for each restore. Compose writes the verified dump to stdout.
+define FETCH_NEST_DUMP
+	DOCKER_BUILDKIT=1 docker compose -f docker-compose/e2e/compose.yaml build fixture-fetch >&2
+	args=(
 		'-f=docker-compose/e2e/compose.yaml'
 		run
 		'--no-deps'
 		'--rm'
-		backend
+		'-T'
+		fixture-fetch
 		python
 		'-m'
 		scripts.fetch_nest_dump
 	)
-	DOCKER_BUILDKIT=1 docker compose "$${args[@]}"
+	NEST_DUMP_SIGNING_IDENTITY="$${NEST_DUMP_SIGNING_IDENTITY:-}" docker compose "$${args[@]}" $(1)
+endef
+
+define PREPARE_PRIVATE_RESTORE_FIXTURE
+	scratch=$$(mktemp -d)
+	trap 'rm -rf "$$scratch"' EXIT
+	export NEST_RESTORE_FIXTURE="$$scratch/nest.dump"
+	$(call FETCH_NEST_DUMP,--stdout $(1)) > "$$NEST_RESTORE_FIXTURE"
+endef
+
+define PREPARE_RESTORE_FIXTURE
+	if [[ -n "$${NEST_DUMP_SIGNING_IDENTITY:-}" ]]; then
+		$(call PREPARE_PRIVATE_RESTORE_FIXTURE)
+	else
+		$(call FETCH_NEST_DUMP)
+		export NEST_RESTORE_FIXTURE="$(CURDIR)/backend/data/nest.dump"
+	fi
+endef
+
+backend-data-fetch-nest-dump:
+	@$(call FETCH_NEST_DUMP)
 
 backend-data-index:
 	@echo "Indexing Nest data"
@@ -91,21 +114,25 @@ backend-data-index:
 	@CMD="python manage.py algolia_update_replicas" $(MAKE) backend-exec-command
 	@CMD="python manage.py algolia_update_synonyms" $(MAKE) backend-exec-command
 
-backend-data-load: backend-data-fetch-nest-dump
-	@echo "Loading Nest data"
-	@CMD="pg_restore -U nest_user_dev -d nest_db_dev < ./backend/data/nest.dump" $(MAKE) backend-exec-db-command
+backend-data-load:
+	@$(call PREPARE_RESTORE_FIXTURE)
+	echo "Loading Nest data"
+	CMD="pg_restore -U nest_user_dev -d nest_db_dev" $(MAKE) backend-exec-db-command < "$$NEST_RESTORE_FIXTURE"
 
-backend-data-load-e2e: backend-data-fetch-nest-dump
-	@echo "Loading Nest e2e data"
-	@CMD="pg_restore -U nest_user_e2e -d nest_db_e2e < ./backend/data/nest.dump" $(MAKE) backend-exec-db-command-e2e
+backend-data-load-e2e:
+	@$(call PREPARE_RESTORE_FIXTURE)
+	echo "Loading Nest e2e data"
+	CMD="pg_restore -U nest_user_e2e -d nest_db_e2e" $(MAKE) backend-exec-db-command-e2e < "$$NEST_RESTORE_FIXTURE"
 
-backend-data-load-fuzz: backend-data-fetch-nest-dump
-	@echo "Loading Nest fuzz data"
-	@CMD="pg_restore -U nest_user_fuzz -d nest_db_fuzz < ./backend/data/nest.dump" $(MAKE) backend-exec-db-command-fuzz
+backend-data-load-fuzz:
+	@$(call PREPARE_RESTORE_FIXTURE)
+	echo "Loading Nest fuzz data"
+	CMD="pg_restore -U nest_user_fuzz -d nest_db_fuzz" $(MAKE) backend-exec-db-command-fuzz < "$$NEST_RESTORE_FIXTURE"
 
-backend-data-load-staging: backend-data-fetch-nest-dump
-	@echo "Loading Nest staging data"
-	@CMD="pg_restore -U nest_user_staging -d nest_db_staging < ./backend/data/nest.dump" $(MAKE) backend-exec-db-command-staging
+backend-data-load-staging:
+	@$(call PREPARE_RESTORE_FIXTURE)
+	echo "Loading Nest staging data"
+	CMD="pg_restore -U nest_user_staging -d nest_db_staging" $(MAKE) backend-exec-db-command-staging < "$$NEST_RESTORE_FIXTURE"
 
 backend-data-purge:
 	@CMD="python manage.py purge_data" $(MAKE) backend-exec-command

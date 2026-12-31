@@ -8,8 +8,9 @@ test-e2e: ## Run e2e tests
 
 E2E_COMPOSE = docker compose --project-name nest-e2e -f docker-compose/e2e/compose.yaml
 
-e2e-db-init: fetch-nest-dump
-	@docker container rm -f e2e-nest-db >/dev/null 2>&1 || true
+e2e-db-init:
+	@$(call PREPARE_RESTORE_FIXTURE)
+	docker container rm -f e2e-nest-db >/dev/null 2>&1 || true
 	docker volume rm -f nest-e2e_e2e-db-data >/dev/null 2>&1 || true
 	build_args=(build -q backend)
 	DOCKER_BUILDKIT=1 $(E2E_COMPOSE) "$${build_args[@]}" 1>/dev/null
