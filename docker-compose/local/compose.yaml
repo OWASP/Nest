@@ -16,7 +16,7 @@ services:
         condition: service_healthy
       db:
         condition: service_healthy
-      meilisearch:
+      search:
         condition: service_healthy
     env_file:
       - ../../backend/.env
@@ -104,8 +104,8 @@ services:
       - frontend-next:/home/owasp/.next
       - frontend-node-modules:/home/owasp/node_modules
 
-  meilisearch:
-    container_name: nest-meilisearch
+  search:
+    container_name: nest-search
     command: >
       sh -c '
         meilisearch --master-key "$$DJANGO_MEILISEARCH_API_KEY" --env development --http-addr 0.0.0.0:7700 --db-path /meili_data
