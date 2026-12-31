@@ -45,25 +45,27 @@ container: Compose reads that file when it creates the container, so a running o
 the value it started with and the commands below would still see `algolia`.
 
 ```text
-docker compose -f docker-compose/local/compose.yaml up -d --force-recreate backend
+docker compose -f docker-compose/local/compose.yaml --project-name=nest-local up --remove-orphans -d --force-recreate backend
 ```
 
-Then build both indexes from inside the container: the Meilisearch host name and the
+Then build both indexes from inside the container: the search service host name and the
 database are only reachable on the Compose network, so the command has to run where the
 backend runs.
 
 ```text
-docker compose -f docker-compose/local/compose.yaml exec -w /home/owasp backend \
+docker compose -f docker-compose/local/compose.yaml --project-name=nest-local exec -w /home/owasp backend \
     python manage.py search_reindex chapters
-docker compose -f docker-compose/local/compose.yaml exec -w /home/owasp backend \
+docker compose -f docker-compose/local/compose.yaml --project-name=nest-local exec -w /home/owasp backend \
     python manage.py search_reindex projects
 ```
+
+These commands assume the stack was started with the command above. If you started it another way, use the project name you started it with.
 
 The indexes can also be built before the switch, by setting the backend for that one
 command, which leaves the running server on `algolia` while they fill:
 
 ```text
-docker compose -f docker-compose/local/compose.yaml exec -w /home/owasp \
+docker compose -f docker-compose/local/compose.yaml --project-name=nest-local exec -w /home/owasp \
     -e DJANGO_SEARCH_BACKEND=meilisearch backend python manage.py search_reindex chapters
 ```
 

@@ -36,7 +36,7 @@ Or with Compose directly (add
 `-f docker-compose/local/compose.override.yaml` if you use local overrides):
 
 ```bash
-docker compose -f docker-compose/local/compose.yaml up
+docker compose -f docker-compose/local/compose.yaml up --remove-orphans
 ```
 
 For local-only volume name customization on a feature branch (parallel

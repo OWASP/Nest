@@ -19,7 +19,7 @@ from apps.common.search.backends.algolia import AlgoliaSearchBackend
 from apps.common.search.backends.base import SearchBackendError, SearchBackendRequestError
 from apps.common.search.backends.meilisearch import MeilisearchSearchBackend
 
-MEILISEARCH_URL = "http://meilisearch:7700"
+MEILISEARCH_URL = "http://search:7700"
 INDEX_PREFIX = settings.ENVIRONMENT.lower()
 
 
