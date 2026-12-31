@@ -53,9 +53,9 @@ database are only reachable on the Compose network, so the command has to run wh
 backend runs.
 
 ```text
-docker compose -f docker-compose/local/compose.yaml exec -w /home/owasp backend \
+docker compose -f docker-compose/local/compose.yaml --project-name=nest-local exec -w /home/owasp backend \
     python manage.py search_reindex chapters
-docker compose -f docker-compose/local/compose.yaml exec -w /home/owasp backend \
+docker compose -f docker-compose/local/compose.yaml --project-name=nest-local exec -w /home/owasp backend \
     python manage.py search_reindex projects
 ```
 
@@ -63,7 +63,7 @@ The indexes can also be built before the switch, by setting the backend for that
 command, which leaves the running server on `algolia` while they fill:
 
 ```text
-docker compose -f docker-compose/local/compose.yaml exec -w /home/owasp \
+docker compose -f docker-compose/local/compose.yaml --project-name=nest-local exec -w /home/owasp \
     -e DJANGO_SEARCH_BACKEND=meilisearch backend python manage.py search_reindex chapters
 ```
 
