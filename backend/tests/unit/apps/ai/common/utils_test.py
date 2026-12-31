@@ -416,3 +416,16 @@ class TestExtractJsonFromMarkdown:
         content = '```json\n{"key": "value"}'
 
         assert extract_json_from_markdown(content) == '{"key": "value"}'
+
+    def test_extracts_inline_json_after_prose(self):
+        content = 'Here: ```json {"key":1}```'
+        assert extract_json_from_markdown(content) == '{"key":1}'
+
+    def test_extracts_inline_json_before_prose(self):
+        content = '```json {"key": "value"}``` Done.'
+        assert extract_json_from_markdown(content) == '{"key": "value"}'
+
+    def test_inline_generic_fence_preserves_embedded_json_marker(self):
+        payload = json.dumps({"feedback": 'Review ```json\n{"ok": true}\n```'})
+        content = f"Here: ```{payload}``` Done."
+        assert extract_json_from_markdown(content) == payload

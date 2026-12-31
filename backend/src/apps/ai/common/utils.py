@@ -79,14 +79,18 @@ def extract_json_from_markdown(content: str) -> str:
         str: The extracted JSON content with code block markers removed
 
     """
+    if "```" not in content:
+        return content
+
+    # Hide quoted strings while preserving offsets into the original response.
+    masked = re.sub(r'"(?:[^"\\\r\n]|\\.)*"', lambda m: " " * len(m[0]), content)
+
     for marker in ("```json", "```"):
-        match = re.search(
-            rf"^[ \t]*{marker}(.*?)(?:```[ \t]*\r?$|\Z)",
-            content,
-            flags=re.MULTILINE | re.DOTALL,
-        )
-        if match:
-            return match.group(1).strip()
+        start = masked.find(marker)
+        if start != -1:
+            start += len(marker)
+            end = masked.find("```", start)
+            return content[start : end if end != -1 else None].strip()
 
     return content
 
