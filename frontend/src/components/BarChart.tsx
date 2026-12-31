@@ -233,10 +233,10 @@ const BarChart: React.FC<{
     }
     if (isReversed) {
       if (value < requirement * 0.75) {
-        return orangeColor
+        return redColor
       }
       if (value < requirement) {
-        return redColor
+        return orangeColor
       }
       return greenColor
     }
