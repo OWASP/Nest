@@ -24,7 +24,7 @@ class TestGithubUpdatePullRequests:
         additional_pull_requests=None,
     ):
         """Set up mocks and execute the command."""
-        pr = mocker.Mock(name="PullRequest", id=100, number=456)
+        pr = mocker.Mock(name="PullRequest", id=100, pk=100, number=456)
         transaction_state = {"active": False}
         pr.repository = repository
         pr.body = body
@@ -38,12 +38,17 @@ class TestGithubUpdatePullRequests:
         pr.manually_related_issues.values_list.return_value = manual_issue_ids or []
 
         pr_objects = mocker.Mock()
-        pr_objects.select_related.return_value.all.return_value = [
-            pr,
-            *(additional_pull_requests or []),
-        ]
+
         all_prs = [pr, *(additional_pull_requests or [])]
-        pr_objects.select_for_update.return_value.get.side_effect = (
+
+        for candidate in all_prs:
+            candidate.pk = candidate.id
+
+        pr_objects.values_list.return_value = [
+            candidate.pk for candidate in all_prs
+        ]
+
+        pr_objects.select_related.return_value.select_for_update.return_value.get.side_effect = (
             lambda pk: next(candidate for candidate in all_prs if candidate.pk == pk)
         )
         mocker.patch(f"{self.command_path}.PullRequest.objects", pr_objects)

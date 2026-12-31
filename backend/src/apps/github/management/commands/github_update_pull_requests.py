@@ -31,83 +31,91 @@ class Command(BaseCommand):
         """Find and link issues referenced in pull request descriptions."""
         logger.info("Linking PRs to issues using closing keywords")
 
-        linked_prs_count = 0
-        updated_prs = []
+        linked_issues_count = 0
         repository_cache = {}
 
-        for pr in PullRequest.objects.select_related("repository").all():
-            if not pr.repository:
-                logger.info("Skipping PR #%s: no repository", pr.number)
-                continue
+        pull_request_ids = PullRequest.objects.values_list("pk", flat=True)
 
-            issues_by_repository = {}
-            has_unresolved_references = False
+        for pull_request_id in pull_request_ids:
+            with transaction.atomic():
+                pr = (
+                    PullRequest.objects.select_related("repository")
+                    .select_for_update(of=("self",))
+                    .get(pk=pull_request_id)
+                )
 
-            for match in self.pattern.finditer(pr.body or ""):
-                number_text = match.group("number")
-
-                if len(number_text) > MAX_ISSUE_NUMBER_DIGITS:
-                    logger.warning(
-                        "Skipping oversized issue number in PR #%s",
-                        pr.number,
-                    )
-                    has_unresolved_references = True
+                if not pr.repository:
+                    logger.info("Skipping PR #%s: no repository", pr.number)
                     continue
 
-                issue_number = int(number_text)
+                issues_by_repository = {}
+                has_unresolved_references = False
 
-                if issue_number > MAX_ISSUE_NUMBER:
-                    logger.warning(
-                        "Skipping out-of-range issue number in PR #%s",
-                        pr.number,
-                    )
-                    has_unresolved_references = True
-                    continue
+                for match in self.pattern.finditer(pr.body or ""):
+                    number_text = match.group("number")
 
-                owner = match.group("owner")
-                repo_name = match.group("repo")
+                    if len(number_text) > MAX_ISSUE_NUMBER_DIGITS:
+                        logger.warning(
+                            "Skipping oversized issue number in PR #%s",
+                            pr.number,
+                        )
+                        has_unresolved_references = True
+                        continue
 
-                if owner and repo_name:
-                    cache_key = (owner.lower(), repo_name.lower())
+                    issue_number = int(number_text)
 
-                    if cache_key not in repository_cache:
-                        repository_cache[cache_key] = Repository.objects.filter(
-                            owner__login__iexact=owner,
-                            name__iexact=repo_name,
-                        ).first()
+                    if issue_number > MAX_ISSUE_NUMBER:
+                        logger.warning(
+                            "Skipping out-of-range issue number in PR #%s",
+                            pr.number,
+                        )
+                        has_unresolved_references = True
+                        continue
 
-                    repository = repository_cache[cache_key]
-                else:
-                    repository = pr.repository
+                    owner = match.group("owner")
+                    repo_name = match.group("repo")
 
-                if repository:
-                    issues_by_repository.setdefault(repository, set()).add(issue_number)
-                else:
-                    has_unresolved_references = True
+                    if owner and repo_name:
+                        cache_key = (owner.lower(), repo_name.lower())
 
-            desired_issue_ids = set()
-            issue_numbers_by_id = {}
+                        if cache_key not in repository_cache:
+                            repository_cache[cache_key] = Repository.objects.filter(
+                                owner__login__iexact=owner,
+                                name__iexact=repo_name,
+                            ).first()
 
-            for repository, issue_numbers in issues_by_repository.items():
-                issues = list(
-                    Issue.objects.select_related("repository__owner").filter(
+                        repository = repository_cache[cache_key]
+                    else:
+                        repository = pr.repository
+
+                    if repository:
+                        issues_by_repository.setdefault(repository, set()).add(
+                            issue_number
+                        )
+                    else:
+                        has_unresolved_references = True
+
+                desired_issue_ids = set()
+                issue_numbers_by_id = {}
+
+                for repository, issue_numbers in issues_by_repository.items():
+                    issues = Issue.objects.filter(
                         repository=repository,
                         number__in=issue_numbers,
                     )
+
+                    resolved_issue_numbers = set()
+                    for issue in issues:
+                        resolved_issue_numbers.add(issue.number)
+                        issue_numbers_by_id[issue.id] = issue.number
+                        desired_issue_ids.add(issue.id)
+
+                    if issue_numbers - resolved_issue_numbers:
+                        has_unresolved_references = True
+
+                existing_ids = set(
+                    pr.related_issues.values_list("id", flat=True)
                 )
-
-                resolved_issue_numbers = {issue.number for issue in issues}
-                issue_numbers_by_id.update({issue.id: issue.number for issue in issues})
-
-                if issue_numbers - resolved_issue_numbers:
-                    has_unresolved_references = True
-
-                desired_issue_ids.update(issue.id for issue in issues)
-
-            with transaction.atomic():
-                pr = PullRequest.objects.select_for_update().get(pk=pr.pk)
-
-                existing_ids = set(pr.related_issues.values_list("id", flat=True))
                 previously_linked_ids = set(
                     pr.closing_keyword_issues.values_list("id", flat=True)
                 )
@@ -135,18 +143,16 @@ class Command(BaseCommand):
 
                 if obsolete_ids:
                     pr.related_issues.remove(*obsolete_ids)
-            if new_ids or obsolete_ids:
-                updated_prs.append(pr)
-                linked_prs_count += len(new_ids)
+
+                linked_issues_count += len(new_ids)
 
                 if new_ids:
                     self.stdout.write(
                         f"Linked PR #{pr.number} ({pr.repository.name}) -> Issues "
                         + ", ".join(
-                            str(issue_numbers_by_id[issue_id]) for issue_id in sorted(new_ids)
+                            str(issue_numbers_by_id[issue_id])
+                            for issue_id in sorted(new_ids)
                         )
                     )
-        if updated_prs:
-            PullRequest.bulk_save(updated_prs)
 
-        self.stdout.write(f"Linked: {linked_prs_count}")
+        self.stdout.write(f"Linked: {linked_issues_count}")
