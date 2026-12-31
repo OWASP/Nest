@@ -54,4 +54,5 @@ class TestPullRequestAdmin:
             MagicMock(), form, [], change=True
         )
 
+        manual_queryset.__or__.assert_called_once_with(automatic_queryset)
         pr.related_issues.set.assert_called_once_with(combined_queryset)

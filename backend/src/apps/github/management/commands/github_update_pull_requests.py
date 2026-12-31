@@ -38,11 +38,15 @@ class Command(BaseCommand):
 
         for pull_request_id in pull_request_ids:
             with transaction.atomic():
-                pr = (
-                    PullRequest.objects.select_related("repository")
-                    .select_for_update(of=("self",))
-                    .get(pk=pull_request_id)
-                )
+                try:
+                    pr = (
+                        PullRequest.objects.select_related("repository")
+                        .select_for_update(of=("self",))
+                        .get(pk=pull_request_id)
+                    )
+                except PullRequest.DoesNotExist:
+                    logger.info("Skipping deleted PR with ID %s", pull_request_id)
+                    continue
 
                 if not pr.repository:
                     logger.info("Skipping PR #%s: no repository", pr.number)
