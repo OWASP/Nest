@@ -40,6 +40,12 @@ output "frontend_target_group_arn" {
   value       = aws_lb_target_group.frontend.arn
 }
 
+output "grafana_target_group_arn" {
+  description = "Target group for the configured Grafana hostname."
+  value       = one(aws_lb_target_group.grafana[*].arn)
+  depends_on  = [aws_lb_listener_rule.grafana_https]
+}
+
 output "http_listener_arn" {
   description = "The ARN of the HTTP listener."
   value       = aws_lb_listener.http_redirect.arn

@@ -43,6 +43,8 @@ class TestDiscoverDockerfiles:
     def test_finds_dockerfiles_and_variants_in_sorted_order(self, tmp_path: Path) -> None:
         write_file(tmp_path / "docker" / "frontend" / "Dockerfile")
         write_file(tmp_path / "docker" / "backend" / "Dockerfile.tests")
+        write_file(tmp_path / "docker" / "backend" / "Dockerfile.tests.dockerignore", "*.log\n")
+        write_file(tmp_path / "docker" / "frontend" / "Dockerfile.dockerignore", "*.log\n")
         write_file(tmp_path / ".clusterfuzzlite" / "Dockerfile")
         write_file(tmp_path / "docker" / "notes.txt", "ignore\n")
         write_file(tmp_path / "docker" / "dockerfile", "ignore\n")

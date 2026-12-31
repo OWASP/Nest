@@ -53,6 +53,22 @@ variable "frontend_port" {
   }
 }
 
+variable "grafana_domain_name" {
+  description = "Dedicated hostname for the optional Grafana HTTPS route."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.grafana_domain_name == null ? true : can(regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$", var.grafana_domain_name))
+    error_message = "Provide a lowercase DNS hostname, without https://, port, or path."
+  }
+
+  validation {
+    condition     = var.grafana_domain_name == null ? true : lower(var.grafana_domain_name) != lower(var.domain_name)
+    error_message = "Grafana requires a hostname distinct from the Nest application."
+  }
+}
+
 variable "log_retention_days" {
   description = "The number of days to retain ALB access logs."
   type        = number

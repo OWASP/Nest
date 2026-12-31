@@ -89,6 +89,11 @@ on:
         description: Enable cron tasks
         required: true
         type: boolean
+      enable_grafana_image:
+        description: Build, scan, sign, and verify the Grafana release image
+        required: false
+        default: false
+        type: boolean
       enable_rds_proxy:
         description: Enable RDS proxy
         required: true
@@ -224,6 +229,7 @@ jobs:
       backend_ecr_repo: nest-${{ inputs.environment }}-backend
       backend_uid: ${{ inputs.backend_uid }}
       backend_gid: ${{ inputs.backend_gid }}
+      enable_grafana_image: ${{ inputs.enable_grafana_image }}
       environment: ${{ inputs.environment }}
       frontend_ecr_cache_repo: nest-${{ inputs.environment }}-frontend-cache
       frontend_ecr_repo: nest-${{ inputs.environment }}-frontend
@@ -254,6 +260,7 @@ jobs:
       aws_role_name: nest-${{ inputs.environment }}-terraform
       aws_role_session_name: github-actions-${{ inputs.environment }}-image-scan
       backend_ecr_repo: nest-${{ inputs.environment }}-backend
+      enable_grafana_image: ${{ inputs.enable_grafana_image }}
       environment: ${{ inputs.environment }}
       frontend_ecr_repo: nest-${{ inputs.environment }}-frontend
       release_version: ${{ needs.run-release-version-resolution.outputs.release_version }}
@@ -275,6 +282,7 @@ jobs:
       aws_role_name: nest-${{ inputs.environment }}-terraform
       aws_role_session_name: github-actions-${{ inputs.environment }}-image-sign
       backend_ecr_repo: nest-${{ inputs.environment }}-backend
+      enable_grafana_image: ${{ inputs.enable_grafana_image }}
       environment: ${{ inputs.environment }}
       frontend_ecr_repo: nest-${{ inputs.environment }}-frontend
       release_tag: ${{ inputs.release_tag }}
@@ -323,6 +331,7 @@ jobs:
       domain_name: ${{ inputs.domain_name }}
       enable_additional_parameters: ${{ inputs.enable_additional_parameters }}
       enable_cron_tasks: ${{ inputs.enable_cron_tasks }}
+      enable_grafana_image: ${{ inputs.enable_grafana_image }}
       enable_rds_proxy: ${{ inputs.enable_rds_proxy }}
       environment: ${{ inputs.environment }}
       frontend_desired_count: ${{ inputs.frontend_desired_count }}

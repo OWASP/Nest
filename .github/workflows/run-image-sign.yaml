@@ -23,6 +23,11 @@ on:
         description: Backend ECR repository name
         required: true
         type: string
+      enable_grafana_image:
+        description: Sign and verify the Grafana release image
+        required: false
+        default: false
+        type: boolean
       environment:
         description: The workflow environment to use for signing (e.g., production)
         required: true
@@ -57,6 +62,8 @@ jobs:
         }}
       FRONTEND_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.frontend_ecr_repo }}:${{ inputs.release_version
         }}
+      GRAFANA_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/nest-${{ inputs.environment }}-grafana:${{ inputs.release_version
+        }}
     permissions:
       id-token: write
     runs-on: ubuntu-26.04-arm
@@ -85,6 +92,16 @@ jobs:
         run: |
           bash .github/scripts/cosign-image-by-digest.sh sign "$BACKEND_IMAGE"
           bash .github/scripts/cosign-image-by-digest.sh sign "$FRONTEND_IMAGE"
+
+      - name: Set up Docker buildx for Grafana SBOM verification
+        if: inputs.enable_grafana_image
+        uses: docker/setup-buildx-action@594f3bf4285d9ea8dc53c9a0c9c4092420091003  # v4.4.0
+
+      - name: Sign and verify Grafana image
+        if: inputs.enable_grafana_image
+        run: |
+          bash .github/scripts/cosign-image-by-digest.sh sign "$GRAFANA_IMAGE"
+          bash .github/scripts/verify-ecr-image-sbom.sh verify "$GRAFANA_IMAGE"
     timeout-minutes: 5
 
   sign-sbom:

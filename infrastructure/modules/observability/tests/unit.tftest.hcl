@@ -22,6 +22,12 @@ mock_provider "aws" {
       arn = "arn:aws:iam::123456789012:role/nest-test-observability-role"
     }
   }
+
+  mock_resource "aws_service_discovery_service" {
+    defaults = {
+      arn = "arn:aws:servicediscovery:us-east-2:123456789012:service/srv-0123456789abcdef"
+    }
+  }
 }
 
 variables {
@@ -195,5 +201,37 @@ run "test_common_tags_applied" {
   assert {
     condition     = alltrue([for k, v in var.common_tags : lookup(aws_ecs_cluster.vm.tags, k, null) == v])
     error_message = "common_tags must be applied to the ECS cluster."
+  }
+}
+
+run "test_service_discovery_configured" {
+  command = plan
+
+  assert {
+    condition     = aws_service_discovery_private_dns_namespace.vm.name == "${var.project_name}-${var.environment}-observability.internal"
+    error_message = "The service discovery namespace must follow the {project}-{environment}-observability.internal format."
+  }
+
+  assert {
+    condition     = one(aws_service_discovery_service.vm.dns_config[0].dns_records).type == "A"
+    error_message = "The service discovery service must publish an A record."
+  }
+
+  assert {
+    condition     = output.endpoint == "victoriametrics.${var.project_name}-${var.environment}-observability.internal:${var.port}"
+    error_message = "The endpoint output must combine the Cloud Map service hostname, private namespace, and configured port."
+  }
+}
+
+run "test_execution_role_carries_permissions_boundary" {
+  command = plan
+
+  variables {
+    permissions_boundary_arn = "arn:aws:iam::123456789012:policy/nest-test-permissions-boundary-terraform"
+  }
+
+  assert {
+    condition     = aws_iam_role.ecs_task_execution_role.permissions_boundary == var.permissions_boundary_arn
+    error_message = "The observability execution role must carry the configured permissions boundary."
   }
 }
