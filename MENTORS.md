@@ -2,6 +2,46 @@
 
 This document tracks mentors participating in various coding events year by year.
 
+## Google Summer of Code 2027
+
+### Arkadii Yakovets
+
+Cybersecurity Lead, CCSP, CISSP, CSSLP | OWASP Nest Project Leader
+
+[GitHub](https://github.com/arkid15r/) • [LinkedIn](https://www.linkedin.com/in/arkid15r/) • [Slack](https://owasp.slack.com/team/U060W3NKLTF) • [United States (Pacific Time)](https://time-time.net/times/time-zones/usa-canada/current-pacific-time-pst.php)
+
+Arkadii is an OWASP Nest founder and current leader focusing on project strategic goals as well as day-to-day contribution and maintenance making sure the project aligns with OWASP community needs.
+
+### Collins Wandji
+
+Software Engineer at Tech Chantier | Open Source Contributor
+
+[GitHub](https://github.com/wandji69) • [LinkedIn](https://www.linkedin.com/in/wandji-collins) • [Slack](https://owasp.slack.com/team/U0ALBPLP7U6) • [Cameroon (West African Time)](https://time-time.net/time/douala-cameroon.php)
+
+Collins Wandji is a software engineer at Tech Chantier and a contributor to MediaWiki core/extensions. He is an open-source enthusiast and active contributor, specialized in backend engineering, has experience in building tools, and DevOps. Collins builds and maintains scalable tools and applications powered by Wikidata, production-grade distributed systems.
+
+### Kate Golovanova
+
+Senior Software Engineer at Skill Struck, CC | OWASP Nest Project Leader
+
+[GitHub](https://github.com/kasya/) • [LinkedIn](https://www.linkedin.com/in/kate-golovanova/) • [Slack](https://owasp.slack.com/team/U07PWB1JZ6Z) • [United States (Pacific Time)](https://time-time.net/times/time-zones/usa-canada/current-pacific-time-pst.php)
+
+Kateryna is OWASP Nest Project Leader who enjoys mentoring open source contributions focused on full-stack features implementation. She wrote the initial OWASP Nest frontend that was later migrated to Next.js and React.
+
+### Naman Jain
+
+Software Engineer | GSoC'25 & CNCF LFX Mentor
+
+[GitHub](https://github.com/naman9271) • [LinkedIn](https://linkedin.com/in/naman9271) • [Slack](https://owasp.slack.com/team/U0AMHJ50GAZ) • [India (IST)](https://time-time.net/time/new-delhi-india.php)
+
+Naman Jain is a software engineer and open-source mentor with experience in backend engineering, cloud-native technologies, and AI research. He has contributed to open-source organizations including Jitsi, CNCF KubeStellar, and OWASP. He actively contributes to OWASP Nest through feature development, code reviews, and mentoring contributors, with a passion for building scalable systems and growing open-source communities.
+
+### Rudransh Shrivastava
+
+[GitHub](https://github.com/rudransh-shrivastava) • [LinkedIn](https://www.linkedin.com/in/rudransh-shrivastava/) • [India (IST)](https://time-time.net/time/new-delhi-india.php)
+
+---
+
 ## Google Summer of Code 2026
 
 ### Arkadii Yakovets

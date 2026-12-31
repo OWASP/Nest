@@ -338,6 +338,20 @@ describe('Footer', () => {
       mockEnv.RELEASE_VERSION = '1.2.3'
     })
 
+    test('renders commit link for non-main branch version with suffix', () => {
+      mockEnv.ENVIRONMENT = 'staging'
+      mockEnv.RELEASE_VERSION = '24.2.10-12c25c5-a1b2c3d'
+
+      renderFooter()
+
+      const versionText = screen.getByText('v24.2.10-12c25c5-a1b2c3d')
+      const versionLink = versionText.closest('a')
+      expect(versionLink).toHaveAttribute('href', 'https://github.com/OWASP/Nest/commit/12c25c5')
+
+      mockEnv.ENVIRONMENT = 'production'
+      mockEnv.RELEASE_VERSION = '1.2.3'
+    })
+
     test('handles span elements correctly', () => {
       renderFooter()
 

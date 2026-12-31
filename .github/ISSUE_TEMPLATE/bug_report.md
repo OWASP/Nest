@@ -1,16 +1,23 @@
 ---
 name: Bug report
-about: Create a report to help us improve
+about: Report a problem you ran into
 title: ''
 labels: ['bug']
 assignees: ''
 ---
 
-Community & Support: [LinkedIn Group](https://www.linkedin.com/groups/14656108/) · [Slack #project-nest](https://owasp.slack.com/archives/project-nest)
+<!--
+Report problems you actually ran into, or features you actually need, and describe them in your own words.
+Do not submit hypothetical edge cases or gaps that an AI tool found by scanning the code.
+If an AI tool helped, follow the AI policy: https://github.com/OWASP/Nest/blob/main/AI_POLICY.md
+To report a security vulnerability, follow https://github.com/OWASP/Nest/blob/main/SECURITY.md instead.
+-->
 
-Active project leaders: Arkadii Yakovets -- [GitHub](https://github.com/arkid15r/) · [LinkedIn](https://www.linkedin.com/in/arkid15r/) · [Slack](https://owasp.slack.com/team/U060W3NKLTF); Kate Golovanova -- [GitHub](https://github.com/kasya/) · [LinkedIn](https://www.linkedin.com/in/kate-golovanova/) · [Slack](https://owasp.slack.com/team/U07PWB1JZ6Z)
+Community & Support: [LinkedIn Page](https://www.linkedin.com/company/owasp-nest) · [LinkedIn Group](https://www.linkedin.com/groups/14656108/) · [Slack #project-nest](https://owasp.slack.com/archives/project-nest)
 
-[Contributing](https://github.com/owasp/nest/blob/main/CONTRIBUTING.md) · [Code of Conduct](https://github.com/owasp/nest/blob/main/CODE_OF_CONDUCT.md) · [GSoC Mentors](https://github.com/owasp/nest/blob/main/MENTORS.md)
+Active project leaders: Arkadii Yakovets -- [GitHub](https://github.com/arkid15r/); Kate Golovanova -- [GitHub](https://github.com/kasya/)
+
+[Contributing](https://github.com/owasp/nest/blob/main/CONTRIBUTING.md) · [AI Policy](https://github.com/owasp/nest/blob/main/AI_POLICY.md) · [Code of Conduct](https://github.com/owasp/nest/blob/main/CODE_OF_CONDUCT.md) · [Mentors](https://github.com/owasp/nest/blob/main/MENTORS.md)
 
 ---
 
@@ -27,6 +34,9 @@ Steps to reproduce the behavior:
 
 **Expected behavior**
 A clear and concise description of what you expected to happen.
+
+**Where did you run into this?**
+Describe where and how you hit the problem, for example on nest.owasp.org or in a local setup, and who it affects.
 
 **Are you going to work on fixing this?**
 
