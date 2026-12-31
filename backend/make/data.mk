@@ -151,6 +151,7 @@ backend-data-update:
 	@$(MAKE) github-add-related-repositories
 	@$(MAKE) github-update-related-organizations
 	@$(MAKE) github-update-users
+	@CMD="python manage.py github_sync_repository_visibility" $(MAKE) backend-exec-command
 	@$(MAKE) owasp-aggregate-projects
 	@$(MAKE) owasp-aggregate-entity-contributions
 	@$(MAKE) owasp-aggregate-member-contributions

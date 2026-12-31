@@ -79,7 +79,9 @@ class Command(BaseCommand):
                     self.stdout.write(f"{prefix:<12} {repository_url}\n")
 
                     try:
-                        _, repository = sync_repository(gh_repository)
+                        _, repository = sync_repository(
+                            gh_repository, continue_on_contribution_error=True
+                        )
                         organization.related_projects.first().repositories.add(repository)
                     except Exception:
                         logger.exception("Error syncing repository %s", repository_url)

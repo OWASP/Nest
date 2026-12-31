@@ -162,40 +162,27 @@ def test_empty_report_still_records_period(command, entity):
 
 
 @pytest.mark.parametrize("days", [365, 90])
-def test_handle_uses_one_utc_clock_and_saves_both_fields(command, entity, days):
-    """Reuse one UTC interval for all entities and save daily data and counters together."""
+def test_handle_uses_one_utc_clock_for_each_refresh(command, entity, days):
+    """Reuse one UTC interval for all entity refreshes."""
     model = Project if isinstance(entity, Project) else Chapter
     second = mock.Mock(spec=model)
     second.key = "second-entity"
     queryset = MockQuerySet([entity, second])
-    daily = {"2026-10-20": 1}
-    stats = {"total": 1, "start_at": "saved-start", "end_at": "saved-end"}
     local_end = END_AT.astimezone(datetime_timezone(timedelta(hours=5, minutes=30)))
 
     with (
         mock.patch.object(model.objects, "filter", return_value=queryset) as select,
-        mock.patch.object(model, "bulk_save") as save,
-        mock.patch.object(
-            command, "aggregate_contributions", return_value=(daily, stats)
-        ) as aggregate,
+        mock.patch.object(command, "refresh_contributions") as refresh,
         mock.patch("django.utils.timezone.now", return_value=local_end) as clock,
     ):
         command.handle(entity_type=model.__name__.lower(), days=days, offset=0)
 
     clock.assert_called_once_with()
     select.assert_called_once_with(is_active=True)
-    assert aggregate.call_args_list == [
+    assert refresh.call_args_list == [
         mock.call(item, END_AT - timedelta(days=days), END_AT) for item in queryset
     ]
-    assert aggregate.call_args.args[1].tzinfo is UTC
-    assert aggregate.call_args.args[2].tzinfo is UTC
-    for item in queryset:
-        assert item.contribution_data == daily
-        assert item.contribution_stats == stats
-    expected_fields = ["contribution_data", "contribution_stats"]
-    if model is Chapter:
-        expected_fields = tuple(expected_fields)
-    save.assert_called_once_with(queryset, fields=expected_fields)
+    assert refresh.call_args.args[1].tzinfo is UTC
 
 
 def test_handle_preserves_key_and_offset_filtering(command, entity):
@@ -205,21 +192,19 @@ def test_handle_preserves_key_and_offset_filtering(command, entity):
     queryset = MockQuerySet([skipped, entity, entity])
     with (
         mock.patch.object(model.objects, "filter", return_value=queryset),
-        mock.patch.object(model, "bulk_save") as save,
-        mock.patch.object(command, "aggregate_contributions", return_value=({}, {})) as aggregate,
+        mock.patch.object(command, "refresh_contributions") as refresh,
     ):
         command.handle(entity_type=model.__name__.lower(), key="test-entity", days=365, offset=1)
-    aggregate.assert_called_once()
-    assert aggregate.call_args.args[0] is entity
-    save.assert_called_once()
+    refresh.assert_called_once()
+    assert refresh.call_args.args[0] is entity
 
 
 @pytest.mark.parametrize("model", [Chapter, Project])
 def test_handle_empty_selection_does_not_save(command, model):
-    """Avoid a bulk save when no active entities match the selection."""
+    """Avoid refreshing when no active entities match the selection."""
     with (
         mock.patch.object(model.objects, "filter", return_value=MockQuerySet()),
-        mock.patch.object(model, "bulk_save") as save,
+        mock.patch.object(command, "refresh_contributions") as refresh,
     ):
         command.handle(entity_type=model.__name__.lower(), days=365, offset=0)
-    save.assert_not_called()
+    refresh.assert_not_called()

@@ -54,9 +54,10 @@ class TestUserModel:
         mock_get.assert_called_once_with(node_id="12345")
         assert updated_user.node_id == "12345"
 
+    @patch("apps.github.models.user.transaction.atomic")
     @patch("apps.github.models.user.User.objects.get")
     @patch("apps.github.models.user.User.save")
-    def test_update_data_user_does_not_exist(self, mock_save, mock_get):
+    def test_update_data_user_does_not_exist(self, mock_save, mock_get, mock_atomic):
         gh_user_mock = Mock()
         gh_user_mock.raw_data = {"node_id": "67890"}
         gh_user_mock.bio = "New Bio"
@@ -202,6 +203,14 @@ class TestUserModel:
         fields = ["name", "login"]
         User.bulk_save(users, fields=fields)
         mock_bulk_save.assert_called_once_with(User, users, fields=fields)
+
+    @patch("apps.github.models.user.BulkSaveModel.bulk_save")
+    def test_bulk_save_ignore_conflicts(self, mock_bulk_save):
+        """Test the bulk_save method forwards ignore_conflicts when enabled."""
+        users = [Mock(spec=User), Mock(spec=User)]
+        fields = ["name", "login"]
+        User.bulk_save(users, fields=fields, ignore_conflicts=True)
+        mock_bulk_save.assert_called_once_with(User, users, fields=fields, ignore_conflicts=True)
 
     @patch("apps.github.models.user.Organization.get_logins")
     def test_get_non_indexable_logins(self, mock_get_logins):

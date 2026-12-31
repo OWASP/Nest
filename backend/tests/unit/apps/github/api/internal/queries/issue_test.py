@@ -32,6 +32,7 @@ class TestIssueQuery:
 
         assert result == [mock_issue]
         mock_objects.order_by.assert_called_once_with("-created_at")
+        mock_queryset.filter.assert_called_once_with(repository__is_public=True)
 
     @patch("apps.github.models.issue.Issue.objects")
     def test_recent_issues_with_login(self, mock_objects, mock_issue):
@@ -44,7 +45,9 @@ class TestIssueQuery:
 
         result = IssueQuery().recent_issues(login="alice")
 
-        mock_queryset.filter.assert_called_once_with(author__login="alice")
+        mock_queryset.filter.assert_called_once_with(
+            repository__is_public=True, author__login="alice"
+        )
         assert result == [mock_issue]
 
     @patch("apps.github.models.issue.Issue.objects")
@@ -58,7 +61,9 @@ class TestIssueQuery:
 
         result = IssueQuery().recent_issues(organization="orgX")
 
-        mock_queryset.filter.assert_called_once_with(repository__organization__login="orgX")
+        mock_queryset.filter.assert_called_once_with(
+            repository__is_public=True, repository__organization__login="orgX"
+        )
         assert result == [mock_issue]
 
     @patch("apps.github.models.issue.Issue.objects")
@@ -89,7 +94,7 @@ class TestIssueQuery:
 
         assert result == [mock_issue]
         mock_queryset.annotate.assert_called_once()
-        # One filter for empty filters dict, one for rank=1
+        # One filter for repository visibility, one for rank=1
         assert mock_queryset.filter.call_count == 2
         assert (
             mock_queryset.order_by.call_count == 1
@@ -107,7 +112,9 @@ class TestIssueQuery:
 
         # Both filters are applied in one call using **filters
         mock_queryset.filter.assert_called_once_with(
-            author__login="alice", repository__organization__login="owasp"
+            repository__is_public=True,
+            author__login="alice",
+            repository__organization__login="owasp",
         )
         assert result == [mock_issue]
 
@@ -160,7 +167,9 @@ class TestIssueQuery:
         result = IssueQuery().recent_issues(organization="owasp")
 
         assert result == [mock_issue]
-        mock_queryset.filter.assert_called_once_with(repository__organization__login="owasp")
+        mock_queryset.filter.assert_called_once_with(
+            repository__is_public=True, repository__organization__login="owasp"
+        )
 
     @patch("apps.github.models.issue.Issue.objects")
     def test_recent_issues_multiple_filters(self, mock_objects, mock_issue):
@@ -175,7 +184,9 @@ class TestIssueQuery:
 
         assert result == [mock_issue]
         # Verify organization filter was applied
-        mock_queryset.filter.assert_called_once_with(repository__organization__login="owasp")
+        mock_queryset.filter.assert_called_once_with(
+            repository__is_public=True, repository__organization__login="owasp"
+        )
         mock_queryset.__getitem__.assert_called_with(slice(None, 10))
 
     @patch("apps.github.models.issue.Issue.objects")

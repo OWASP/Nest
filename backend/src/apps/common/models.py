@@ -16,16 +16,21 @@ class BulkSaveModel(models.Model):
         abstract = True
 
     @staticmethod
-    def bulk_save(model, objects, fields=None) -> None:
+    def bulk_save(model, objects, fields=None, *, ignore_conflicts=False) -> None:
         """Bulk save objects.
 
         Args:
             model (Model): The Django model class.
             objects (list): List of model instances to save.
             fields (list, optional): List of fields to update.
+            ignore_conflicts (bool, optional): Ignore unique-constraint conflicts on insert.
 
         """
-        model.objects.bulk_create((o for o in objects if not o.id), BATCH_SIZE)
+        model.objects.bulk_create(
+            (o for o in objects if not o.id),
+            BATCH_SIZE,
+            ignore_conflicts=ignore_conflicts,
+        )
         model.objects.bulk_update(
             (o for o in objects if o.id),
             fields=fields or [field.name for field in model._meta.fields if not field.primary_key],
