@@ -48,7 +48,7 @@ the value it started with and the commands below would still see `algolia`.
 docker compose -f docker-compose/local/compose.yaml up -d --force-recreate backend
 ```
 
-Then build both indexes from inside the container: the Meilisearch host name and the
+Then build both indexes from inside the container: the search service host name and the
 database are only reachable on the Compose network, so the command has to run where the
 backend runs.
 
