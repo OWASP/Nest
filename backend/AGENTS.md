@@ -15,6 +15,7 @@ Start with the Django app that owns the behavior under [src/apps/](src/apps/). T
 - Enforce permissions in Django. For example, changes to mentorship mutations should preserve the program and module role checks and the lookup within that module. Keep denial tests for authenticated users who lack the required role or object access.
 - In mentorship, GitHub issue numbers identify issues only within a repository. Use the [validated Relay issue ID](src/apps/mentorship/api/internal/utils.py) and the module's issue relationship for lookups. When changing issue selection or assignment, test two repositories with the same issue number.
 - Review list resolvers for query cost as well as response shape. Keep existing pagination bounds and use relation-loading patterns such as the `select_related` and `prefetch_related` hints in [IssueNode](src/apps/github/api/internal/nodes/issue.py) when resolving related rows.
+- Follow the [async GraphQL resolver guide](../.agents/skills/async-design/SKILL.md) when converting synchronous GraphQL resolvers to asynchronous or avoiding `SynchronousOnlyOperation` under `AsyncGraphQLView`.
 - Follow the root [GraphQL codegen workflow](../AGENTS.md#frontend-and-backend-api-contract) for changes to schema types or fields. Keep introspection restricted to the environments allowed by the schema configuration.
 
 ## Models and migrations
