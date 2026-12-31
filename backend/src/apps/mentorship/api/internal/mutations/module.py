@@ -17,6 +17,7 @@ from apps.mentorship.api.internal.nodes.module import (
     ModuleNode,
     ReorderModulesInput,
     UpdateModuleInput,
+    clear_module_role_cache,
 )
 from apps.mentorship.api.internal.utils import get_issue_pk
 from apps.mentorship.models import Mentor, Module, Program
@@ -421,6 +422,7 @@ class ModuleMutation:
         if input_data.mentor_logins is not None:
             mentors_to_set = resolve_mentors_from_logins(input_data.mentor_logins)
             module.mentors.set(mentors_to_set)
+            clear_module_role_cache(info)
 
         try:
             with transaction.atomic():

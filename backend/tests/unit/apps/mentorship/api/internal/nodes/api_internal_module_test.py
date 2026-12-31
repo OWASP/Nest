@@ -11,6 +11,7 @@ from apps.mentorship.api.internal.nodes.module import (
     CreateModuleInput,
     ModuleNode,
     UpdateModuleInput,
+    clear_module_role_cache,
 )
 
 
@@ -165,6 +166,15 @@ class TestModuleNodeResolvers:
         assert _call_module_resolver(mock_module_node, "is_mentee", info) is False
         mock_module_node.has_mentor.assert_called_once_with(info.context.request.user)
         mock_module_node.has_mentee.assert_called_once_with(info.context.request.user)
+
+    def test_clear_module_role_cache_invalidates_cached_roles(self, mock_module_node):
+        """Test clear_module_role_cache forces role re-evaluation within the same request."""
+        info = MagicMock()
+        mock_module_node.has_mentor.side_effect = [False, True]
+        assert _call_module_resolver(mock_module_node, "is_mentor", info) is False
+        clear_module_role_cache(info)
+        assert _call_module_resolver(mock_module_node, "is_mentor", info) is True
+        assert mock_module_node.has_mentor.call_count == 2
 
     def test_module_node_mentees(self, mock_module_node):
         """Test the mentees resolver."""

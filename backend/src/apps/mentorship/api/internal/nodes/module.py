@@ -30,10 +30,10 @@ def _get_cached_module_role(module, info: Info, role: str, checker) -> bool:
     if context is None:
         return checker(user)
 
-    cache = getattr(context, "_module_role_cache", None)
+    cache = getattr(context, "module_role_cache", None)
     if not isinstance(cache, dict):
         cache = {}
-        context._module_role_cache = cache
+        context.module_role_cache = cache
 
     module_key = getattr(module, "pk", getattr(module, "id", id(module)))
     user_key = getattr(user, "pk", id(user))
@@ -41,6 +41,13 @@ def _get_cached_module_role(module, info: Info, role: str, checker) -> bool:
     if key not in cache:
         cache[key] = checker(user)
     return cache[key]
+
+
+def clear_module_role_cache(info: Info) -> None:
+    """Clear cached module role checks for the current GraphQL request."""
+    context = getattr(info, "context", None)
+    if context is not None:
+        context.module_role_cache = {}
 
 
 @strawberry.type
