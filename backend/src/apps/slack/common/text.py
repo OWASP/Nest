@@ -222,8 +222,21 @@ def _is_boundary(char: str) -> bool:
     (handled by a separate check alongside this one, e.g. "*bold*_italic_"),
     but the *same* marker must not, or the scanner would prefer the wrong,
     nearer same-character closer and break nested spans like "**double**".
+
+    A Unicode combining mark (e.g. the standalone accent in a
+    decomposed "e\u0301" rendering as "é") is also excluded: it's
+    non-alphanumeric on its own, but it's visually and semantically
+    still attached to the base letter before it, not a separator, so a
+    marker glued onto a decomposed accented word (e.g. the NFD form of
+    "café*bold*") should be rejected the same way "snake_case" is.
     """
-    return char not in _FORMAT_MARKERS and not char.isalnum()
+    return (
+        char not in _FORMAT_MARKERS
+        and not char.isalnum()
+        and not unicodedata.category(char).startswith("M")
+    )
+
+
 # A long run of the same marker character nested around itself (e.g.
 # thousands of "*" in a row) peels one layer per scan, which costs
 # quadratic time even with the no_closer memoization below, since each

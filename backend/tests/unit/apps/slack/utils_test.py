@@ -220,6 +220,11 @@ class TestStripMarkdown:
         text = "weird \x0005\x00 text with *bold*"
         assert strip_markdown(text) == "weird \x0005\x00 text with bold"
 
+    def test_marker_glued_to_decomposed_accented_word_is_preserved(self):
+        """A combining mark attaches to its base letter, not a span boundary."""
+        text = "cafe\u0301*bold*"  # NFD "café" (e + combining acute) glued to a marker
+        assert strip_markdown(text) == text
+
     def test_many_unmatched_openers_do_not_scan_quadratically(self):
         """A long run of unclosed markers should not scale quadratically with input size."""
         small = "*a " * 500
