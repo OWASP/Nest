@@ -278,7 +278,7 @@ run "test_vpc_endpoint_module_not_created_by_default" {
   command = plan
 
   assert {
-    condition     = length(module.vpc_endpoint) == 0
+    condition     = module.vpc_endpoint == null
     error_message = "VPC endpoint module must not be created when all endpoints are disabled."
   }
 }
@@ -290,7 +290,7 @@ run "test_vpc_endpoint_module_created_when_enabled" {
     enable_vpc_s3_endpoint = true
   }
   assert {
-    condition     = length(module.vpc_endpoint) == 1
+    condition     = module.vpc_endpoint != null
     error_message = "VPC endpoint module must be created when at least one endpoint is enabled."
   }
 }

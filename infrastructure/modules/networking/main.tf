@@ -173,7 +173,6 @@ module "nacl" {
 }
 
 module "vpc_endpoint" {
-  count  = (var.enable_vpc_cloudwatch_logs_endpoint || var.enable_vpc_ecr_api_endpoint || var.enable_vpc_ecr_dkr_endpoint || var.enable_vpc_s3_endpoint || var.enable_vpc_secretsmanager_endpoint || var.enable_vpc_ssm_endpoint) ? 1 : 0
   source = "./modules/vpc-endpoint"
 
   aws_region             = var.aws_region
@@ -191,4 +190,15 @@ module "vpc_endpoint" {
   public_route_table_id  = aws_route_table.public.id
   vpc_cidr               = var.vpc_cidr
   vpc_id                 = aws_vpc.main.id
+
+  lifecycle {
+    enabled = (
+      var.enable_vpc_cloudwatch_logs_endpoint ||
+      var.enable_vpc_ecr_api_endpoint ||
+      var.enable_vpc_ecr_dkr_endpoint ||
+      var.enable_vpc_s3_endpoint ||
+      var.enable_vpc_secretsmanager_endpoint ||
+      var.enable_vpc_ssm_endpoint
+    )
+  }
 }

@@ -164,11 +164,11 @@ run "test_backend_to_rds_rule_port" {
     enable_rds_proxy = false
   }
   assert {
-    condition     = aws_security_group_rule.backend_to_rds[0].from_port == var.db_port
+    condition     = aws_security_group_rule.backend_to_rds.from_port == var.db_port
     error_message = "Backend to RDS egress rule must allow database port."
   }
   assert {
-    condition     = aws_security_group_rule.backend_to_rds[0].to_port == var.db_port
+    condition     = aws_security_group_rule.backend_to_rds.to_port == var.db_port
     error_message = "Backend to RDS egress rule must allow database port."
   }
 }
@@ -179,7 +179,7 @@ run "test_backend_to_rds_rule_type" {
     enable_rds_proxy = false
   }
   assert {
-    condition     = aws_security_group_rule.backend_to_rds[0].type == "egress"
+    condition     = aws_security_group_rule.backend_to_rds.type == "egress"
     error_message = "Backend to RDS rule must be of type egress."
   }
 }
@@ -190,11 +190,11 @@ run "test_backend_to_rds_proxy_rule_port" {
     enable_rds_proxy = true
   }
   assert {
-    condition     = aws_security_group_rule.backend_to_rds_proxy[0].from_port == var.db_port
+    condition     = aws_security_group_rule.backend_to_rds_proxy.from_port == var.db_port
     error_message = "Backend to RDS Proxy egress rule must allow database port."
   }
   assert {
-    condition     = aws_security_group_rule.backend_to_rds_proxy[0].to_port == var.db_port
+    condition     = aws_security_group_rule.backend_to_rds_proxy.to_port == var.db_port
     error_message = "Backend to RDS Proxy egress rule must allow database port."
   }
 }
@@ -205,7 +205,7 @@ run "test_backend_to_rds_proxy_rule_type" {
     enable_rds_proxy = true
   }
   assert {
-    condition     = aws_security_group_rule.backend_to_rds_proxy[0].type == "egress"
+    condition     = aws_security_group_rule.backend_to_rds_proxy.type == "egress"
     error_message = "Backend to RDS Proxy rule must be of type egress."
   }
 }
@@ -269,11 +269,11 @@ run "test_task_to_rds_rule_port" {
     enable_rds_proxy = false
   }
   assert {
-    condition     = aws_security_group_rule.task_to_rds[0].from_port == var.db_port
+    condition     = aws_security_group_rule.task_to_rds.from_port == var.db_port
     error_message = "Task to RDS egress rule must allow database port."
   }
   assert {
-    condition     = aws_security_group_rule.task_to_rds[0].to_port == var.db_port
+    condition     = aws_security_group_rule.task_to_rds.to_port == var.db_port
     error_message = "Task to RDS egress rule must allow database port."
   }
 }
@@ -284,7 +284,7 @@ run "test_task_to_rds_rule_type" {
     enable_rds_proxy = false
   }
   assert {
-    condition     = aws_security_group_rule.task_to_rds[0].type == "egress"
+    condition     = aws_security_group_rule.task_to_rds.type == "egress"
     error_message = "Task to RDS rule must be of type egress."
   }
 }
@@ -295,11 +295,11 @@ run "test_task_to_rds_proxy_rule_port" {
     enable_rds_proxy = true
   }
   assert {
-    condition     = aws_security_group_rule.task_to_rds_proxy[0].from_port == var.db_port
+    condition     = aws_security_group_rule.task_to_rds_proxy.from_port == var.db_port
     error_message = "Task to RDS Proxy egress rule must allow database port."
   }
   assert {
-    condition     = aws_security_group_rule.task_to_rds_proxy[0].to_port == var.db_port
+    condition     = aws_security_group_rule.task_to_rds_proxy.to_port == var.db_port
     error_message = "Task to RDS Proxy egress rule must allow database port."
   }
 }
@@ -310,7 +310,7 @@ run "test_task_to_rds_proxy_rule_type" {
     enable_rds_proxy = true
   }
   assert {
-    condition     = aws_security_group_rule.task_to_rds_proxy[0].type == "egress"
+    condition     = aws_security_group_rule.task_to_rds_proxy.type == "egress"
     error_message = "Task to RDS Proxy rule must be of type egress."
   }
 }
@@ -397,7 +397,7 @@ run "test_rds_proxy_security_group_name_format" {
     enable_rds_proxy = true
   }
   assert {
-    condition     = aws_security_group.rds_proxy[0].name == "${var.project_name}-${var.environment}-rds-proxy-sg"
+    condition     = aws_security_group.rds_proxy.name == "${var.project_name}-${var.environment}-rds-proxy-sg"
     error_message = "RDS Proxy security group name must follow format: {project}-{environment}-rds-proxy-sg."
   }
 }
@@ -408,11 +408,11 @@ run "test_rds_from_backend_rule_port" {
     enable_rds_proxy = false
   }
   assert {
-    condition     = aws_security_group_rule.rds_from_backend[0].from_port == var.db_port
+    condition     = aws_security_group_rule.rds_from_backend.from_port == var.db_port
     error_message = "RDS ingress from backend must allow database port."
   }
   assert {
-    condition     = aws_security_group_rule.rds_from_backend[0].to_port == var.db_port
+    condition     = aws_security_group_rule.rds_from_backend.to_port == var.db_port
     error_message = "RDS ingress from backend must allow database port."
   }
 }
@@ -423,7 +423,7 @@ run "test_rds_from_backend_rule_type" {
     enable_rds_proxy = false
   }
   assert {
-    condition     = aws_security_group_rule.rds_from_backend[0].type == "ingress"
+    condition     = aws_security_group_rule.rds_from_backend.type == "ingress"
     error_message = "RDS ingress from backend must be of type ingress."
   }
 }
@@ -434,11 +434,11 @@ run "test_rds_from_task_rule_port" {
     enable_rds_proxy = false
   }
   assert {
-    condition     = aws_security_group_rule.rds_from_task[0].from_port == var.db_port
+    condition     = aws_security_group_rule.rds_from_task.from_port == var.db_port
     error_message = "RDS ingress from ECS task must allow database port."
   }
   assert {
-    condition     = aws_security_group_rule.rds_from_task[0].to_port == var.db_port
+    condition     = aws_security_group_rule.rds_from_task.to_port == var.db_port
     error_message = "RDS ingress from ECS task must allow database port."
   }
 }
@@ -449,7 +449,7 @@ run "test_rds_from_task_rule_type" {
     enable_rds_proxy = false
   }
   assert {
-    condition     = aws_security_group_rule.rds_from_task[0].type == "ingress"
+    condition     = aws_security_group_rule.rds_from_task.type == "ingress"
     error_message = "RDS ingress from ECS task must be of type ingress."
   }
 }
@@ -460,11 +460,11 @@ run "test_rds_from_proxy_rule_port" {
     enable_rds_proxy = true
   }
   assert {
-    condition     = aws_security_group_rule.rds_from_proxy[0].from_port == var.db_port
+    condition     = aws_security_group_rule.rds_from_proxy.from_port == var.db_port
     error_message = "RDS to RDS Proxy ingress rule must allow database port."
   }
   assert {
-    condition     = aws_security_group_rule.rds_from_proxy[0].to_port == var.db_port
+    condition     = aws_security_group_rule.rds_from_proxy.to_port == var.db_port
     error_message = "RDS to RDS Proxy ingress rule must allow database port."
   }
 }
@@ -475,7 +475,7 @@ run "test_rds_from_proxy_rule_type" {
     enable_rds_proxy = true
   }
   assert {
-    condition     = aws_security_group_rule.rds_from_proxy[0].type == "ingress"
+    condition     = aws_security_group_rule.rds_from_proxy.type == "ingress"
     error_message = "RDS Proxy to RDS rule must be of type ingress."
   }
 }
@@ -486,11 +486,11 @@ run "test_proxy_to_rds_rule_port" {
     enable_rds_proxy = true
   }
   assert {
-    condition     = aws_security_group_rule.rds_proxy_to_rds[0].from_port == var.db_port
+    condition     = aws_security_group_rule.rds_proxy_to_rds.from_port == var.db_port
     error_message = "RDS Proxy to RDS egress rule must allow database port."
   }
   assert {
-    condition     = aws_security_group_rule.rds_proxy_to_rds[0].to_port == var.db_port
+    condition     = aws_security_group_rule.rds_proxy_to_rds.to_port == var.db_port
     error_message = "RDS Proxy to RDS egress rule must allow database port."
   }
 }
@@ -501,7 +501,7 @@ run "test_proxy_to_rds_rule_type" {
     enable_rds_proxy = true
   }
   assert {
-    condition     = aws_security_group_rule.rds_proxy_to_rds[0].type == "egress"
+    condition     = aws_security_group_rule.rds_proxy_to_rds.type == "egress"
     error_message = "RDS Proxy to RDS rule must be of type egress."
   }
 }
@@ -512,11 +512,11 @@ run "test_rds_proxy_from_backend_rule_port" {
     enable_rds_proxy = true
   }
   assert {
-    condition     = aws_security_group_rule.rds_proxy_from_backend[0].from_port == var.db_port
+    condition     = aws_security_group_rule.rds_proxy_from_backend.from_port == var.db_port
     error_message = "RDS Proxy ingress from backend must allow database port."
   }
   assert {
-    condition     = aws_security_group_rule.rds_proxy_from_backend[0].to_port == var.db_port
+    condition     = aws_security_group_rule.rds_proxy_from_backend.to_port == var.db_port
     error_message = "RDS Proxy ingress from backend must allow database port."
   }
 }
@@ -527,7 +527,7 @@ run "test_rds_proxy_from_backend_rule_type" {
     enable_rds_proxy = true
   }
   assert {
-    condition     = aws_security_group_rule.rds_proxy_from_backend[0].type == "ingress"
+    condition     = aws_security_group_rule.rds_proxy_from_backend.type == "ingress"
     error_message = "RDS Proxy ingress from backend must be of type ingress."
   }
 }
@@ -538,11 +538,11 @@ run "test_rds_proxy_from_task_rule_port" {
     enable_rds_proxy = true
   }
   assert {
-    condition     = aws_security_group_rule.rds_proxy_from_task[0].from_port == var.db_port
+    condition     = aws_security_group_rule.rds_proxy_from_task.from_port == var.db_port
     error_message = "RDS Proxy ingress from ECS task must allow database port."
   }
   assert {
-    condition     = aws_security_group_rule.rds_proxy_from_task[0].to_port == var.db_port
+    condition     = aws_security_group_rule.rds_proxy_from_task.to_port == var.db_port
     error_message = "RDS Proxy ingress from ECS task must allow database port."
   }
 }
@@ -553,7 +553,7 @@ run "test_rds_proxy_from_task_rule_type" {
     enable_rds_proxy = true
   }
   assert {
-    condition     = aws_security_group_rule.rds_proxy_from_task[0].type == "ingress"
+    condition     = aws_security_group_rule.rds_proxy_from_task.type == "ingress"
     error_message = "RDS Proxy ingress from ECS task must be of type ingress."
   }
 }
@@ -613,11 +613,11 @@ run "test_backend_to_vpc_endpoints_rule_port" {
     vpc_endpoint_sg_id        = "sg-endpoint123"
   }
   assert {
-    condition     = aws_security_group_rule.backend_to_vpc_endpoints[0].from_port == 443
+    condition     = aws_security_group_rule.backend_to_vpc_endpoints.from_port == 443
     error_message = "Backend to VPC endpoints rule must use port 443."
   }
   assert {
-    condition     = aws_security_group_rule.backend_to_vpc_endpoints[0].to_port == 443
+    condition     = aws_security_group_rule.backend_to_vpc_endpoints.to_port == 443
     error_message = "Backend to VPC endpoints rule must use port 443."
   }
 }
@@ -629,7 +629,7 @@ run "test_backend_to_vpc_endpoints_rule_type" {
     vpc_endpoint_sg_id        = "sg-endpoint123"
   }
   assert {
-    condition     = aws_security_group_rule.backend_to_vpc_endpoints[0].type == "egress"
+    condition     = aws_security_group_rule.backend_to_vpc_endpoints.type == "egress"
     error_message = "Backend to VPC endpoints rule must be of type egress."
   }
 }
@@ -641,11 +641,11 @@ run "test_task_to_vpc_endpoints_rule_port" {
     vpc_endpoint_sg_id        = "sg-endpoint123"
   }
   assert {
-    condition     = aws_security_group_rule.task_to_vpc_endpoints[0].from_port == 443
+    condition     = aws_security_group_rule.task_to_vpc_endpoints.from_port == 443
     error_message = "Task to VPC endpoints rule must use port 443."
   }
   assert {
-    condition     = aws_security_group_rule.task_to_vpc_endpoints[0].to_port == 443
+    condition     = aws_security_group_rule.task_to_vpc_endpoints.to_port == 443
     error_message = "Task to VPC endpoints rule must use port 443."
   }
 }
@@ -657,7 +657,7 @@ run "test_task_to_vpc_endpoints_rule_type" {
     vpc_endpoint_sg_id        = "sg-endpoint123"
   }
   assert {
-    condition     = aws_security_group_rule.task_to_vpc_endpoints[0].type == "egress"
+    condition     = aws_security_group_rule.task_to_vpc_endpoints.type == "egress"
     error_message = "Task to VPC endpoints rule must be of type egress."
   }
 }
@@ -669,11 +669,11 @@ run "test_frontend_to_vpc_endpoints_rule_port" {
     vpc_endpoint_sg_id        = "sg-endpoint123"
   }
   assert {
-    condition     = aws_security_group_rule.frontend_to_vpc_endpoints[0].from_port == 443
+    condition     = aws_security_group_rule.frontend_to_vpc_endpoints.from_port == 443
     error_message = "Frontend to VPC endpoints rule must use port 443."
   }
   assert {
-    condition     = aws_security_group_rule.frontend_to_vpc_endpoints[0].to_port == 443
+    condition     = aws_security_group_rule.frontend_to_vpc_endpoints.to_port == 443
     error_message = "Frontend to VPC endpoints rule must use port 443."
   }
 }
@@ -685,7 +685,7 @@ run "test_frontend_to_vpc_endpoints_rule_type" {
     vpc_endpoint_sg_id        = "sg-endpoint123"
   }
   assert {
-    condition     = aws_security_group_rule.frontend_to_vpc_endpoints[0].type == "egress"
+    condition     = aws_security_group_rule.frontend_to_vpc_endpoints.type == "egress"
     error_message = "Frontend to VPC endpoints rule must be of type egress."
   }
 }
