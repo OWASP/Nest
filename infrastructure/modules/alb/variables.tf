@@ -59,6 +59,11 @@ variable "grafana_domain_name" {
   default     = null
 
   validation {
+    condition     = var.grafana_domain_name == null ? true : can(regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$", var.grafana_domain_name))
+    error_message = "Provide a lowercase DNS hostname, without https://, port, or path."
+  }
+
+  validation {
     condition     = var.grafana_domain_name == null ? true : lower(var.grafana_domain_name) != lower(var.domain_name)
     error_message = "Grafana requires a hostname distinct from the Nest application."
   }

@@ -491,3 +491,19 @@ run "reject_shared_application_hostname" {
   }
   expect_failures = [var.grafana_domain_name]
 }
+
+run "reject_empty_grafana_hostname" {
+  command = plan
+  variables {
+    grafana_domain_name = ""
+  }
+  expect_failures = [var.grafana_domain_name]
+}
+
+run "reject_url_in_grafana_hostname" {
+  command = plan
+  variables {
+    grafana_domain_name = "https://grafana.nest.owasp.dev/grafana"
+  }
+  expect_failures = [var.grafana_domain_name]
+}

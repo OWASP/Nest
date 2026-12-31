@@ -152,17 +152,25 @@ resource "aws_lb_listener_rule" "grafana_https" {
 
 resource "aws_lb_target_group" "grafana" {
   count                = var.grafana_domain_name == null ? 0 : 1
+  deregistration_delay = 30
   name                 = "${var.project_name}-${var.environment}-grafana-tg"
-  target_type          = "ip"
-  vpc_id               = var.vpc_id
   port                 = 3000
   protocol             = "HTTP"
-  deregistration_delay = 30
-  tags                 = var.common_tags
+  tags = merge(var.common_tags, {
+    Name = "${var.project_name}-${var.environment}-grafana-tg"
+  })
+  target_type = "ip"
+  vpc_id      = var.vpc_id
 
   health_check {
-    path    = "/api/health"
-    matcher = "200"
+    enabled             = true
+    healthy_threshold   = 2
+    interval            = 30
+    matcher             = "200"
+    path                = "/api/health"
+    protocol            = "HTTP"
+    timeout             = 5
+    unhealthy_threshold = 10
   }
 }
 

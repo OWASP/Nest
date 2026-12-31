@@ -221,6 +221,7 @@ resource "aws_ecs_service" "grafana" {
   desired_count                      = var.dashboard_desired_count
   deployment_maximum_percent         = 100
   deployment_minimum_healthy_percent = 0
+  health_check_grace_period_seconds  = local.dashboard_routed ? 60 : null
   tags                               = var.common_tags
   capacity_provider_strategy {
     capacity_provider = "FARGATE"

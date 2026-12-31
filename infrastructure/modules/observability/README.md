@@ -43,18 +43,26 @@ over Nest's backend path rules. ECS registers Grafana's private task IP with the
 target group on port 3000. The ALB checks `/api/health` and its security group
 can reach that port on Grafana's security group.
 
-The shared ACM certificate includes the Grafana hostname. Follow the
-[DNS setup](../../README.md) to publish its ACM validation CNAME and point the
-Grafana hostname at the ALB. Grafana uses the hostname for HTTPS links and secure
-session cookies. Keep the desired count at zero until credentials and DNS are ready.
+The shared ACM certificate includes the Grafana hostname as a Subject
+Alternative Name (SAN), and `aws_acm_certificate_validation` waits for DNS
+validation of all SANs. Because DNS records are managed outside Terraform,
+`terraform apply` will wait (and can time out) until the Grafana validation
+CNAME is published at the DNS provider. Follow the
+[DNS setup](../../README.md#configure-domain) to add the ACM validation CNAME
+during certificate rollout and point the Grafana hostname at the ALB. Grafana
+uses the hostname for HTTPS links and secure session cookies. Keep the desired
+count at zero until credentials and DNS are ready.
 
-The shared listener applies Nest's Content Security Policy to Grafana responses.
-Before rollout, test login, datasource queries and dashboard rendering in a browser
-and check the console for blocked scripts, styles or connections. Also verify
-persistence after a task restart. Release automation still needs to pass the
-verified image digest and environment settings to Terraform.
+The shared HTTPS listener applies Nest's listener-wide Content Security Policy
+to Grafana responses. Nest's current CSP differs from Grafana's documented CSP
+requirements (for example, Grafana's UI may require script or worker directives
+not permitted by Nest's policy) and browser compatibility is unverified. Before
+rollout, test login, datasource queries, and dashboard rendering in a browser
+and check the console for blocked scripts, styles, workers, or connections;
+also verify persistence after a task restart. Release automation still needs to
+pass the verified image digest and environment settings to Terraform.
 
-## Grafana runtime (draft)
+## Grafana runtime
 
 `dashboard_image` defaults to null, so existing observability deployments do not
 create Grafana runtime resources. Supply the published ECR image pinned by digest

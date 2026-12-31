@@ -77,9 +77,28 @@ run "grafana_private_single_instance_runtime" {
     dashboard_image = "123456789012.dkr.ecr.us-east-2.amazonaws.com/nest-test-grafana@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   }
 
+  override_resource {
+    target          = aws_efs_access_point.grafana[0]
+    override_during = plan
+    values          = { id = "efs-ap-0123456789abcdef0" }
+  }
+
+  override_resource {
+    target          = aws_security_group.grafana[0]
+    override_during = plan
+    values          = { id = "sg-0123456789abcdef1" }
+  }
+
+  override_resource {
+    target          = aws_security_group.vm
+    override_during = plan
+    values          = { id = "sg-0123456789abcdef2" }
+  }
+
   assert {
     condition = (
       aws_ecs_service.grafana[0].desired_count == 0 &&
+      aws_ecs_service.grafana[0].health_check_grace_period_seconds == null &&
       aws_ecs_service.grafana[0].network_configuration[0].assign_public_ip == false &&
       toset(aws_ecs_service.grafana[0].network_configuration[0].subnets) == toset(var.subnet_ids) &&
       aws_ecs_service.grafana[0].deployment_maximum_percent == 100 &&
@@ -87,7 +106,7 @@ run "grafana_private_single_instance_runtime" {
       one(aws_ecs_service.grafana[0].capacity_provider_strategy).capacity_provider == "FARGATE" &&
       aws_ecs_service.grafana[0].deployment_circuit_breaker[0].rollback
     )
-    error_message = "Grafana must default to stopped, use private on-demand Fargate, and replace tasks without overlapping writers."
+    error_message = "Grafana must default to stopped, omit ALB grace period when unattached, use private on-demand Fargate, and replace tasks without overlapping writers."
   }
 
   assert {
@@ -106,20 +125,32 @@ run "grafana_private_single_instance_runtime" {
       aws_efs_access_point.grafana[0].posix_user[0].uid == 472 &&
       aws_efs_access_point.grafana[0].root_directory[0].creation_info[0].permissions == "0700" &&
       one(aws_ecs_task_definition.grafana[0].volume).efs_volume_configuration[0].transit_encryption == "ENABLED" &&
+      one(aws_ecs_task_definition.grafana[0].volume).efs_volume_configuration[0].authorization_config[0].access_point_id == aws_efs_access_point.grafana[0].id &&
       jsondecode(aws_ecs_task_definition.grafana[0].container_definitions)[0].mountPoints[0].containerPath == "/var/lib/grafana"
     )
-    error_message = "Grafana state must use its own restricted EFS path over encrypted NFS."
+    error_message = "Grafana state must use its own restricted EFS access point over encrypted NFS."
   }
 
   assert {
     condition = (
       { for e in local.dashboard_container_definition.environment : e.name => e.value }["GF_AUTH_ANONYMOUS_ENABLED"] == "false" &&
+      { for e in local.dashboard_container_definition.environment : e.name => e.value }["GF_USERS_ALLOW_SIGN_UP"] == "false" &&
       { for e in local.dashboard_container_definition.environment : e.name => e.value }["GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION"] == "true" &&
       { for e in local.dashboard_container_definition.environment : e.name => e.value }["O11Y_METRICS_URL"] == "http://victoriametrics.nest-test-observability.internal:8428" &&
+      aws_security_group_rule.grafana_to_metrics[0].type == "egress" &&
+      aws_security_group_rule.grafana_to_metrics[0].protocol == "tcp" &&
       aws_security_group_rule.grafana_to_metrics[0].from_port == 8428 &&
-      aws_security_group_rule.metrics_from_grafana[0].type == "ingress"
+      aws_security_group_rule.grafana_to_metrics[0].to_port == 8428 &&
+      aws_security_group_rule.grafana_to_metrics[0].security_group_id == aws_security_group.grafana[0].id &&
+      aws_security_group_rule.grafana_to_metrics[0].source_security_group_id == aws_security_group.vm.id &&
+      aws_security_group_rule.metrics_from_grafana[0].type == "ingress" &&
+      aws_security_group_rule.metrics_from_grafana[0].protocol == "tcp" &&
+      aws_security_group_rule.metrics_from_grafana[0].from_port == 8428 &&
+      aws_security_group_rule.metrics_from_grafana[0].to_port == 8428 &&
+      aws_security_group_rule.metrics_from_grafana[0].security_group_id == aws_security_group.vm.id &&
+      aws_security_group_rule.metrics_from_grafana[0].source_security_group_id == aws_security_group.grafana[0].id
     )
-    error_message = "Grafana must query private service discovery without enabling anonymous access or default admin credentials."
+    error_message = "Grafana must query private service discovery over scoped TCP port 8428 without enabling anonymous access, signups, or default admin credentials."
   }
 }
 
@@ -226,10 +257,19 @@ run "grafana_pull_permissions_are_repository_scoped" {
     error_message = "Only token authentication may use a wildcard; image access must be pull-only and limited to Grafana's repository."
   }
 
+  override_resource {
+    target          = aws_iam_policy.grafana_image_pull
+    override_during = plan
+    values = {
+      arn = "arn:aws:iam::123456789012:policy/nest-test-observability-grafana-image-pull"
+    }
+  }
+
   assert {
     condition = (
       jsondecode(aws_iam_role.grafana_execution.assume_role_policy).Statement[0].Principal.Service == "ecs-tasks.amazonaws.com" &&
-      aws_iam_role_policy_attachment.grafana_image_pull.role == aws_iam_role.grafana_execution.name
+      aws_iam_role_policy_attachment.grafana_image_pull.role == aws_iam_role.grafana_execution.name &&
+      aws_iam_role_policy_attachment.grafana_image_pull.policy_arn == aws_iam_policy.grafana_image_pull.arn
     )
     error_message = "Image pull permissions must belong to the dedicated Grafana ECS execution role."
   }
@@ -259,6 +299,7 @@ run "grafana_alb_attachment" {
   }
   assert {
     condition = (
+      aws_ecs_service.grafana[0].health_check_grace_period_seconds == 60 &&
       one(aws_ecs_service.grafana[0].load_balancer).target_group_arn == var.dashboard_load_balancer.target_group_arn &&
       one(aws_ecs_service.grafana[0].load_balancer).container_name == local.dashboard_container_definition.name &&
       one(aws_ecs_service.grafana[0].load_balancer).container_port == one(local.dashboard_container_definition.portMappings).containerPort &&
@@ -268,6 +309,6 @@ run "grafana_alb_attachment" {
       aws_security_group_rule.alb_to_grafana[0].source_security_group_id == aws_security_group.grafana[0].id &&
       alltrue([for rule in [aws_security_group_rule.grafana_from_alb[0], aws_security_group_rule.alb_to_grafana[0]] : rule.protocol == "tcp" && rule.from_port == 3000 && rule.to_port == 3000])
     )
-    error_message = "The ECS service must register the Grafana container and allow TCP port 3000 between the ALB and Grafana security groups."
+    error_message = "The ECS service must set a 60s health-check grace period, register the Grafana container, and allow TCP port 3000 between the ALB and Grafana security groups."
   }
 }
