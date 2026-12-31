@@ -219,9 +219,9 @@ const BarChart: React.FC<{
 
   const themeColor = isDarkMode ? '#ECECEC' : '#1E1E2C'
   const markerOutlineColor = isDarkMode ? '#1F2937' : '#FFFFFF'
-  const redColor = isDarkMode ? '#FF4D4F' : '#FF7875'
+  const redColor = isDarkMode ? '#FAAD14' : '#FF7875'
   const greenColor = isDarkMode ? '#52C41A' : '#73D13D'
-  const orangeColor = isDarkMode ? '#FAAD14' : '#FFBB33'
+  const orangeColor = isDarkMode ? '#FF4D4F' : '#FFBB33'
 
   const getBarColor = (
     value: number,
