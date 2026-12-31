@@ -34,7 +34,7 @@ repos:
         exclude: pnpm-lock.yaml
 
   - repo: https://github.com/antonbabenko/pre-commit-terraform
-    rev: b9e409b0fee34ee0eee7e6f6a407061f15032926  # v1.109.5
+    rev: dffa0ea7d094c199ffff7baa428deaf423d1a700  # v1.109.6
     hooks:
       - id: terraform_providers_lock
         args:
@@ -69,7 +69,7 @@ repos:
           - ruff.toml
 
   - repo: https://github.com/djlint/djLint
-    rev: 8824fa3820d667efb503b2cb462031037798eb36  # v1.54.3
+    rev: bc48d0c079c4355040aa3bd38b1a2de55114a973  # v1.54.8
     hooks:
       - id: djlint-reformat-django
         files: templates/.*.html
@@ -102,11 +102,11 @@ repos:
     hooks:
       - id: mypy
         additional_dependencies:
-          - strawberry-graphql==0.343.3
-          - strawberry-graphql-django==0.99.0
+          - strawberry-graphql==0.345.3
+          - strawberry-graphql-django==0.99.2
           - types-lxml==2026.2.16
           - types-python-dateutil==2.9.0.20261122
-          - types-PyYAML==6.0.12.20261122
+          - types-PyYAML==6.0.12.20261206
           - types-requests==2.33.0.20261030
         entry: bash -c 'cd backend && mypy --config-file pyproject.toml src tests'
 
