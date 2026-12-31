@@ -52,4 +52,16 @@ If you already have a `backend/.env`, change `DJANGO_MEILISEARCH_URL` from
 `http://meilisearch:7700` to `http://search:7700` and recreate the backend,
 because the old `meilisearch` hostname no longer exists. Recreate it with
 `--remove-orphans` as well, so the old `nest-meilisearch` container does not keep
-holding port 7700.
+holding port 7700, and pass the override file the way `make run` does, or a
+custom `db-data` name in `compose.override.yaml` is ignored and any service
+that gets created starts against an empty database:
+
+```bash
+docker compose \
+  -f docker-compose/local/compose.yaml \
+  -f docker-compose/local/compose.override.yaml \
+  --project-name=nest-local up --remove-orphans -d --force-recreate backend
+```
+
+`nest-local` is the project `make run` uses; if you started the stack another
+way, pass that project name instead.
