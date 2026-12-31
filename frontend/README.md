@@ -28,7 +28,7 @@ The project uses **Docker** for local development. From the project root:
 
 ```bash
 # Start all services (frontend, backend, db, cache)
-docker compose -f docker-compose/local/compose.yaml up
+docker compose -f docker-compose/local/compose.yaml up --remove-orphans
 ```
 
 To run the frontend development server directly (requires dependencies installed):
