@@ -124,7 +124,13 @@ def extract_json_from_markdown(content: str) -> str:
         valid = end > start and not content[end:stop].strip()
         if recovering:
             # Only recover a complete block. A regular block still takes priority.
-            if valid and marker and not marker["label"] and len(marker["fence"]) >= width:
+            if (
+                valid
+                and marker
+                and not marker["label"]
+                and len(marker["fence"]) >= width
+                and not quoted.fullmatch(content, start, end)
+            ):
                 recovered = content[start:end]
             recovering = False
             opening = marker

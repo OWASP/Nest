@@ -511,3 +511,15 @@ class TestExtractJsonFromMarkdown:
     def test_quoted_fence_in_rejected_block_before_unfenced_json(self):
         content = '```\ninvalid\n"```"\n```\n{"example":1}'
         assert extract_json_from_markdown(content) == content
+
+    def test_recovery_ignores_quoted_fence_example(self):
+        content = '```\ninvalid\n```\n"```"\n```'
+        assert extract_json_from_markdown(content) == content
+
+    def test_recovery_ignores_quoted_json_fence_example(self):
+        content = '```\ninvalid\n```\n"````json"\n```'
+        assert extract_json_from_markdown(content) == content
+
+    def test_explicit_json_block_preserves_quoted_fence_payload(self):
+        content = '```json\n"```"\n```'
+        assert extract_json_from_markdown(content) == '"```"'
