@@ -8,7 +8,10 @@ queries, mutations, and unit tests.
 Source: `backend/src/apps/github/api/internal/nodes/issue.py`.
 
 Keep resolvers synchronous in automatic mode when `@strawberry_django.field`
-declares every required relation or field and the resolver performs only
+declares every required relation or field, every producer pre-loads those
+fields (either via `DjangoOptimizerExtension` on a returned `QuerySet` or by
+applying `only`, `select_related`, and `prefetch_related` directly in
+DataLoaders and other list producers), and the resolver performs only
 in-memory reads:
 
 ```python
@@ -133,7 +136,15 @@ def issue_by_id(self, info: Info, issue_id: GlobalID) -> IssueNode | None:
     if not is_admin_or_mentor and not is_mentee:
         return None
 
-    issues = self.issues.select_related("repository", "author").filter(pk=get_issue_pk(issue_id))
+    issues = (
+        self.issues.select_related("repository", "author")
+        .prefetch_related(
+            "assignees",
+            "labels",
+            MERGED_PULL_REQUESTS_PREFETCH,
+        )
+        .filter(pk=get_issue_pk(issue_id))
+    )
     if is_mentee and not is_admin_or_mentor:
         github_user = getattr(user, "github_user", None)
         if github_user is None:
@@ -156,15 +167,23 @@ async def project_name(self) -> str | None:
 @strawberry.field
 async def issue_by_id(self, info: Info, issue_id: GlobalID) -> IssueNode | None:
     user = await info.context.request.auser()
-    is_admin_or_mentor = self.program and (
-        await sync_to_async(self.program.has_admin)(user)
-        or await sync_to_async(self.has_mentor)(user)
+    program = await sync_to_async(lambda: self.program)()
+    is_admin_or_mentor = program and (
+        await sync_to_async(program.has_admin)(user) or await sync_to_async(self.has_mentor)(user)
     )
     is_mentee = await sync_to_async(self.has_mentee)(user)
     if not is_admin_or_mentor and not is_mentee:
         return None
 
-    issues = self.issues.select_related("repository", "author").filter(pk=get_issue_pk(issue_id))
+    issues = (
+        self.issues.select_related("repository", "author")
+        .prefetch_related(
+            "assignees",
+            "labels",
+            MERGED_PULL_REQUESTS_PREFETCH,
+        )
+        .filter(pk=get_issue_pk(issue_id))
+    )
     if is_mentee and not is_admin_or_mentor:
         github_user = await sync_to_async(getattr)(user, "github_user", None)  # type: ignore[call-arg]
         if github_user is None:

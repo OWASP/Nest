@@ -19,9 +19,10 @@ raise `SynchronousOnlyOperation`.
 
 Reference implementations in this repository:
 
-- `backend/src/apps/github/api/internal/nodes/issue.py`: Working synchronous
-  node resolvers backed by `@strawberry_django.field` optimizer hints alongside
-  asynchronous resolvers.
+- `backend/src/apps/github/api/internal/nodes/issue.py`: Node combining
+  synchronous `@strawberry_django.field` resolvers (requiring optimizer-resolved
+  querysets or producer-applied `select_related` / `prefetch_related`) alongside
+  asynchronous DataLoader resolvers.
 - `backend/src/apps/mentorship/api/internal/nodes/module.py`: Asynchronous node
   resolvers demonstrating Nest's conversion patterns for synchronous ORM calls,
   early queryset evaluation, `request.user`, lazy relations, and model helpers.
@@ -51,8 +52,10 @@ resolvers that risk `SynchronousOnlyOperation`, convert a synchronous resolver
 - **Un-cached lazy model relations or deferred fields**: Accessing ForeignKey,
   OneToOne, reverse, or many-to-many attributes (e.g., `self.project`,
   `user.github_user`, `getattr(user, "github_user", None)`, `self.mentors.all()`)
-  that are not guaranteed to be pre-loaded by
-  `@strawberry_django.field(select_related=..., prefetch_related=..., only=...)`.
+  that are not guaranteed to be pre-loaded (either via
+  `@strawberry_django.field(select_related=..., prefetch_related=..., only=...)`
+  on an optimizer-resolved `QuerySet`, or explicitly by the DataLoader or list
+  producer).
 - **Synchronous request/session/auth access**: Reading
   `info.context.request.user` or calling synchronous `django.contrib.auth.login`
   / `logout`.
@@ -75,9 +78,11 @@ resolvers that risk `SynchronousOnlyOperation`, convert a synchronous resolver
   `getattr(self, "user_role", None)`).
 - Uses `@strawberry_django.field(only=..., select_related=..., prefetch_related=...)`
   on a `@strawberry_django.type` node where every accessed field or relation is
-  covered by those hints and no extra DB call is made (e.g.,
-  `organization_name`, `repository_name`, `labels`, and `is_merged` in
-  `backend/src/apps/github/api/internal/nodes/issue.py`).
+  covered by those hints and no extra DB call is made. Optimizer hints apply
+  only to instances loaded from a `QuerySet` that `DjangoOptimizerExtension`
+  resolves; DataLoader and other list or instance producers bypass the
+  optimizer and must apply the necessary `only`, `select_related`, and
+  `prefetch_related` hints themselves.
 - Uses `@strawberry_django.field` and only builds and returns an unevaluated
   lazy `QuerySet` (e.g., `filter()`, `order_by()`, `annotate()`, `[:limit]`)
   with no early evaluation, no direct DB execution, no `request.user`, and no
@@ -214,10 +219,12 @@ when calling shared synchronous helpers.
 
 ## 6. Validate
 
-1. Run targeted unit tests for every modified resolver:
+1. Run targeted unit tests for every modified resolver (pass `--no-cov` so the
+   single-file run does not fail the repository-wide 95% coverage threshold in
+   `backend/pyproject.toml`):
 
    ```bash
-   cd backend && poetry run pytest tests/unit/apps/<app>/api/internal/<test_file>.py
+   cd backend && poetry run pytest --no-cov tests/unit/apps/<app>/api/internal/<test_file>.py
    ```
 
 2. Run static checks (Ruff, mypy, spelling, pre-commit) and the backend test
