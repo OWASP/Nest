@@ -239,11 +239,11 @@ export const GET_SNAPSHOT_ENTITY_PULL_REQUESTS = gql`
     $key: String!
     $limit: Int = 6
     $offset: Int = 0
-    $repositoryNames: [String!]
+    $repositoryIds: [Int!]
   ) {
     snapshot(key: $key) {
       id
-      pullRequests(limit: $limit, offset: $offset, repositoryNames: $repositoryNames) {
+      pullRequests(limit: $limit, offset: $offset, repositoryIds: $repositoryIds) {
         ...SnapshotPullRequestFields
       }
     }
@@ -256,11 +256,11 @@ export const GET_SNAPSHOT_ENTITY_ISSUES = gql`
     $key: String!
     $limit: Int = 6
     $offset: Int = 0
-    $repositoryNames: [String!]
+    $repositoryIds: [Int!]
   ) {
     snapshot(key: $key) {
       id
-      issues(limit: $limit, offset: $offset, repositoryNames: $repositoryNames) {
+      issues(limit: $limit, offset: $offset, repositoryIds: $repositoryIds) {
         ...SnapshotIssueFields
       }
     }

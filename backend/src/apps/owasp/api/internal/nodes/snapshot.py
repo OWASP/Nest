@@ -89,12 +89,15 @@ class SnapshotNode(strawberry.relay.Node):
         root: Snapshot,
         limit: int = 6,
         offset: int = 0,
+        repository_ids: list[int] | None = None,
         repository_names: list[str] | None = None,
     ) -> list[IssueNode]:
         """Resolve issues."""
         queryset = root.issues.prefetch_related(MERGED_PULL_REQUESTS_PREFETCH).order_by(
             "-created_at"
         )
+        if repository_ids is not None:
+            queryset = queryset.filter(repository_id__in=repository_ids)
         if repository_names is not None:
             queryset = queryset.filter(repository__name__in=repository_names)
         return SnapshotNode._slice_related(queryset, limit, offset)
@@ -115,10 +118,13 @@ class SnapshotNode(strawberry.relay.Node):
         root: Snapshot,
         limit: int = 6,
         offset: int = 0,
+        repository_ids: list[int] | None = None,
         repository_names: list[str] | None = None,
     ) -> list[PullRequestNode]:
         """Resolve pull requests."""
         queryset = root.pull_requests.order_by("-created_at")
+        if repository_ids is not None:
+            queryset = queryset.filter(repository_id__in=repository_ids)
         if repository_names is not None:
             queryset = queryset.filter(repository__name__in=repository_names)
         return SnapshotNode._slice_related(queryset, limit, offset)
