@@ -1,9 +1,10 @@
 from datetime import timedelta
 from io import StringIO
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.utils import timezone
 
 from apps.owasp.management.commands.owasp_update_project_health_scores import Command
@@ -31,12 +32,12 @@ class TestUpdateProjectHealthMetricsScoreCommand:
                 "apps.owasp.models.project_health_requirements.ProjectHealthRequirements.objects.all"
             ) as requirements_patch,
             patch(
-                "apps.owasp.models.project_health_metrics.ProjectHealthMetrics.bulk_save"
-            ) as bulk_save_patch,
+                "apps.owasp.management.commands.owasp_update_project_health_scores.transaction.atomic"
+            ) as transaction_atomic_patch,
         ):
             self.mock_metrics = metrics_patch
             self.mock_requirements = requirements_patch
-            self.mock_bulk_save = bulk_save_patch
+            self.mock_transaction_atomic = transaction_atomic_patch
             yield
 
     def test_handle_successful_update(self):
@@ -78,13 +79,13 @@ class TestUpdateProjectHealthMetricsScoreCommand:
 
         self.mock_requirements.assert_called_once()
 
-        # Check if score was calculated correctly
-        self.mock_bulk_save.assert_called_once_with(
-            [mock_metric],
-            fields=[
-                "score",
-            ],
+        # Check if score was calculated correctly and persisted with revision guard.
+        self.mock_metrics.assert_any_call(
+            id=mock_metric.id,
+            score__isnull=True,
+            nest_updated_at=mock_metric.nest_updated_at,
         )
+        self.mock_metrics.return_value.update.assert_called_once_with(score=EXPECTED_SCORE)
         assert mock_metric.score == EXPECTED_SCORE
         assert "Updated project health scores successfully." in self.stdout.getvalue()
         assert "Updating score for project: Test Project" in self.stdout.getvalue()
@@ -158,3 +159,79 @@ class TestUpdateProjectHealthMetricsScoreCommand:
         call_command("owasp_update_project_health_scores", stdout=self.stdout)
 
         assert metric.score == MAX_SCORE
+
+    def _setup_concurrent_metrics_mock(
+        self,
+        metric: ProjectHealthMetrics,
+        requirements: ProjectHealthRequirements,
+        *,
+        pending_exists: bool,
+    ) -> tuple[MagicMock, MagicMock]:
+        """Configure distinct queryset mocks for concurrent score update tests."""
+        initial_qs = MagicMock()
+        initial_qs.select_related.return_value = [metric]
+        update_qs = MagicMock()
+        update_qs.update.return_value = 0
+        pending_qs = MagicMock()
+        pending_qs.exists.return_value = pending_exists
+        self.mock_metrics.side_effect = [initial_qs, update_qs, pending_qs]
+        self.mock_requirements.return_value = [requirements]
+        return update_qs, pending_qs
+
+    def test_handle_raises_when_concurrent_refresh_leaves_metric_pending(self):
+        """Raise CommandError if a concurrent refresh left the skipped metric without a score."""
+        project = Project(name="Test Project", level="lab")
+        metric = ProjectHealthMetrics(id=42, project=project)
+        requirements = ProjectHealthRequirements(level=project.level)
+        update_qs, pending_qs = self._setup_concurrent_metrics_mock(
+            metric,
+            requirements,
+            pending_exists=True,
+        )
+
+        with pytest.raises(
+            CommandError,
+            match="Project health metrics for Test Project changed concurrently",
+        ):
+            call_command("owasp_update_project_health_scores", stdout=self.stdout)
+
+        self.mock_transaction_atomic.assert_called_once_with()
+        assert self.mock_metrics.call_args_list == [
+            call(score__isnull=True),
+            call(
+                id=metric.id,
+                score__isnull=True,
+                nest_updated_at=metric.nest_updated_at,
+            ),
+            call(id=metric.id, score__isnull=True),
+        ]
+        update_qs.update.assert_called_once_with(score=metric.score)
+        pending_qs.exists.assert_called_once_with()
+        assert "Updated project health scores successfully." not in self.stdout.getvalue()
+
+    def test_handle_succeeds_when_metric_already_scored_concurrently(self):
+        """Succeed when a skipped metric was already scored by another worker."""
+        project = Project(name="Test Project", level="lab")
+        metric = ProjectHealthMetrics(id=42, project=project)
+        requirements = ProjectHealthRequirements(level=project.level)
+        update_qs, pending_qs = self._setup_concurrent_metrics_mock(
+            metric,
+            requirements,
+            pending_exists=False,
+        )
+
+        call_command("owasp_update_project_health_scores", stdout=self.stdout)
+
+        self.mock_transaction_atomic.assert_called_once_with()
+        assert self.mock_metrics.call_args_list == [
+            call(score__isnull=True),
+            call(
+                id=metric.id,
+                score__isnull=True,
+                nest_updated_at=metric.nest_updated_at,
+            ),
+            call(id=metric.id, score__isnull=True),
+        ]
+        update_qs.update.assert_called_once_with(score=metric.score)
+        pending_qs.exists.assert_called_once_with()
+        assert "Updated project health scores successfully." in self.stdout.getvalue()
