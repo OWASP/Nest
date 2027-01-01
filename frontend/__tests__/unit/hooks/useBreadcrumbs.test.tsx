@@ -118,6 +118,19 @@ describe('useBreadcrumbs', () => {
     })
   })
 
+  describe('paths without a page', () => {
+    test('hides Board and year on the candidates page', () => {
+      ;(usePathname as jest.Mock).mockReturnValue('/board/2025/candidates')
+
+      const { result } = renderHook(() => useBreadcrumbs(), { wrapper })
+
+      expect(result.current).toEqual([
+        { title: 'Home', path: '/' },
+        { title: 'Candidates', path: '/board/2025/candidates' },
+      ])
+    })
+  })
+
   describe('Edge cases', () => {
     test('handles null pathname', () => {
       ;(usePathname as jest.Mock).mockReturnValue(null)
