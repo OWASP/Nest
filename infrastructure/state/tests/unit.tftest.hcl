@@ -247,6 +247,7 @@ run "test_state_and_log_bucket_protections" {
       toset(keys(aws_s3_bucket_versioning.logs)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
       toset(keys(aws_s3_bucket_object_lock_configuration.state)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
       toset(keys(data.aws_iam_policy_document.state_https_only)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
+      toset(keys(data.aws_iam_policy_document.logs)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
       toset(keys(aws_s3_bucket_policy.state)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
       toset(keys(aws_s3_bucket_policy.logs)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
       toset(keys(aws_s3_bucket_logging.state)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
@@ -360,10 +361,24 @@ run "test_state_and_log_bucket_protections" {
 
   assert {
     condition = alltrue([
+      for key, doc in data.aws_iam_policy_document.logs :
+      alltrue([
+        one(doc.statement).sid == "s3-log-delivery",
+        one(doc.statement).effect == "Allow",
+        toset(one(doc.statement).actions) == toset(["s3:PutObject"]),
+        one(one(doc.statement).principals).type == "Service",
+        toset(one(one(doc.statement).principals).identifiers) == toset(["logging.s3.amazonaws.com"]),
+      ])
+    ])
+    error_message = "Log bucket policies must allow S3 log delivery."
+  }
+
+  assert {
+    condition = alltrue([
       for key, policy in aws_s3_bucket_policy.state :
       policy.bucket == aws_s3_bucket.state[key].id
     ])
-    error_message = "Each state bucket must attach its corresponding HTTPS-only bucket policy."
+    error_message = "Each state bucket must have a bucket policy attached to its own bucket ID."
   }
 
   assert {
@@ -371,7 +386,7 @@ run "test_state_and_log_bucket_protections" {
       for key, policy in aws_s3_bucket_policy.logs :
       policy.bucket == aws_s3_bucket.logs[key].id
     ])
-    error_message = "Each log bucket must attach its corresponding log-delivery bucket policy."
+    error_message = "Each log bucket must have a bucket policy attached to its own bucket ID."
   }
 
   assert {
