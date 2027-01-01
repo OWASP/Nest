@@ -81,6 +81,7 @@ override_resource {
   target = aws_s3_bucket.state["meta"]
   values = {
     arn = "arn:aws:s3:::nest-meta-terraform-state-abcd1234"
+    id  = "nest-meta-terraform-state-abcd1234"
   }
 }
 
@@ -88,6 +89,7 @@ override_resource {
   target = aws_s3_bucket.state["production"]
   values = {
     arn = "arn:aws:s3:::nest-production-terraform-state-abcd1234"
+    id  = "nest-production-terraform-state-abcd1234"
   }
 }
 
@@ -95,6 +97,7 @@ override_resource {
   target = aws_s3_bucket.state["staging"]
   values = {
     arn = "arn:aws:s3:::nest-staging-terraform-state-abcd1234"
+    id  = "nest-staging-terraform-state-abcd1234"
   }
 }
 
@@ -102,6 +105,7 @@ override_resource {
   target = aws_s3_bucket.state["bootstrap-production"]
   values = {
     arn = "arn:aws:s3:::nest-bootstrap-production-terraform-state-abcd1234"
+    id  = "nest-bootstrap-production-terraform-state-abcd1234"
   }
 }
 
@@ -109,6 +113,7 @@ override_resource {
   target = aws_s3_bucket.state["bootstrap-staging"]
   values = {
     arn = "arn:aws:s3:::nest-bootstrap-staging-terraform-state-abcd1234"
+    id  = "nest-bootstrap-staging-terraform-state-abcd1234"
   }
 }
 
@@ -116,6 +121,7 @@ override_resource {
   target = aws_s3_bucket.logs["meta"]
   values = {
     arn = "arn:aws:s3:::nest-meta-terraform-state-logs-abcd1234"
+    id  = "nest-meta-terraform-state-logs-abcd1234"
   }
 }
 
@@ -123,6 +129,7 @@ override_resource {
   target = aws_s3_bucket.logs["production"]
   values = {
     arn = "arn:aws:s3:::nest-production-terraform-state-logs-abcd1234"
+    id  = "nest-production-terraform-state-logs-abcd1234"
   }
 }
 
@@ -130,6 +137,7 @@ override_resource {
   target = aws_s3_bucket.logs["staging"]
   values = {
     arn = "arn:aws:s3:::nest-staging-terraform-state-logs-abcd1234"
+    id  = "nest-staging-terraform-state-logs-abcd1234"
   }
 }
 
@@ -137,6 +145,7 @@ override_resource {
   target = aws_s3_bucket.logs["bootstrap-production"]
   values = {
     arn = "arn:aws:s3:::nest-bootstrap-production-terraform-state-logs-abcd1234"
+    id  = "nest-bootstrap-production-terraform-state-logs-abcd1234"
   }
 }
 
@@ -144,6 +153,7 @@ override_resource {
   target = aws_s3_bucket.logs["bootstrap-staging"]
   values = {
     arn = "arn:aws:s3:::nest-bootstrap-staging-terraform-state-logs-abcd1234"
+    id  = "nest-bootstrap-staging-terraform-state-logs-abcd1234"
   }
 }
 
@@ -237,6 +247,8 @@ run "test_state_and_log_bucket_protections" {
       toset(keys(aws_s3_bucket_versioning.logs)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
       toset(keys(aws_s3_bucket_object_lock_configuration.state)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
       toset(keys(data.aws_iam_policy_document.state_https_only)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
+      toset(keys(aws_s3_bucket_policy.state)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
+      toset(keys(aws_s3_bucket_policy.logs)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
       toset(keys(aws_s3_bucket_logging.state)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
     ])
     error_message = "State and log buckets and all protection resources must be created for meta, production, staging, bootstrap-production, and bootstrap-staging."
@@ -344,6 +356,22 @@ run "test_state_and_log_bucket_protections" {
       ])
     ])
     error_message = "State bucket policies must deny non-HTTPS requests."
+  }
+
+  assert {
+    condition = alltrue([
+      for key, policy in aws_s3_bucket_policy.state :
+      policy.bucket == aws_s3_bucket.state[key].id
+    ])
+    error_message = "Each state bucket must attach its corresponding HTTPS-only bucket policy."
+  }
+
+  assert {
+    condition = alltrue([
+      for key, policy in aws_s3_bucket_policy.logs :
+      policy.bucket == aws_s3_bucket.logs[key].id
+    ])
+    error_message = "Each log bucket must attach its corresponding log-delivery bucket policy."
   }
 
   assert {
