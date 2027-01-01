@@ -10,6 +10,8 @@ from django.utils import timezone
 from graphql import GraphQLError
 
 from apps.mentorship.api.internal.mutations.program import (
+    PROGRAM_DUPLICATE_NAME_MSG,
+    PROGRAM_SIMILAR_NAME_MSG,
     ProgramMutation,
     resolve_admins_from_logins,
 )
@@ -24,6 +26,15 @@ def _mock_transaction_atomic():
         patch("django.db.transaction.Atomic.__exit__", return_value=False),
     ):
         yield
+
+
+@pytest.fixture(autouse=True)
+def mock_validate_name():
+    """Mock shared name validator across mutation tests using mocked models."""
+    with patch(
+        "apps.mentorship.api.internal.mutations.program.validate_unique_mentorship_name"
+    ) as mock_validate:
+        yield mock_validate
 
 
 @pytest.fixture
@@ -285,7 +296,69 @@ class TestCreateProgram:
         with pytest.raises(ValidationError, match="End date must be after start date"):
             mutation.create_program(info, input_data)
 
-    def test_create_program_negative_mentees_limit(self, mutation):
+    @patch("apps.mentorship.api.internal.mutations.program.ProgramAdmin")
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    @patch("apps.mentorship.api.internal.mutations.program.Admin")
+    def test_create_program_calls_name_validator(
+        self, mock_admin, mock_program, mock_program_admin, mutation, mock_validate_name
+    ):
+        """Delegate program name validation on create with Program bounds and messages."""
+        user = MagicMock()
+        user.username = "testuser"
+        user.github_user = MagicMock()
+        user.github_user.is_project_leader = True
+        info = _make_info(user)
+
+        input_data = MagicMock()
+        input_data.name = "Web Security"
+        input_data.description = "Desc"
+        input_data.mentees_limit = 5
+        input_data.started_at = datetime(2025, 1, 1, tzinfo=UTC)
+        input_data.ended_at = datetime(2025, 12, 31, tzinfo=UTC)
+        input_data.domains = []
+        input_data.tags = []
+
+        mock_admin.objects.get_or_create.return_value = (MagicMock(), False)
+
+        mutation.create_program(info, input_data)
+
+        mock_validate_name.assert_called_once_with(
+            mock_program,
+            "Web Security",
+            entity_label="Program",
+            duplicate_message=PROGRAM_DUPLICATE_NAME_MSG,
+            similar_message=PROGRAM_SIMILAR_NAME_MSG,
+            exclude_pk=None,
+        )
+
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_create_program_name_validation_error_skips_create(
+        self, mock_program, mutation, mock_validate_name
+    ):
+        """Abort program creation without saving when shared name validation fails."""
+        user = MagicMock()
+        user.username = "testuser"
+        user.github_user = MagicMock()
+        user.github_user.is_project_leader = True
+        info = _make_info(user)
+
+        input_data = MagicMock()
+        input_data.name = "Web-Security"
+        input_data.started_at = datetime(2025, 1, 1, tzinfo=UTC)
+        input_data.ended_at = datetime(2025, 12, 31, tzinfo=UTC)
+
+        mock_validate_name.side_effect = GraphQLError(
+            PROGRAM_SIMILAR_NAME_MSG,
+            extensions={"code": "VALIDATION_ERROR", "field": "name"},
+        )
+
+        with pytest.raises(GraphQLError):
+            mutation.create_program(info, input_data)
+
+        mock_program.objects.create.assert_not_called()
+
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_create_program_negative_mentees_limit(self, mock_program, mutation):
         """Test ValidationError when mentees limit is negative."""
         user = MagicMock()
         user.username = "testuser"
@@ -301,6 +374,65 @@ class TestCreateProgram:
 
         with pytest.raises(ValidationError, match="Mentees limit cannot be negative"):
             mutation.create_program(info, input_data)
+
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_create_program_name_integrity_error(self, mock_program, mutation):
+        """Test GraphQLError fallback when create violates name uniqueness at DB level."""
+        user = MagicMock()
+        user.username = "testuser"
+        user.github_user = MagicMock()
+        user.github_user.is_project_leader = True
+        info = _make_info(user)
+
+        input_data = MagicMock()
+        input_data.name = "Web Security"
+        input_data.description = "Desc"
+        input_data.mentees_limit = 5
+        input_data.started_at = datetime(2025, 1, 1, tzinfo=UTC)
+        input_data.ended_at = datetime(2025, 12, 31, tzinfo=UTC)
+        input_data.domains = []
+        input_data.tags = []
+
+        mock_program.objects.create.side_effect = IntegrityError(
+            'duplicate key value violates unique constraint "mentorship_programs_name_key"'
+        )
+
+        with pytest.raises(GraphQLError) as raised:
+            mutation.create_program(info, input_data)
+
+        assert "A program with this name already exists." in str(raised.value)
+        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_create_program_key_integrity_error(self, mock_program, mutation):
+        """Test GraphQLError fallback when create violates key uniqueness at DB level."""
+        user = MagicMock()
+        user.username = "testuser"
+        user.github_user = MagicMock()
+        user.github_user.is_project_leader = True
+        info = _make_info(user)
+
+        input_data = MagicMock()
+        input_data.name = "Web-Security"
+        input_data.description = "Desc"
+        input_data.mentees_limit = 5
+        input_data.started_at = datetime(2025, 1, 1, tzinfo=UTC)
+        input_data.ended_at = datetime(2025, 12, 31, tzinfo=UTC)
+        input_data.domains = []
+        input_data.tags = []
+
+        mock_program.objects.create.side_effect = IntegrityError(
+            'duplicate key value violates unique constraint "mentorship_programs_key_key"'
+        )
+
+        with pytest.raises(GraphQLError) as raised:
+            mutation.create_program(info, input_data)
+
+        assert (
+            "This name is too similar to an existing program's name. "
+            "Please choose a different one."
+        ) in str(raised.value)
+        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
 
     @patch("apps.mentorship.api.internal.mutations.program.logger")
     @patch("apps.mentorship.api.internal.mutations.program.Program")
@@ -456,6 +588,121 @@ class TestUpdateProgram:
         assert "name already exists" in str(raised.value)
         assert raised.value.extensions.get("code") == "VALIDATION_ERROR"
         assert raised.value.extensions.get("field") == "name"
+
+    def _make_update_input(self, name):
+        input_data = MagicMock()
+        input_data.key = "prog-1"
+        input_data.name = name
+        input_data.description = "Updated desc"
+        input_data.mentees_limit = 10
+        input_data.started_at = None
+        input_data.ended_at = None
+        input_data.domains = None
+        input_data.tags = None
+        input_data.status = None
+        input_data.admin_logins = None
+        return input_data
+
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_update_program_calls_name_validator(self, mock_program, mutation, mock_validate_name):
+        """Delegate changed-name validation on update with exclude_pk set to program.pk."""
+        info = _make_info(MagicMock())
+        input_data = self._make_update_input("Web-Security")
+
+        mock_prog = MagicMock()
+        mock_prog.pk = 1
+        mock_prog.name = "Original Program"
+        mock_prog.has_admin.return_value = True
+        mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
+
+        mutation.update_program(info, input_data)
+
+        mock_validate_name.assert_called_once_with(
+            mock_program,
+            "Web-Security",
+            entity_label="Program",
+            duplicate_message=PROGRAM_DUPLICATE_NAME_MSG,
+            similar_message=PROGRAM_SIMILAR_NAME_MSG,
+            exclude_pk=1,
+        )
+
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_update_program_name_validation_error_skips_save(
+        self, mock_program, mutation, mock_validate_name
+    ):
+        """Abort program update without saving when shared name validation fails."""
+        info = _make_info(MagicMock())
+        input_data = self._make_update_input("Web-Security")
+
+        mock_prog = MagicMock()
+        mock_prog.pk = 1
+        mock_prog.name = "Original Program"
+        mock_prog.has_admin.return_value = True
+        mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
+        mock_validate_name.side_effect = GraphQLError(
+            PROGRAM_SIMILAR_NAME_MSG,
+            extensions={"code": "VALIDATION_ERROR", "field": "name"},
+        )
+
+        with pytest.raises(GraphQLError):
+            mutation.update_program(info, input_data)
+
+        mock_prog.save.assert_not_called()
+
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_update_program_duplicate_key_integrity_error(self, mock_program, mutation):
+        """GraphQLError when update save violates unique key constraint."""
+        user = MagicMock()
+        info = _make_info(user)
+
+        input_data = MagicMock()
+        input_data.key = "prog-1"
+        input_data.name = "Web-Security"
+        input_data.description = "Updated desc"
+        input_data.mentees_limit = 10
+        input_data.started_at = None
+        input_data.ended_at = None
+        input_data.domains = None
+        input_data.tags = None
+        input_data.status = None
+        input_data.admin_logins = None
+
+        mock_prog = MagicMock()
+        mock_prog.has_admin.return_value = True
+        mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
+        mock_prog.save.side_effect = IntegrityError(
+            'duplicate key value violates unique constraint "mentorship_programs_key_key"'
+        )
+
+        with pytest.raises(GraphQLError) as raised:
+            mutation.update_program(info, input_data)
+
+        assert (
+            "This name is too similar to an existing program's name. "
+            "Please choose a different one."
+        ) in str(raised.value)
+        assert raised.value.extensions == {"code": "VALIDATION_ERROR", "field": "name"}
+
+    @patch("apps.mentorship.api.internal.mutations.program.validate_program_name")
+    @patch("apps.mentorship.api.internal.mutations.program.Program")
+    def test_update_program_unchanged_name_skips_name_validation(
+        self, mock_program, mock_validate, mutation
+    ):
+        """Verify unchanged-name edits succeed for legacy programs with an empty key."""
+        info = _make_info(MagicMock())
+        input_data = self._make_update_input("日本")
+
+        mock_prog = MagicMock()
+        mock_prog.name = "日本"
+        mock_prog.key = ""
+        mock_prog.has_admin.return_value = True
+        mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
+
+        result = mutation.update_program(info, input_data)
+
+        assert result == mock_prog
+        mock_validate.assert_not_called()
+        mock_prog.save.assert_called_once()
 
     @patch("apps.mentorship.api.internal.mutations.program.Program")
     def test_update_program_with_none_dates(self, mock_program, mutation):
@@ -621,9 +868,8 @@ class TestUpdateProgram:
         """GraphQLError when update_program leaves program without admins."""
         user = MagicMock()
         info = _make_info(user)
-        input_data = MagicMock(
-            key="prog-1", admin_logins=[], ended_at=None, started_at=None, mentees_limit=None
-        )
+        input_data = self._make_update_input("Updated Program")
+        input_data.admin_logins = []
 
         mock_prog = MagicMock()
         mock_prog.has_admin.return_value = True
