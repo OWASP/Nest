@@ -28,6 +28,8 @@ jobs:
           script: |
             const repo = context.repo;
             const day = 24 * 60 * 60 * 1000;
+            // GitHub can update the item timestamp shortly after the bot's write.
+            const updateGracePeriod = 15_000;
             const now = Date.now();
             const staleAfterDays = Number(process.env.STALE_AFTER_DAYS);
             const closeAfterDays = Number(process.env.ISSUE_CLOSE_AFTER_DAYS);
@@ -160,7 +162,7 @@ jobs:
                   return;
                 }
                 snapshot = latest;
-                if (newComment || Date.parse(latest.updated_at) > lastBotUpdate) {
+                if (newComment || Date.parse(latest.updated_at) > lastBotUpdate + updateGracePeriod) {
                   try {
                     await write(github.rest.issues.removeLabel, { ...issue, name: label });
                   } catch (error) {
