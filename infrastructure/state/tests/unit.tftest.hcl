@@ -1,0 +1,313 @@
+provider "aws" {
+  access_key                  = "mock"
+  region                      = "us-east-2"
+  secret_key                  = "mock"
+  skip_credentials_validation = true
+  skip_requesting_account_id  = true
+}
+
+override_data {
+  target = data.aws_caller_identity.current
+  values = {
+    account_id = "160885282306"
+    arn        = "arn:aws:iam::160885282306:user/nest-state"
+    user_id    = "EXAMPLE"
+  }
+}
+
+override_module {
+  target = module.kms
+  outputs = {
+    key_alias = "alias/nest-state"
+    key_arn   = "arn:aws:kms:us-east-2:160885282306:key/00000000-0000-0000-0000-000000000001"
+  }
+}
+
+override_resource {
+  target = aws_iam_openid_connect_provider.github
+  values = {
+    arn = "arn:aws:iam::160885282306:oidc-provider/token.actions.githubusercontent.com"
+  }
+}
+
+override_resource {
+  target = random_id.suffix
+  values = {
+    hex = "abcd1234"
+  }
+}
+
+override_resource {
+  target = aws_s3_bucket.state["meta"]
+  values = {
+    arn = "arn:aws:s3:::nest-meta-terraform-state-abcd1234"
+  }
+}
+
+override_resource {
+  target = aws_s3_bucket.state["production"]
+  values = {
+    arn = "arn:aws:s3:::nest-production-terraform-state-abcd1234"
+  }
+}
+
+override_resource {
+  target = aws_s3_bucket.state["staging"]
+  values = {
+    arn = "arn:aws:s3:::nest-staging-terraform-state-abcd1234"
+  }
+}
+
+override_resource {
+  target = aws_s3_bucket.state["bootstrap-production"]
+  values = {
+    arn = "arn:aws:s3:::nest-bootstrap-production-terraform-state-abcd1234"
+  }
+}
+
+override_resource {
+  target = aws_s3_bucket.state["bootstrap-staging"]
+  values = {
+    arn = "arn:aws:s3:::nest-bootstrap-staging-terraform-state-abcd1234"
+  }
+}
+
+override_resource {
+  target = aws_s3_bucket.logs["meta"]
+  values = {
+    arn = "arn:aws:s3:::nest-meta-terraform-state-logs-abcd1234"
+  }
+}
+
+override_resource {
+  target = aws_s3_bucket.logs["production"]
+  values = {
+    arn = "arn:aws:s3:::nest-production-terraform-state-logs-abcd1234"
+  }
+}
+
+override_resource {
+  target = aws_s3_bucket.logs["staging"]
+  values = {
+    arn = "arn:aws:s3:::nest-staging-terraform-state-logs-abcd1234"
+  }
+}
+
+override_resource {
+  target = aws_s3_bucket.logs["bootstrap-production"]
+  values = {
+    arn = "arn:aws:s3:::nest-bootstrap-production-terraform-state-logs-abcd1234"
+  }
+}
+
+override_resource {
+  target = aws_s3_bucket.logs["bootstrap-staging"]
+  values = {
+    arn = "arn:aws:s3:::nest-bootstrap-staging-terraform-state-logs-abcd1234"
+  }
+}
+
+run "test_github_oidc_and_bootstrap_roles" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      aws_iam_openid_connect_provider.github.url == "https://token.actions.githubusercontent.com",
+      aws_iam_openid_connect_provider.github.client_id_list == toset(["sts.amazonaws.com"]),
+      toset(keys(aws_iam_role.bootstrap)) == toset(["production", "staging"]),
+    ])
+    error_message = "GitHub OIDC provider and bootstrap roles must be configured for production and staging only."
+  }
+
+  assert {
+    condition = alltrue([
+      for env, role in aws_iam_role.bootstrap :
+      alltrue([
+        role.name == "${var.project_name}-${env}-bootstrap",
+        length(jsondecode(role.assume_role_policy).Statement) == 1,
+        jsondecode(role.assume_role_policy).Statement[0].Effect == "Allow",
+        jsondecode(role.assume_role_policy).Statement[0].Action == ["sts:AssumeRoleWithWebIdentity"],
+        jsondecode(role.assume_role_policy).Statement[0].Principal == {
+          Federated = "arn:aws:iam::160885282306:oidc-provider/token.actions.githubusercontent.com"
+        },
+        jsondecode(role.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:aud"] == "sts.amazonaws.com",
+        jsondecode(role.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:${var.github_repository}:environment:${env}",
+      ])
+    ])
+    error_message = "Each bootstrap role must follow the '<project_name>-<env>-bootstrap' naming and trust only GitHub OIDC scoped to the matching repository environment and STS audience."
+  }
+}
+
+run "test_bootstrap_iam_management_policy" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for env, policy in aws_iam_role_policy.bootstrap :
+      policy.name == "${var.project_name}-${env}-bootstrap"
+    ])
+    error_message = "Bootstrap inline policies must match '<project_name>-<env>-bootstrap'."
+  }
+
+  assert {
+    condition = alltrue([
+      for env, doc in data.aws_iam_policy_document.bootstrap :
+      alltrue([
+        one([
+          for statement in doc.statement :
+          statement if statement.sid == "IAMManagement"
+        ]).effect == "Allow",
+        toset(one([
+          for statement in doc.statement :
+          statement.resources if statement.sid == "IAMManagement"
+          ])) == toset([
+          "arn:aws:iam::160885282306:policy/${var.project_name}-${env}-*-terraform",
+          "arn:aws:iam::160885282306:role/${var.project_name}-${env}-terraform",
+        ]),
+        one([
+          for statement in doc.statement :
+          statement.resources if statement.sid == "S3StateList"
+        ]) == toset(["arn:aws:s3:::${var.project_name}-bootstrap-${env}-terraform-state-abcd1234"]),
+        one([
+          for statement in doc.statement :
+          statement.resources if statement.sid == "S3StateAccess"
+        ]) == toset(["arn:aws:s3:::${var.project_name}-bootstrap-${env}-terraform-state-abcd1234/*"]),
+        one([
+          for statement in doc.statement :
+          statement.resources if statement.sid == "KMSStateAccess"
+        ]) == toset([module.kms[env].key_arn]),
+      ])
+    ])
+    error_message = "Bootstrap IAM policies must scope IAMManagement, S3 state access, and KMS access to the matching environment."
+  }
+}
+
+run "test_state_and_log_bucket_protections" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      toset(keys(aws_s3_bucket.state)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
+      toset(keys(aws_s3_bucket.logs)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
+    ])
+    error_message = "State and log buckets must be created for meta, production, staging, bootstrap-production, and bootstrap-staging."
+  }
+
+  assert {
+    condition = alltrue([
+      for key, bucket in aws_s3_bucket.state :
+      alltrue([
+        bucket.bucket == "${var.project_name}-${key}-terraform-state-abcd1234",
+        bucket.object_lock_enabled == true,
+      ])
+    ])
+    error_message = "State buckets must follow the naming convention and have object lock enabled."
+  }
+
+  assert {
+    condition = alltrue([
+      for key, block in aws_s3_bucket_public_access_block.state :
+      alltrue([
+        block.block_public_acls == true,
+        block.block_public_policy == true,
+        block.ignore_public_acls == true,
+        block.restrict_public_buckets == true,
+      ])
+    ])
+    error_message = "All public access block settings must be enabled on state buckets."
+  }
+
+  assert {
+    condition = alltrue([
+      for key, block in aws_s3_bucket_public_access_block.logs :
+      alltrue([
+        block.block_public_acls == true,
+        block.block_public_policy == true,
+        block.ignore_public_acls == true,
+        block.restrict_public_buckets == true,
+      ])
+    ])
+    error_message = "All public access block settings must be enabled on log buckets."
+  }
+
+  assert {
+    condition = alltrue([
+      for key, sse in aws_s3_bucket_server_side_encryption_configuration.state :
+      alltrue([
+        one(sse.rule).apply_server_side_encryption_by_default[0].sse_algorithm == "aws:kms",
+        one(sse.rule).apply_server_side_encryption_by_default[0].kms_master_key_id == module.kms[local.state_bucket_kms_environments[key]].key_arn,
+      ])
+    ])
+    error_message = "State buckets must use aws:kms encryption with the matching environment KMS key."
+  }
+
+  assert {
+    condition = alltrue([
+      for key, sse in aws_s3_bucket_server_side_encryption_configuration.logs :
+      one(sse.rule).apply_server_side_encryption_by_default[0].sse_algorithm == "AES256"
+    ])
+    error_message = "Log buckets must use AES256 server-side encryption."
+  }
+
+  assert {
+    condition = alltrue([
+      for key, versioning in aws_s3_bucket_versioning.state :
+      versioning.versioning_configuration[0].status == "Enabled"
+    ])
+    error_message = "Versioning must be enabled on state buckets."
+  }
+
+  assert {
+    condition = alltrue([
+      for key, versioning in aws_s3_bucket_versioning.logs :
+      versioning.versioning_configuration[0].status == "Enabled"
+    ])
+    error_message = "Versioning must be enabled on log buckets."
+  }
+
+  assert {
+    condition = alltrue([
+      for key, lock in aws_s3_bucket_object_lock_configuration.state :
+      alltrue([
+        lock.rule[0].default_retention[0].mode == "GOVERNANCE",
+        lock.rule[0].default_retention[0].days == 30,
+      ])
+    ])
+    error_message = "State buckets must enforce 30-day GOVERNANCE object lock retention."
+  }
+
+  assert {
+    condition = alltrue([
+      for key, doc in data.aws_iam_policy_document.state_https_only :
+      alltrue([
+        one(doc.statement).sid == "HTTPSOnly",
+        one(doc.statement).effect == "Deny",
+        toset(one(doc.statement).actions) == toset(["s3:*"]),
+        one(one(doc.statement).condition).test == "Bool",
+        one(one(doc.statement).condition).variable == "aws:SecureTransport",
+        toset(one(one(doc.statement).condition).values) == toset(["false"]),
+      ])
+    ])
+    error_message = "State bucket policies must deny non-HTTPS requests."
+  }
+
+  assert {
+    condition = alltrue([
+      for key, logging in aws_s3_bucket_logging.state :
+      logging.target_prefix == "s3/"
+    ])
+    error_message = "State buckets must log access to their corresponding log bucket under s3/."
+  }
+}
+
+run "test_invalid_state_environment_rejected" {
+  command = plan
+
+  variables {
+    state_environments = ["dev"]
+  }
+
+  expect_failures = [
+    var.state_environments,
+  ]
+}
