@@ -150,6 +150,9 @@ describe('CreateProgramPage (comprehensive tests)', () => {
     fireEvent.change(screen.getByLabelText('End Date'), {
       target: { value: '2025-12-31' },
     })
+    fireEvent.change(screen.getByLabelText('Mentees Limit'), {
+      target: { value: '0' },
+    })
     fireEvent.change(screen.getByLabelText('Tags'), {
       target: { value: 'tag1, tag2' },
     })
@@ -213,6 +216,9 @@ describe('CreateProgramPage (comprehensive tests)', () => {
     fireEvent.change(screen.getByLabelText('End Date'), {
       target: { value: '2025-12-31' },
     })
+    fireEvent.change(screen.getByLabelText('Mentees Limit'), {
+      target: { value: '0' },
+    })
 
     fireEvent.submit(screen.getByText('Save').closest('form'))
 
@@ -252,6 +258,9 @@ describe('CreateProgramPage (comprehensive tests)', () => {
     })
     fireEvent.change(screen.getByLabelText('End Date'), {
       target: { value: '2025-12-31' },
+    })
+    fireEvent.change(screen.getByLabelText('Mentees Limit'), {
+      target: { value: '0' },
     })
 
     fireEvent.submit(screen.getByText('Save').closest('form'))

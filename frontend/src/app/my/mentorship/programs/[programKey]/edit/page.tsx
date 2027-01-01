@@ -38,7 +38,7 @@ const EditProgramPage = () => {
     description: string
     domains: string
     endedAt: string
-    menteesLimit: number
+    menteesLimit?: number
     name: string
     startedAt: string
     status?: string
