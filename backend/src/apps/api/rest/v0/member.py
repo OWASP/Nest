@@ -88,7 +88,9 @@ def list_members(
     ),
 ) -> list[Member]:
     """Get all members."""
-    return filters.filter(UserModel.objects.order_by(ordering or "-created_at"))
+    return filters.filter(
+        UserModel.objects.filter(has_public_member_page=True).order_by(ordering or "-created_at")
+    )
 
 
 @router.get(
@@ -108,7 +110,9 @@ def get_member(
     member_id: str = Path(example="OWASP"),
 ) -> MemberDetail | MemberError:
     """Get member."""
-    if user := UserModel.objects.filter(login__iexact=member_id).first():
+    if user := UserModel.objects.filter(
+        has_public_member_page=True, login__iexact=member_id
+    ).first():
         return user
 
     return Response({"message": "Member not found"}, status=HTTPStatus.NOT_FOUND)

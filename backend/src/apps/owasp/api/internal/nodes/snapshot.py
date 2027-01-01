@@ -131,4 +131,6 @@ class SnapshotNode(strawberry.relay.Node):
     @strawberry_django.field
     def users(self, root: Snapshot, limit: int = 100, offset: int = 0) -> list[UserNode]:
         """Resolve users."""
-        return SnapshotNode._slice_related(root.users.order_by("-created_at"), limit, offset)
+        return SnapshotNode._slice_related(
+            root.users.filter(has_public_member_page=True).order_by("-created_at"), limit, offset
+        )

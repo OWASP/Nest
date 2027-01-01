@@ -127,7 +127,7 @@ class TestSnapshotAPI:
         self.snapshot.issues.select_related.return_value.order_by.return_value = [self.issue]
         self.snapshot.projects.order_by.return_value = [self.project]
         self.snapshot.releases.select_related.return_value.order_by.return_value = [self.release]
-        self.snapshot.users.order_by.return_value = [self.user]
+        self.snapshot.users.filter.return_value.order_by.return_value = [self.user]
 
     @patch("apps.owasp.models.snapshot.Snapshot.objects.filter")
     def test_get_snapshot_not_found(self, mock_filter):
@@ -217,6 +217,7 @@ class TestSnapshotAPI:
 
         response = list_snapshot_members(request, snapshot_id=self.snapshot.key)
 
+        self.snapshot.users.filter.assert_called_once_with(has_public_member_page=True)
         assert len(response) == 1
         assert response[0] == self.user
         assert response[0].username == self.user.username

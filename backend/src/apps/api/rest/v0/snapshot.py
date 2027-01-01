@@ -248,7 +248,9 @@ def list_snapshot_members(
     if snapshot := SnapshotModel.objects.filter(
         key__iexact=snapshot_id, status=SnapshotModel.Status.COMPLETED
     ).first():
-        return snapshot.users.order_by(ordering or "-created_at")
+        return snapshot.users.filter(has_public_member_page=True).order_by(
+            ordering or "-created_at"
+        )
 
     return UserModel.objects.none()
 

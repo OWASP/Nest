@@ -79,5 +79,7 @@ class UserIndex(IndexBase):
 
         """
         return User.objects.exclude(
-            Q(is_bot=True) | Q(login__in=User.get_non_indexable_logins()),
+            Q(has_public_member_page=False)
+            | Q(is_bot=True)
+            | Q(login__in=User.get_non_indexable_logins()),
         )
