@@ -15,11 +15,51 @@ override_data {
   }
 }
 
-override_module {
-  target = module.kms
-  outputs = {
-    key_alias = "alias/nest-state"
-    key_arn   = "arn:aws:kms:us-east-2:160885282306:key/00000000-0000-0000-0000-000000000001"
+override_data {
+  target = module.kms["meta"].data.aws_caller_identity.current
+  values = {
+    account_id = "160885282306"
+    arn        = "arn:aws:iam::160885282306:user/nest-state"
+    user_id    = "EXAMPLE"
+  }
+}
+
+override_data {
+  target = module.kms["production"].data.aws_caller_identity.current
+  values = {
+    account_id = "160885282306"
+    arn        = "arn:aws:iam::160885282306:user/nest-state"
+    user_id    = "EXAMPLE"
+  }
+}
+
+override_data {
+  target = module.kms["staging"].data.aws_caller_identity.current
+  values = {
+    account_id = "160885282306"
+    arn        = "arn:aws:iam::160885282306:user/nest-state"
+    user_id    = "EXAMPLE"
+  }
+}
+
+override_resource {
+  target = module.kms["meta"].aws_kms_key.main
+  values = {
+    arn = "arn:aws:kms:us-east-2:160885282306:key/00000000-0000-0000-0000-000000000001"
+  }
+}
+
+override_resource {
+  target = module.kms["production"].aws_kms_key.main
+  values = {
+    arn = "arn:aws:kms:us-east-2:160885282306:key/00000000-0000-0000-0000-000000000002"
+  }
+}
+
+override_resource {
+  target = module.kms["staging"].aws_kms_key.main
+  values = {
+    arn = "arn:aws:kms:us-east-2:160885282306:key/00000000-0000-0000-0000-000000000003"
   }
 }
 
@@ -189,8 +229,17 @@ run "test_state_and_log_bucket_protections" {
     condition = alltrue([
       toset(keys(aws_s3_bucket.state)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
       toset(keys(aws_s3_bucket.logs)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
+      toset(keys(aws_s3_bucket_public_access_block.state)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
+      toset(keys(aws_s3_bucket_public_access_block.logs)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
+      toset(keys(aws_s3_bucket_server_side_encryption_configuration.state)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
+      toset(keys(aws_s3_bucket_server_side_encryption_configuration.logs)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
+      toset(keys(aws_s3_bucket_versioning.state)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
+      toset(keys(aws_s3_bucket_versioning.logs)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
+      toset(keys(aws_s3_bucket_object_lock_configuration.state)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
+      toset(keys(data.aws_iam_policy_document.state_https_only)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
+      toset(keys(aws_s3_bucket_logging.state)) == toset(["meta", "production", "staging", "bootstrap-production", "bootstrap-staging"]),
     ])
-    error_message = "State and log buckets must be created for meta, production, staging, bootstrap-production, and bootstrap-staging."
+    error_message = "State and log buckets and all protection resources must be created for meta, production, staging, bootstrap-production, and bootstrap-staging."
   }
 
   assert {
@@ -235,7 +284,13 @@ run "test_state_and_log_bucket_protections" {
       for key, sse in aws_s3_bucket_server_side_encryption_configuration.state :
       alltrue([
         one(sse.rule).apply_server_side_encryption_by_default[0].sse_algorithm == "aws:kms",
-        one(sse.rule).apply_server_side_encryption_by_default[0].kms_master_key_id == module.kms[local.state_bucket_kms_environments[key]].key_arn,
+        one(sse.rule).apply_server_side_encryption_by_default[0].kms_master_key_id == module.kms[{
+          "meta"                 = "meta"
+          "production"           = "production"
+          "staging"              = "staging"
+          "bootstrap-production" = "production"
+          "bootstrap-staging"    = "staging"
+        }[key]].key_arn,
       ])
     ])
     error_message = "State buckets must use aws:kms encryption with the matching environment KMS key."
@@ -294,7 +349,11 @@ run "test_state_and_log_bucket_protections" {
   assert {
     condition = alltrue([
       for key, logging in aws_s3_bucket_logging.state :
-      logging.target_prefix == "s3/"
+      alltrue([
+        logging.bucket == aws_s3_bucket.state[key].id,
+        logging.target_bucket == aws_s3_bucket.logs[key].id,
+        logging.target_prefix == "s3/",
+      ])
     ])
     error_message = "State buckets must log access to their corresponding log bucket under s3/."
   }
