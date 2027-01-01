@@ -223,8 +223,9 @@ async def organization(self, *, login: str) -> OrganizationNode | None:
 
 ## 4. Mutations, Permissions, and `transaction.atomic`
 
-Sources: `backend/src/apps/mentorship/api/internal/mutations/module.py` and
-`backend/src/apps/nest/api/internal/permissions.py`.
+Sources: `backend/src/apps/mentorship/api/internal/mutations/module.py`,
+`backend/src/apps/nest/api/internal/permissions.py`, and
+`backend/src/apps/owasp/api/internal/mutations/snapshot_subscription.py`.
 
 ### Standard Async Mutation
 
@@ -240,9 +241,16 @@ Sources: `backend/src/apps/mentorship/api/internal/mutations/module.py` and
 When a mutation relies on `transaction.atomic()` rollback across multiple
 writes or model validation (such as `create()` + `set_m2m_fields()` +
 `clean()` + `validate_unique_setup()`), wrap the atomic block in a synchronous
-helper and invoke it with `sync_to_async`:
+helper and invoke it with `sync_to_async`. Keep
+`@validate_pydantic_input(SnapshotSubscriptionResult)` on the resolver so
+`input_data.validated_data` is populated before the resolver runs (it is
+defined in `snapshot_subscription.py` and imported by other mutation modules),
+and ensure the decorator supports `async def` resolvers (see below):
 
 ```python
+from apps.owasp.api.internal.mutations.snapshot_subscription import validate_pydantic_input
+
+
 @transaction.atomic
 def _create_subscription_atomic(user, validated, fields):
     subscription = SnapshotSubscription.create(
@@ -262,16 +270,24 @@ def _create_subscription_atomic(user, validated, fields):
 
 
 @strawberry.mutation(permission_classes=[IsAuthenticatedAsync])
+@validate_pydantic_input(SnapshotSubscriptionResult)
 async def create_snapshot_subscription(
     self,
     info: Info,
     input_data: CreateSnapshotSubscriptionInput,
 ) -> SnapshotSubscriptionResult:
+    """Create a new snapshot subscription for the logged-in user."""
     user = await info.context.request.auser()
     validated = input_data.validated_data  # type: ignore[attr-defined]
     fields = {
         "include_chapters": validated.include_chapters,
+        "include_events": validated.include_events,
+        "include_issues": validated.include_issues,
+        "include_posts": validated.include_posts,
         "include_projects": validated.include_projects,
+        "include_pull_requests": validated.include_pull_requests,
+        "include_releases": validated.include_releases,
+        "include_users": validated.include_users,
     }
     try:
         subscription = await sync_to_async(_create_subscription_atomic)(user, validated, fields)
@@ -284,6 +300,67 @@ async def create_snapshot_subscription(
         message="Subscription created successfully.",
         subscription=subscription,
     )
+```
+
+### Async-Compatible Custom Decorators (`validate_pydantic_input`)
+
+When converting a mutation wrapped by a custom synchronous decorator such as
+`validate_pydantic_input`, branch on `inspect.iscoroutinefunction(func)` so
+async resolvers keep an `async def` wrapper (preserving Strawberry's `is_async`
+detection and making `await` consistent on both validation errors and success)
+while sync callers remain supported:
+
+```python
+import functools
+import inspect
+
+
+def validate_pydantic_input(result_type):
+    """Validate pydantic input and return field errors on failure."""
+
+    def _validate(args, kwargs):
+        input_data = kwargs.get("input_data") or next(
+            (a for a in args if hasattr(a, "to_pydantic")), None
+        )
+        if input_data is not None and hasattr(input_data, "to_pydantic"):
+            try:
+                input_data.validated_data = input_data.to_pydantic()
+            except pydantic.ValidationError as exc:
+                field_errors = [
+                    FieldError(
+                        field=".".join(str(loc) for loc in error["loc"]),
+                        messages=[error["msg"]],
+                    )
+                    for error in exc.errors()
+                ]
+                return result_type(
+                    ok=False,
+                    code="VALIDATION_ERROR",
+                    message=field_errors[0].messages[0] if field_errors else "Validation failed.",
+                    field_errors=field_errors,
+                )
+        return None
+
+    def decorator(func):
+        if inspect.iscoroutinefunction(func):
+
+            @functools.wraps(func)
+            async def async_wrapper(*args, **kwargs):
+                if (error_result := _validate(args, kwargs)) is not None:
+                    return error_result
+                return await func(*args, **kwargs)
+
+            return async_wrapper
+
+        @functools.wraps(func)
+        def sync_wrapper(*args, **kwargs):
+            if (error_result := _validate(args, kwargs)) is not None:
+                return error_result
+            return func(*args, **kwargs)
+
+        return sync_wrapper
+
+    return decorator
 ```
 
 ## 5. Unit Test Conversion Patterns

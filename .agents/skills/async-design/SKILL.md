@@ -118,7 +118,9 @@ when calling shared synchronous helpers.
 | `permission_classes=[IsAuthenticated]` | `permission_classes=[IsAuthenticatedAsync]` (`apps.nest.api.internal.permissions`) |
 | `info.context.request.user` | `await info.context.request.auser()` |
 | `qs.get(...)` / `.first()` / `.last()` | `await qs.aget(...)` / `.afirst()` / `.alast()` |
-| `qs.count()` / `.exists()` / `.aggregate(...)` | `await qs.acount()` / `.aexists()` / `.aaggregate(...)` |
+| `qs.earliest(...)` / `.latest(...)` | `await qs.aearliest(...)` / `.alatest(...)` |
+| `qs.count()` / `.exists()` / `.contains(...)` | `await qs.acount()` / `.aexists()` / `.acontains(...)` |
+| `qs.aggregate(...)` / `.in_bulk(...)` | `await qs.aaggregate(...)` / `.ain_bulk(...)` |
 | `Model.objects.create(...)` / `.get_or_create(...)` / `.update_or_create(...)` | `await Model.objects.acreate(...)` / `.aget_or_create(...)` / `.aupdate_or_create(...)` |
 | `qs.update(...)` / `qs.delete()` | `await qs.aupdate(...)` / `await qs.adelete()` |
 | `obj.save(...)` / `obj.delete()` / `obj.refresh_from_db()` | `await obj.asave(...)` / `await obj.adelete()` / `await obj.arefresh_from_db()` |
@@ -126,7 +128,10 @@ when calling shared synchronous helpers.
 | `m2m.add(...)` / `.remove(...)` / `.set(...)` / `.clear()` | `await m2m.aadd(...)` / `.aremove(...)` / `.aset(...)` / `.aclear()` |
 | `list(qs)` / `[f(x) for x in qs]` | `[x async for x in qs]` / `[f(x) async for x in qs]` |
 | `set(qs)` | `{x async for x in qs}` |
+| `tuple(qs)` | `tuple([x async for x in qs])` |
 | `sorted(qs)` | `sorted([x async for x in qs])` |
+| `any(qs)` / `any(cond(x) for x in qs)` | `any([x async for x in qs])` / `any([cond(x) async for x in qs])`, or an `async for` loop with early `break`/`return` to preserve short-circuiting (`await qs.aexists()` for plain queryset non-emptiness) |
+| `all(qs)` / `all(cond(x) for x in qs)` | `all([x async for x in qs])` / `all([cond(x) async for x in qs])`, or an `async for` loop with early `break`/`return` to preserve short-circuiting |
 | `for row in qs:` | `async for row in qs:` |
 | `if not qs:` (non-prefetched) | `if not await qs.aexists():` (or materialize first and check `if not items:`) |
 | `self.project` / `root.github_user` (un-cached FK/O2O) | Add `.select_related(...)` to the query, or `await sync_to_async(lambda: self.project)()` |
@@ -167,6 +172,21 @@ when calling shared synchronous helpers.
 - **Avoid `sync_to_async(list)` / `sync_to_async(set)` when an async
   comprehension works**: `[x async for x in qs]` and `{x async for x in qs}`
   avoid both a thread hop and mypy `# type: ignore[call-arg]`.
+- **Do not pass bare async generators to sync built-ins (`tuple`, `any`, `all`,
+  `sorted`)**: Expressions like `any(cond(x) async for x in qs)` create an
+  `async_generator` and raise `TypeError` at runtime. Use a bracketed async
+  list comprehension (`tuple([x async for x in qs])`,
+  `any([cond(x) async for x in qs])`, `all([cond(x) async for x in qs])`), or
+  preserve short-circuiting with an `async for` loop:
+
+  ```python
+  has_match = False
+  async for item in qs:
+      if condition(item):
+          has_match = True
+          break
+  ```
+
 - **Check custom decorators**: If a custom synchronous decorator wraps a
   converted resolver (e.g., `@validate_pydantic_input`), update it so
   `inspect.iscoroutinefunction` stays `True` and the wrapper awaits the inner
