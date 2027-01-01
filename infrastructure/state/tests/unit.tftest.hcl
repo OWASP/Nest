@@ -366,11 +366,34 @@ run "test_state_and_log_bucket_protections" {
         one(doc.statement).sid == "s3-log-delivery",
         one(doc.statement).effect == "Allow",
         toset(one(doc.statement).actions) == toset(["s3:PutObject"]),
+        toset(one(doc.statement).resources) == toset(["${aws_s3_bucket.logs[key].arn}/*"]),
         one(one(doc.statement).principals).type == "Service",
         toset(one(one(doc.statement).principals).identifiers) == toset(["logging.s3.amazonaws.com"]),
+        contains([
+          for cond in one(doc.statement).condition : {
+            test     = cond.test
+            variable = cond.variable
+            values   = toset(cond.values)
+          }
+          ], {
+          test     = "StringEquals"
+          variable = "aws:SourceAccount"
+          values   = toset(["160885282306"])
+        }),
+        contains([
+          for cond in one(doc.statement).condition : {
+            test     = cond.test
+            variable = cond.variable
+            values   = toset(cond.values)
+          }
+          ], {
+          test     = "ArnLike"
+          variable = "aws:SourceArn"
+          values   = toset([aws_s3_bucket.state[key].arn])
+        }),
       ])
     ])
-    error_message = "Log bucket policies must allow S3 log delivery."
+    error_message = "Log bucket policies must allow S3 log delivery scoped to the log bucket, current account, and source state bucket."
   }
 
   assert {
