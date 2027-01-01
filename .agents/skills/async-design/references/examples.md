@@ -9,10 +9,10 @@ Source: `backend/src/apps/github/api/internal/nodes/issue.py`.
 
 Keep resolvers synchronous in automatic mode when `@strawberry_django.field`
 declares every required relation or field, every producer pre-loads those
-fields (either via `DjangoOptimizerExtension` on a returned `QuerySet` or by
-applying `only`, `select_related`, and `prefetch_related` directly in
-DataLoaders and other list producers), and the resolver performs only
-in-memory reads:
+fields for direct attribute access on `root` (either via
+`DjangoOptimizerExtension` on a returned `QuerySet` or by applying `only`,
+`select_related`, and `prefetch_related` on producers that return materialized
+instances), and the resolver performs only in-memory reads:
 
 ```python
 @strawberry_django.field(
@@ -38,6 +38,35 @@ def labels(self, root: Issue) -> list[str]:
 def is_merged(self, root: Issue) -> bool:
     """Return True if this issue has at least one merged pull request."""
     return bool(getattr(root, "merged_pull_requests", None))
+```
+
+When a resolver uses the DataLoader approach instead of reading relations
+directly off `root`, it does **not** need `select_related` or
+`prefetch_related` on `@strawberry_django.field` or on the parent queryset —
+the DataLoader batches and loads the related records asynchronously by key
+(e.g., `root.pk`):
+
+```python
+@strawberry_django.field
+async def pull_requests(
+    self, root: Issue, info: Info, limit: int = 4, offset: int = 0
+) -> list[PullRequestNode]:
+    """Return pull requests linked to this issue."""
+    if (normalized_limit := normalize_limit(limit, MAX_LIMIT)) is None:
+        return []
+
+    offset = max(0, offset)
+    return await info.context.github_dataloaders[PULL_REQUESTS_BY_ISSUE_ID_LOADER].load(
+        (root.pk, normalized_limit, offset)
+    )
+
+
+@strawberry_django.field
+async def interested_users(self, root: Issue, info: Info) -> list[UserNode]:
+    """Return all users who have expressed interest in this issue."""
+    return await info.context.mentorship_dataloaders[INTERESTED_USERS_BY_ISSUE_ID_LOADER].load(
+        root.pk
+    )
 ```
 
 Pure in-memory `@strawberry.field` resolvers also stay synchronous unless the
