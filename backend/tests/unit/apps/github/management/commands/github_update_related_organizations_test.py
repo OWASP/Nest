@@ -14,14 +14,10 @@ def create_mock_organization(login="test-org", num_related_projects=1):
     org.login = login
     org.url = f"https://github.com/{login}"
 
-    org.related_projects = mock.Mock()
-    org.related_projects.count.return_value = num_related_projects
-
-    if num_related_projects == 1:
-        related_project = mock.Mock()
-        related_project.repositories = mock.Mock()
-        related_project.repositories.add = mock.Mock()
-        org.related_projects.first.return_value = related_project
+    org.projects = [mock.Mock() for _ in range(num_related_projects)]
+    org.related_projects = mock.MagicMock()
+    queryset = org.related_projects.select_related.return_value.prefetch_related.return_value
+    queryset.__getitem__.side_effect = org.projects.__getitem__
 
     return org
 
@@ -202,9 +198,10 @@ class TestGithubUpdateRelatedOrganizations:
         assert not self.mock_gh.get_organization.called
         assert not self.mock_sync_repository.called
 
-    def test_handle_invalid_related_projects(self, mock_logger):
+    @pytest.mark.parametrize("num_related_projects", [0, 2, 3])
+    def test_handle_invalid_related_projects(self, mock_logger, num_related_projects):
         """Test handling of organization with invalid number of related projects."""
-        org = create_mock_organization("test-org", num_related_projects=0)
+        org = create_mock_organization("test-org", num_related_projects=num_related_projects)
         self._setup_organizations_mock([org])
 
         with mock.patch("builtins.print"):
@@ -215,12 +212,38 @@ class TestGithubUpdateRelatedOrganizations:
 
         mock_logger.error.assert_called_once_with(
             "Couldn't identify related project for external organization %s. "
-            "The related projects: %s.",
+            "Related projects (up to 2 shown): %s.",
             org,
-            org.related_projects,
+            org.projects[:2],
         )
         assert not self.mock_gh.get_organization.called
         assert not self.mock_sync_repository.called
+
+    def test_handle_reuses_initial_project_when_associations_change(self):
+        """Keep all synced repositories on the project identified before syncing."""
+        org = create_mock_organization()
+        project = org.projects[0]
+        other_project = mock.Mock()
+        repositories = [mock.Mock(), mock.Mock()]
+        self._setup_organizations_mock([org])
+        self.mock_gh.get_organization.return_value = create_mock_github_org(org.login, 2)
+
+        def sync_repositories():
+            org.projects.insert(0, other_project)
+            for repository in repositories:
+                yield mock.Mock(), repository
+
+        self.mock_sync_repository.side_effect = sync_repositories()
+        self.command.handle(organization=None)
+
+        org.related_projects.select_related.assert_called_once_with(None)
+        queryset = org.related_projects.select_related.return_value
+        queryset.prefetch_related.assert_called_once_with(None)
+        queryset.prefetch_related.return_value.__getitem__.assert_called_once_with(slice(None, 2))
+        other_project.repositories.add.assert_not_called()
+        assert project.repositories.add.call_args_list == [
+            mock.call(repo) for repo in repositories
+        ]
 
     def test_handle_sync_repository_exception(self, mock_logger):
         """Test handling of sync_repository exceptions."""
