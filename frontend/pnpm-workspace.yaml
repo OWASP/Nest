@@ -41,7 +41,7 @@ minimumReleaseAgeExclude:
   - '@img/sharp-win32-arm64@0.35.5'
   - '@img/sharp-win32-ia32@0.35.5'
   - '@img/sharp-win32-x64@0.35.5'
-  - '@isaacs/nonrecursive-glob-match@1.1.0'
+  - '@isaacs/nonrecursive-glob-match@1.1.15'
   - '@next/env@16.4.6'
   - '@next/swc-darwin-arm64@16.4.6'
   - '@next/swc-darwin-x64@16.4.6'
@@ -59,7 +59,7 @@ minimumReleaseAgeExclude:
   - baseline-browser-mapping@2.11.1
   - basic-ftp@6.2.6
   - body-parser@1.20.9
-  - brace-expansion@5.0.12
+  - brace-expansion@5.1.6
   - browserslist@4.28.7
   - caniuse-lite@1.0.30001806
   - cross-spawn@7.1.2
@@ -68,17 +68,17 @@ minimumReleaseAgeExclude:
   - enhanced-resolve@5.24.3
   - es-module-lexer@2.3.1
   - fast-uri@3.1.9
-  - glob@14.0.6
+  - glob@15.0.21
   - immutable@5.1.8
   - ip-address@10.7.4
-  - js-yaml@4.3.2
   - markdown-it@15.0.3
-  - minimatch@11.0.11
+  - minimatch@11.0.33
   - modern-tar@0.8.6
   - nanoid@3.3.18
   - next-auth@4.24.15
   - next@16.4.6
   - node-releases@2.0.51
+  - path-scurry@4.1.8
   - postcss@8.5.23
   - protobufjs@7.6.4
   - proxy-addr@2.0.8
@@ -95,7 +95,7 @@ minimumReleaseAgeExclude:
   - uuid@11.1.1
   - webpack-sources@3.5.1
   - webpack@5.104.1
-  - ws@8.23.1
+  - ws@8.23.4
   - zod@4.6.7
 
 overrides:
@@ -111,7 +111,8 @@ overrides:
   basic-ftp: 6.2.6
   # GHSA-27r3-jxmh-p828: compressed-body crash through 1.20.8, fixed in 1.20.9.
   body-parser: 1.20.9
-  brace-expansion@5: 5.0.12
+  # minimatch 11.0.33 requires ^5.1.6.
+  brace-expansion@5: 5.1.6
   browserslist: 4.28.7
   compression: 1.8.2
   # GHSA-ghv9-86vm-4v8m is fixed in 7.1.0. GHSA-w3gc-668g-rf8f is fixed in 7.1.1.
@@ -124,16 +125,23 @@ overrides:
   # GHSA-333x-w4r6-6crp, GHSA-w74x-v6f9-j3xg, GHSA-wjr9-j795-jxcr, GHSA-xhq7-xmqj-769h: fixed in 3.1.9.
   fast-uri: 3.1.9
   # GHSA-3g3m-2fjr-6pw4 is fixed in 14.0.2. GHSA-qxr8-q827-836c is fixed in 14.0.6.
-  glob: 14.0.6
+  # GHSA-c2rc-mfgr-7g6v and GHSA-hp5p-9wvv-f553 are fixed in 14.0.9.
+  # GHSA-ph72-6qx5-m2gq (fixed in 15.0.5) and GHSA-w4g8-mp59-hhc3 (fixed in 15.0.14)
+  # have no 14.x fix; pin latest patch 15.0.21.
+  glob: 15.0.21
   immutable: 5.1.8
   # GHSA-rxp7-6hxx-x8q5: fixed in 10.7.4.
   ip-address: 10.7.4
-  js-yaml: 4.3.2
+  # GHSA-2xrw-5p2q-h55j: uncontrolled resource consumption, fixed in 4.3.3.
+  js-yaml: 4.3.3
   # GHSA-g3hv-75wg-m249: globparts amplification through 10.x, fixed in 11.0.1.
-  # CVE-2026-141514 / GHSA-3924-r96c-gp9w: fixed in 11.0.10; pin latest patch 11.0.11.
-  # Remap v10 requests and force the patched v11 line used by glob 14.
-  minimatch@10: 11.0.11
-  minimatch@11: 11.0.11
+  # CVE-2026-141514 / GHSA-3924-r96c-gp9w: fixed in 11.0.10.
+  # GHSA-49wm-jrhm-7jr8 is fixed in 11.0.12. GHSA-x3pc-7mcg-p4r2 is fixed in 11.0.14.
+  # GHSA-69rp-mmxg-f33g is fixed in 11.0.23 (and @isaacs/nonrecursive-glob-match 1.1.11).
+  # GHSA-p9q2-3w37-w9wr is fixed in 11.0.25; pin latest patch 11.0.33.
+  # Remap v10 requests and force the patched v11 line used by glob 15.
+  minimatch@10: 11.0.33
+  minimatch@11: 11.0.33
   nanoid@3: 3.3.18
   # CVE-2026-133245: DoS via malformed Unicode surrogate input, fixed in 8.1.1.
   # jsdom 26 (jest-environment-jsdom) and @types/jsdom still request ^7.
@@ -165,7 +173,9 @@ overrides:
   uuid: 11.1.1
   webpack@5: 5.104.1
   # GHSA-37g9-w4hg-h9qr: unbounded automatic pong responses, fixed in 8.23.0.
-  ws@8: 8.23.1
+  # GHSA-rx28-c24h-x234 and GHSA-w7p6-25gg-jppr are fixed in 8.23.2.
+  # GHSA-25qv-j4h4-x525 and GHSA-8862-65x6-997w are fixed in 8.23.4.
+  ws@8: 8.23.4
   zod: 4.6.7
 
 publicHoistPattern:
