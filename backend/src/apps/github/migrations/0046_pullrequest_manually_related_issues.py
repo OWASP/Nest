@@ -74,10 +74,14 @@ def migrate_issue_relationships(apps, schema_editor):
             issues = Issue.objects.using(database).filter(
                 repository=repository,
                 number__in=issue_numbers,
-                id__in=existing_issue_ids,
             )
 
             keyword_issue_ids.update(issues.values_list("id", flat=True))
+
+        new_keyword_issue_ids = keyword_issue_ids - existing_issue_ids
+
+        if new_keyword_issue_ids:
+            pr.related_issues.add(*new_keyword_issue_ids)
 
         manual_issue_ids = existing_issue_ids
 

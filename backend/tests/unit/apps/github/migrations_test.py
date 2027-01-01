@@ -27,7 +27,7 @@ class TestMigrateIssueRelationships:
         first_issue_queryset.values_list.return_value = [10]
 
         second_issue_queryset = mocker.Mock()
-        second_issue_queryset.values_list.return_value = [20]
+        second_issue_queryset.values_list.return_value = [20, 40]
 
         issues = mocker.Mock()
         issues.using.return_value.filter.side_effect = [
@@ -52,20 +52,18 @@ class TestMigrateIssueRelationships:
             call(
                 repository=repository,
                 number__in={123},
-                id__in={10, 20, 30},
             ),
             call(
                 repository=cross_repository,
                 number__in={456},
-                id__in={10, 20, 30},
             ),
         ]
 
-        pr.closing_keyword_issues.set.assert_called_once_with({10, 20})
+        pr.closing_keyword_issues.set.assert_called_once_with({10, 20, 40})
         pr.manually_related_issues.set.assert_called_once_with({10, 20, 30})
 
+        pr.related_issues.add.assert_called_once_with(40)
         pr.related_issues.set.assert_not_called()
-        pr.related_issues.add.assert_not_called()
         pr.related_issues.remove.assert_not_called()
 
     def test_ignores_out_of_range_issue_numbers(self, mocker):

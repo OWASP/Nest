@@ -39,6 +39,9 @@ class TestPullRequestAdmin:
         pr = MagicMock()
         form = MagicMock()
         form.instance = pr
+        request = MagicMock()
+        formsets = []
+        change = True
 
         manual_queryset = MagicMock()
         automatic_queryset = MagicMock()
@@ -48,11 +51,16 @@ class TestPullRequestAdmin:
         pr.manually_related_issues.all.return_value = manual_queryset
         pr.closing_keyword_issues.all.return_value = automatic_queryset
 
-        mocker.patch("django.contrib.admin.options.ModelAdmin.save_related")
-
-        pull_request_admin_instance.save_related(
-            MagicMock(), form, [], change=True
+        save_related_mock = mocker.patch(
+            "django.contrib.admin.options.ModelAdmin.save_related"
         )
 
+        pull_request_admin_instance.save_related(
+            request, form, formsets, change
+        )
+
+        save_related_mock.assert_called_once_with(
+            request, form, formsets, change
+        )
         manual_queryset.__or__.assert_called_once_with(automatic_queryset)
         pr.related_issues.set.assert_called_once_with(combined_queryset)
