@@ -147,6 +147,22 @@ Ensure that all `.env` files are saved in **UTF-8 format without BOM (Byte Order
      make index-data
      ```
 
+   - If you get an `Index ... does not exist` error, your Algolia app doesn't have the indexes yet. Create them with the following command, then run `make index-data` again:
+
+     ```bash
+     docker exec -i nest-backend python manage.py algolia_applysettings
+     ```
+
+     This can take several minutes, because it waits for Algolia to confirm each index.
+
+   - If indexing times out, run the indexing commands directly with a smaller batch size instead of `make index-data`:
+
+     ```bash
+     docker exec -i nest-backend python manage.py algolia_reindex --batchsize 100 && \
+     docker exec -i nest-backend python manage.py algolia_update_replicas && \
+     docker exec -i nest-backend python manage.py algolia_update_synonyms
+     ```
+
 1. **Verify API Endpoints**:
    - Check the following endpoints availability:
      - [API](http://localhost:8000/api/v0/)
