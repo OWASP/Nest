@@ -81,7 +81,7 @@ const ProjectsPage = () => {
     <SearchPageLayout
       currentPage={currentPage}
       empty="No projects found"
-      errorMessage={hasSearchError ? 'Project search failed. Please try again.' : undefined}
+      errorMessage={hasSearchError ? 'Project search failed. Please reload the page.' : undefined}
       indexName="projects"
       isLoaded={isLoaded}
       onPageChange={handlePageChange}

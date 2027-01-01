@@ -138,7 +138,9 @@ describe('ProjectPage Component', () => {
       await jest.advanceTimersByTimeAsync(750)
     })
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Project search failed. Please try again.')
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Project search failed. Please reload the page.'
+    )
     expect(mockRouter.push).toHaveBeenCalledWith('?q=failed+search')
     expect(fetchAlgoliaData).toHaveBeenNthCalledWith(
       2,
@@ -169,7 +171,7 @@ describe('ProjectPage Component', () => {
       [],
       expect.any(AbortSignal)
     )
-    expect(screen.queryByText('Project search failed. Please try again.')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   test('allows switching back to Relevancy after sorting by Stars fails', async () => {
