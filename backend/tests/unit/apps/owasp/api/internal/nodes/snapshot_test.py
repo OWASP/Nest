@@ -227,15 +227,17 @@ class TestSnapshotNodeResolvers:
         assert result == []
 
     def test_releases_resolver(self):
-        """Test releases resolver returns ordered releases."""
+        """Test releases resolver returns ordered releases with repositories."""
         resolver = self._get_resolver("releases")
         mock_snapshot = MagicMock()
         mock_releases = [MagicMock(), MagicMock()]
-        mock_snapshot.releases.order_by.return_value = mock_releases
+        filtered_releases = mock_snapshot.releases.filter.return_value
+        filtered_releases.order_by.return_value = mock_releases
 
         result = resolver(None, mock_snapshot)
 
-        mock_snapshot.releases.order_by.assert_called_once_with("-published_at")
+        mock_snapshot.releases.filter.assert_called_once_with(repository__isnull=False)
+        filtered_releases.order_by.assert_called_once_with("-published_at")
         assert result == mock_releases
 
     def test_users_resolver(self):
