@@ -107,8 +107,9 @@ class SnapshotModelPropertyTest(SimpleTestCase):
     def test_users_count(self):
         """Test users_count property."""
         mock_snapshot = MagicMock(spec=Snapshot)
-        mock_snapshot.users.count.return_value = 15
+        mock_snapshot.users.filter.return_value.count.return_value = 15
         result = Snapshot.users_count.fget(mock_snapshot)
+        mock_snapshot.users.filter.assert_called_once_with(has_public_member_page=True)
         assert result == 15
 
     def test_save_generates_weekly_key_when_empty(self):

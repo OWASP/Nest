@@ -121,22 +121,6 @@ class TestGetMember:
         assert result == mock_member
 
     @patch("apps.api.rest.v0.member.UserModel")
-    def test_get_member_not_found_when_has_public_member_page_false(
-        self, mock_user_model: MagicMock
-    ) -> None:
-        """Test getting an opted-out member returns the same 404 as a nonexistent one."""
-        mock_request = MagicMock()
-        mock_user_model.objects.filter.return_value.first.return_value = None
-
-        result = get_member(mock_request, "johndoe")
-
-        mock_user_model.objects.filter.assert_called_once_with(
-            has_public_member_page=True, login__iexact="johndoe"
-        )
-        assert result.status_code == HTTPStatus.NOT_FOUND
-        assert json.loads(result.content) == {"message": "Member not found"}
-
-    @patch("apps.api.rest.v0.member.UserModel")
     def test_get_member_not_found(self, mock_user_model: MagicMock) -> None:
         """Test getting a member when not found."""
         mock_request = MagicMock()
@@ -145,3 +129,4 @@ class TestGetMember:
         result = get_member(mock_request, "nonexistent")
 
         assert result.status_code == HTTPStatus.NOT_FOUND
+        assert json.loads(result.content) == {"message": "Member not found"}

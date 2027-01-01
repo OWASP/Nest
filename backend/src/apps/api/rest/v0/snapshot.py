@@ -76,7 +76,7 @@ class SnapshotDetail(SnapshotBase):
     @staticmethod
     def resolve_new_users_count(obj: SnapshotModel) -> int:
         """Resolve new users count."""
-        return obj.users.filter(has_public_member_page=True).count()
+        return obj.users_count
 
 
 class SnapshotIssue(Issue):

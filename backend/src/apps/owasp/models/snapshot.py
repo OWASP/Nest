@@ -122,8 +122,8 @@ class Snapshot(models.Model):
 
     @property
     def users_count(self) -> int:
-        """Return the count of users."""
-        return self.users.count()
+        """Return the count of users with a public member page."""
+        return self.users.filter(has_public_member_page=True).count()
 
     def save(self, *args, **kwargs) -> None:
         """Save the snapshot instance."""

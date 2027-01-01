@@ -63,13 +63,9 @@ class TestSnapshotSchema:
             def __init__(self, data):
                 for key, value in data.items():
                     setattr(self, key, value)
-                self.users = MagicMock()
-                self.users.filter.return_value.count.return_value = data["users_count"]
 
-        mock_snapshot = MockSnapshot(snapshot_data)
-        snapshot = SnapshotDetail.from_orm(mock_snapshot)
+        snapshot = SnapshotDetail.from_orm(MockSnapshot(snapshot_data))
 
-        mock_snapshot.users.filter.assert_called_once_with(has_public_member_page=True)
         assert snapshot.created_at == datetime.fromisoformat(snapshot_data["created_at"])
         assert snapshot.end_at == datetime.fromisoformat(snapshot_data["end_at"])
         assert snapshot.key == snapshot_data["key"]
@@ -84,8 +80,6 @@ class TestSnapshotSchema:
 
     def test_snapshot_detail_serialized_keys(self):
         """Test the serialized response uses the keys main's API returns."""
-        mock_users = MagicMock()
-        mock_users.filter.return_value.count.return_value = 5
 
         class MockSnapshot:
             created_at = end_at = start_at = updated_at = datetime(2025, 2, 1, tzinfo=UTC)
@@ -95,11 +89,10 @@ class TestSnapshotSchema:
             issues_count = 2
             projects_count = 3
             releases_count = 4
-            users = mock_users
+            users_count = 5
 
         data = SnapshotDetail.from_orm(MockSnapshot()).model_dump()
 
-        mock_users.filter.assert_called_once_with(has_public_member_page=True)
         assert {
             "new_chapters_count": 1,
             "new_issues_count": 2,
