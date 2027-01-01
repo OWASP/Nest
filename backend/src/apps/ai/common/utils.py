@@ -1,7 +1,10 @@
 """AI utils."""
 
+import json
 import logging
+import re
 import time
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 
 from openai import OpenAI, OpenAIError
@@ -78,11 +81,71 @@ def extract_json_from_markdown(content: str) -> str:
         str: The extracted JSON content with code block markers removed
 
     """
-    if "```json" in content:
-        return content.split("```json")[1].split("```", maxsplit=1)[0].strip()
-    if "```" in content:
-        return content.split("```")[1].split("```", maxsplit=1)[0].strip()
-    return content
+    if "```" not in content:
+        return content
+
+    decoder = json.JSONDecoder()
+    with suppress(json.JSONDecodeError):
+        decoder.decode(content)
+        return content
+
+    pattern = r"(?P<fence>`{3,})(?P<label>json)?\s*"
+    quoted = re.compile(r"""(["'])`{3,}(?:json)?\1""")
+    fences = re.finditer(pattern, content)
+    fallback = None
+    recovered = None
+    recovering = False
+    opening = next(fences, None)
+    while opening:
+        if opening.start() and quoted.match(content, opening.start() - 1):
+            recovering = False
+            opening = next(fences, None)
+            continue
+
+        width = len(opening["fence"])
+        start = opening.end()
+        end = start
+        with suppress(json.JSONDecodeError):
+            _, end = decoder.raw_decode(content, start)
+
+        # When retrying a possible closer, keep the next opener available.
+        for marker in fences:
+            if marker.start() < end:
+                continue
+            # A quote at the payload boundary can belong to a decoded JSON string.
+            if marker.start() > end and quoted.match(content, marker.start() - 1):
+                continue
+            if recovering or marker["label"] or len(marker["fence"]) >= width:
+                break
+        else:
+            marker = None
+
+        stop = marker.start() if marker else len(content)
+        valid = end > start and not content[end:stop].strip()
+        if recovering:
+            # Only recover a complete block. A regular block still takes priority.
+            if (
+                valid
+                and marker
+                and not marker["label"]
+                and len(marker["fence"]) >= width
+                and not quoted.fullmatch(content, start, end)
+            ):
+                recovered = content[start:end]
+            recovering = False
+            opening = marker
+            continue
+
+        if valid:
+            if opening["label"]:
+                return content[start:end]
+            if fallback is None:
+                fallback = content[start:end]
+        elif marker and not marker["label"] and recovered is None:
+            recovering = True
+        opening = marker if marker and (marker["label"] or recovering) else next(fences, None)
+
+    return fallback or recovered or content
 
 
 def regenerate_chunks_for_context(context: Context):
