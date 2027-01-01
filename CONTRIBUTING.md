@@ -158,8 +158,8 @@ Ensure that all `.env` files are saved in **UTF-8 format without BOM (Byte Order
    - If indexing times out, run the indexing commands directly with a smaller batch size instead of `make index-data`:
 
      ```bash
-     docker exec -i nest-backend python manage.py algolia_reindex --batchsize 100
-     docker exec -i nest-backend python manage.py algolia_update_replicas
+     docker exec -i nest-backend python manage.py algolia_reindex --batchsize 100 && \
+     docker exec -i nest-backend python manage.py algolia_update_replicas && \
      docker exec -i nest-backend python manage.py algolia_update_synonyms
      ```
 
