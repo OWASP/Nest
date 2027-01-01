@@ -137,7 +137,7 @@ def issue_by_id(self, info: Info, issue_id: GlobalID) -> IssueNode | None:
         return None
 
     issues = (
-        self.issues.select_related("repository", "author")
+        self.issues.select_related("repository__organization", "author")
         .prefetch_related(
             "assignees",
             "labels",
