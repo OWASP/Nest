@@ -3,6 +3,7 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
+from django.conf import settings
 
 from apps.mentorship.index.registry.program import ProgramIndex
 from apps.mentorship.models.program import Program
@@ -36,3 +37,27 @@ class TestProgramIndex:
                 status=Program.ProgramStatus.PUBLISHED,
             )
             assert queryset == "final_queryset"
+
+    def test_configure_replicas(self):
+        """Test that configure_replicas creates the six sort replicas."""
+        mock_client = MagicMock()
+        env = settings.ENVIRONMENT.lower()
+        expected_replicas = {
+            f"{env}_programs_ended_at_asc": ["asc(idx_ended_at)"],
+            f"{env}_programs_ended_at_desc": ["desc(idx_ended_at)"],
+            f"{env}_programs_name_asc": ["asc(idx_name)"],
+            f"{env}_programs_name_desc": ["desc(idx_name)"],
+            f"{env}_programs_started_at_asc": ["asc(idx_started_at)"],
+            f"{env}_programs_started_at_desc": ["desc(idx_started_at)"],
+        }
+
+        with patch("apps.common.index.IndexBase.get_client", return_value=mock_client):
+            ProgramIndex.configure_replicas()
+
+        mock_client.set_settings.assert_any_call(
+            f"{env}_programs",
+            {"replicas": sorted(expected_replicas)},
+        )
+        for replica_name, ranking in expected_replicas.items():
+            mock_client.set_settings.assert_any_call(replica_name, {"ranking": ranking})
+        assert mock_client.set_settings.call_count == 1 + len(expected_replicas)

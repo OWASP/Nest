@@ -12,13 +12,14 @@ jest.mock('server/fetchAlgoliaData', () => ({
 const mockRouter = {
   push: jest.fn(),
 }
+const mockSearchParams = new URLSearchParams()
 jest.mock('hooks/useUpdateProgramStatus', () => ({
   useUpdateProgramStatus: () => ({ updateProgramStatus: jest.fn() }),
 }))
 jest.mock('next/navigation', () => ({
   ...jest.requireActual('next/navigation'),
   useRouter: jest.fn(() => mockRouter),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => mockSearchParams,
 }))
 
 jest.mock('components/Pagination', () =>
@@ -100,5 +101,45 @@ describe('ProgramsPage Component', () => {
 
     const card = screen.getByRole('link', { name: /Program 1/i })
     expect(card).toHaveAttribute('href', '/mentorship/programs/program_1')
+  })
+  test('searches the name replica when a sort option is selected', async () => {
+    render(<ProgramsPage />)
+
+    await waitFor(() => {
+      expect(screen.getByText('Program 1')).toBeInTheDocument()
+    })
+
+    expect(screen.getByRole('button', { name: /Sort by/i })).toBeInTheDocument()
+
+    const hiddenSelect = screen.getByRole('combobox', { hidden: true })
+    fireEvent.change(hiddenSelect, { target: { value: 'name' } })
+
+    await waitFor(() => {
+      const calls = (fetchAlgoliaData as jest.Mock).mock.calls
+      expect(calls[calls.length - 1][0]).toBe('programs_name_desc')
+    })
+    expect(mockRouter.push).toHaveBeenCalledWith('?sortBy=name&order=desc')
+  })
+
+  test('searches the ascending name replica when the order button is clicked', async () => {
+    render(<ProgramsPage />)
+
+    await waitFor(() => {
+      expect(screen.getByText('Program 1')).toBeInTheDocument()
+    })
+
+    const hiddenSelect = screen.getByRole('combobox', { hidden: true })
+    fireEvent.change(hiddenSelect, { target: { value: 'name' } })
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Sort in descending order/i)).toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByLabelText(/Sort in descending order/i))
+
+    await waitFor(() => {
+      const calls = (fetchAlgoliaData as jest.Mock).mock.calls
+      expect(calls[calls.length - 1][0]).toBe('programs_name_asc')
+    })
   })
 })
