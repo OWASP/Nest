@@ -149,7 +149,10 @@ class TestUserMutations:
             elif fallback_created_user is not None:
                 mock_user_objects.create.return_value = fallback_created_user
 
-            result = UserMutations.github_auth(user_mutations, mock_info(), "valid_token")
+            resolver = getattr(
+                UserMutations.github_auth, "base_resolver", UserMutations.github_auth
+            )
+            result = resolver(user_mutations, mock_info(), "valid_token")
             return result, mock_gh_model, mock_user_objects, mock_login
 
     def test_github_auth_renamed_username_syncs_user(self, user_mutations):
@@ -227,7 +230,7 @@ class TestUserMutations:
         existing_user.save.assert_called_once_with(update_fields=["username"])
         mock_login.assert_called_once()
 
-    def test_github_auth_save_integrity_error_without_username_reraises(self, user_mutations):
+    def test_github_auth_save_integrity_error_without_username_re_raises(self, user_mutations):
         """Test IntegrityError not involving username update is propagated."""
         existing_user = MagicMock(pk=1, username="same-handle", email="old@example.com")
         existing_user.save.side_effect = IntegrityError("other constraint")
@@ -527,7 +530,7 @@ class TestUserMutations:
         concurrent_user.save.assert_not_called()
         mock_login.assert_called_once()
 
-    def test_github_auth_fallback_create_retry_reraises_when_unlinked(self, user_mutations):
+    def test_github_auth_fallback_create_retry_re_raises_when_unlinked(self, user_mutations):
         """Test second fallback create IntegrityError re-raises when no linked user exists."""
         other_gh_user = MagicMock(spec=GitHubUser, id=99)
         mismatched_user = MagicMock(
