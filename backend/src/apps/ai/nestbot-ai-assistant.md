@@ -45,7 +45,12 @@ The current AI assistant in NestBot is far from production readiness due to:
    - Ask for clarification
    - State scope limitations (OWASP-related only)
 
-5. **OWASP Relevance Check**: Ensure all responses are OWASP-related
+5. **Channel Suggestions**: For channels with `is_nest_bot_channel_suggestions_enabled` set on the Slack conversation (for example `#introductions`, `#contribute`, `#gsoc`):
+   - Read every new top-level message; skip question detection and the query flow
+   - The Channel Guide agent (`apps/ai/agents/channel/`) is given the channel's name and purpose and matches the message to the public channels that have a `nest_bot_description` (set in Django admin) and to project or chapter channels from `get_entity_channels`
+   - Reply in the message thread after the usual delay, or stay silent when the message is on topic or no other channel matches
+
+6. **OWASP Relevance Check**: Ensure all responses are OWASP-related
 
 ### Non-Functional Requirements
 

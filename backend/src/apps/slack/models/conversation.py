@@ -39,9 +39,27 @@ class Conversation(TimestampedModel):
     is_nest_bot_assistant_enabled = models.BooleanField(
         verbose_name="Is Nest Bot Assistant Enabled", default=False
     )
+    is_nest_bot_channel_suggestions_enabled = models.BooleanField(
+        verbose_name="Is Nest Bot Channel Suggestions Enabled",
+        default=False,
+        help_text=(
+            "NestBot reads every new message in this channel and suggests "
+            "better-suited channels in its thread."
+        ),
+    )
     is_private = models.BooleanField(verbose_name="Is private", default=False)
     is_shared = models.BooleanField(verbose_name="Is shared", default=False)
     name = models.CharField(verbose_name="Name", max_length=100, default="")
+    nest_bot_description = models.TextField(
+        verbose_name="Nest Bot description",
+        blank=True,
+        default="",
+        help_text=(
+            "What this channel is for, in NestBot's words. A public channel with a "
+            "description can be suggested to people posting elsewhere; NestBot also "
+            "uses it instead of the Slack purpose when it monitors this channel."
+        ),
+    )
     purpose = models.TextField(verbose_name="Purpose", blank=True, default="")
     slack_channel_id = models.CharField(verbose_name="Channel ID", max_length=50, unique=True)
     slack_creator_id = models.CharField(verbose_name="Creator ID", max_length=255)

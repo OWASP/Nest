@@ -88,14 +88,13 @@ def test_queued_job_rechecks_switch(settings):
         patch("apps.slack.events.message_posted.Message") as message,
         patch("apps.slack.events.message_posted.django_rq.get_queue") as queue,
     ):
+        conversation.objects.get.return_value.is_nest_bot_channel_suggestions_enabled = False
         detector.return_value.is_owasp_question.return_value = True
         message.update_data.return_value.id = 42
         MessagePosted().handle_event(
             {"channel": "C123", "user": "U123", "text": "What is OWASP?"}, Mock()
         )
-        conversation.objects.get.assert_called_once_with(
-            slack_channel_id="C123", is_nest_bot_assistant_enabled=True
-        )
+        conversation.objects.get.assert_called_once_with(slack_channel_id="C123")
         member.objects.get.assert_called_once()
         _, queued_job, message_id = queue.return_value.enqueue_in.call_args.args
 

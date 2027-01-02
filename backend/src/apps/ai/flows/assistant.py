@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import inspect
 import logging
 
 from crewai import Agent, Crew, Task
 
-from apps.ai.agents.channel import create_channel_agent
 from apps.ai.agents.clarification import create_clarification_agent
 from apps.ai.common.constants import DEFAULT_VISION_MODEL, DELIMITER
 from apps.ai.common.crewai_config import CREWAI_CONFIG
@@ -17,9 +15,6 @@ from apps.ai.query_analyzer import analyze_query
 from apps.ai.router import route
 from apps.ai.semantic_cache import get_cached_response, store_cached_response
 from apps.common.open_ai import OpenAi
-from apps.slack.constants import (
-    OWASP_COMMUNITY_CHANNEL_ID,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -30,19 +25,6 @@ IMAGE_DESCRIPTION_PROMPT = (
     "error messages, code snippets, UI elements, or technical details. "
     "Be concise."
 )
-
-
-def normalize_channel_id(channel_id: str) -> str:
-    """Normalize channel ID by removing # prefix if present.
-
-    Args:
-        channel_id: Channel ID that may or may not have # prefix
-
-    Returns:
-        Normalized channel ID without # prefix
-
-    """
-    return channel_id.lstrip("#") if channel_id else ""
 
 
 def process_query(  # noqa: PLR0911
@@ -79,190 +61,7 @@ def process_query(  # noqa: PLR0911
             if image_context:
                 query = f"{query}{DELIMITER}Image context: {image_context}"
 
-        # Step 1: Handle queries in owasp-community channel - suggest channels
-        # If query is in owasp-community channel, ALWAYS route to community agent
-        # for channel suggestions regardless of intent
-        if channel_id:
-            normalized_channel_id = normalize_channel_id(channel_id)
-            community_channel_id = normalize_channel_id(OWASP_COMMUNITY_CHANNEL_ID)
-
-            logger.debug(
-                "Checking channel suggestion",
-                extra={
-                    "channel_id": channel_id,
-                    "normalized_channel_id": normalized_channel_id,
-                    "community_channel_id": community_channel_id,
-                },
-            )
-
-            # If question is asked in owasp-community channel, route to community agent
-            # for channel suggestions
-            if normalized_channel_id == community_channel_id:
-                # Pre-check for contribution keywords to help guide the agent
-                contribution_keywords = [
-                    "contribute",
-                    "contributing",
-                    "contributor",
-                    "contributors",
-                    "get involved",
-                    "getting involved",
-                    "how to get involved",
-                    "beginner-friendly",
-                    "starter issues",
-                    "new contributors",
-                    "contribution guidelines",
-                    "contribution opportunities",
-                    "how to start",
-                    "getting started",
-                    "how contributors get involved",
-                    "good projects for",
-                    "projects for beginners",
-                    "interested in",
-                    "excited to join",
-                    "looking forward to contributing",
-                    "keen on learning",
-                    "would love some guidance",
-                    "I'd love some guidance",
-                    "how teams collaborate",
-                    "how projects are structured",
-                    "how to find issues",
-                    "contributing along",
-                    "contributing along the way",
-                    "contributing to",
-                    "guidance on",
-                    "some guidance",
-                    "love some guidance",
-                    "repositories are good",
-                    "projects or repositories",
-                ]
-                query_lower = query.lower()
-                has_contribution_keywords = any(
-                    keyword in query_lower for keyword in contribution_keywords
-                )
-
-                logger.debug(
-                    "Query from owasp-community channel detected ("
-                    "has_contribution_keywords: %s), routing to community agent for "
-                    "channel suggestions",
-                    has_contribution_keywords,
-                    extra={
-                        "channel_id": channel_id,
-                        "has_contribution_keywords": has_contribution_keywords,
-                        "community_channel_id": community_channel_id,
-                    },
-                )
-
-                # Check for GSoC keywords first (more specific)
-                gsoc_keywords = [
-                    "gsoc",
-                    "google summer of code",
-                    "google summer",
-                    "summer of code",
-                ]
-                has_gsoc_keywords = any(keyword in query_lower for keyword in gsoc_keywords)
-
-                # If GSoC keywords detected, directly call the GSoC suggestion tool
-                if has_gsoc_keywords:
-                    logger.debug(
-                        "GSoC keywords detected in owasp-community channel, "
-                        "directly calling GSoC channel suggestion tool",
-                    )
-                    from apps.ai.agents.channel.tools import (  # noqa: PLC0415
-                        suggest_gsoc_channel,
-                    )
-
-                    # Try to get the underlying function from the Tool object
-                    func = None
-                    result = None
-                    if hasattr(suggest_gsoc_channel, "__wrapped__"):
-                        func = suggest_gsoc_channel.__wrapped__
-                    elif hasattr(suggest_gsoc_channel, "func"):
-                        func = suggest_gsoc_channel.func
-                    elif hasattr(suggest_gsoc_channel, "run"):
-                        # If it has a run method, call that
-                        result = suggest_gsoc_channel.run({})
-                    else:
-                        # Try to unwrap using inspect
-                        func = inspect.unwrap(suggest_gsoc_channel)
-
-                    if func and callable(func):
-                        result = func()
-                    elif result is None:
-                        # Fallback: call render_template directly
-                        from apps.ai.common.decorators import render_template  # noqa: PLC0415
-                        from apps.slack.constants import OWASP_GSOC_CHANNEL_ID  # noqa: PLC0415
-
-                        channel_id = OWASP_GSOC_CHANNEL_ID.lstrip("#")
-                        result = render_template(
-                            "agents/channel/tools/gsoc.jinja",
-                            gsoc_channel_id=channel_id,
-                        )
-                    logger.debug(
-                        "Direct GSoC channel suggestion tool call completed",
-                        extra={"result_preview": result[:100]},
-                    )
-                    return result
-
-                # If contribution keywords detected, directly call the suggestion tool
-                if has_contribution_keywords:
-                    matched_keywords = [kw for kw in contribution_keywords if kw in query_lower]
-                    logger.debug(
-                        "Contribution keywords detected in owasp-community channel, "
-                        "directly calling channel suggestion tool",
-                        extra={
-                            "matched_keywords": matched_keywords,
-                            "has_contribution_keywords": has_contribution_keywords,
-                        },
-                    )
-                    from apps.ai.agents.channel.tools import (  # noqa: PLC0415
-                        suggest_contribute_channel,
-                    )
-
-                    # Try to get the underlying function from the Tool object
-                    func = None
-                    result = None
-                    if hasattr(suggest_contribute_channel, "__wrapped__"):
-                        func = suggest_contribute_channel.__wrapped__
-                    elif hasattr(suggest_contribute_channel, "func"):
-                        func = suggest_contribute_channel.func
-                    elif hasattr(suggest_contribute_channel, "run"):
-                        # If it has a run method, call that
-                        result = suggest_contribute_channel.run({})
-                    else:
-                        # Try to unwrap using inspect
-                        func = inspect.unwrap(suggest_contribute_channel)
-
-                    if func and callable(func):
-                        result = func()
-                    elif not result:
-                        # Fallback: call render_template directly
-                        from apps.ai.common.decorators import render_template  # noqa: PLC0415
-                        from apps.slack.constants import (  # noqa: PLC0415
-                            OWASP_CONTRIBUTE_CHANNEL_ID,
-                        )
-
-                        channel_id = OWASP_CONTRIBUTE_CHANNEL_ID.lstrip("#")
-                        result = render_template(
-                            "agents/channel/tools/contribute.jinja",
-                            contribute_channel_id=channel_id,
-                        )
-                    logger.debug(
-                        "Direct channel suggestion tool call completed",
-                        extra={"result_preview": result[:100]},
-                    )
-                    return result
-
-                # For all other queries in owasp-community channel, use channel agent
-                logger.debug("Query from owasp-community channel, routing to channel agent")
-                channel_agent = create_channel_agent()
-                return execute_task(
-                    channel_agent,
-                    query,
-                    channel_id=channel_id,
-                    is_channel_suggestion=True,
-                )
-
-        # Check semantic cache
+        # Step 1: Check semantic cache
         try:
             if (cached := get_cached_response(query)) is not None:
                 return cached
@@ -312,35 +111,7 @@ def process_query(  # noqa: PLR0911
             },
         )
 
-        # Step 5: Check for contribution intent even if misclassified
-        # This is a fallback to catch contribution queries that might be misclassified
-        contribution_keywords = [
-            "contribute",
-            "contributing",
-            "contributor",
-            "contributors",
-            "get involved",
-            "getting involved",
-            "beginner-friendly",
-            "starter issues",
-            "contribution guidelines",
-            "contribution opportunities",
-            "how to start",
-            "getting started",
-            "new contributors",
-            "good projects for",
-            "would love",
-            "interested in",
-            "excited to join",
-            "looking forward to contributing",
-            "keen on learning",
-        ]
-        query_lower = query.lower()
-        has_contribution_keywords = any(
-            keyword in query_lower for keyword in contribution_keywords
-        )
-
-        # Step 6: Handle low confidence - invoke clarification agent
+        # Step 5: Handle low confidence - invoke clarification agent
         if confidence < CONFIDENCE_THRESHOLD:
             logger.info(
                 "Low confidence routing",
@@ -376,7 +147,7 @@ def process_query(  # noqa: PLR0911
                 )
                 return clarification_result
 
-        # Step 7: Get appropriate expert agent
+        # Step 6: Get appropriate expert agent
         agent_factory = get_intent_to_agent_map().get(intent)
         if not agent_factory:
             logger.error("Unknown intent", extra={"intent": intent})
@@ -390,7 +161,7 @@ def process_query(  # noqa: PLR0911
 
         agent = agent_factory()
 
-        # Step 8: Execute task with agent
+        # Step 7: Execute task with agent
         if response := execute_task(agent, query):
             try:
                 store_cached_response(
@@ -412,20 +183,16 @@ def process_query(  # noqa: PLR0911
 def execute_task(
     agent: Agent,
     query: str | None = None,
-    channel_id: str | None = None,
     task_description: str | None = None,
-    *,
-    is_channel_suggestion: bool = False,
+    expected_output: str | None = None,
 ) -> str:
     """Execute a task with an agent.
 
     Args:
         agent: The agent to execute the task
         query: Optional user's query
-        channel_id: Optional Slack channel ID for context
         task_description: Optional task description to execute the task
-        is_channel_suggestion: Whether this is a channel suggestion scenario
-            from owasp-community channel
+        expected_output: Optional description of the output the task should produce
 
     Returns:
         Response string
@@ -460,65 +227,15 @@ def execute_task(
             "with the same parameters"
         )
 
-    if is_channel_suggestion:
-        task_description += (
-            "\n\nCRITICAL INSTRUCTIONS - YOU MUST FOLLOW THESE STEPS:\n\n"
-            "1. READ THE ENTIRE MESSAGE - Do not dismiss it as just a greeting. "
-            "Look for the user's actual questions and interests.\n\n"
-            "2. CHECK FOR CONTRIBUTION KEYWORDS - Scan the message for ANY of these:\n"
-            "   - 'contribute', 'contributing', 'contributor', 'contributors'\n"
-            "   - 'get involved', 'getting involved', 'how to get involved'\n"
-            "   - 'beginner-friendly', 'starter issues', 'new contributors'\n"
-            "   - 'contribution guidelines', 'contribution opportunities', "
-            "'contribution docs'\n"
-            "   - 'how to start', 'getting started', 'how contributors get involved'\n"
-            "   - 'good projects for', 'projects for beginners'\n"
-            "   - 'interested in', 'excited to join', 'looking forward to contributing'\n"
-            "   - 'keen on learning', 'would love some guidance', "
-            "'I'd love some guidance'\n"
-            "   - 'how teams collaborate', 'how projects are structured', "
-            "'how to find issues'\n"
-            "   - Even if the message starts with 'I'm [name], glad to be here' - "
-            "if it contains ANY of the above, it's a CONTRIBUTION query.\n\n"
-            "3. IF CONTRIBUTION KEYWORDS FOUND → YOU MUST IMMEDIATELY CALL: "
-            "suggest_contribute_channel()\n"
-            "   - Call the tool ONCE with no parameters (it takes no arguments)\n"
-            "   - The tool will return a formatted message\n"
-            "   - Your task is COMPLETE after receiving the tool output\n"
-            "   - Return the tool output EXACTLY as-is, word-for-word\n"
-            "   - Do NOT call any other tools\n"
-            "   - Do NOT generate any additional text\n"
-            "   - Do NOT call the tool again - it has no parameters, calling it again "
-            "does nothing\n"
-            "   - STOP immediately after returning the tool output\n\n"
-            "4. IF GSoC MENTIONED → CALL: suggest_gsoc_channel()\n"
-            "   - Same rules: call once with no parameters, return output exactly, "
-            "then STOP\n\n"
-            "5. IF SPECIFIC PROJECT/CHAPTER NAME → CALL: get_entity_channels() with the name\n\n"
-            "6. OTHERWISE → CALL: get_entity_channels()\n\n"
-            "STOP CONDITION: After calling a tool and receiving its output, you are DONE. "
-            "Do not continue. Do not call the tool again. The tool output is your complete "
-            "response. Return it immediately and stop. Do not try to improve it. Do not add "
-            "anything to it."
-        )
-
-    if channel_id:
-        task_description += f"\n\nContext: This query was asked in Slack channel {channel_id}"
-
-    expected_output = (
-        "Clear, concise answer based ONLY on tool results, "
-        "formatted for Slack markdown. If tools don't provide enough "
-        "information, explicitly state what information is missing."
-    )
-
-    if query_only and not agent.tools:
-        expected_output = "A concise response following your role, formatted for Slack markdown."
-
-    if is_channel_suggestion:
+    if not expected_output:
         expected_output = (
-            "The exact, unmodified output from the channel suggestion tool. "
-            "Call the tool ONCE, copy its output exactly, and return it. "
-            "That is your complete response. Do not add anything. Do not call the tool again."
+            "A concise response following your role, formatted for Slack markdown."
+            if query_only and not agent.tools
+            else (
+                "Clear, concise answer based ONLY on tool results, "
+                "formatted for Slack markdown. If tools don't provide enough "
+                "information, explicitly state what information is missing."
+            )
         )
 
     task = Task(

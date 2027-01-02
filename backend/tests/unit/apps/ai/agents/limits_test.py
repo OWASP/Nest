@@ -11,7 +11,6 @@ from apps.ai.common.crewai_config import CREWAI_CONFIG
 @pytest.mark.parametrize(
     ("module_name", "factory_name", "max_iterations"),
     [
-        ("apps.ai.agents.channel.agent", "create_channel_agent", 2),
         ("apps.ai.agents.chapter.agent", "create_chapter_agent", 15),
         ("apps.ai.agents.clarification.agent", "create_clarification_agent", 15),
         ("apps.ai.agents.community.agent", "create_community_agent", 15),

@@ -10,7 +10,6 @@ class TestCrewAiConfig:
         config = CrewAiConfig()
 
         assert config.agent_max_iterations == 15
-        assert config.channel_suggestion_max_iterations == 2
         assert config.classifier_max_iterations == 5
         assert config.semantic_cache_enabled is False
         assert math.isclose(config.semantic_cache_similarity_threshold, 0.95)

@@ -6,6 +6,10 @@ import pytest
 
 from apps.slack.events.message_posted import MessagePosted
 from apps.slack.models.message import Message
+from apps.slack.services.message_auto_reply import (
+    generate_ai_reply_if_unanswered,
+    suggest_channels_for_message,
+)
 
 TEST_BOT_TOKEN = "xoxb-test-token"  # noqa: S105
 
@@ -27,6 +31,7 @@ class TestMessagePosted:
         conversation = Mock()
         conversation.slack_channel_id = "C123456"
         conversation.is_nest_bot_assistant_enabled = True
+        conversation.is_nest_bot_channel_suggestions_enabled = False
         return conversation
 
     @pytest.fixture
@@ -168,14 +173,17 @@ class TestMessagePosted:
             ):
                 message_handler.handle_event(event, client)
 
-            mock_conversation.objects.get.assert_called_once_with(
-                slack_channel_id="C999999",
-                is_nest_bot_assistant_enabled=True,
-            )
+            mock_conversation.objects.get.assert_called_once_with(slack_channel_id="C999999")
 
-    def test_handle_event_assistant_disabled(self, message_handler, conversation_mock):
-        """Test handling when assistant is disabled for conversation."""
+    @patch("apps.slack.events.message_posted.settings.NESTBOT_AI_ASSISTANT_ENABLED", new=True)
+    @patch("apps.slack.events.message_posted.django_rq")
+    @patch("apps.slack.events.message_posted.Conversation")
+    def test_handle_event_assistant_disabled(
+        self, mock_conversation, mock_django_rq, message_handler, conversation_mock
+    ):
+        """Test handling when neither the assistant nor suggestions are enabled."""
         conversation_mock.is_nest_bot_assistant_enabled = False
+        mock_conversation.objects.get.return_value = conversation_mock
 
         event = {
             "channel": "C123456",
@@ -184,26 +192,11 @@ class TestMessagePosted:
             "ts": "1234567890.123456",
         }
 
-        client = Mock()
-        client.auth_test.return_value = {"user_id": "U987654"}
+        with patch.object(message_handler.question_detector, "is_owasp_question") as detector:
+            message_handler.handle_event(event, Mock())
 
-        with patch("apps.slack.events.message_posted.Conversation") as mock_conversation:
-            from apps.slack.models.conversation import Conversation  # noqa: PLC0415
-
-            mock_conversation.DoesNotExist = Conversation.DoesNotExist
-            mock_conversation.objects.get.side_effect = Conversation.DoesNotExist
-
-            with patch.object(
-                message_handler.question_detector,
-                "is_owasp_question",
-                return_value=True,
-            ):
-                message_handler.handle_event(event, client)
-
-            mock_conversation.objects.get.assert_called_once_with(
-                slack_channel_id="C123456",
-                is_nest_bot_assistant_enabled=True,
-            )
+        detector.assert_not_called()
+        mock_django_rq.get_queue.assert_not_called()
 
     @patch("apps.slack.events.message_posted.django_rq")
     @patch("apps.slack.events.message_posted.Conversation")
@@ -287,6 +280,42 @@ class TestMessagePosted:
         )
         mock_django_rq.get_queue.assert_called_once_with("ai")
         mock_queue.enqueue_in.assert_called_once()
+        assert mock_queue.enqueue_in.call_args.args[1] is generate_ai_reply_if_unanswered
+
+    @pytest.mark.parametrize(("text", "is_queued"), [("Hi all, I am Alex!", True), ("  ", False)])
+    @patch("apps.slack.events.message_posted.settings.NESTBOT_AI_ASSISTANT_ENABLED", new=True)
+    @patch("apps.slack.events.message_posted.django_rq")
+    @patch("apps.slack.events.message_posted.Message")
+    @patch("apps.slack.events.message_posted.Conversation")
+    @patch("apps.slack.events.message_posted.Member")
+    def test_handle_event_monitored_channel_queues_channel_suggestions(
+        self,
+        mock_member,
+        mock_conversation,
+        mock_message_model,
+        mock_django_rq,
+        text,
+        is_queued,
+        message_handler,
+        conversation_mock,
+        member_mock,
+    ):
+        """Monitored channels skip question detection and queue channel suggestions."""
+        conversation_mock.is_nest_bot_channel_suggestions_enabled = True
+        mock_conversation.objects.get.return_value = conversation_mock
+        mock_member.objects.get.return_value = member_mock
+        mock_message_model.update_data.return_value = Mock(id=1)
+        mock_queue = mock_django_rq.get_queue.return_value
+
+        event = {"channel": "C123456", "user": "U123456", "text": text, "ts": "1234567890.1"}
+
+        with patch.object(message_handler.question_detector, "is_owasp_question") as detector:
+            message_handler.handle_event(event, Mock())
+
+        detector.assert_not_called()
+        assert mock_queue.enqueue_in.called is is_queued
+        if is_queued:
+            assert mock_queue.enqueue_in.call_args.args[1:] == (suggest_channels_for_message, 1)
 
     def test_handle_event_member_not_found(self, message_handler, conversation_mock):
         """Test handling when member is not found."""

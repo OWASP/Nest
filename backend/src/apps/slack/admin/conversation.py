@@ -29,6 +29,7 @@ class ConversationAdmin(admin.ModelAdmin):
                     "is_general",
                     "is_im",
                     "is_nest_bot_assistant_enabled",
+                    "is_nest_bot_channel_suggestions_enabled",
                     "is_private",
                 )
             },
@@ -39,6 +40,7 @@ class ConversationAdmin(admin.ModelAdmin):
                 "fields": (
                     "topic",
                     "purpose",
+                    "nest_bot_description",
                 )
             },
         ),

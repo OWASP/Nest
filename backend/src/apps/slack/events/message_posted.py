@@ -10,7 +10,10 @@ from apps.ai.common.constants import QUEUE_RESPONSE_TIME_MINUTES
 from apps.slack.common.question_detector import QuestionDetector
 from apps.slack.events.event import EventBase
 from apps.slack.models import Conversation, Member, Message
-from apps.slack.services.message_auto_reply import generate_ai_reply_if_unanswered
+from apps.slack.services.message_auto_reply import (
+    generate_ai_reply_if_unanswered,
+    suggest_channels_for_message,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +33,23 @@ class MessagePosted(EventBase):
         if self._question_detector is None:
             self._question_detector = QuestionDetector()
         return self._question_detector
+
+    def get_reply_job(self, conversation: Conversation, text: str):
+        """Return the delayed job that replies to a message, if the channel calls for one.
+
+        A monitored channel gets channel suggestions for every message instead of answers
+        to questions, so a message never receives both replies.
+        """
+        if conversation.is_nest_bot_channel_suggestions_enabled:
+            return suggest_channels_for_message if text.strip() else None
+
+        if conversation.is_nest_bot_assistant_enabled:
+            if self.question_detector.is_owasp_question(text):
+                return generate_ai_reply_if_unanswered
+            return None
+
+        logger.warning("Assistant and channel suggestions are not enabled.")
+        return None
 
     def handle_event(self, event, client):
         """Handle an incoming message event."""
@@ -55,15 +75,12 @@ class MessagePosted(EventBase):
         text = event.get("text", "")
 
         try:
-            conversation = Conversation.objects.get(
-                slack_channel_id=channel_id,
-                is_nest_bot_assistant_enabled=True,
-            )
+            conversation = Conversation.objects.get(slack_channel_id=channel_id)
         except Conversation.DoesNotExist:
-            logger.warning("Conversation not found or assistant not enabled.")
+            logger.warning("Conversation not found.")
             return
 
-        if not self.question_detector.is_owasp_question(text):
+        if not (job := self.get_reply_job(conversation, text)):
             return
 
         try:
@@ -79,6 +96,6 @@ class MessagePosted(EventBase):
 
         django_rq.get_queue("ai").enqueue_in(
             timedelta(minutes=QUEUE_RESPONSE_TIME_MINUTES),
-            generate_ai_reply_if_unanswered,
+            job,
             message.id,
         )

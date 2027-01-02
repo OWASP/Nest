@@ -1,11 +1,10 @@
 """Tests for assistant flow image context enrichment."""
 
-import logging
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from apps.ai.flows.assistant import execute_task, normalize_channel_id, process_query
+from apps.ai.flows.assistant import execute_task, process_query
 from apps.slack.constants import OWASP_COMMUNITY_CHANNEL_ID
 
 
@@ -46,6 +45,20 @@ def test_explicit_task_keeps_missing_information_instruction(mock_crew, mock_tas
     task_kwargs = mock_task.call_args.kwargs
     assert task_kwargs["description"] == description
     assert "explicitly state what information is missing" in task_kwargs["expected_output"]
+
+
+@patch("apps.ai.flows.assistant.Task")
+@patch("apps.ai.flows.assistant.Crew")
+def test_explicit_expected_output_is_used(mock_crew, mock_task):
+    agent = MagicMock(tools=[MagicMock()])
+    mock_crew.return_value.kickoff.return_value = "NO_MATCH"
+
+    assert (
+        execute_task(agent, task_description="Suggest channels.", expected_output="Channels.")
+        == "NO_MATCH"
+    )
+
+    assert mock_task.call_args.kwargs["expected_output"] == "Channels."
 
 
 class TestProcessQueryImageEnrichment:
@@ -323,40 +336,26 @@ class TestCache:
             response="collaborative response",
         )
 
-    @patch("apps.ai.flows.assistant.get_cached_response")
-    @patch("apps.ai.flows.assistant.create_channel_agent")
+    @patch("apps.ai.flows.assistant.analyze_query")
+    @patch("apps.ai.flows.assistant.route")
     @patch("apps.ai.flows.assistant.execute_task")
-    def test_cache_skipped_for_community_channel(
-        self, mock_execute_task, mock_create_channel, mock_get_cached_response, caplog
+    @patch("apps.ai.flows.assistant.get_cached_response")
+    def test_community_channel_uses_standard_flow(
+        self, mock_get_cached_response, mock_execute_task, mock_route, mock_analyze_query
     ):
-        """Cache lookup should be skipped for owasp-community channel queries."""
-        mock_create_channel.return_value = MagicMock()
-        mock_execute_task.return_value = "channel response 5"
-        caplog.set_level(logging.DEBUG, logger="apps.ai.flows.assistant")
+        """Community channel queries should be routed like queries from any other channel."""
+        mock_get_cached_response.return_value = None
+        mock_analyze_query.return_value = {"is_simple": True, "sub_queries": []}
+        mock_route.return_value = {"intent": "project", "confidence": 0.95}
+        mock_execute_task.return_value = "Juice Shop answer"
 
         result = process_query(
-            "Where should I ask about ZAP?",
-            channel_id=normalize_channel_id(OWASP_COMMUNITY_CHANNEL_ID),
+            "What is OWASP Juice Shop?",
+            channel_id=OWASP_COMMUNITY_CHANNEL_ID.lstrip("#"),
+            is_app_mention=True,
         )
 
-        assert result == "channel response 5"
-        mock_get_cached_response.assert_not_called()
-        assert "has_contribution_keywords: False" in caplog.text
-
-    @patch("apps.ai.flows.assistant.logger")
-    @patch("apps.ai.flows.assistant.store_cached_response")
-    @patch("apps.ai.flows.assistant.create_channel_agent")
-    @patch("apps.ai.flows.assistant.execute_task")
-    def test_community_channel_response_not_cached(
-        self, mock_execute_task, mock_create_channel, mock_store_cached_response, mock_logger
-    ):
-        """Community channel responses should not be stored in cache."""
-        mock_create_channel.return_value = MagicMock()
-        mock_execute_task.return_value = "channel response"
-
-        process_query(
-            "Where should I ask about ZAP?",
-            channel_id=normalize_channel_id(OWASP_COMMUNITY_CHANNEL_ID),
-        )
-
-        mock_store_cached_response.assert_not_called()
+        assert result == "Juice Shop answer"
+        mock_get_cached_response.assert_called_once_with("What is OWASP Juice Shop?")
+        mock_analyze_query.assert_called_once_with("What is OWASP Juice Shop?")
+        mock_route.assert_called_once_with("What is OWASP Juice Shop?")

@@ -12,6 +12,7 @@ from apps.slack.common.handlers.ai import (
     get_error_blocks,
     get_response_blocks,
     process_ai_query,
+    process_channel_suggestions,
     split_section_text,
 )
 
@@ -324,3 +325,42 @@ def test_response_blocks_keep_channel_links_and_urls():
     assert blocks[0]["text"]["text"] == (
         "Ask in <#C0CVC19RZ41|contribute> or see <https://owasp.org|OWASP>."
     )
+
+
+class TestProcessChannelSuggestions:
+    """Test cases for channel suggestions."""
+
+    @patch("apps.ai.flows.suggest_channels")
+    def test_returns_suggestions(self, mock_suggest_channels, settings):
+        settings.NESTBOT_AI_ASSISTANT_ENABLED = True
+        mock_suggest_channels.return_value = "Try <#C111>."
+
+        assert (
+            process_channel_suggestions(
+                "Hi, I want to contribute.",
+                channel_id="C001",
+                channel_name="introductions",
+                channel_purpose="Say hello.",
+            )
+            == "Try <#C111>."
+        )
+        mock_suggest_channels.assert_called_once_with(
+            "Hi, I want to contribute.",
+            channel_id="C001",
+            channel_name="introductions",
+            channel_purpose="Say hello.",
+        )
+
+    @patch("apps.ai.flows.suggest_channels")
+    def test_returns_none_on_failure(self, mock_suggest_channels, settings):
+        settings.NESTBOT_AI_ASSISTANT_ENABLED = True
+        mock_suggest_channels.side_effect = Exception("AI service error")
+
+        assert process_channel_suggestions("Hi", channel_id="C001") is None
+
+    @patch("apps.ai.flows.suggest_channels")
+    def test_returns_none_when_disabled(self, mock_suggest_channels, settings):
+        settings.NESTBOT_AI_ASSISTANT_ENABLED = False
+
+        assert process_channel_suggestions("Hi", channel_id="C001") is None
+        mock_suggest_channels.assert_not_called()

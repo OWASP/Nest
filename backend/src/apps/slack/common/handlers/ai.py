@@ -146,6 +146,41 @@ def process_ai_query(
         return None
 
 
+def process_channel_suggestions(
+    text: str,
+    channel_id: str,
+    channel_name: str = "",
+    channel_purpose: str = "",
+) -> str | None:
+    """Suggest better-suited Slack channels for a message using the CrewAI flow.
+
+    Args:
+        text (str): The message text.
+        channel_id (str): The Slack ID of the channel the message was posted in.
+        channel_name (str): The name of that channel.
+        channel_purpose (str): What that channel is for.
+
+    Returns:
+        str | None: The suggestion message, None if nothing matched or an error occurred.
+
+    """
+    if not settings.NESTBOT_AI_ASSISTANT_ENABLED:
+        return None
+
+    try:
+        from apps.ai.flows import suggest_channels
+
+        return suggest_channels(
+            text,
+            channel_id=channel_id,
+            channel_name=channel_name,
+            channel_purpose=channel_purpose,
+        )
+    except Exception:
+        logger.exception("Failed to suggest channels for a message")
+        return None
+
+
 def get_error_blocks() -> list[dict]:
     """Get error response blocks.
 

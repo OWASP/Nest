@@ -9,7 +9,6 @@ class CrewAiConfig:
 
     # Iteration caps are set on agents; CrewAI ignores a max_iter passed to a Crew.
     agent_max_iterations: int = 15
-    channel_suggestion_max_iterations: int = 2
     classifier_max_iterations: int = 5
     # Off until answers have been evaluated: a cached answer is served to every similar query.
     semantic_cache_enabled: bool = False
