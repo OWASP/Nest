@@ -204,6 +204,7 @@ run "test_bootstrap_iam_management_policy" {
       for env, doc in data.aws_iam_policy_document.bootstrap :
       alltrue([
         length(doc.statement) == 4,
+        alltrue([for statement in doc.statement : statement.effect == "Allow"]),
         toset([for statement in doc.statement : statement.sid]) == toset([
           "S3StateList",
           "S3StateAccess",
