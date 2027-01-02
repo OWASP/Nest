@@ -28,7 +28,7 @@ When adding an AWS resource, check that the [deployment role policies](bootstrap
 
 ## OpenTofu tests
 
-- Put OpenTofu test cases in the owning module or bootstrap `tests/` directory. Follow the [test runner's discovery rules](scripts/opentofu_tests.py) and existing `unit.tftest.hcl` and `integration.tftest.hcl` files. Unit tests use mock providers for resource wiring and constraints. Integration tests use LocalStack for interactions across AWS resources, such as IAM, SSM, and KMS.
+- Put OpenTofu test cases in the owning module, bootstrap, or state `tests/` directory. Follow the [test runner's discovery rules](scripts/opentofu_tests.py) and existing `unit.tftest.hcl` and `integration.tftest.hcl` files. Unit tests use mock providers for resource wiring and constraints. Integration tests use LocalStack for interactions across AWS resources, such as IAM, SSM, and KMS.
 - From the repository root, use `make test-infrastructure-unit` for the Python runner tests and mocked OpenTofu tests. Use `make test-infrastructure-integration` for the LocalStack suite. If `LOCALSTACK_AUTH_TOKEN` is unset, the integration target exits after printing a skip message. Report that as skipped. The [integration runner](scripts/localstack.py) handles temporary test overrides for protected resources.
 
 ## Version pins and generated documentation

@@ -203,10 +203,46 @@ run "test_bootstrap_iam_management_policy" {
     condition = alltrue([
       for env, doc in data.aws_iam_policy_document.bootstrap :
       alltrue([
+        length(doc.statement) == 4,
+        toset([for statement in doc.statement : statement.sid]) == toset([
+          "S3StateList",
+          "S3StateAccess",
+          "IAMManagement",
+          "KMSStateAccess",
+        ]),
         one([
           for statement in doc.statement :
           statement if statement.sid == "IAMManagement"
         ]).effect == "Allow",
+        toset(one([
+          for statement in doc.statement :
+          statement.actions if statement.sid == "IAMManagement"
+          ])) == toset([
+          "iam:AttachRolePolicy",
+          "iam:CreatePolicy",
+          "iam:CreatePolicyVersion",
+          "iam:CreateRole",
+          "iam:DeletePolicy",
+          "iam:DeletePolicyVersion",
+          "iam:DeleteRole",
+          "iam:DeleteRolePolicy",
+          "iam:DetachRolePolicy",
+          "iam:GetPolicy",
+          "iam:GetPolicyVersion",
+          "iam:GetRole",
+          "iam:GetRolePolicy",
+          "iam:ListAttachedRolePolicies",
+          "iam:ListInstanceProfilesForRole",
+          "iam:ListPolicyVersions",
+          "iam:ListRolePolicies",
+          "iam:PutRolePolicy",
+          "iam:TagPolicy",
+          "iam:TagRole",
+          "iam:UntagPolicy",
+          "iam:UntagRole",
+          "iam:UpdateAssumeRolePolicy",
+          "iam:UpdateRole",
+        ]),
         toset(one([
           for statement in doc.statement :
           statement.resources if statement.sid == "IAMManagement"
@@ -214,21 +250,42 @@ run "test_bootstrap_iam_management_policy" {
           "arn:aws:iam::160885282306:policy/${var.project_name}-${env}-*-terraform",
           "arn:aws:iam::160885282306:role/${var.project_name}-${env}-terraform",
         ]),
+        toset(one([
+          for statement in doc.statement :
+          statement.actions if statement.sid == "S3StateList"
+        ])) == toset(["s3:ListBucket"]),
         one([
           for statement in doc.statement :
           statement.resources if statement.sid == "S3StateList"
         ]) == toset(["arn:aws:s3:::${var.project_name}-bootstrap-${env}-terraform-state-abcd1234"]),
+        toset(one([
+          for statement in doc.statement :
+          statement.actions if statement.sid == "S3StateAccess"
+          ])) == toset([
+          "s3:DeleteObject",
+          "s3:GetObject",
+          "s3:PutObject",
+        ]),
         one([
           for statement in doc.statement :
           statement.resources if statement.sid == "S3StateAccess"
         ]) == toset(["arn:aws:s3:::${var.project_name}-bootstrap-${env}-terraform-state-abcd1234/*"]),
+        toset(one([
+          for statement in doc.statement :
+          statement.actions if statement.sid == "KMSStateAccess"
+          ])) == toset([
+          "kms:Decrypt",
+          "kms:DescribeKey",
+          "kms:Encrypt",
+          "kms:GenerateDataKey",
+        ]),
         one([
           for statement in doc.statement :
           statement.resources if statement.sid == "KMSStateAccess"
         ]) == toset([module.kms[env].key_arn]),
       ])
     ])
-    error_message = "Bootstrap IAM policies must scope IAMManagement, S3 state access, and KMS access to the matching environment."
+    error_message = "Bootstrap IAM policies must contain only the four expected statements with exact actions and environment-scoped resources."
   }
 }
 
@@ -351,6 +408,12 @@ run "test_state_and_log_bucket_protections" {
         one(doc.statement).sid == "HTTPSOnly",
         one(doc.statement).effect == "Deny",
         toset(one(doc.statement).actions) == toset(["s3:*"]),
+        toset(one(doc.statement).resources) == toset([
+          aws_s3_bucket.state[key].arn,
+          "${aws_s3_bucket.state[key].arn}/*",
+        ]),
+        one(one(doc.statement).principals).type == "AWS",
+        toset(one(one(doc.statement).principals).identifiers) == toset(["*"]),
         one(one(doc.statement).condition).test == "Bool",
         one(one(doc.statement).condition).variable == "aws:SecureTransport",
         toset(one(one(doc.statement).condition).values) == toset(["false"]),
