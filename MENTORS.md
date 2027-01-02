@@ -28,6 +28,14 @@ Senior Software Engineer at Skill Struck, CC | OWASP Nest Project Leader
 
 Kateryna is OWASP Nest Project Leader who enjoys mentoring open source contributions focused on full-stack features implementation. She wrote the initial OWASP Nest frontend that was later migrated to Next.js and React.
 
+### Muhammad Salman
+
+Software Engineer at 9D Technologies | GSoC'25 contributor at FOSSology
+
+[GitHub](https://github.com/SalmanDeveloperz/) • [LinkedIn](https://www.linkedin.com/in/msalman199/) • [Slack](https://owasp.slack.com/team/U0A7YV0SPNE) • [Pakistan (Pakistan Standard Time)](https://time-time.net/time/islamabad-pakistan.php)
+
+Muhammad Salman is a software engineer and open source contributor focused on infrastructure, CI/CD, and observability. During GSoC'25, he worked on splitting FOSSology into microservices on Kubernetes. At OWASP Nest, he reviews and tests pull requests, mostly infrastructure, and works with contributors until their changes are ready to merge.
+
 ### Naman Jain
 
 Software Engineer | GSoC'25 & CNCF LFX Mentor
