@@ -42,6 +42,7 @@ class TestReleaseQuery:
             is_draft=False,
             is_pre_release=False,
             published_at__isnull=False,
+            repository__isnull=False,
         )
         mock_queryset.order_by.assert_called_with("-published_at")
 
@@ -149,7 +150,7 @@ class TestReleaseQuery:
 
         assert result == [mock_release]
         mock_queryset.annotate.assert_called_once()
-        # One filter for initial filters (is_draft, is_pre_release, published_at),
+        # One filter for the base queryset,
         # one for login, one for organization, one for rank=1
         # Note: There's also filter() calls for login and organization parameters
         mock_queryset.__getitem__.assert_called_with(slice(None, 5))

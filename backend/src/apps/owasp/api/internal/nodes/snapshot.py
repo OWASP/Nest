@@ -126,7 +126,7 @@ class SnapshotNode(strawberry.relay.Node):
     @strawberry_django.field
     def releases(self, root: Snapshot) -> list[ReleaseNode]:
         """Resolve releases."""
-        return root.releases.order_by("-published_at")
+        return root.releases.filter(repository__isnull=False).order_by("-published_at")
 
     @strawberry_django.field
     def users(self, root: Snapshot, limit: int = 100, offset: int = 0) -> list[UserNode]:
