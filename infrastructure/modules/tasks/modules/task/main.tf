@@ -57,20 +57,22 @@ resource "aws_cloudwatch_log_group" "task" {
 }
 
 resource "aws_cloudwatch_event_rule" "task" {
-  count               = var.schedule_expression != null ? 1 : 0
   description         = "Fires on a schedule to trigger the ${var.task_name} task"
   name                = "${var.project_name}-${var.environment}-${var.task_name}-rule"
   schedule_expression = var.schedule_expression
   tags = merge(var.common_tags, {
     Name = "${var.project_name}-${var.environment}-${var.task_name}-rule"
   })
+
+  lifecycle {
+    enabled = var.schedule_expression != null
+  }
 }
 
 resource "aws_cloudwatch_event_target" "task" {
   arn       = var.ecs_cluster_arn
-  count     = var.schedule_expression != null ? 1 : 0
   role_arn  = var.event_bridge_role_arn
-  rule      = aws_cloudwatch_event_rule.task[0].name
+  rule      = aws_cloudwatch_event_rule.task.name
   target_id = "${var.project_name}-${var.environment}-${var.task_name}-target"
 
   ecs_target {
@@ -88,5 +90,9 @@ resource "aws_cloudwatch_event_target" "task" {
       security_groups  = var.security_group_ids
       subnets          = var.private_subnet_ids
     }
+  }
+
+  lifecycle {
+    enabled = var.schedule_expression != null
   }
 }

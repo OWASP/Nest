@@ -114,7 +114,7 @@ run "test_eventbridge_rule_not_created_without_schedule" {
   command = plan
 
   assert {
-    condition     = length(aws_cloudwatch_event_rule.task) == 0
+    condition     = aws_cloudwatch_event_rule.task == null
     error_message = "EventBridge rule should not be created when schedule_expression is null."
   }
 }
@@ -123,7 +123,7 @@ run "test_eventbridge_target_not_created_without_schedule" {
   command = plan
 
   assert {
-    condition     = length(aws_cloudwatch_event_target.task) == 0
+    condition     = aws_cloudwatch_event_target.task == null
     error_message = "EventBridge target should not be created when schedule_expression is null."
   }
 }
@@ -137,7 +137,7 @@ run "test_eventbridge_rule_created_with_schedule" {
   }
 
   assert {
-    condition     = length(aws_cloudwatch_event_rule.task) == 1
+    condition     = try(aws_cloudwatch_event_rule.task.name, null) != null
     error_message = "EventBridge rule should be created when schedule_expression is set."
   }
 }
@@ -151,7 +151,7 @@ run "test_eventbridge_rule_name_format" {
   }
 
   assert {
-    condition     = aws_cloudwatch_event_rule.task[0].name == "${var.project_name}-${var.environment}-${var.task_name}-rule"
+    condition     = aws_cloudwatch_event_rule.task.name == "${var.project_name}-${var.environment}-${var.task_name}-rule"
     error_message = "EventBridge rule name must follow format: {project}-{environment}-{task_name}-rule."
   }
 }
@@ -166,7 +166,7 @@ run "test_capacity_provider_fargate_default" {
   }
 
   assert {
-    condition     = one(aws_cloudwatch_event_target.task[0].ecs_target[0].capacity_provider_strategy).capacity_provider == "FARGATE"
+    condition     = one(aws_cloudwatch_event_target.task.ecs_target[0].capacity_provider_strategy).capacity_provider == "FARGATE"
     error_message = "Capacity provider must be FARGATE when use_fargate_spot is false."
   }
 }
@@ -181,7 +181,7 @@ run "test_capacity_provider_fargate_spot" {
   }
 
   assert {
-    condition     = one(aws_cloudwatch_event_target.task[0].ecs_target[0].capacity_provider_strategy).capacity_provider == "FARGATE_SPOT"
+    condition     = one(aws_cloudwatch_event_target.task.ecs_target[0].capacity_provider_strategy).capacity_provider == "FARGATE_SPOT"
     error_message = "Capacity provider must be FARGATE_SPOT when use_fargate_spot is true."
   }
 }
@@ -195,7 +195,7 @@ run "test_task_assign_public_ip_disabled" {
   }
 
   assert {
-    condition     = one(aws_cloudwatch_event_target.task[0].ecs_target[0].network_configuration).assign_public_ip == false
+    condition     = one(aws_cloudwatch_event_target.task.ecs_target[0].network_configuration).assign_public_ip == false
     error_message = "ECS task must not assign a public IP. Use a NAT Gateway instead."
   }
 }
@@ -209,7 +209,7 @@ run "test_task_uses_private_subnets" {
   }
 
   assert {
-    condition     = one(aws_cloudwatch_event_target.task[0].ecs_target[0].network_configuration).subnets == toset(var.private_subnet_ids)
+    condition     = one(aws_cloudwatch_event_target.task.ecs_target[0].network_configuration).subnets == toset(var.private_subnet_ids)
     error_message = "ECS task must be deployed into the configured private subnets."
   }
 }

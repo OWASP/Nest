@@ -16,8 +16,8 @@ output "backend_ssm_parameter_arns" {
     "DJANGO_SETTINGS_MODULE"         = aws_ssm_parameter.django_settings_module.arn
     },
     var.enable_additional_parameters ? {
-      "DJANGO_GITHUB_APP_ID"              = aws_ssm_parameter.django_github_app_id[0].arn
-      "DJANGO_GITHUB_APP_INSTALLATION_ID" = aws_ssm_parameter.django_github_app_installation_id[0].arn
+      "DJANGO_GITHUB_APP_ID"              = aws_ssm_parameter.django_github_app_id.arn
+      "DJANGO_GITHUB_APP_INSTALLATION_ID" = aws_ssm_parameter.django_github_app_installation_id.arn
     } : {}
   )
 }
