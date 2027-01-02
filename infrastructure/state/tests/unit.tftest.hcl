@@ -71,6 +71,20 @@ override_resource {
 }
 
 override_resource {
+  target = aws_iam_role.bootstrap["production"]
+  values = {
+    id = "nest-production-bootstrap"
+  }
+}
+
+override_resource {
+  target = aws_iam_role.bootstrap["staging"]
+  values = {
+    id = "nest-staging-bootstrap"
+  }
+}
+
+override_resource {
   target = random_id.suffix
   values = {
     hex = "abcd1234"
@@ -193,10 +207,16 @@ run "test_bootstrap_iam_management_policy" {
 
   assert {
     condition = alltrue([
-      for env, policy in aws_iam_role_policy.bootstrap :
-      policy.name == "${var.project_name}-${env}-bootstrap"
+      toset(keys(aws_iam_role_policy.bootstrap)) == toset(["production", "staging"]),
+      alltrue([
+        for env, policy in aws_iam_role_policy.bootstrap :
+        alltrue([
+          policy.name == "${var.project_name}-${env}-bootstrap",
+          policy.role == aws_iam_role.bootstrap[env].id,
+        ])
+      ]),
     ])
-    error_message = "Bootstrap inline policies must match '<project_name>-<env>-bootstrap'."
+    error_message = "Bootstrap inline policies must exist for production and staging, match '<project_name>-<env>-bootstrap', and attach to the matching bootstrap role."
   }
 
   assert {
@@ -328,6 +348,7 @@ run "test_state_and_log_bucket_protections" {
     condition = alltrue([
       for key, block in aws_s3_bucket_public_access_block.state :
       alltrue([
+        block.bucket == aws_s3_bucket.state[key].id,
         block.block_public_acls == true,
         block.block_public_policy == true,
         block.ignore_public_acls == true,
@@ -341,6 +362,7 @@ run "test_state_and_log_bucket_protections" {
     condition = alltrue([
       for key, block in aws_s3_bucket_public_access_block.logs :
       alltrue([
+        block.bucket == aws_s3_bucket.logs[key].id,
         block.block_public_acls == true,
         block.block_public_policy == true,
         block.ignore_public_acls == true,
@@ -354,6 +376,7 @@ run "test_state_and_log_bucket_protections" {
     condition = alltrue([
       for key, sse in aws_s3_bucket_server_side_encryption_configuration.state :
       alltrue([
+        sse.bucket == aws_s3_bucket.state[key].id,
         one(sse.rule).apply_server_side_encryption_by_default[0].sse_algorithm == "aws:kms",
         one(sse.rule).apply_server_side_encryption_by_default[0].kms_master_key_id == module.kms[{
           "meta"                 = "meta"
@@ -370,7 +393,10 @@ run "test_state_and_log_bucket_protections" {
   assert {
     condition = alltrue([
       for key, sse in aws_s3_bucket_server_side_encryption_configuration.logs :
-      one(sse.rule).apply_server_side_encryption_by_default[0].sse_algorithm == "AES256"
+      alltrue([
+        sse.bucket == aws_s3_bucket.logs[key].id,
+        one(sse.rule).apply_server_side_encryption_by_default[0].sse_algorithm == "AES256",
+      ])
     ])
     error_message = "Log buckets must use AES256 server-side encryption."
   }
@@ -378,7 +404,10 @@ run "test_state_and_log_bucket_protections" {
   assert {
     condition = alltrue([
       for key, versioning in aws_s3_bucket_versioning.state :
-      versioning.versioning_configuration[0].status == "Enabled"
+      alltrue([
+        versioning.bucket == aws_s3_bucket.state[key].id,
+        versioning.versioning_configuration[0].status == "Enabled",
+      ])
     ])
     error_message = "Versioning must be enabled on state buckets."
   }
@@ -386,7 +415,10 @@ run "test_state_and_log_bucket_protections" {
   assert {
     condition = alltrue([
       for key, versioning in aws_s3_bucket_versioning.logs :
-      versioning.versioning_configuration[0].status == "Enabled"
+      alltrue([
+        versioning.bucket == aws_s3_bucket.logs[key].id,
+        versioning.versioning_configuration[0].status == "Enabled",
+      ])
     ])
     error_message = "Versioning must be enabled on log buckets."
   }
@@ -395,6 +427,7 @@ run "test_state_and_log_bucket_protections" {
     condition = alltrue([
       for key, lock in aws_s3_bucket_object_lock_configuration.state :
       alltrue([
+        lock.bucket == aws_s3_bucket.state[key].id,
         lock.rule[0].default_retention[0].mode == "GOVERNANCE",
         lock.rule[0].default_retention[0].days == 30,
       ])
