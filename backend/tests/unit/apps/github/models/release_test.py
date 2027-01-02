@@ -1,6 +1,8 @@
 from datetime import UTC, datetime
 from unittest.mock import Mock
 
+import pytest
+
 from apps.github.models.release import Release
 from apps.github.models.repository import Repository
 from apps.github.models.user import User
@@ -76,13 +78,17 @@ class TestReleaseModel:
         release = Release(tag_name="v1.0", published_at=datetime(2023, 1, 1, tzinfo=UTC))
         assert release.summary == "v1.0 on Jan 01, 2023"
 
-    def test_url_property(self, mocker):
+    @pytest.mark.parametrize(
+        ("tag_name", "encoded_tag"),
+        [("v1.0", "v1.0"), ("v1.0#rc", "v1.0%23rc"), ("releases/v1.0#rc", "releases/v1.0%23rc")],
+    )
+    def test_url_property(self, mocker, tag_name, encoded_tag):
         """Tests the url property returns the correct format."""
         mock_repository = mocker.Mock(spec=Repository)
         mock_repository.url = "https://github.com/test/repo"
         mock_repository._state = mocker.Mock()
-        release = Release(tag_name="v1.0", repository=mock_repository)
-        assert release.url == "https://github.com/test/repo/releases/tag/v1.0"
+        release = Release(tag_name=tag_name, repository=mock_repository)
+        assert release.url == f"https://github.com/test/repo/releases/tag/{encoded_tag}"
 
     def test_from_github_with_none_value(self):
         """Test from_github when a field value is None."""
