@@ -51,6 +51,7 @@ class TestParamsMapping:
                 "idx_url",
             ],
             "aroundLatLngViaIP": True,
+            "aroundRadius": "all",
         }
         assert result == expected
 
