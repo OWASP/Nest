@@ -56,7 +56,7 @@ def algolia_search(request: HttpRequest) -> JsonResponse | HttpResponseNotAllowe
         if facet_filters:
             cache_key = f"{cache_key}:{json.dumps(facet_filters, sort_keys=True)}"
 
-        if index_name == "chapters":
+        if index_name.split("_", maxsplit=1)[0] == "chapters":
             cache_key = f"{cache_key}:{ip_address}"
 
         result = cache.get(cache_key)

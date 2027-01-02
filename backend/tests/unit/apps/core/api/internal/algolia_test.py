@@ -94,6 +94,38 @@ class TestAlgoliaSearch:
                 ip_address=CLIENT_IP_ADDRESS,
             )
 
+    @pytest.mark.parametrize(
+        ("index_name", "includes_ip_address"),
+        [
+            ("chapters", True),
+            ("chapters_created_at_asc", True),
+            ("chapters_updated_at_desc", True),
+            ("projects", False),
+            ("projects_updated_at_desc", False),
+        ],
+    )
+    def test_algolia_search_cache_key_ip_address(
+        self, mock_redis_cache, index_name, includes_ip_address
+    ):
+        """Test that the IP address is part of the cache key only for chapters indexes."""
+        request = self._build_request(
+            facet_filters=[],
+            hits_per_page=25,
+            index_name=index_name,
+            page=1,
+            query="",
+        )
+
+        with patch(
+            "apps.core.api.internal.algolia.get_search_results",
+            return_value=MOCKED_SEARCH_RESULTS,
+        ):
+            algolia_search(request)
+
+        cache_key = mock_redis_cache.get.call_args.args[0]
+        assert cache_key.endswith(f":{CLIENT_IP_ADDRESS}") is includes_ip_address
+        assert mock_redis_cache.set.call_args.args[0] == cache_key
+
     def test_algolia_search_invalid_method(self):
         """Test the scenario where the HTTP method is not POST."""
         mock_request = Mock()
