@@ -285,7 +285,11 @@ class RepositoryBasedEntityModel(models.Model):
             return None
 
         if match := GITHUB_REPOSITORY_RE.match(url):
-            return f"https://github.com/{match.group(1)}/{match.group(2)}".lower()
+            parsed_url = urlparse(url)
+            path_parts = parsed_url.path.split("/", 3)
+            path_parts[2] = path_parts[2].lower().removesuffix(".git")
+            normalized_path = "/".join(path_parts[:3])
+            return parsed_url._replace(path=normalized_path).geturl().lower()
 
         if match := GITHUB_USER_RE.match(url):
             return f"https://github.com/{match.group(1)}".lower()
