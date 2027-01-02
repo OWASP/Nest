@@ -7,6 +7,8 @@ from github.GithubException import UnknownObjectException
 
 from apps.github.auth import get_github_client
 from apps.github.common import sync_repository
+from apps.github.constants import OWASP_LOGIN
+from apps.github.models.organization import Organization
 from apps.github.utils import get_repository_path
 from apps.owasp.models.project import Project
 
@@ -70,10 +72,18 @@ class Command(BaseCommand):
                 ]
 
                 try:
-                    organization, repository = sync_repository(gh_repository)
-                    if organization is not None:
+                    organization = None
+                    if gh_repository.organization is not None:
+                        organization = Organization.update_data(
+                            gh_repository.organization, save=False
+                        )
+                        if organization.pk is None and organization.login.lower() != OWASP_LOGIN:
+                            # Projects also link to third-party tools. All public repositories of
+                            # a related organization are imported, so an admin approves new ones.
+                            organization.is_owasp_related_organization = False
                         organization.save()
 
+                    _, repository = sync_repository(gh_repository, organization=organization)
                     project.repositories.add(repository)
                 except Exception:
                     logger.exception("Error syncing repository %s", repository_url)

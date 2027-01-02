@@ -5,6 +5,7 @@ from github.GithubException import UnknownObjectException
 
 from apps.github.management.commands.github_add_related_repositories import (
     Command,
+    Organization,
     Project,
 )
 
@@ -13,6 +14,15 @@ class TestGithubAddRelatedRepositories:
     @pytest.fixture
     def command(self):
         return Command()
+
+    @pytest.fixture(autouse=True)
+    def mock_organization(self):
+        """Return an organization already stored in Nest for every linked repository."""
+        organization = mock.Mock(
+            spec=Organization, pk=1, login="example", is_owasp_related_organization=True
+        )
+        with mock.patch.object(Organization, "update_data", return_value=organization):
+            yield organization
 
     @pytest.fixture
     def mock_project(self):
@@ -47,6 +57,7 @@ class TestGithubAddRelatedRepositories:
         mock_sync_repository,
         mock_get_github_client,
         command,
+        mock_organization,
         mock_project,
         offset,
         projects,
@@ -59,7 +70,6 @@ class TestGithubAddRelatedRepositories:
         mock_gh_repo = mock.Mock(name="test-repo")
         mock_gh_client.get_repo.return_value = mock_gh_repo
 
-        mock_organization = mock.Mock()
         mock_repository = mock.Mock()
         mock_sync_repository.return_value = (mock_organization, mock_repository)
 
@@ -326,7 +336,7 @@ class TestGithubAddRelatedRepositories:
 
         mock_gh_client = mock.Mock()
         mock_get_github_client.return_value = mock_gh_client
-        mock_gh_repo = mock.Mock()
+        mock_gh_repo = mock.Mock(organization=None)
         mock_gh_client.get_repo.return_value = mock_gh_repo
 
         mock_repository = mock.Mock()
@@ -336,4 +346,61 @@ class TestGithubAddRelatedRepositories:
         with mock.patch.object(Project, "bulk_save"):
             command.handle(offset=0)
 
+        mock_sync_repository.assert_called_once_with(mock_gh_repo, organization=None)
         mock_project.repositories.add.assert_called_once_with(mock_repository)
+
+    @pytest.mark.parametrize(
+        ("pk", "login", "is_related", "expected"),
+        [
+            (None, "google", True, False),
+            (None, "OWASP", True, True),
+            (1, "juice-shop", True, True),
+            (1, "google", False, False),
+        ],
+    )
+    @pytest.mark.parametrize("sync_fails", [False, True])
+    @mock.patch(
+        "apps.github.management.commands.github_add_related_repositories.get_github_client"
+    )
+    @mock.patch("apps.github.management.commands.github_add_related_repositories.sync_repository")
+    @mock.patch("apps.owasp.models.project.Project.active_projects")
+    def test_handle_leaves_new_organizations_for_an_admin_to_approve(
+        self,
+        mock_active_projects,
+        mock_sync_repository,
+        mock_get_github_client,
+        command,
+        mock_organization,
+        mock_project,
+        sync_fails,
+        pk,
+        login,
+        is_related,
+        expected,
+    ):
+        """Test a new organization is stored as unrelated, even when its repository fails."""
+        mock_active_projects.order_by.return_value = mock_active_projects
+        mock_active_projects.count.return_value = 1
+        mock_active_projects.__getitem__.side_effect = lambda idx: [mock_project][idx]
+        mock_organization.pk = pk
+        mock_organization.login = login
+        mock_organization.is_owasp_related_organization = is_related
+        saved = []
+        mock_organization.save.side_effect = lambda: saved.append(
+            mock_organization.is_owasp_related_organization
+        )
+        mock_repository = mock.Mock()
+        mock_sync_repository.return_value = (mock_organization, mock_repository)
+        if sync_fails:
+            mock_sync_repository.side_effect = Exception("Test sync error")
+
+        with mock.patch.object(Project, "bulk_save"):
+            command.handle(offset=0)
+
+        gh_repository = mock_get_github_client.return_value.get_repo.return_value
+        Organization.update_data.assert_called_once_with(gh_repository.organization, save=False)
+        mock_sync_repository.assert_called_once_with(gh_repository, organization=mock_organization)
+        assert saved == [expected]
+        assert mock_project.repositories.add.call_args_list == (
+            [] if sync_fails else [mock.call(mock_repository)]
+        )
