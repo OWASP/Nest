@@ -24,6 +24,23 @@ class TestProgramIndex:
         assert len(ProgramIndex.fields) > 0
         assert isinstance(ProgramIndex.settings, dict)
 
+    @patch("apps.common.index.IndexBase.configure_replicas")
+    def test_configure_replicas(self, mock_configure_replicas):
+        """Test that configure_replicas uses the correct sorting replicas."""
+        ProgramIndex.configure_replicas()
+
+        mock_configure_replicas.assert_called_once_with(
+            "programs",
+            {
+                "name_asc": ["asc(idx_name)"],
+                "name_desc": ["desc(idx_name)"],
+                "started_at_asc": ["asc(idx_started_at)"],
+                "started_at_desc": ["desc(idx_started_at)"],
+                "ended_at_asc": ["asc(idx_ended_at)"],
+                "ended_at_desc": ["desc(idx_ended_at)"],
+            },
+        )
+
     def test_get_entities(self, program_index):
         """Test that get_entities returns only published programs."""
         mock_filter_manager = MagicMock()

@@ -74,6 +74,31 @@ describe('ProgramsPage Component', () => {
     })
   })
 
+  test('shows sort dropdown when no programs are found', async () => {
+    ;(fetchAlgoliaData as jest.Mock).mockResolvedValue({
+      hits: [],
+      totalPages: 0,
+    })
+
+    render(<ProgramsPage />)
+
+    await waitFor(() => {
+      expect(screen.getByText('No programs found')).toBeInTheDocument()
+    })
+
+    expect(screen.getByRole('button', { name: /Sort by/ })).toBeInTheDocument()
+  })
+
+  test('shows sort skeleton while programs are loading', () => {
+    ;(fetchAlgoliaData as jest.Mock).mockImplementation(
+      () => new Promise(() => {})
+    )
+
+    render(<ProgramsPage />)
+
+    expect(screen.getByTestId('sort-below-skeleton')).toBeInTheDocument()
+  })
+
   test('handles page change correctly', async () => {
     window.scrollTo = jest.fn()
     ;(fetchAlgoliaData as jest.Mock).mockResolvedValue({
