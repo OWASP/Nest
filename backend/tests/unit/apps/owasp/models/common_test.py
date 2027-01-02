@@ -1,4 +1,4 @@
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import MagicMock, Mock, call, patch
 from urllib.parse import urlparse as original_urlparse
 
 import pytest
@@ -408,13 +408,13 @@ Release Notes: https://github.com/OWASP/www-project-machine-learning-security-to
     def test_sync_leaders_empty_dict_no_save(
         self, mock_bulk_save, mock_entity_member, mock_content_type
     ):
-        """Test sync_leaders with empty dict doesn't call bulk_save."""
+        """Test sync_leaders with empty dict leaves stored leaders untouched."""
         mock_content_type.objects.get_for_model.return_value = self.content_type
-        mock_entity_member.objects.filter.return_value = []
 
         self.model.sync_leaders({})
 
         mock_bulk_save.bulk_save.assert_not_called()
+        mock_entity_member.objects.filter.assert_not_called()
 
     @patch("apps.owasp.models.common.ContentType")
     @patch("apps.owasp.models.common.EntityMember")
@@ -442,6 +442,7 @@ Release Notes: https://github.com/OWASP/www-project-machine-learning-security-to
         leaders_to_save = call_args[0][1]
 
         assert len(leaders_to_save) == 2  # Updated existing + new leader
+        assert call_args[1] == {"fields": ("member_email", "order")}
 
     @pytest.mark.parametrize(
         ("name", "expected_owasp_name"),
@@ -626,19 +627,26 @@ Release Notes: https://github.com/OWASP/www-project-machine-learning-security-to
         assert model.info_md_url is None
         assert model.leaders_md_url is None
 
-    def test_entity_leaders_property(self):
-        """Test entity_leaders returns filtered and ordered leaders."""
+    @pytest.mark.parametrize(
+        ("leaders_raw", "name_filters"),
+        [(["Ada"], [call(member_name__in=["Ada"])]), ([], [call(member_name__in=[])]), (None, [])],
+    )
+    def test_entity_leaders_property(self, leaders_raw, name_filters):
+        """Test entity_leaders returns ordered leaders, only listed ones when known."""
         model = EntityModel()
         model.id = 1
+        model.leaders_raw = leaders_raw
 
         mock_queryset = Mock()
-        mock_queryset.filter.return_value.order_by.return_value = [Mock(), Mock()]
+        leaders = mock_queryset.filter.return_value
+        leaders.filter.return_value = leaders
 
         with patch.object(type(model), "entity_members", new_callable=lambda: mock_queryset):
             _ = model.entity_leaders
 
         mock_queryset.filter.assert_called_once_with(role=EntityMember.Role.LEADER)
-        mock_queryset.filter.return_value.order_by.assert_called_once_with("order")
+        assert leaders.filter.call_args_list == name_filters
+        leaders.order_by.assert_called_once_with("order")
 
     def test_get_audience_no_content(self):
         """Test get_audience returns empty list when content is None."""

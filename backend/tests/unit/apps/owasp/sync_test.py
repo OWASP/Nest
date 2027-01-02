@@ -317,11 +317,11 @@ class TestOwaspSync:
         )
 
     def test_apply_leaders_leaves_entity_unchanged(self):
-        """Test stored leaders stay in place when the page has no leader information."""
+        """Test stored leaders stay in place when leaders are unknown."""
         entity = Mock()
         entity.leaders_raw = ["Existing Leader"]
 
-        OwaspSync.apply_leaders(entity, {})
+        OwaspSync.apply_leaders(entity, None)
 
         assert entity.leaders_raw == ["Existing Leader"]
         entity.sync_leaders.assert_not_called()
@@ -398,3 +398,55 @@ class TestOwaspSync:
 
         assert sync.is_request_failed is False
         assert sync.page_tree is None
+
+
+class TestLeadersFromRecord:
+    @pytest.mark.parametrize(
+        ("record", "expected"),
+        [
+            ({}, None),
+            ({"leaders": "Ada"}, None),
+            ({"leaders": ""}, None),
+            ({"leaders": ["Ada"]}, None),
+            ({"leaders": [{"name": ""}, {"contact": "bob@owasp.org"}]}, None),
+            ({"leaders": None}, {}),
+            ({"leaders": []}, {}),
+            ({"leaders": [{"leader_type": "major_contributor", "name": "Carol"}]}, {}),
+            (
+                {
+                    "leaders": [
+                        {"contact": " ada@owasp.org ", "leader_type": "leader", "name": " Ada "},
+                        {"contact": "", "name": "Bob"},
+                        {"name": ""},
+                        {"leader_type": "major_contributor", "name": "Carol"},
+                    ]
+                },
+                {"Ada": "ada@owasp.org", "Bob": None},
+            ),
+        ],
+    )
+    def test_leaders_from_record(self, record, expected):
+        """Test only a missing or malformed leader field is unknown."""
+        assert OwaspSync.leaders_from_record(record, "leaders") == expected
+
+
+class TestLinksFromRecord:
+    @pytest.mark.parametrize(
+        ("record", "expected"),
+        [
+            ({}, None),
+            ({"links": 5}, None),
+            ({"links": "https://example.com"}, None),
+            ({"links": ["https://example.com"]}, None),
+            ({"links": [{"url": ["https://example.com"]}, {"url": " "}]}, None),
+            ({"links": None}, set()),
+            ({"links": []}, set()),
+            (
+                {"links": [{"url": "https://example.com"}, {"title": "No URL"}]},
+                {"https://example.com"},
+            ),
+        ],
+    )
+    def test_links_from_record(self, record, expected):
+        """Test only a missing or malformed link field is unknown."""
+        assert OwaspSync.links_from_record(record, "links") == expected

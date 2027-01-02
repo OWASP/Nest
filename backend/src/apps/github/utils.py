@@ -108,7 +108,11 @@ def normalize_url(url: str, *, check_path: bool = False) -> str | None:
         str | None: The normalized URL, or None if the URL is invalid.
 
     """
-    parsed_url = urlparse(url)
+    try:
+        parsed_url = urlparse(url)
+    except ValueError:
+        return None
+
     if not parsed_url.netloc or (check_path and not parsed_url.path):
         return None
 

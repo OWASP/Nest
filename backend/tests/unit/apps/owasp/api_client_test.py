@@ -80,7 +80,7 @@ class TestOwaspApiClient:
     @mock.patch("apps.owasp.api_client.time.sleep")
     @mock.patch("apps.owasp.api_client.requests.get")
     def test_list_projects_retries_rate_limit(self, mock_get, mock_sleep):
-        """Test a 429 is retried once using Retry-After."""
+        """Test a 429 is retried using Retry-After."""
         mock_get.side_effect = [
             page([], status_code=HTTPStatus.TOO_MANY_REQUESTS, headers={"Retry-After": "2"}),
             page([{"slug": "nest"}]),
@@ -151,3 +151,26 @@ class TestOwaspApiClient:
         mock_get.return_value = response
 
         assert OwaspApiClient().list_projects() is None
+
+    @mock.patch("apps.owasp.api_client.time.sleep")
+    @mock.patch("apps.owasp.api_client.requests.get")
+    def test_list_projects_gives_up_after_repeated_rate_limits(self, mock_get, mock_sleep):
+        """Test repeated 429s back off and end as a failed read."""
+        mock_get.return_value = page([], status_code=HTTPStatus.TOO_MANY_REQUESTS)
+
+        assert OwaspApiClient().list_projects() is None
+        assert [call.args[0] for call in mock_sleep.call_args_list] == [1, 2, 4]
+
+    @pytest.mark.parametrize("body", [{"project": {"tags": ["a"]}}, {"error": "x"}, []])
+    @mock.patch("apps.owasp.api_client.time.sleep")
+    @mock.patch("apps.owasp.api_client.requests.get")
+    def test_add_project_details(self, mock_get, mock_sleep, body):
+        """Test detail fields are copied by encoded slug and unknown ones are left out."""
+        mock_get.return_value = mock.Mock(status_code=HTTPStatus.OK, json=lambda: body)
+        records = [{"slug": "a/b"}]
+
+        OwaspApiClient().add_project_details(records)
+
+        expected = {"tags": ["a"]} if "project" in body else {}
+        assert records == [{"slug": "a/b"} | expected]
+        assert mock_get.call_args.args[0] == "https://owasp.org/api/public/projects/a%2Fb"

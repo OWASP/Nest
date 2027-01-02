@@ -6,12 +6,17 @@ import logging
 import time
 from http import HTTPStatus
 from typing import Any
+from urllib.parse import quote
 
 import requests
 
 logger: logging.Logger = logging.getLogger(__name__)
 
+CHAPTER_URL = "https://owasp.org/api/public/chapters/by-slug"
 CHAPTERS_URL = "https://owasp.org/api/public/chapters/list"
+DETAIL_DELAY = 0.25
+MAX_ATTEMPTS = 4
+PROJECT_URL = "https://owasp.org/api/public/projects"
 PROJECTS_URL = "https://owasp.org/api/public/projects/list"
 
 
@@ -92,13 +97,53 @@ class OwaspApiClient:
         logger.warning("OWASP %s catalog exceeded %s pages", collection, self.max_pages)
         return None
 
+    def add_chapter_details(self, chapters: list[dict[str, Any]]) -> None:
+        """Add the fields the chapter list leaves out, read from each chapter's record."""
+        self.add_details(chapters, CHAPTER_URL, "chapter", ("leadership_team", "social_links"))
+
+    def add_project_details(self, projects: list[dict[str, Any]]) -> None:
+        """Add the fields the project list leaves out, read from each project's record."""
+        self.add_details(
+            projects, PROJECT_URL, "project", ("project_leaders", "project_links", "tags")
+        )
+
+    def add_details(
+        self,
+        records: list[dict[str, Any]],
+        url: str,
+        name: str,
+        fields: tuple[str, ...],
+    ) -> None:
+        """Copy fields from each record's own endpoint into the catalog records.
+
+        Fields are left out when the endpoint could not be read or does not have them.
+
+        Args:
+            records (list[dict]): Catalog records to update in place.
+            url (str): Endpoint the slug is appended to.
+            name (str): JSON field that holds the record.
+            fields (tuple[str, ...]): Fields to copy.
+
+        """
+        for record in records:
+            slug = quote(str(record.get("slug") or "").strip(), safe="")
+            payload = self.fetch_json(f"{url}/{slug}", name) if slug else None
+            detail = payload.get(name) if isinstance(payload, dict) else None
+            if isinstance(detail, dict):
+                record.update({field: detail[field] for field in fields if field in detail})
+            elif payload is not None:
+                logger.warning(
+                    "OWASP %s record had an unexpected shape", name, extra={"slug": slug}
+                )
+            time.sleep(DETAIL_DELAY)
+
     def fetch_page(
         self,
         url: str,
         collection: str,
         page_offset: int,
     ) -> list[dict[str, Any]] | None:
-        """Return one page, retrying once when the site responds with 429.
+        """Return one page of a collection.
 
         Args:
             url (str): Collection endpoint.
@@ -109,47 +154,10 @@ class OwaspApiClient:
             list[dict[str, Any]] | None: The page, or None when it could not be read.
 
         """
-        response = None
-        for attempt in range(2):
-            try:
-                response = requests.get(
-                    url,
-                    params={"limit": self.page_limit, "offset": page_offset},
-                    timeout=self.timeout,
-                )
-            except requests.exceptions.RequestException:
-                logger.exception(
-                    "Couldn't fetch OWASP %s",
-                    collection,
-                    extra={"offset": page_offset},
-                )
-                return None
-
-            if response.status_code != HTTPStatus.TOO_MANY_REQUESTS:
-                break
-
-            if attempt == 0:
-                retry_after = response.headers.get("Retry-After")
-                time.sleep(int(retry_after) if retry_after and retry_after.isdigit() else 1)
-
-        if response is None or response.status_code != HTTPStatus.OK:
-            status_code = None if response is None else response.status_code
-            logger.warning(
-                "Unexpected status code %s fetching OWASP %s",
-                status_code,
-                collection,
-                extra={"offset": page_offset},
-            )
-            return None
-
-        try:
-            payload = response.json()
-        except ValueError:
-            logger.exception(
-                "OWASP %s list was not JSON",
-                collection,
-                extra={"offset": page_offset},
-            )
+        payload = self.fetch_json(
+            url, collection, {"limit": self.page_limit, "offset": page_offset}
+        )
+        if payload is None:
             return None
 
         page = payload.get(collection) if isinstance(payload, dict) else None
@@ -158,3 +166,52 @@ class OwaspApiClient:
             return None
 
         return page
+
+    def fetch_json(self, url: str, name: str, params: dict[str, int] | None = None) -> Any:
+        """Return a parsed response, retrying when the site responds with 429.
+
+        Args:
+            url (str): Endpoint to read.
+            name (str): What is being read, for log messages.
+            params (dict[str, int] | None): Query parameters.
+
+        Returns:
+            Any: Parsed JSON, or None when it could not be read.
+
+        """
+        response = None
+        for attempt in range(MAX_ATTEMPTS):
+            try:
+                response = requests.get(url, params=params, timeout=self.timeout)
+            except requests.exceptions.RequestException:
+                logger.exception(
+                    "Couldn't fetch OWASP %s", name, extra={"params": params, "url": url}
+                )
+                return None
+
+            if response.status_code != HTTPStatus.TOO_MANY_REQUESTS:
+                break
+
+            if attempt < MAX_ATTEMPTS - 1:
+                retry_after = response.headers.get("Retry-After")
+                time.sleep(
+                    int(retry_after) if retry_after and retry_after.isdigit() else 2**attempt
+                )
+
+        if response is None or response.status_code != HTTPStatus.OK:
+            status_code = None if response is None else response.status_code
+            logger.warning(
+                "Unexpected status code %s fetching OWASP %s",
+                status_code,
+                name,
+                extra={"params": params, "url": url},
+            )
+            return None
+
+        try:
+            return response.json()
+        except ValueError:
+            logger.exception(
+                "OWASP %s response was not JSON", name, extra={"params": params, "url": url}
+            )
+            return None

@@ -7,6 +7,8 @@ from github.GithubException import UnknownObjectException
 
 from apps.github.auth import get_github_client
 from apps.github.common import sync_repository
+from apps.github.constants import OWASP_LOGIN
+from apps.github.models.organization import Organization
 from apps.github.utils import get_repository_path
 from apps.owasp.models.project import Project
 
@@ -56,18 +58,32 @@ class Command(BaseCommand):
                     gh_repository = gh.get_repo(repository_path)
                 except UnknownObjectException as e:
                     if e.data["status"] == "404" and "Not Found" in e.data["message"]:
-                        project.invalid_urls.add(repository_url)
+                        project.invalid_urls = sorted(
+                            {*(project.invalid_urls or []), repository_url}
+                        )
                         project.related_urls.remove(repository_url)
                         project.save(update_fields=("invalid_urls", "related_urls"))
                     else:
                         logger.exception("Unexpected error fetching repository %s", repository_url)
                     continue
 
+                project.invalid_urls = [
+                    url for url in project.invalid_urls or [] if url != repository_url
+                ]
+
                 try:
-                    organization, repository = sync_repository(gh_repository)
-                    if organization is not None:
+                    organization = None
+                    if gh_repository.organization is not None:
+                        organization = Organization.update_data(
+                            gh_repository.organization, save=False
+                        )
+                        if organization.pk is None and organization.login.lower() != OWASP_LOGIN:
+                            # Projects also link to third-party tools. All public repositories of
+                            # a related organization are imported, so an admin approves new ones.
+                            organization.is_owasp_related_organization = False
                         organization.save()
 
+                    _, repository = sync_repository(gh_repository, organization=organization)
                     project.repositories.add(repository)
                 except Exception:
                     logger.exception("Error syncing repository %s", repository_url)
