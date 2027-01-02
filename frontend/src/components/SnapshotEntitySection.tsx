@@ -22,7 +22,7 @@ type SnapshotEntitySectionProps = {
   snapshotKey: string
   entityName: string
   entityType: string
-  repositoryNames: string[]
+  repositoryIds: number[]
   releases: ReleaseType[]
   initialPRs: PullRequest[]
   initialIssues: Issue[]
@@ -32,31 +32,35 @@ const SnapshotEntitySection = ({
   snapshotKey,
   entityName,
   entityType,
-  repositoryNames,
+  repositoryIds,
   releases,
   initialPRs,
   initialIssues,
 }: SnapshotEntitySectionProps) => {
   const [entityPRs, setEntityPRs] = useState<PullRequest[]>(initialPRs)
   const [prVisibleCount, setPrVisibleCount] = useState(PR_LIMIT)
-  const [hasMorePRs, setHasMorePRs] = useState(initialPRs.length >= PR_LIMIT)
+  const [hasMorePRs, setHasMorePRs] = useState(
+    initialPRs.length >= PR_LIMIT && repositoryIds.length > 0
+  )
   const [isFetchingMorePRs, setIsFetchingMorePRs] = useState(false)
   const [entityIssues, setEntityIssues] = useState<Issue[]>(initialIssues)
   const [issueVisibleCount, setIssueVisibleCount] = useState(ISSUE_LIMIT)
-  const [hasMoreIssues, setHasMoreIssues] = useState(initialIssues.length >= ISSUE_LIMIT)
+  const [hasMoreIssues, setHasMoreIssues] = useState(
+    initialIssues.length >= ISSUE_LIMIT && repositoryIds.length > 0
+  )
   const [isFetchingMoreIssues, setIsFetchingMoreIssues] = useState(false)
 
   useEffect(() => {
     setEntityPRs(initialPRs)
     setPrVisibleCount(PR_LIMIT)
-    setHasMorePRs(initialPRs.length >= PR_LIMIT)
-  }, [initialPRs])
+    setHasMorePRs(initialPRs.length >= PR_LIMIT && repositoryIds.length > 0)
+  }, [initialPRs, repositoryIds])
 
   useEffect(() => {
     setEntityIssues(initialIssues)
     setIssueVisibleCount(ISSUE_LIMIT)
-    setHasMoreIssues(initialIssues.length >= ISSUE_LIMIT)
-  }, [initialIssues])
+    setHasMoreIssues(initialIssues.length >= ISSUE_LIMIT && repositoryIds.length > 0)
+  }, [initialIssues, repositoryIds])
   const [showAllReleases, setShowAllReleases] = useState(false)
 
   const [fetchEntityPRs] = useLazyQuery(GetSnapshotEntityPullRequestsDocument, {
@@ -73,14 +77,14 @@ const SnapshotEntitySection = ({
       setPrVisibleCount((prev) => Math.min(entityPRs.length, prev + PR_LIMIT))
       return
     }
-    if (!hasMorePRs) return
+    if (!hasMorePRs || repositoryIds.length === 0) return
     setIsFetchingMorePRs(true)
     fetchEntityPRs({
       variables: {
         key: snapshotKey,
         limit: PR_LIMIT,
         offset: entityPRs.length,
-        repositoryNames,
+        repositoryIds,
       },
     })
       .then(({ data }) => {
@@ -101,14 +105,14 @@ const SnapshotEntitySection = ({
       setIssueVisibleCount((prev) => Math.min(entityIssues.length, prev + ISSUE_LIMIT))
       return
     }
-    if (!hasMoreIssues) return
+    if (!hasMoreIssues || repositoryIds.length === 0) return
     setIsFetchingMoreIssues(true)
     fetchEntityIssues({
       variables: {
         key: snapshotKey,
         limit: ISSUE_LIMIT,
         offset: entityIssues.length,
-        repositoryNames,
+        repositoryIds,
       },
     })
       .then(({ data }) => {

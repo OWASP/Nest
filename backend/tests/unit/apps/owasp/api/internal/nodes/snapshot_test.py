@@ -136,6 +136,55 @@ class TestSnapshotNodeResolvers:
         prefetch_mock.order_by.assert_called_once_with("-created_at")
         assert result == mock_issues
 
+    def test_issues_resolver_with_repository_ids(self):
+        """Test issues resolver filters by repository_ids."""
+        resolver = self._get_resolver("issues")
+        mock_snapshot = MagicMock()
+        prefetch_mock = mock_snapshot.issues.prefetch_related.return_value
+        order_mock = prefetch_mock.order_by.return_value
+        filter_mock = order_mock.filter.return_value
+        filter_mock.__getitem__.return_value = ["filtered_issue"]
+
+        result = resolver(None, mock_snapshot, repository_ids=[101])
+
+        order_mock.filter.assert_called_once_with(repository_id__in=[101])
+        assert result == ["filtered_issue"]
+
+    def test_issues_resolver_with_empty_repository_ids(self):
+        """Test issues resolver filters with empty repository_ids list."""
+        resolver = self._get_resolver("issues")
+        mock_snapshot = MagicMock()
+        prefetch_mock = mock_snapshot.issues.prefetch_related.return_value
+        order_mock = prefetch_mock.order_by.return_value
+        filter_mock = order_mock.filter.return_value
+        filter_mock.__getitem__.return_value = []
+
+        result = resolver(None, mock_snapshot, repository_ids=[])
+
+        order_mock.filter.assert_called_once_with(repository_id__in=[])
+        assert result == []
+
+    def test_issues_resolver_with_repository_ids_and_names(self):
+        """Test issues resolver applies both repository_ids and repository_names filters."""
+        resolver = self._get_resolver("issues")
+        mock_snapshot = MagicMock()
+        prefetch_mock = mock_snapshot.issues.prefetch_related.return_value
+        order_mock = prefetch_mock.order_by.return_value
+        id_filter_mock = order_mock.filter.return_value
+        name_filter_mock = id_filter_mock.filter.return_value
+        name_filter_mock.__getitem__.return_value = ["scoped_issue"]
+
+        result = resolver(
+            None,
+            mock_snapshot,
+            repository_ids=[101],
+            repository_names=["docs"],
+        )
+
+        order_mock.filter.assert_called_once_with(repository_id__in=[101])
+        id_filter_mock.filter.assert_called_once_with(repository__name__in=["docs"])
+        assert result == ["scoped_issue"]
+
     def test_issues_resolver_with_repository_names(self):
         """Test issues resolver filters by repository_names."""
         resolver = self._get_resolver("issues")
@@ -199,6 +248,52 @@ class TestSnapshotNodeResolvers:
 
         mock_snapshot.pull_requests.order_by.assert_called_once_with("-created_at")
         assert result == mock_prs
+
+    def test_pull_requests_resolver_with_repository_ids(self):
+        """Test pull_requests resolver filters by repository_ids."""
+        resolver = self._get_resolver("pull_requests")
+        mock_snapshot = MagicMock()
+        order_mock = mock_snapshot.pull_requests.order_by.return_value
+        filter_mock = order_mock.filter.return_value
+        filter_mock.__getitem__.return_value = ["filtered_pr"]
+
+        result = resolver(None, mock_snapshot, repository_ids=[201])
+
+        order_mock.filter.assert_called_once_with(repository_id__in=[201])
+        assert result == ["filtered_pr"]
+
+    def test_pull_requests_resolver_with_empty_repository_ids(self):
+        """Test pull_requests resolver filters with empty repository_ids list."""
+        resolver = self._get_resolver("pull_requests")
+        mock_snapshot = MagicMock()
+        order_mock = mock_snapshot.pull_requests.order_by.return_value
+        filter_mock = order_mock.filter.return_value
+        filter_mock.__getitem__.return_value = []
+
+        result = resolver(None, mock_snapshot, repository_ids=[])
+
+        order_mock.filter.assert_called_once_with(repository_id__in=[])
+        assert result == []
+
+    def test_pull_requests_resolver_with_repository_ids_and_names(self):
+        """Test pull_requests resolver applies both repository_ids and repository_names."""
+        resolver = self._get_resolver("pull_requests")
+        mock_snapshot = MagicMock()
+        order_mock = mock_snapshot.pull_requests.order_by.return_value
+        id_filter_mock = order_mock.filter.return_value
+        name_filter_mock = id_filter_mock.filter.return_value
+        name_filter_mock.__getitem__.return_value = ["scoped_pr"]
+
+        result = resolver(
+            None,
+            mock_snapshot,
+            repository_ids=[201],
+            repository_names=["docs"],
+        )
+
+        order_mock.filter.assert_called_once_with(repository_id__in=[201])
+        id_filter_mock.filter.assert_called_once_with(repository__name__in=["docs"])
+        assert result == ["scoped_pr"]
 
     def test_pull_requests_resolver_with_repository_names(self):
         """Test pull_requests resolver filters by repository_names."""

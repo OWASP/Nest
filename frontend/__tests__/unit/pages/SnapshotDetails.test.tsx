@@ -5,6 +5,10 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { render } from 'wrappers/testUtil'
 import SnapshotDetailsPage from 'app/community/snapshots/[id]/page'
 import { GET_SUBSCRIPTION_BY_TOKEN } from 'server/queries/subscriptionQueries'
+import {
+  GetSnapshotEntityIssuesDocument,
+  GetSnapshotEntityPullRequestsDocument,
+} from 'types/__generated__/snapshotQueries.generated'
 
 jest.mock('@apollo/client/react', () => ({
   useQuery: jest.fn(),
@@ -1109,6 +1113,183 @@ describe('SnapshotDetailsPage', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('snapshot-feedback')).toBeInTheDocument()
+    })
+  })
+
+  test('passes chapter and committee repositoryIds for Show more pagination', async () => {
+    const makeIssues = (prefix: string, repoName: string, count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        id: `${prefix}-issue-${i}`,
+        author: null,
+        createdAt: `2024-12-${10 + i}T08:00:00.000Z`,
+        isMerged: false,
+        organizationName: 'owasp',
+        repositoryName: repoName,
+        state: 'open',
+        title: `${prefix} Issue ${i}`,
+        url: `https://github.com/owasp/${repoName}/issues/${i + 1}`,
+      }))
+
+    const makePRs = (prefix: string, repoName: string, count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        id: `${prefix}-pr-${i}`,
+        author: null,
+        createdAt: `2024-12-${10 + i}T09:00:00.000Z`,
+        mergedAt: null,
+        organizationName: 'owasp',
+        repositoryName: repoName,
+        state: 'open',
+        title: `${prefix} PR ${i}`,
+        url: `https://github.com/owasp/${repoName}/pull/${i + 1}`,
+      }))
+
+    const mockFetchEntityIssues = jest.fn().mockResolvedValue({
+      data: {
+        snapshot: {
+          issues: [
+            {
+              id: 'chapter-issue-extra',
+              author: null,
+              createdAt: '2024-12-20T08:00:00.000Z',
+              isMerged: false,
+              organizationName: 'owasp',
+              repositoryName: 'www-chapter-london',
+              state: 'open',
+              title: 'Chapter Extra Issue',
+              url: 'https://github.com/owasp/www-chapter-london/issues/99',
+            },
+          ],
+        },
+      },
+    })
+    const mockFetchEntityPRs = jest.fn().mockResolvedValue({
+      data: {
+        snapshot: {
+          pullRequests: [
+            {
+              id: 'committee-pr-extra',
+              author: null,
+              createdAt: '2024-12-20T09:00:00.000Z',
+              mergedAt: null,
+              organizationName: 'owasp',
+              repositoryName: 'www-committee-projects',
+              state: 'open',
+              title: 'Committee Extra PR',
+              url: 'https://github.com/owasp/www-committee-projects/pull/99',
+            },
+          ],
+        },
+      },
+    })
+
+    ;(useLazyQuery as unknown as jest.Mock).mockImplementation((document: unknown) => {
+      if (document === GetSnapshotEntityIssuesDocument) {
+        return [mockFetchEntityIssues]
+      }
+      if (document === GetSnapshotEntityPullRequestsDocument) {
+        return [mockFetchEntityPRs]
+      }
+      return [jest.fn().mockResolvedValue({ data: {} })]
+    })
+
+    mockUseSearchParams.mockReturnValue(new URLSearchParams('subscription=valid-token'))
+    ;(useQuery as unknown as jest.Mock).mockImplementation((document: unknown) => {
+      if (document === GET_SUBSCRIPTION_BY_TOKEN) {
+        return {
+          data: {
+            subscriptionByToken: {
+              includeChapters: false,
+              includeEvents: false,
+              includeIssues: false,
+              includePosts: false,
+              includeProjects: false,
+              includePullRequests: false,
+              includeReleases: false,
+              includeUsers: false,
+              projects: [],
+              chapters: [
+                {
+                  id: 10,
+                  key: 'london',
+                  name: 'OWASP London',
+                  repositoryIds: [201],
+                  repositoryNames: ['www-chapter-london'],
+                },
+              ],
+              committees: [
+                {
+                  id: 20,
+                  key: 'projects',
+                  name: 'OWASP Projects Committee',
+                  repositoryIds: [301],
+                  repositoryNames: ['www-committee-projects'],
+                },
+              ],
+              entitySections: [
+                {
+                  entityKey: 'london',
+                  entityName: 'OWASP London',
+                  entityType: 'Chapter',
+                  issues: makeIssues('London', 'www-chapter-london', 6),
+                  pullRequests: [],
+                  releases: [],
+                },
+                {
+                  entityKey: 'projects',
+                  entityName: 'OWASP Projects Committee',
+                  entityType: 'Committee',
+                  issues: [],
+                  pullRequests: makePRs('Committee', 'www-committee-projects', 6),
+                  releases: [],
+                },
+              ],
+            },
+          },
+          loading: false,
+          error: null,
+        }
+      }
+      return {
+        data: mockSnapshotDetailsData,
+        loading: false,
+        error: null,
+      }
+    })
+
+    render(<SnapshotDetailsPage />)
+
+    await waitFor(() => {
+      expect(screen.getByText('OWASP London')).toBeInTheDocument()
+      expect(screen.getByText('OWASP Projects Committee')).toBeInTheDocument()
+    })
+
+    const showMoreButtons = screen.getAllByText('Show more')
+    expect(showMoreButtons).toHaveLength(2)
+
+    fireEvent.click(showMoreButtons[0])
+    await waitFor(() => {
+      expect(mockFetchEntityIssues).toHaveBeenCalledWith({
+        variables: {
+          key: '2024-12',
+          limit: 6,
+          offset: 6,
+          repositoryIds: [201],
+        },
+      })
+      expect(screen.getByText('Chapter Extra Issue')).toBeInTheDocument()
+    })
+
+    fireEvent.click(showMoreButtons[1])
+    await waitFor(() => {
+      expect(mockFetchEntityPRs).toHaveBeenCalledWith({
+        variables: {
+          key: '2024-12',
+          limit: 6,
+          offset: 6,
+          repositoryIds: [301],
+        },
+      })
+      expect(screen.getByText('Committee Extra PR')).toBeInTheDocument()
     })
   })
 })

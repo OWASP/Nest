@@ -15,11 +15,23 @@ class TestSubscribedEntityNode:
     """Test cases for SubscribedEntityNode."""
 
     def test_subscribed_entity_node_has_id_and_name(self):
-        """Test SubscribedEntityNode can be instantiated with id, key, and name."""
+        """Test SubscribedEntityNode can be instantiated with defaults and repository metadata."""
         node = SubscribedEntityNode(id=1, key="www-project-zap", name="Test Entity")
         assert node.id == 1
         assert node.key == "www-project-zap"
         assert node.name == "Test Entity"
+        assert node.repository_ids == []
+        assert node.repository_names == []
+
+        node_with_repos = SubscribedEntityNode(
+            id=2,
+            key="london",
+            name="OWASP London",
+            repository_ids=[201],
+            repository_names=["www-chapter-london"],
+        )
+        assert node_with_repos.repository_ids == [201]
+        assert node_with_repos.repository_names == ["www-chapter-london"]
 
 
 class TestEntitySectionNode:
@@ -114,6 +126,7 @@ class TestSnapshotSubscriptionNodeResolvers:
         mock_p.key = "www-project-zap"
         mock_p.name = "Project 1"
         mock_repository = MagicMock()
+        mock_repository.pk = 101
         mock_repository.name = "zaproxy"
         mock_p.repositories.all.return_value = [mock_repository]
         mock_sub.projects.all.return_value = [mock_p]
@@ -123,39 +136,70 @@ class TestSnapshotSubscriptionNodeResolvers:
         assert result[0].id == 1
         assert result[0].key == "www-project-zap"
         assert result[0].name == "Project 1"
+        assert result[0].repository_ids == [101]
         assert result[0].repository_names == ["zaproxy"]
 
     def test_chapters(self):
-        """Test chapters resolver."""
+        """Test chapters resolver includes repository metadata when linked or absent."""
         resolver = self._get_resolver("chapters")
         mock_sub = MagicMock()
         mock_c = MagicMock()
         mock_c.pk = 2
-        mock_c.key = "www-chapter-london"
+        mock_c.key = "london"
         mock_c.name = "Chapter 1"
-        mock_sub.chapters.all.return_value = [mock_c]
+        mock_c.owasp_repository_id = 201
+        mock_c.owasp_repository.name = "www-chapter-london"
+
+        mock_c_no_repo = MagicMock()
+        mock_c_no_repo.pk = 3
+        mock_c_no_repo.key = "empty"
+        mock_c_no_repo.name = "Chapter 2"
+        mock_c_no_repo.owasp_repository_id = None
+        mock_c_no_repo.owasp_repository = None
+
+        mock_sub.chapters.all.return_value = [mock_c, mock_c_no_repo]
 
         result = resolver(None, mock_sub)
-        assert len(result) == 1
+        assert len(result) == 2
         assert result[0].id == 2
-        assert result[0].key == "www-chapter-london"
+        assert result[0].key == "london"
         assert result[0].name == "Chapter 1"
+        assert result[0].repository_ids == [201]
+        assert result[0].repository_names == ["www-chapter-london"]
+        assert result[1].id == 3
+        assert result[1].repository_ids == []
+        assert result[1].repository_names == []
 
     def test_committees(self):
-        """Test committees resolver."""
+        """Test committees resolver includes repository metadata when linked or absent."""
         resolver = self._get_resolver("committees")
         mock_sub = MagicMock()
         mock_c = MagicMock()
         mock_c.pk = 3
-        mock_c.key = "www-committee-test"
+        mock_c.key = "projects"
         mock_c.name = "Committee 1"
-        mock_sub.committees.all.return_value = [mock_c]
+        mock_c.owasp_repository_id = 301
+        mock_c.owasp_repository.name = "www-committee-projects"
+
+        mock_c_no_repo = MagicMock()
+        mock_c_no_repo.pk = 4
+        mock_c_no_repo.key = "empty-committee"
+        mock_c_no_repo.name = "Committee 2"
+        mock_c_no_repo.owasp_repository_id = None
+        mock_c_no_repo.owasp_repository = None
+
+        mock_sub.committees.all.return_value = [mock_c, mock_c_no_repo]
 
         result = resolver(None, mock_sub)
-        assert len(result) == 1
+        assert len(result) == 2
         assert result[0].id == 3
-        assert result[0].key == "www-committee-test"
+        assert result[0].key == "projects"
         assert result[0].name == "Committee 1"
+        assert result[0].repository_ids == [301]
+        assert result[0].repository_names == ["www-committee-projects"]
+        assert result[1].id == 4
+        assert result[1].repository_ids == []
+        assert result[1].repository_names == []
 
     @patch("apps.owasp.api.internal.nodes.snapshot_subscription.Snapshot")
     def test_entity_sections_with_valid_snapshot(self, mock_snapshot_model):

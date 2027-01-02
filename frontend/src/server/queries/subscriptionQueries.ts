@@ -18,17 +18,22 @@ const SNAPSHOT_SUBSCRIPTION_FIELDS = gql`
       id
       key
       name
+      repositoryIds
       repositoryNames
     }
     chapters {
       id
       key
       name
+      repositoryIds
+      repositoryNames
     }
     committees {
       id
       key
       name
+      repositoryIds
+      repositoryNames
     }
     createdAt
     updatedAt

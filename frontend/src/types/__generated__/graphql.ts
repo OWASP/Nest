@@ -1144,6 +1144,7 @@ export type QuerySubscriptionByTokenArgs = {
 
 
 export type QueryTopContributedRepositoriesArgs = {
+  limit?: Scalars['Int']['input'];
   login: Scalars['String']['input'];
 };
 
@@ -1303,6 +1304,7 @@ export type SnapshotNodeFeedbackArgs = {
 export type SnapshotNodeIssuesArgs = {
   limit?: Scalars['Int']['input'];
   offset?: Scalars['Int']['input'];
+  repositoryIds?: InputMaybe<Array<Scalars['Int']['input']>>;
   repositoryNames?: InputMaybe<Array<Scalars['String']['input']>>;
 };
 
@@ -1316,6 +1318,7 @@ export type SnapshotNodePostsArgs = {
 export type SnapshotNodePullRequestsArgs = {
   limit?: Scalars['Int']['input'];
   offset?: Scalars['Int']['input'];
+  repositoryIds?: InputMaybe<Array<Scalars['Int']['input']>>;
   repositoryNames?: InputMaybe<Array<Scalars['String']['input']>>;
 };
 
@@ -1392,6 +1395,7 @@ export type SubscribedEntityNode = {
   id: Scalars['Int']['output'];
   key: Scalars['String']['output'];
   name: Scalars['String']['output'];
+  repositoryIds: Array<Scalars['Int']['output']>;
   repositoryNames: Array<Scalars['String']['output']>;
 };
 

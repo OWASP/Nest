@@ -19,7 +19,22 @@ class SubscribedEntityNode:
     id: int
     key: str
     name: str
+    repository_ids: list[int] = strawberry.field(default_factory=list)
     repository_names: list[str] = strawberry.field(default_factory=list)
+
+
+def _resolve_single_repository_entities(entities) -> list[SubscribedEntityNode]:
+    """Build subscribed entity nodes for single-repository entities."""
+    return [
+        SubscribedEntityNode(
+            id=entity.pk,
+            key=entity.key,
+            name=entity.name,
+            repository_ids=[entity.owasp_repository_id] if entity.owasp_repository_id else [],
+            repository_names=[entity.owasp_repository.name] if entity.owasp_repository else [],
+        )
+        for entity in entities
+    ]
 
 
 @strawberry.type
@@ -57,28 +72,27 @@ class SnapshotSubscriptionNode(strawberry.relay.Node):
 
     @strawberry_django.field(prefetch_related=["projects__repositories"])
     def projects(self, root: SnapshotSubscription) -> list[SubscribedEntityNode]:
-        """Resolve subscribed projects with id, key, name, and repository names."""
+        """Resolve subscribed projects with id, key, name, and repository metadata."""
         return [
             SubscribedEntityNode(
                 id=p.pk,
                 key=p.key,
                 name=p.name,
+                repository_ids=[r.pk for r in p.repositories.all()],
                 repository_names=[r.name for r in p.repositories.all()],
             )
             for p in root.projects.all()
         ]
 
-    @strawberry_django.field(prefetch_related=["chapters"])
+    @strawberry_django.field(prefetch_related=["chapters__owasp_repository"])
     def chapters(self, root: SnapshotSubscription) -> list[SubscribedEntityNode]:
-        """Resolve subscribed chapters with id, key, and name."""
-        return [SubscribedEntityNode(id=c.pk, key=c.key, name=c.name) for c in root.chapters.all()]
+        """Resolve subscribed chapters with id, key, name, and repository metadata."""
+        return _resolve_single_repository_entities(root.chapters.all())
 
-    @strawberry_django.field(prefetch_related=["committees"])
+    @strawberry_django.field(prefetch_related=["committees__owasp_repository"])
     def committees(self, root: SnapshotSubscription) -> list[SubscribedEntityNode]:
-        """Resolve subscribed committees with id, key, and name."""
-        return [
-            SubscribedEntityNode(id=c.pk, key=c.key, name=c.name) for c in root.committees.all()
-        ]
+        """Resolve subscribed committees with id, key, name, and repository metadata."""
+        return _resolve_single_repository_entities(root.committees.all())
 
     @strawberry_django.field(
         prefetch_related=[

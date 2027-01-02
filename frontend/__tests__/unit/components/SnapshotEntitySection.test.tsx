@@ -74,7 +74,7 @@ const defaultProps = {
   snapshotKey: '2024-12',
   entityName: 'OWASP Nest',
   entityType: 'Project',
-  repositoryNames: ['nest'],
+  repositoryIds: [101],
   releases: mockReleases,
   initialPRs: mockPRs,
   initialIssues: mockIssues,
@@ -244,7 +244,7 @@ describe('SnapshotEntitySection', () => {
         key: '2024-12',
         limit: 6,
         offset: 6,
-        repositoryNames: ['nest'],
+        repositoryIds: [101],
       },
     })
     await waitFor(() => {
@@ -293,7 +293,14 @@ describe('SnapshotEntitySection', () => {
     fireEvent.click(showMoreButton)
 
     await waitFor(() => {
-      expect(mockFetchIssues).toHaveBeenCalled()
+      expect(mockFetchIssues).toHaveBeenCalledWith({
+        variables: {
+          key: '2024-12',
+          limit: 6,
+          offset: 6,
+          repositoryIds: [101],
+        },
+      })
     })
 
     await waitFor(() => {
@@ -367,7 +374,14 @@ describe('SnapshotEntitySection', () => {
     fireEvent.click(showMoreButton)
 
     await waitFor(() => {
-      expect(mockFetchIssues).toHaveBeenCalled()
+      expect(mockFetchIssues).toHaveBeenCalledWith({
+        variables: {
+          key: '2024-12',
+          limit: 6,
+          offset: 6,
+          repositoryIds: [101],
+        },
+      })
     })
 
     await waitFor(() => {
@@ -553,7 +567,14 @@ describe('SnapshotEntitySection', () => {
     fireEvent.click(showMoreButton)
 
     await waitFor(() => {
-      expect(mockFetchIssues).toHaveBeenCalled()
+      expect(mockFetchIssues).toHaveBeenCalledWith({
+        variables: {
+          key: '2024-12',
+          limit: 6,
+          offset: 6,
+          repositoryIds: [101],
+        },
+      })
     })
 
     await waitFor(() => {
@@ -618,7 +639,14 @@ describe('SnapshotEntitySection', () => {
     fireEvent.click(showMoreButton)
 
     await waitFor(() => {
-      expect(mockFetchIssues).toHaveBeenCalled()
+      expect(mockFetchIssues).toHaveBeenCalledWith({
+        variables: {
+          key: '2024-12',
+          limit: 6,
+          offset: 6,
+          repositoryIds: [101],
+        },
+      })
     })
 
     await waitFor(() => {
@@ -656,6 +684,43 @@ describe('SnapshotEntitySection', () => {
     fireEvent.click(toggleButton)
     await waitFor(() => {
       expect(screen.getByText('v9.0.0')).toBeInTheDocument()
+    })
+  })
+
+  it('does not render Show more or fetch when repositoryIds is empty', () => {
+    const mockFetch = jest.fn().mockResolvedValue({ data: {} })
+    ;(useLazyQuery as unknown as jest.Mock).mockReturnValue([mockFetch])
+
+    render(
+      <SnapshotEntitySection
+        {...defaultProps}
+        repositoryIds={[]}
+        initialPRs={mockPRs.slice(0, 6)}
+        initialIssues={mockIssues.slice(0, 6)}
+        releases={[]}
+      />
+    )
+
+    expect(screen.queryByText('Show more')).not.toBeInTheDocument()
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+
+  it('still paginates preloaded items locally when repositoryIds is empty', async () => {
+    render(
+      <SnapshotEntitySection
+        {...defaultProps}
+        repositoryIds={[]}
+        initialPRs={mockPRs}
+        initialIssues={[]}
+        releases={[]}
+      />
+    )
+
+    expect(screen.queryByText('PR 6')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText('Show more'))
+
+    await waitFor(() => {
+      expect(screen.getByText('PR 6')).toBeInTheDocument()
     })
   })
 })

@@ -514,13 +514,15 @@ const SnapshotDetailsPage: React.FC = () => {
             Your Subscribed Entities
           </h2>
           {subscription.entitySections.map((section) => {
-            const matchedRepoNames = subscription.projects?.find(
-              (p) => p.key === section.entityKey
-            )?.repositoryNames
-            const repoNames =
-              matchedRepoNames && matchedRepoNames.length > 0
-                ? matchedRepoNames
-                : [section.entityKey]
+            const entityMap = {
+              project: subscription.projects,
+              chapter: subscription.chapters,
+              committee: subscription.committees,
+            } as const
+            const entityTypeKey = section.entityType.toLowerCase() as keyof typeof entityMap
+            const matchedEntity = entityMap[entityTypeKey]?.find(
+              (entity) => entity.key === section.entityKey
+            )
 
             return (
               <SnapshotEntitySection
@@ -528,7 +530,7 @@ const SnapshotDetailsPage: React.FC = () => {
                 snapshotKey={snapshotKey}
                 entityName={section.entityName}
                 entityType={section.entityType}
-                repositoryNames={repoNames}
+                repositoryIds={matchedEntity?.repositoryIds ?? []}
                 releases={section.releases as ReleaseType[]}
                 initialPRs={section.pullRequests as PullRequest[]}
                 initialIssues={section.issues as Issue[]}
