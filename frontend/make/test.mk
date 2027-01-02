@@ -1,5 +1,5 @@
 .PHONY: test-frontend frontend-test frontend-test-a11y frontend-test-lighthouse-ci \
-	frontend-test-lighthouse-ci-desktop frontend-test-unit
+	frontend-test-lighthouse-ci-desktop frontend-test-unit frontend-test-unit-focused
 
 test-frontend: ## Run frontend tests
 	@$(MAKE) frontend-test
@@ -94,4 +94,31 @@ frontend-test-unit:
 		'--'
 		'--maxWorkers=$(JEST_MAX_WORKERS)'
 	)
+	docker run "$${args[@]}"
+
+frontend-test-unit-focused:
+	@args=(
+		'-q'
+		'--cache-from=nest-test-frontend-unit'
+		'-f=docker/frontend/Dockerfile.unit-tests'
+		frontend
+		'-t=nest-test-frontend-unit'
+	)
+	DOCKER_BUILDKIT=1 docker build "$${args[@]}" 1>/dev/null
+	args=(
+		'--env-file=frontend/.env.example'
+		'--rm'
+		nest-test-frontend-unit
+		pnpm
+		run
+		test:unit:focused
+		'--'
+		'--maxWorkers=$(JEST_MAX_WORKERS)'
+	)
+	if [[ -n '$(strip $(TEST_PATH))' ]]; then
+		args+=('--runTestsByPath' '$(TEST_PATH)')
+	fi
+	if [[ -n '$(strip $(TEST_NAME))' ]]; then
+		args+=('--testNamePattern' '$(TEST_NAME)')
+	fi
 	docker run "$${args[@]}"
