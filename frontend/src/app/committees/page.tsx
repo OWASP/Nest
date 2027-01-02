@@ -3,6 +3,7 @@ import { useSearchPage } from 'hooks/useSearchPage'
 import { useRouter } from 'next/navigation'
 import { FaRightToBracket } from 'react-icons/fa6'
 import type { Committee } from 'types/committee'
+import { RECENT_SEARCH_STORAGE_KEYS } from 'utils/searchConstants'
 import { getFilteredIcons, handleSocialUrls } from 'utils/utility'
 import Card from 'components/Card'
 import SearchPageLayout from 'components/SearchPageLayout'
@@ -64,6 +65,7 @@ const CommitteesPage = () => {
   return (
     <SearchPageLayout
       currentPage={currentPage}
+      storageKey={RECENT_SEARCH_STORAGE_KEYS.committees}
       empty="No committees found"
       indexName="committees"
       isLoaded={isLoaded}

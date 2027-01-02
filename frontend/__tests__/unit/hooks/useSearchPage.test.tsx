@@ -509,4 +509,40 @@ describe('useSearchPage', () => {
       expect(handleAppError).toHaveBeenCalledWith(failure)
     })
   })
+
+  it('does not fetch when the query from the URL is invalid', async () => {
+    const { result } = await renderSearchPage('q=React@JS')
+
+    expect(result.current.searchQuery).toBe('React@JS')
+    expect(result.current.items).toEqual([])
+    expect(result.current.totalPages).toBe(0)
+    expect(result.current.isLoaded).toBe(true)
+    expect(mockFetchAlgoliaData).not.toHaveBeenCalled()
+  })
+
+  it('fetches normally when the query from the URL is valid', async () => {
+    await renderSearchPage('q=React.JS')
+
+    expect(mockFetchAlgoliaData).toHaveBeenCalledWith(
+      'projects',
+      'React.JS',
+      1,
+      undefined,
+      [],
+      expect.any(AbortSignal)
+    )
+  })
+
+  it('fetches with an empty query when the URL query contains only whitespace', async () => {
+    await renderSearchPage('q=%20')
+
+    expect(mockFetchAlgoliaData).toHaveBeenCalledWith(
+      'projects',
+      '',
+      1,
+      undefined,
+      [],
+      expect.any(AbortSignal)
+    )
+  })
 })

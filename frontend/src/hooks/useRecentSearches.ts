@@ -1,36 +1,42 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import { MAX_RECENT_SEARCHES } from 'utils/searchConstants'
+import { MAX_RECENT_SEARCHES, RECENT_SEARCH_STORAGE_KEYS } from 'utils/searchConstants'
 
-const useRecentSearches = () => {
+const DEFAULT_STORAGE_KEY = RECENT_SEARCH_STORAGE_KEYS.global
+
+const useRecentSearches = (storagekey: string = DEFAULT_STORAGE_KEY) => {
   const [recentSearchResults, setRecentSearchResults] = useState<string[]>([])
 
   useEffect(() => {
     try {
-      const savedResults = localStorage.getItem('recentSearchResults')
-      if (savedResults) {
-        const parseResults = JSON.parse(savedResults)
-        if (Array.isArray(parseResults) && parseResults.every((item) => typeof item === 'string')) {
-          setRecentSearchResults(parseResults)
-        }
+      const savedResults = localStorage.getItem(storagekey)
+
+      const parseResults = savedResults ? JSON.parse(savedResults) : []
+      if (Array.isArray(parseResults) && parseResults.every((item) => typeof item === 'string')) {
+        setRecentSearchResults(parseResults)
+        return
       }
     } catch {
       // Ignore errors related to localStorage access or JSON parsing
     }
-  }, [])
+    setRecentSearchResults([])
+  }, [storagekey])
 
-  const setRecentSearch = useCallback((updater: string[] | ((prev: string[]) => string[])) => {
-    setRecentSearchResults((prev) => {
-      const next = typeof updater === 'function' ? updater(prev) : updater
-      try {
-        localStorage.setItem('recentSearchResults', JSON.stringify(next))
-      } catch {
-        // Ignore errors related to localStorage access
-      }
-      return next
-    })
-  }, [])
+  const setRecentSearch = useCallback(
+    (updater: string[] | ((prev: string[]) => string[])) => {
+      setRecentSearchResults((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater
+        try {
+          localStorage.setItem(storagekey, JSON.stringify(next))
+        } catch {
+          // Ignore errors related to localStorage access
+        }
+        return next
+      })
+    },
+    [storagekey]
+  )
 
   const addRecentSearch = useCallback(
     (query: string) => {
@@ -48,17 +54,20 @@ const useRecentSearches = () => {
     [setRecentSearch]
   )
 
-  const removeRecentSearch = useCallback((query: string) => {
-    setRecentSearchResults((prev) => {
-      const next = prev.filter((item) => item !== query)
-      try {
-        localStorage.setItem('recentSearchResults', JSON.stringify(next))
-      } catch {
-        // Ignore errors related to localStorage access
-      }
-      return next
-    })
-  }, [])
+  const removeRecentSearch = useCallback(
+    (query: string) => {
+      setRecentSearchResults((prev) => {
+        const next = prev.filter((item) => item !== query)
+        try {
+          localStorage.setItem(storagekey, JSON.stringify(next))
+        } catch {
+          // Ignore errors related to localStorage access
+        }
+        return next
+      })
+    },
+    [storagekey]
+  )
 
   return { recentSearchResults, removeRecentSearch, addRecentSearch }
 }

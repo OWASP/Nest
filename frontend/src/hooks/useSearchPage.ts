@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useMemo, useState, useEffect, useRef } from 'react'
 import { handleAppError } from 'app/global-error'
 import { fetchAlgoliaData } from 'server/fetchAlgoliaData'
+import { isValidSearchQuery } from 'utils/helpers/searchHelpers'
 
 interface UseSearchPageOptions {
   indexName: string
@@ -196,6 +197,13 @@ export function useSearchPage<T>({
     setIsLoaded(false)
 
     const fetchData = async () => {
+      const trimmed = searchQuery.trim()
+      if (trimmed && !isValidSearchQuery(searchQuery.normalize('NFC'))) {
+        setItems([])
+        setTotalPages(0)
+        setIsLoaded(true)
+        return
+      }
       try {
         let computedIndexName = indexName
 
@@ -210,7 +218,7 @@ export function useSearchPage<T>({
 
         const response = await fetchAlgoliaData<T>(
           computedIndexName,
-          searchQuery,
+          trimmed.normalize('NFC'),
           currentPage,
           hitsPerPage,
           [...stableFacetFilters],

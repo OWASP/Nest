@@ -1,7 +1,63 @@
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import SearchPageLayout from 'components/SearchPageLayout'
 
 describe('<SearchPageLayout />', () => {
+  it('hides old results while the query is invalid and restores them when cleared', async () => {
+    render(
+      <SearchPageLayout
+        isLoaded={true}
+        totalPages={1}
+        currentPage={1}
+        searchQuery=""
+        onSearch={() => {}}
+        onPageChange={() => {}}
+        searchPlaceholder="Search..."
+        indexName="any-index"
+      >
+        <div>Previous results</div>
+      </SearchPageLayout>
+    )
+
+    const input = await screen.findByPlaceholderText('Search...')
+    fireEvent.change(input, { target: { value: 'foo@bar' } })
+    expect(screen.queryByText('Previous results')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(screen.getByText('Previous results')).toBeInTheDocument()
+  })
+
+  it('submits a corrected query after an invalid-to-valid correction', () => {
+    jest.useFakeTimers()
+    const onSearch = jest.fn()
+
+    try {
+      render(
+        <SearchPageLayout
+          isLoaded={true}
+          totalPages={1}
+          currentPage={1}
+          searchQuery=""
+          onSearch={onSearch}
+          onPageChange={() => {}}
+          searchPlaceholder="Search..."
+          indexName="any-index"
+        />
+      )
+
+      const input = screen.getByPlaceholderText('Search...')
+      fireEvent.change(input, { target: { value: 'foo@bar' } })
+      fireEvent.change(input, { target: { value: 'foobar' } })
+
+      act(() => {
+        jest.advanceTimersByTime(750)
+      })
+
+      expect(onSearch).toHaveBeenCalledWith('foobar')
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   it('renders SearchBar and loading spinner when not loaded', () => {
     render(
       <SearchPageLayout
@@ -538,6 +594,10 @@ describe('<SearchPageLayout />', () => {
       </SearchPageLayout>
     )
 
+    const toolbar = container.firstElementChild?.firstElementChild
+    expect(toolbar).toHaveClass('md:items-start')
+    expect(container.querySelectorAll('div[class*="md:mt-4"]')).toHaveLength(2)
+
     const filterElements = screen.getAllByText('Filter')
     const sortElements = screen.getAllByText('Sort')
     expect(filterElements.length).toBeGreaterThan(0)
@@ -547,6 +607,26 @@ describe('<SearchPageLayout />', () => {
     const sortWrapper = container.querySelector('div[class*="rounded-l-none"]')
     expect(sortWrapper).toBeInTheDocument()
     expect(sortWrapper).toHaveClass('[&>div>div:first-child]:rounded-l-none')
+  })
+
+  it('keeps standard search page toolbars vertically centered', () => {
+    const { container } = render(
+      <SearchPageLayout
+        isLoaded={true}
+        totalPages={1}
+        currentPage={1}
+        searchQuery=""
+        onSearch={() => {}}
+        onPageChange={() => {}}
+        searchPlaceholder="Search..."
+        indexName="any-index"
+      />
+    )
+
+    const toolbar = container.firstElementChild?.firstElementChild
+    expect(toolbar).toHaveClass('md:items-center')
+    expect(toolbar).not.toHaveClass('md:items-start')
+    expect(container.querySelectorAll('div[class*="md:mt-4"]')).toHaveLength(0)
   })
 
   it('spaces the mobile filter row from search by the same gap as other pages', () => {
@@ -670,7 +750,7 @@ describe('<SearchPageLayout />', () => {
     )
 
     const flexRow = container.querySelector(
-      String.raw`div.flex.w-full.flex-col.md\:flex-row.md\:items-center.md\:justify-center.md\:gap-0`
+      String.raw`div.flex.w-full.flex-col.md\:flex-row.md\:items-start.md\:justify-center.md\:gap-0`
     )
     expect(flexRow).toBeInTheDocument()
   })
@@ -719,8 +799,10 @@ describe('<SearchPageLayout />', () => {
       </SearchPageLayout>
     )
 
-    const filterWrapper = container.querySelector(String.raw`div[class*="[&>div]:rounded-r-none"]`)
-    expect(filterWrapper).toBeInTheDocument()
+    const filterWrappers = container.querySelectorAll(
+      String.raw`div[class*="[&>div]:rounded-r-none"]`
+    )
+    expect(filterWrappers).toHaveLength(2)
   })
 
   it('applies rounded-l-none to sort wrapper when inlineSort is true', () => {
@@ -814,5 +896,44 @@ describe('<SearchPageLayout />', () => {
     const filterSkeleton = skeletons[0]
     expect(filterSkeleton).toHaveClass('h-12', 'w-60', 'rounded-lg')
     expect(filterSkeleton).not.toHaveClass('rounded-r-none')
+  })
+
+  it('hides results when the query coming from the URL is invalid', () => {
+    render(
+      <SearchPageLayout
+        isLoaded={true}
+        totalPages={1}
+        currentPage={1}
+        searchQuery="React@JS"
+        onSearch={() => {}}
+        onPageChange={() => {}}
+        searchPlaceholder="Search..."
+        indexName="any-index"
+      >
+        <div>Previous results</div>
+      </SearchPageLayout>
+    )
+
+    expect(screen.queryByText('Previous results')).not.toBeInTheDocument()
+  })
+
+  it('skips URL validation when validateQuery is false', () => {
+    render(
+      <SearchPageLayout
+        isLoaded={true}
+        totalPages={1}
+        currentPage={1}
+        searchQuery="C++"
+        validateQuery={false}
+        onSearch={() => {}}
+        onPageChange={() => {}}
+        searchPlaceholder="Search..."
+        indexName="my-programs"
+      >
+        <div>GraphQL results</div>
+      </SearchPageLayout>
+    )
+
+    expect(screen.getByText('GraphQL results')).toBeInTheDocument()
   })
 })
