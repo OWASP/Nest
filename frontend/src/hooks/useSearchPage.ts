@@ -17,6 +17,7 @@ interface UseSearchPageOptions {
 interface UseSearchPageReturn<T> {
   items: T[]
   isLoaded: boolean
+  hasSearchError: boolean
   currentPage: number
   totalPages: number
   searchQuery: string
@@ -96,6 +97,7 @@ export function useSearchPage<T>({
   const [order, setOrder] = useState<string>(searchParams.get('order') || defaultOrder)
   const [totalPages, setTotalPages] = useState<number>(0)
   const [isLoaded, setIsLoaded] = useState<boolean>(false)
+  const [hasSearchError, setHasSearchError] = useState(false)
 
   const facetFiltersKey = JSON.stringify(facetFilters)
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -194,6 +196,7 @@ export function useSearchPage<T>({
     const { signal } = controller
 
     setIsLoaded(false)
+    setHasSearchError(false)
 
     const fetchData = async () => {
       try {
@@ -224,10 +227,12 @@ export function useSearchPage<T>({
           setItems(response.hits)
           setTotalPages(response.totalPages ?? 0)
         } else {
+          setHasSearchError(true)
           handleAppError(response)
         }
       } catch (error) {
         if (signal.aborted) return
+        setHasSearchError(true)
         handleAppError(error)
       }
       setIsLoaded(true)
@@ -276,6 +281,7 @@ export function useSearchPage<T>({
   return {
     items,
     isLoaded,
+    hasSearchError,
     currentPage,
     totalPages,
     searchQuery,

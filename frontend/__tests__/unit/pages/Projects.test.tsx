@@ -1,19 +1,16 @@
 import mockProjectData from '@mockData/mockProjectData'
-import { waitFor, screen, fireEvent } from '@testing-library/react'
-import { useRouter } from 'next/navigation'
+import { act, waitFor, screen, fireEvent } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { render } from 'wrappers/testUtil'
 import ProjectsPage from 'app/projects/page'
 import { fetchAlgoliaData } from 'server/fetchAlgoliaData'
 
-const mockRouter = {
-  push: jest.fn(),
-}
-
 jest.mock('next/navigation', () => ({
   ...jest.requireActual('next/navigation'),
-  useRouter: jest.fn(() => mockRouter),
+  useRouter: jest.fn(),
   useParams: () => ({ userKey: 'test-user' }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: jest.fn(),
 }))
 
 jest.mock('server/fetchAlgoliaData', () => ({
@@ -46,15 +43,23 @@ jest.mock('components/SubscribeButton', () => {
 describe('ProjectPage Component', () => {
   let mockRouter: { push: jest.Mock }
   beforeEach(() => {
-    ;(fetchAlgoliaData as jest.Mock).mockResolvedValue({
+    jest.mocked(fetchAlgoliaData).mockReset().mockResolvedValue({
       hits: mockProjectData.projects,
       totalPages: 2,
     })
-    mockRouter = { push: jest.fn() }
+    ;(useSearchParams as jest.Mock).mockReturnValue(new URLSearchParams())
+    mockRouter = {
+      push: jest.fn((href: string) => {
+        if (href.startsWith('?')) {
+          ;(useSearchParams as jest.Mock).mockReturnValue(new URLSearchParams(href))
+        }
+      }),
+    }
     ;(useRouter as jest.Mock).mockReturnValue(mockRouter)
   })
 
   afterEach(() => {
+    jest.useRealTimers()
     jest.clearAllMocks()
   })
 
@@ -117,6 +122,93 @@ describe('ProjectPage Component', () => {
     await waitFor(() => {
       expect(screen.getByText('No projects found')).toBeInTheDocument()
     })
+  })
+
+  test('replaces previous results with an error when a new project search fails', async () => {
+    jest.useFakeTimers()
+    render(<ProjectsPage />)
+
+    expect(await screen.findByText('Project 1')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next Page' })).toBeInTheDocument()
+
+    const searchInput = screen.getByPlaceholderText('Search for projects...')
+    ;(fetchAlgoliaData as jest.Mock).mockRejectedValueOnce(new Error('Search service error'))
+    fireEvent.change(searchInput, { target: { value: 'failed search' } })
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(750)
+    })
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Project search failed. Please reload the page.'
+    )
+    expect(mockRouter.push).toHaveBeenCalledWith('?q=failed+search')
+    expect(fetchAlgoliaData).toHaveBeenNthCalledWith(
+      2,
+      'projects',
+      'failed search',
+      1,
+      undefined,
+      [],
+      expect.any(AbortSignal)
+    )
+    expect(screen.queryByText('Project 1')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Next Page' })).not.toBeInTheDocument()
+    expect(screen.queryByText('No projects found')).not.toBeInTheDocument()
+
+    ;(fetchAlgoliaData as jest.Mock).mockResolvedValueOnce({ hits: [], totalPages: 0 })
+    fireEvent.change(searchInput, { target: { value: 'empty search' } })
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(750)
+    })
+
+    expect(screen.getByText('No projects found')).toBeInTheDocument()
+    expect(fetchAlgoliaData).toHaveBeenNthCalledWith(
+      3,
+      'projects',
+      'empty search',
+      1,
+      undefined,
+      [],
+      expect.any(AbortSignal)
+    )
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  test('allows switching back to Relevancy after sorting by Stars fails', async () => {
+    const user = userEvent.setup()
+    render(<ProjectsPage />)
+
+    expect(await screen.findByText('Project 1')).toBeInTheDocument()
+    ;(fetchAlgoliaData as jest.Mock).mockRejectedValueOnce(new Error('Search service error'))
+    await user.click(screen.getByRole('button', { name: /Sort by/i }))
+    await user.click(await screen.findByRole('option', { name: 'Stars' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Project search failed.')
+    expect(fetchAlgoliaData).toHaveBeenLastCalledWith(
+      'projects_stars_count_desc',
+      '',
+      1,
+      undefined,
+      [],
+      expect.any(AbortSignal)
+    )
+    expect(screen.queryByText('Project 1')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Next Page' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Sort by/i }))
+    await user.click(await screen.findByRole('option', { name: 'Relevancy' }))
+
+    expect(await screen.findByText('Project 1')).toBeInTheDocument()
+    expect(fetchAlgoliaData).toHaveBeenLastCalledWith(
+      'projects',
+      '',
+      1,
+      undefined,
+      [],
+      expect.any(AbortSignal)
+    )
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next Page' })).toBeInTheDocument()
   })
 
   test('handles page change correctly', async () => {
