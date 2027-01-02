@@ -115,7 +115,7 @@ def format_links_for_slack(text: str) -> str:
             continue
 
         destination = _unescape_parentheses(text[destination_start:destination_end])
-        destination = destination.replace("|", "%7C")
+        destination = destination.replace("|", "%7C").replace("<", "%3C").replace(">", "%3E")
         if not destination.partition("://")[2]:
             continue
 
