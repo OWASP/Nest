@@ -38,6 +38,12 @@ variable "noncurrent_version_expiration_days" {
   }
 }
 
+variable "prevent_destroy" {
+  default     = true
+  description = "Whether to prevent accidental destruction of the shared data S3 bucket."
+  type        = bool
+}
+
 variable "public_read_object_key" {
   default     = "nest.dump"
   description = "S3 object key allowing anonymous s3:GetObject (default nest.dump at bucket root)."

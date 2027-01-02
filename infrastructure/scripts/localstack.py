@@ -1,4 +1,4 @@
-"""LocalStack and OpenTofu override utilities."""
+"""LocalStack container management utilities."""
 
 from __future__ import annotations
 
@@ -16,7 +16,6 @@ from scripts.commands import CommandRunner
 from scripts.errors import (
     CommandNotFoundError,
     MissingAuthTokenError,
-    OverrideExistsError,
     TestRunnerError,
 )
 
@@ -249,76 +248,3 @@ class LocalStack:
             time.sleep(HEALTH_POLL_INTERVAL)
 
         logger.info("LocalStack is ready!")
-
-
-class OverrideManager:
-    """OpenTofu override manager."""
-
-    # Temporary OpenTofu overrides that disable prevent_destroy during integration tests.
-    OVERRIDES: list[tuple[str, str]] = [
-        (
-            "infrastructure/modules/storage/modules/s3-bucket/test_override.tf",
-            "aws_s3_bucket.this",
-        ),
-        (
-            "infrastructure/modules/storage/modules/shared-data-bucket/test_override.tf",
-            "aws_s3_bucket.nest_shared_data",
-        ),
-    ]
-
-    def __init__(self, overrides: list[tuple[str, str]] | None = None) -> None:
-        """Initialize the override manager.
-
-        Args:
-            overrides (list[tuple[str, str]], optional): A list of (filepath, resource_address)
-                tuples. Defaults to the standard OVERRIDES mapping.
-
-        """
-        self.overrides = overrides if overrides is not None else self.OVERRIDES
-
-    def check_absent(self) -> None:
-        """Ensure no override files already exist on disk.
-
-        Raises:
-            OverrideExistsError: If any override file is found.
-
-        """
-        for filepath, _ in self.overrides:
-            if Path(filepath).exists():
-                raise OverrideExistsError(filepath)
-
-    def write(self) -> None:
-        """Write temporary OpenTofu override files.
-
-        Raises:
-            TestRunnerError: If an override file cannot be written.
-
-        """
-        logger.info("Writing override files...")
-        for filepath, resource in self.overrides:
-            resource_type, _, resource_name = resource.partition(".")
-            content = (
-                f'resource "{resource_type}" "{resource_name}" {{\n'
-                f"  lifecycle {{\n"
-                f"    prevent_destroy = false\n"
-                f"  }}\n"
-                f"}}\n"
-            )
-            path = Path(filepath)
-            try:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(content, encoding="utf-8")
-            except OSError as exc:
-                message = f"Error writing override file {filepath}: {exc}"
-                raise TestRunnerError(message) from exc
-
-    def cleanup(self) -> None:
-        """Clean up temporary override files."""
-        logger.info("Cleaning up override files...")
-        for filepath, _ in self.overrides:
-            path = Path(filepath)
-            try:
-                if path.exists():
-                    path.unlink()
-            except OSError as exc:
-                logger.warning("Failed to remove %s: %s", filepath, exc)

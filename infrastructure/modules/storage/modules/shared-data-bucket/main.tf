@@ -13,7 +13,7 @@ resource "aws_s3_bucket" "nest_shared_data" {
   bucket = var.bucket_name
 
   lifecycle {
-    prevent_destroy = true
+    prevent_destroy = var.prevent_destroy
   }
 
   tags = merge(var.common_tags, {

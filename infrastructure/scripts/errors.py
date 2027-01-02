@@ -22,19 +22,6 @@ class CommandNotFoundError(TestRunnerError):
         super().__init__(f"required command '{cmd}' not found on PATH.")
 
 
-class OverrideExistsError(TestRunnerError):
-    """Raised when a test override file already exists on disk."""
-
-    def __init__(self, filepath: str) -> None:
-        """Initialize the override exists error.
-
-        Args:
-            filepath (str): The path to the conflicting override file.
-
-        """
-        super().__init__(f"{filepath} already exists. Refusing to run to avoid overwriting.")
-
-
 class MissingAuthTokenError(TestRunnerError):
     """Raised when the LocalStack auth token is missing."""
 

@@ -12,14 +12,12 @@ from scripts.commands import CommandRunner
 from scripts.errors import (
     CommandNotFoundError,
     MissingAuthTokenError,
-    OverrideExistsError,
     TestRunnerError,
 )
 from scripts.localstack import (
     LOCALSTACK_CONTAINER_NAME,
     LOCALSTACK_PORT,
     LocalStack,
-    OverrideManager,
 )
 
 
@@ -278,33 +276,3 @@ class TestLocalStack:
         commands = MagicMock(spec=CommandRunner)
         commands.run.return_value = MagicMock(returncode=1)
         assert LocalStack(commands).can_start_container is False
-
-
-class TestOverrideManager:
-    """Tests for ``OverrideManager``."""
-
-    @patch("pathlib.Path.exists")
-    def test_check_absent_when_exists(self, mock_exists: MagicMock) -> None:
-        mock_exists.return_value = True
-        manager = OverrideManager()
-        with pytest.raises(OverrideExistsError):
-            manager.check_absent()
-
-    @patch("pathlib.Path.exists")
-    def test_check_absent_when_none(self, mock_exists: MagicMock) -> None:
-        mock_exists.return_value = False
-        OverrideManager().check_absent()
-
-    @patch("pathlib.Path.write_text")
-    @patch("pathlib.Path.mkdir")
-    def test_write(self, mock_mkdir: MagicMock, mock_write_text: MagicMock) -> None:
-        OverrideManager().write()
-        assert mock_write_text.call_count == len(OverrideManager.OVERRIDES)
-        mock_mkdir.assert_called()
-
-    @patch("pathlib.Path.exists")
-    @patch("pathlib.Path.unlink")
-    def test_cleanup(self, mock_unlink: MagicMock, mock_exists: MagicMock) -> None:
-        mock_exists.return_value = True
-        OverrideManager().cleanup()
-        assert mock_unlink.call_count == len(OverrideManager.OVERRIDES)

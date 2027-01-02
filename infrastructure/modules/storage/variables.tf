@@ -25,6 +25,12 @@ variable "kms_key_arn" {
   type        = string
 }
 
+variable "prevent_destroy" {
+  description = "Whether to prevent accidental destruction of the S3 buckets."
+  type        = bool
+  default     = true
+}
+
 variable "project_name" {
   description = "The name of the project."
   type        = string

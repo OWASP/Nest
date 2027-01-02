@@ -35,6 +35,7 @@ No modules.
 | <a name="input_bucket_name"></a> [bucket\_name](#input\_bucket\_name) | Global S3 bucket name for OWASP Nest shared public data. | `string` | `"owasp-nest-shared-data"` | no |
 | <a name="input_common_tags"></a> [common\_tags](#input\_common\_tags) | Tags applied to the bucket. | `map(string)` | `{}` | no |
 | <a name="input_noncurrent_version_expiration_days"></a> [noncurrent\_version\_expiration\_days](#input\_noncurrent\_version\_expiration\_days) | Days a noncurrent object version is retained before expiration. | `number` | `120` | no |
+| <a name="input_prevent_destroy"></a> [prevent\_destroy](#input\_prevent\_destroy) | Whether to prevent accidental destruction of the shared data S3 bucket. | `bool` | `true` | no |
 | <a name="input_public_read_object_key"></a> [public\_read\_object\_key](#input\_public\_read\_object\_key) | S3 object key allowing anonymous s3:GetObject (default nest.dump at bucket root). | `string` | `"nest.dump"` | no |
 
 ## Outputs
