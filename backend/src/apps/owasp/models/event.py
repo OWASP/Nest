@@ -71,15 +71,19 @@ class Event(BulkSaveModel, TimestampedModel):
 
     @staticmethod
     def upcoming_events():
-        """Get upcoming events.
+        """Get upcoming events, including the ones still in progress.
+
+        Multi-day events are included through their end date.
 
         Returns:
             QuerySet: A queryset of upcoming Event instances ordered by start date.
 
         """
+        today = timezone.now().date()
+
         return (
             Event.objects.filter(
-                start_date__gte=timezone.now().date(),
+                Q(start_date__gte=today) | Q(end_date__gte=today),
             )
             .exclude(
                 Q(name__exact="") | Q(url__exact=""),

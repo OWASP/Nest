@@ -92,7 +92,7 @@ def list_events(
     *,
     is_upcoming: bool | None = Query(
         None,
-        description="Filter for upcoming events",
+        description="Filter for upcoming events, including events in progress",
     ),
 ) -> list[Event]:
     """Get list of events."""
