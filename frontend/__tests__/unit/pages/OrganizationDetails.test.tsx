@@ -188,7 +188,9 @@ describe('OrganizationDetailsPage', () => {
     render(<OrganizationDetailsPage />)
 
     await waitFor(() => {
-      expect(screen.getByText('Organization not found')).toBeInTheDocument()
+      expect(screen.getByText('Error loading organization')).toBeInTheDocument()
+      expect(screen.getByText('500')).toBeInTheDocument()
+      expect(screen.queryByText('Organization not found')).not.toBeInTheDocument()
       expect(addToast).toHaveBeenCalledWith({
         description: 'An unexpected server error occurred.',
         title: 'Server Error',
@@ -198,6 +200,22 @@ describe('OrganizationDetailsPage', () => {
         variant: 'solid',
       })
     })
+  })
+
+  test('displays not found message when the organization does not exist', async () => {
+    ;(useQuery as unknown as jest.Mock).mockReturnValue({
+      data: { organization: null },
+      error: null,
+      loading: false,
+    })
+
+    render(<OrganizationDetailsPage />)
+
+    await waitFor(() => {
+      expect(screen.getByText('Organization not found')).toBeInTheDocument()
+      expect(screen.getByText('404')).toBeInTheDocument()
+    })
+    expect(screen.queryByText('Error loading organization')).not.toBeInTheDocument()
   })
 
   test('does not render sponsor block', async () => {

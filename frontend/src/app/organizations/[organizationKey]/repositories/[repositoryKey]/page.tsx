@@ -50,6 +50,16 @@ const RepositoryDetailsPage = () => {
     return <LoadingSpinner />
   }
 
+  if (graphQLRequestError) {
+    return (
+      <ErrorDisplay
+        message="An error occurred while loading the repository data"
+        statusCode={500}
+        title="Error loading repository"
+      />
+    )
+  }
+
   if (!repository) {
     return (
       <ErrorDisplay
