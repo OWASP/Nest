@@ -8,7 +8,7 @@ import pytest
 
 from scripts.commands import CommandRunner
 from scripts.errors import TestRunnerError
-from scripts.opentofu_tests import ExecutionMode, OpenTofuTests
+from scripts.opentofu_tests import SEARCH_PATHS, ExecutionMode, OpenTofuTests
 
 
 class TestExecutionMode:
@@ -23,6 +23,14 @@ class TestExecutionMode:
 
 class TestOpenTofuTests:
     """Tests for ``OpenTofuTests``."""
+
+    def test_search_paths_include_expected_roots(self) -> None:
+        """Verify default SEARCH_PATHS include bootstrap, modules, and state."""
+        assert SEARCH_PATHS == (
+            "infrastructure/bootstrap",
+            "infrastructure/modules",
+            "infrastructure/state",
+        )
 
     @patch("pathlib.Path.exists")
     @patch("os.walk")
