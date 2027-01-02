@@ -108,15 +108,21 @@ class TestRepositoryFromGithub:
         gh_repository.get_contents.side_effect = GithubException(status=404, data={})
         return gh_repository
 
-    def test_from_github_handles_none_values(self, gh_repository_setup):
+    @pytest.mark.parametrize("clear_fields", [True, False])
+    def test_from_github_handles_none_values(self, gh_repository_setup, clear_fields):
         """Test that from_github correctly handles None values for optional fields."""
         gh_repository_setup.description = None
+        gh_repository_setup.homepage = None
         gh_repository_setup.license = None
+        gh_repository_setup.raw_data = (
+            {"description": None, "homepage": None} if clear_fields else {}
+        )
 
-        repository = Repository()
+        repository = Repository(description="Old description", homepage="https://example.com")
         repository.from_github(gh_repository_setup)
 
-        assert repository.description == ""
+        assert repository.description == ("" if clear_fields else "Old description")
+        assert repository.homepage == ("" if clear_fields else "https://example.com")
         assert repository.license == ""
 
     def test_from_github_with_empty_commits(self, gh_repository_setup):

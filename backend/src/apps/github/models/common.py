@@ -2,6 +2,25 @@
 
 from django.db import models
 from github.GithubException import UnknownObjectException
+from github.GithubObject import NotSet
+
+
+def update_clearable_fields(instance, data, field_mapping) -> None:
+    """Update fields that reset to their model defaults when GitHub sends null."""
+    for model_field, gh_field in field_mapping.items():
+        value = getattr(data, gh_field, NotSet)
+        if value is None:
+            # PyGithub also returns None for omitted fields.
+            raw_data = getattr(data, "raw_data", None)
+            if isinstance(raw_data, dict) and gh_field not in raw_data:
+                continue
+            # Accessing raw_data may have completed a partial object.
+            value = getattr(data, gh_field, NotSet)
+        if value is NotSet:
+            continue
+        if value is None:
+            value = instance._meta.get_field(model_field).get_default()  # noqa: SLF001
+        setattr(instance, model_field, value)
 
 
 class GenericUserModel(models.Model):
@@ -55,14 +74,10 @@ class GenericUserModel(models.Model):
         field_mapping = {
             "avatar_url": "avatar_url",
             "collaborators_count": "collaborators",
-            "company": "company",
             "created_at": "created_at",
-            "email": "email",
             "followers_count": "followers",
             "following_count": "following",
-            "location": "location",
             "login": "login",
-            "name": "name",
             "public_gists_count": "public_gists",
             "public_repositories_count": "public_repos",
             "updated_at": "updated_at",
@@ -73,6 +88,12 @@ class GenericUserModel(models.Model):
             value = getattr(data, gh_field)
             if value is not None:
                 setattr(self, model_field, value)
+
+        update_clearable_fields(
+            self,
+            data,
+            {"company": "company", "email": "email", "location": "location", "name": "name"},
+        )
 
 
 class NodeModel(models.Model):

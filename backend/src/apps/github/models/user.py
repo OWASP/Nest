@@ -14,7 +14,7 @@ from apps.github.constants import (
     GITHUB_GHOST_USER_LOGIN,
     OWASP_FOUNDATION_LOGIN,
 )
-from apps.github.models.common import GenericUserModel, NodeModel
+from apps.github.models.common import GenericUserModel, NodeModel, update_clearable_fields
 from apps.github.models.mixins.user import UserIndexMixin
 from apps.github.models.organization import Organization
 
@@ -167,17 +167,11 @@ class User(NodeModel, GenericUserModel, TimestampedModel, UserIndexMixin):
         """
         super().from_github(gh_user)
 
-        field_mapping = {
-            "bio": "bio",
-            "is_hireable": "hireable",
-            "twitter_username": "twitter_username",
-        }
-
-        # Direct fields.
-        for model_field, gh_field in field_mapping.items():
-            value = getattr(gh_user, gh_field, None)
-            if value is not None:
-                setattr(self, model_field, value)
+        update_clearable_fields(
+            self,
+            gh_user,
+            {"bio": "bio", "is_hireable": "hireable", "twitter_username": "twitter_username"},
+        )
 
         self.is_bot = gh_user.type == "Bot"
 

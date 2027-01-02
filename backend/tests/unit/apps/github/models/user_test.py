@@ -1,6 +1,8 @@
 from unittest.mock import Mock, patch
 
 import pytest
+from github import Github
+from github.NamedUser import NamedUser
 
 from apps.github.models.user import User
 from apps.owasp.models.chapter import Chapter
@@ -35,6 +37,30 @@ class TestUserModel:
         assert user.bio == "Bio"
         assert user.is_hireable
         assert user.twitter_username == "twitter"
+
+    @pytest.mark.parametrize("clear_fields", [True, False])
+    def test_from_github_profile_fields(self, clear_fields):
+        profile = {
+            "name": "Test User",
+            "email": "test@example.com",
+            "company": "Test Inc.",
+            "location": "Test Location",
+            "bio": "Bio",
+            "is_hireable": True,
+            "twitter_username": "twitter",
+        }
+        payload = {"type": "User"}
+        if clear_fields:
+            payload.update(dict.fromkeys(profile))
+            payload["hireable"] = payload.pop("is_hireable")
+
+        user = User(**profile)
+        with Github() as github:
+            user.from_github(github.create_from_raw_data(NamedUser, payload))
+
+        expected = User() if clear_fields else User(**profile)
+        for field in profile:
+            assert getattr(user, field) == getattr(expected, field)
 
     @patch("apps.github.models.user.User.objects.get")
     @patch("apps.github.models.user.User.save")
