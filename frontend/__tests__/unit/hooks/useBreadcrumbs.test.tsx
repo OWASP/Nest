@@ -118,6 +118,42 @@ describe('useBreadcrumbs', () => {
     })
   })
 
+  describe('Paths without a page', () => {
+    test.each([
+      ['/auth/login', ['/', '/auth/login']],
+      ['/board/2025/candidates', ['/', '/board/2025/candidates']],
+      ['/certificates/test-certificate', ['/', '/certificates/test-certificate']],
+      ['/my/certificates', ['/', '/my/certificates']],
+      [
+        '/my/mentorship/programs/test-program/modules/test-module/issues/1',
+        [
+          '/',
+          '/my/mentorship',
+          '/my/mentorship/programs/test-program',
+          '/my/mentorship/programs/test-program/modules/test-module',
+          '/my/mentorship/programs/test-program/modules/test-module/issues/1',
+        ],
+      ],
+    ])('hides the parts of %s without a page', (pathname, expectedPaths) => {
+      ;(usePathname as jest.Mock).mockReturnValue(pathname)
+
+      const { result } = renderHook(() => useBreadcrumbs(), { wrapper })
+
+      expect(result.current.map((item) => item.path)).toEqual(expectedPaths)
+    })
+
+    test.each([
+      ['/members/board', ['/', '/members', '/members/board']],
+      ['/projects/certificates', ['/', '/projects', '/projects/certificates']],
+    ])('keeps every part of %s', (pathname, expectedPaths) => {
+      ;(usePathname as jest.Mock).mockReturnValue(pathname)
+
+      const { result } = renderHook(() => useBreadcrumbs(), { wrapper })
+
+      expect(result.current.map((item) => item.path)).toEqual(expectedPaths)
+    })
+  })
+
   describe('Edge cases', () => {
     test('handles null pathname', () => {
       ;(usePathname as jest.Mock).mockReturnValue(null)

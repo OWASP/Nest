@@ -5,7 +5,9 @@ import { formatBreadcrumbTitle } from 'utils/breadcrumb'
 
 export type { BreadcrumbItem } from 'types/breadcrumb'
 
-const HIDDEN_SEGMENTS = new Set(['mentees', 'modules', 'programs', 'repositories'])
+const HIDDEN_SEGMENTS = new Set(['issues', 'mentees', 'modules', 'programs', 'repositories'])
+const HIDDEN_PATHS = new Set(['/auth', '/board', '/certificates', '/my'])
+const BOARD_YEAR_PATTERN = /^\/board\/\d{4}$/
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function buildBreadcrumbItems(
@@ -29,7 +31,11 @@ function buildBreadcrumbItems(
   for (const segment of segments) {
     currentPath = `${currentPath}/${segment}`
 
-    if (HIDDEN_SEGMENTS.has(segment)) {
+    if (
+      HIDDEN_SEGMENTS.has(segment) ||
+      HIDDEN_PATHS.has(currentPath) ||
+      BOARD_YEAR_PATTERN.test(currentPath)
+    ) {
       continue
     }
 
