@@ -50,7 +50,7 @@ class ReleaseQuery:
 
         if organization:
             queryset = queryset.filter(
-                repository__organization__login=organization,
+                repository__organization__login__iexact=organization,
             )
 
         if distinct:

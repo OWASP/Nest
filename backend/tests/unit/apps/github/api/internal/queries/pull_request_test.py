@@ -64,7 +64,7 @@ class TestPullRequestQuery:
         result = PullRequestQuery().recent_pull_requests(organization="owasp")
 
         assert result == [mock_pull_request]
-        mock_queryset.filter.assert_called_with(repository__organization__login="owasp")
+        mock_queryset.filter.assert_called_with(repository__organization__login__iexact="owasp")
 
     @patch("apps.owasp.models.project.Project.objects")
     @patch("apps.github.models.pull_request.PullRequest.objects")

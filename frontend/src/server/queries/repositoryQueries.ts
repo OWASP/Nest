@@ -104,7 +104,12 @@ export const GET_REPOSITORY_METADATA = gql`
     repository(repositoryKey: $repositoryKey, organizationKey: $organizationKey) {
       id
       description
+      key
       name
+      organization {
+        id
+        login
+      }
     }
   }
 `

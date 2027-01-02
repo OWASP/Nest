@@ -64,7 +64,7 @@ class MilestoneQuery:
 
         if organization:
             milestones = milestones.filter(
-                repository__organization__login=organization,
+                repository__organization__login__iexact=organization,
             )
 
         if distinct:

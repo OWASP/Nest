@@ -34,10 +34,13 @@ export async function generateMetadata({
     return {}
   }
 
+  const canonicalOrganizationKey = repository.organization?.login || organizationKey
+  const canonicalRepositoryKey = repository.key || repositoryKey
+
   return generateSeoMetadata({
-    canonicalPath: `/organizations/${organizationKey}/repositories/${repositoryKey}`,
+    canonicalPath: `/organizations/${canonicalOrganizationKey}/repositories/${canonicalRepositoryKey}`,
     description: repository.description ?? `${repository.name} repository details`,
-    keywords: ['owasp', 'repository', repositoryKey, repository.name],
+    keywords: ['owasp', 'repository', canonicalRepositoryKey, repository.name],
     title: repository.name,
   })
 }
@@ -51,14 +54,17 @@ export default async function RepositoryDetailsLayout({
 }>) {
   const { repositoryKey, organizationKey } = await params
   const data = await getRepositoryMetadata(organizationKey, repositoryKey)
-  const repoName = data?.repository?.name
-    ? formatBreadcrumbTitle(data.repository.name)
+  const repository = data?.repository
+  const canonicalOrganizationKey = repository?.organization?.login || organizationKey
+  const canonicalRepositoryKey = repository?.key || repositoryKey
+  const repoName = repository?.name
+    ? formatBreadcrumbTitle(repository.name)
     : formatBreadcrumbTitle(repositoryKey)
 
   return (
     <PageLayout
       title={repoName}
-      path={`/organizations/${organizationKey}/repositories/${repositoryKey}`}
+      path={`/organizations/${canonicalOrganizationKey}/repositories/${canonicalRepositoryKey}`}
     >
       {children}
     </PageLayout>

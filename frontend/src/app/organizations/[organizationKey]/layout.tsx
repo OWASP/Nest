@@ -23,11 +23,12 @@ export async function generateMetadata({
     },
   })
   const organization = data?.organization
+  const canonicalLogin = organization?.login || organizationKey
   const title = organization?.name ?? organization?.login ?? ''
 
   return organization
     ? generateSeoMetadata({
-        canonicalPath: `/organizations/${organizationKey}`,
+        canonicalPath: `/organizations/${canonicalLogin}`,
         description: organization?.description ?? `${title} organization details`,
         title: title,
       })
@@ -87,7 +88,7 @@ async function generateOrganizationStructuredData(organizationKey: string) {
     }),
     name: organization.name || organization.login,
     sameAs: [organization.url].filter(Boolean),
-    url: `https://nest.owasp.org/organizations/${organizationKey}`,
+    url: `https://nest.owasp.org/organizations/${organization.login}`,
   }
 }
 
@@ -118,10 +119,11 @@ export default async function OrganizationDetailsLayout({
     query: GetOrganizationMetadataDocument,
     variables: { login: organizationKey },
   })
+  const canonicalLogin = data?.organization?.login || organizationKey
   const orgName = data?.organization?.name || data?.organization?.login || organizationKey
 
   return (
-    <PageLayout title={orgName} path={`/organizations/${organizationKey}`}>
+    <PageLayout title={orgName} path={`/organizations/${canonicalLogin}`}>
       {jsonLdString && (
         <Script
           id="organization-structured-data"

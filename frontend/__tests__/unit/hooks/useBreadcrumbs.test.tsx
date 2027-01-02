@@ -89,6 +89,59 @@ describe('useBreadcrumbs', () => {
         }
       })
     })
+
+    test('matches registered breadcrumb items case-insensitively and preserves canonical path', () => {
+      ;(usePathname as jest.Mock).mockReturnValue('/organizations/owasp/repositories/Nest')
+
+      const { result } = renderHook(() => useBreadcrumbs(), { wrapper })
+
+      const unregisterFns: (() => void)[] = []
+      act(() => {
+        unregisterFns.push(
+          registerBreadcrumb({ title: 'OWASP', path: '/organizations/OWASP' }),
+          registerBreadcrumb({ title: 'Nest', path: '/organizations/OWASP/repositories/nest' })
+        )
+      })
+
+      expect(result.current).toEqual([
+        { title: 'Home', path: '/' },
+        { title: 'Organizations', path: '/organizations' },
+        { title: 'OWASP', path: '/organizations/OWASP' },
+        { title: 'Nest', path: '/organizations/OWASP/repositories/nest' },
+      ])
+
+      act(() => {
+        for (const fn of unregisterFns) {
+          fn()
+        }
+      })
+    })
+
+    test('keeps non-organization breadcrumb matching case-sensitive', () => {
+      ;(usePathname as jest.Mock).mockReturnValue('/custom/Foo')
+
+      const { result } = renderHook(() => useBreadcrumbs(), { wrapper })
+
+      const unregisterFns: (() => void)[] = []
+      act(() => {
+        unregisterFns.push(
+          registerBreadcrumb({ title: 'Upper Foo', path: '/custom/Foo' }),
+          registerBreadcrumb({ title: 'Lower foo', path: '/custom/foo' })
+        )
+      })
+
+      expect(result.current).toEqual([
+        { title: 'Home', path: '/' },
+        { title: 'Custom', path: '/custom' },
+        { title: 'Upper Foo', path: '/custom/Foo' },
+      ])
+
+      act(() => {
+        for (const fn of unregisterFns) {
+          fn()
+        }
+      })
+    })
   })
 
   describe('HIDDEN_SEGMENTS', () => {

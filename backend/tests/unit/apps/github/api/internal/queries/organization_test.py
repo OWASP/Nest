@@ -19,32 +19,47 @@ class TestOrganizationQuery:
         org.login = "owasp"
         return org
 
-    @patch("apps.github.models.organization.Organization.objects.get")
-    def test_organization_found(self, mock_get, mock_organization):
+    @patch("apps.github.models.organization.Organization.objects.filter")
+    def test_organization_found(self, mock_filter, mock_organization):
         """Test fetching organization when it exists."""
-        mock_get.return_value = mock_organization
+        mock_filter.return_value.order_by.return_value.first.return_value = mock_organization
 
         result = OrganizationQuery().organization(login="owasp")
 
         assert result == mock_organization
-        mock_get.assert_called_once_with(is_owasp_related_organization=True, login="owasp")
+        mock_filter.assert_called_once_with(
+            is_owasp_related_organization=True,
+            login__iexact="owasp",
+        )
+        mock_filter.return_value.order_by.assert_called_once_with("id")
+        mock_filter.return_value.order_by.return_value.first.assert_called_once_with()
 
-    @patch("apps.github.models.organization.Organization.objects.get")
-    def test_organization_not_found(self, mock_get):
+    @patch("apps.github.models.organization.Organization.objects.filter")
+    def test_organization_not_found(self, mock_filter):
         """Test fetching organization when it doesn't exist."""
-        mock_get.side_effect = Organization.DoesNotExist()
+        mock_filter.return_value.order_by.return_value.first.return_value = None
 
         result = OrganizationQuery().organization(login="nonexistent")
 
         assert result is None
-        mock_get.assert_called_once_with(is_owasp_related_organization=True, login="nonexistent")
+        mock_filter.assert_called_once_with(
+            is_owasp_related_organization=True,
+            login__iexact="nonexistent",
+        )
+        mock_filter.return_value.order_by.assert_called_once_with("id")
+        mock_filter.return_value.order_by.return_value.first.assert_called_once_with()
 
-    @patch("apps.github.models.organization.Organization.objects.get")
-    def test_organization_with_different_login(self, mock_get, mock_organization):
+    @patch("apps.github.models.organization.Organization.objects.filter")
+    def test_organization_with_different_login(self, mock_filter, mock_organization):
         """Test fetching organization with different login."""
-        mock_get.return_value = mock_organization
+        mock_filter.return_value.order_by.return_value.first.return_value = mock_organization
 
         result = OrganizationQuery().organization(login="test-org")
 
         assert result == mock_organization
-        mock_get.assert_called_once_with(is_owasp_related_organization=True, login="test-org")
+        mock_filter.assert_called_once_with(
+            is_owasp_related_organization=True,
+            login__iexact="test-org",
+        )
+        mock_filter.return_value.order_by.assert_called_once_with("id")
+        mock_filter.return_value.order_by.return_value.first.assert_called_once_with()

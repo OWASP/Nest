@@ -58,7 +58,9 @@ class TestIssueQuery:
 
         result = IssueQuery().recent_issues(organization="orgX")
 
-        mock_queryset.filter.assert_called_once_with(repository__organization__login="orgX")
+        mock_queryset.filter.assert_called_once_with(
+            repository__organization__login__iexact="orgX"
+        )
         assert result == [mock_issue]
 
     @patch("apps.github.models.issue.Issue.objects")
@@ -107,7 +109,7 @@ class TestIssueQuery:
 
         # Both filters are applied in one call using **filters
         mock_queryset.filter.assert_called_once_with(
-            author__login="alice", repository__organization__login="owasp"
+            author__login="alice", repository__organization__login__iexact="owasp"
         )
         assert result == [mock_issue]
 
@@ -160,7 +162,9 @@ class TestIssueQuery:
         result = IssueQuery().recent_issues(organization="owasp")
 
         assert result == [mock_issue]
-        mock_queryset.filter.assert_called_once_with(repository__organization__login="owasp")
+        mock_queryset.filter.assert_called_once_with(
+            repository__organization__login__iexact="owasp"
+        )
 
     @patch("apps.github.models.issue.Issue.objects")
     def test_recent_issues_multiple_filters(self, mock_objects, mock_issue):
@@ -175,7 +179,9 @@ class TestIssueQuery:
 
         assert result == [mock_issue]
         # Verify organization filter was applied
-        mock_queryset.filter.assert_called_once_with(repository__organization__login="owasp")
+        mock_queryset.filter.assert_called_once_with(
+            repository__organization__login__iexact="owasp"
+        )
         mock_queryset.__getitem__.assert_called_with(slice(None, 10))
 
     @patch("apps.github.models.issue.Issue.objects")
