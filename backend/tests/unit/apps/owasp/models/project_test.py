@@ -133,7 +133,7 @@ class TestProjectModel:
         """Test updating project data when the project doesn't exist."""
         mock_get.side_effect = Project.DoesNotExist
 
-        mock_response = Mock()
+        mock_response = Mock(status_code=200)
         mock_response.text = """
         # Project Title
         Some project description
