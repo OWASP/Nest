@@ -36,3 +36,6 @@ class TestTaskUnit:
         assert Task.Status.IN_PROGRESS == "IN_PROGRESS"
         assert Task.Status.IN_REVIEW == "IN_REVIEW"
         assert Task.Status.COMPLETED == "COMPLETED"
+
+    def test_unique_together_includes_module(self):
+        assert Task._meta.unique_together == (("module", "issue", "assignee"),)

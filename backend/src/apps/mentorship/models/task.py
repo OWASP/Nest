@@ -15,7 +15,7 @@ class Task(TimestampedModel):
 
         db_table = "mentorship_tasks"
         verbose_name_plural = "Tasks"
-        unique_together = ("issue", "assignee")
+        unique_together = ("module", "issue", "assignee")
         ordering = ["deadline_at"]
 
     class Status(models.TextChoices):
