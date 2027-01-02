@@ -32,7 +32,7 @@ services:
       '
     container_name: nest-cache
     env_file: ../../backend/.env
-    image: redis:8.12.0-alpine3.23@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+    image: redis:8.12.1-alpine3.23@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
     healthcheck:
       interval: 5s
       retries: 5
@@ -46,7 +46,7 @@ services:
   db:
     container_name: nest-db
     env_file: ../../backend/.env
-    image: pgvector/pgvector:pg16@sha256:ccc6e83d6e35e931dc7c5def2022729d5a6c370318d099181995567ff1fb4d6b
+    image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
     healthcheck:
       interval: 5s
       retries: 5
@@ -68,6 +68,7 @@ services:
     ports:
       - 8001:8001
     volumes:
+      - ../../AI_POLICY.md:/home/owasp/AI_POLICY.md:ro
       - ../../backend:/home/owasp/backend:ro
       - ../../CODE_OF_CONDUCT.md:/home/owasp/CODE_OF_CONDUCT.md:ro
       - ../../CONTRIBUTING.md:/home/owasp/CONTRIBUTING.md:ro

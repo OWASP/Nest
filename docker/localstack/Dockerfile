@@ -1,4 +1,4 @@
-FROM localstack/localstack:2026.11.2@sha256:6d30142d1c8ed9af2dd91f37f6fff21fda8bbd53919483026bb955c084509d20
+FROM localstack/localstack:2026.11.3@sha256:e6b9e018ef4198d00bb9e49cdf53a9caa407fd9d0a584bb7bc54fb73a8d21698
 
 # The upstream image does not include curl. The compose health check calls it.
 RUN apt-get update && \

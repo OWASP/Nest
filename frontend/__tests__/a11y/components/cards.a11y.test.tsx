@@ -50,11 +50,6 @@ jest.mock('components/ChapterMapWrapper', () => ({
   },
 }))
 
-jest.mock('react-apexcharts', () => ({
-  __esModule: true,
-  default: () => <div data-testid="mock-chart" />,
-}))
-
 jest.mock('next/dynamic', () => ({
   __esModule: true,
   default: () => {
