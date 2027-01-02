@@ -266,8 +266,8 @@ class Command(BaseCommand):
                 total_orgs,
             )
 
-            # Fetch commits
-            commit_query = f"author:{username} org:{org.login} committer-date:{date_range}"
+            # Match the author date stored in Commit.created_at.
+            commit_query = f"author:{username} org:{org.login} author-date:{date_range}"
             try:
                 gh_commits = gh.search_commits(query=commit_query)
 

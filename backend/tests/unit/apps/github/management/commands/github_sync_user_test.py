@@ -336,8 +336,13 @@ class TestGithubSyncUserCommand:
         mock_gh.get_repo.return_value = mock_full_gh_repo
         mock_full_gh_repo.get_pull.return_value = MagicMock()
 
+        default_options.update(start_at="2026-09-01", end_at="2026-09-30")
         command.handle(**default_options)
 
+        # Commit.update_data stores the author date, which can differ from the committer date.
+        mock_gh.search_commits.assert_called_once_with(
+            query="author:testuser org:OWASP author-date:2026-09-01..2026-09-30"
+        )
         output = command.stdout.getvalue()
         assert "Saved 1 commit(s)" in output
         assert "Saved 1 pull request(s)" in output
