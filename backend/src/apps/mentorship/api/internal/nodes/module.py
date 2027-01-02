@@ -23,6 +23,33 @@ from apps.mentorship.models.task import Task
 MAX_LIMIT = 1000
 
 
+def _get_cached_module_role(module, info: Info, role: str, checker) -> bool:
+    """Cache module mentor/mentee checks on the GraphQL request context."""
+    context = getattr(info, "context", None)
+    user = getattr(getattr(context, "request", None), "user", None)
+    if context is None:
+        return checker(user)
+
+    cache = getattr(context, "module_role_cache", None)
+    if not isinstance(cache, dict):
+        cache = {}
+        context.module_role_cache = cache
+
+    module_key = getattr(module, "pk", getattr(module, "id", id(module)))
+    user_key = getattr(user, "pk", id(user))
+    key = (module_key, user_key, role)
+    if key not in cache:
+        cache[key] = checker(user)
+    return cache[key]
+
+
+def clear_module_role_cache(info: Info) -> None:
+    """Clear cached module role checks for the current GraphQL request."""
+    context = getattr(info, "context", None)
+    if context is not None:
+        context.module_role_cache = {}
+
+
 @strawberry.type
 class ModuleNode:
     """A GraphQL node representing a mentorship module."""
@@ -48,6 +75,16 @@ class ModuleNode:
     def user_role(self) -> str | None:
         """Return the caller's role on this module when a resolver assigned one."""
         return getattr(self, "user_role", None)
+
+    @strawberry.field
+    def is_mentor(self, info: Info) -> bool:
+        """Return whether the caller is a mentor of this module."""
+        return _get_cached_module_role(self, info, "mentor", self.has_mentor)
+
+    @strawberry.field
+    def is_mentee(self, info: Info) -> bool:
+        """Return whether the caller is an enrolled mentee of this module."""
+        return _get_cached_module_role(self, info, "mentee", self.has_mentee)
 
     @strawberry.field
     def mentors(self) -> list[MentorNode]:
@@ -96,9 +133,10 @@ class ModuleNode:
         """Return paginated issues linked to this module, optionally filtered by label."""
         user = info.context.request.user
         is_admin_or_mentor = self.program and (
-            self.program.has_admin(user) or self.has_mentor(user)
+            self.program.has_admin(user)
+            or _get_cached_module_role(self, info, "mentor", self.has_mentor)
         )
-        is_mentee = self.has_mentee(user)
+        is_mentee = _get_cached_module_role(self, info, "mentee", self.has_mentee)
         if not is_admin_or_mentor and not is_mentee:
             return []
 
@@ -157,9 +195,10 @@ class ModuleNode:
         """Return the count of issues visible to the caller, optionally filtered by label."""
         user = info.context.request.user
         is_admin_or_mentor = self.program and (
-            self.program.has_admin(user) or self.has_mentor(user)
+            self.program.has_admin(user)
+            or _get_cached_module_role(self, info, "mentor", self.has_mentor)
         )
-        is_mentee = self.has_mentee(user)
+        is_mentee = _get_cached_module_role(self, info, "mentee", self.has_mentee)
         if not is_admin_or_mentor and not is_mentee:
             return 0
 
@@ -192,9 +231,10 @@ class ModuleNode:
         """Return a single issue by its Nest ID within this module's linked issues."""
         user = info.context.request.user
         is_admin_or_mentor = self.program and (
-            self.program.has_admin(user) or self.has_mentor(user)
+            self.program.has_admin(user)
+            or _get_cached_module_role(self, info, "mentor", self.has_mentor)
         )
-        is_mentee = self.has_mentee(user)
+        is_mentee = _get_cached_module_role(self, info, "mentee", self.has_mentee)
         if not is_admin_or_mentor and not is_mentee:
             return None
 

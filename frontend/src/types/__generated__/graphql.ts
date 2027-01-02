@@ -390,6 +390,8 @@ export type ModuleNode = {
   experienceLevel: ExperienceLevelEnum;
   id: Scalars['ID']['output'];
   interestedUsers: Array<UserNode>;
+  isMentee: Scalars['Boolean']['output'];
+  isMentor: Scalars['Boolean']['output'];
   issueById?: Maybe<IssueNode>;
   issueMentees: Array<UserNode>;
   issues: Array<IssueNode>;

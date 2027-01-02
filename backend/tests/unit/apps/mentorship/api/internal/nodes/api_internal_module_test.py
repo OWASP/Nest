@@ -11,6 +11,7 @@ from apps.mentorship.api.internal.nodes.module import (
     CreateModuleInput,
     ModuleNode,
     UpdateModuleInput,
+    clear_module_role_cache,
 )
 
 
@@ -143,6 +144,37 @@ class TestModuleNodeResolvers:
         mentors = mock_module_node.mock_mentors()
         assert len(mentors) == 2
         mock_module_node.mentors.order_by.assert_called_once_with("github_user__login")
+
+    def test_module_node_is_mentor(self, mock_module_node):
+        """Test the is_mentor resolver delegates to has_mentor."""
+        info = MagicMock()
+        assert _call_module_resolver(mock_module_node, "is_mentor", info) is True
+        mock_module_node.has_mentor.assert_called_once_with(info.context.request.user)
+
+    def test_module_node_is_mentee(self, mock_module_node):
+        """Test the is_mentee resolver delegates to has_mentee."""
+        info = MagicMock()
+        assert _call_module_resolver(mock_module_node, "is_mentee", info) is False
+        mock_module_node.has_mentee.assert_called_once_with(info.context.request.user)
+
+    def test_module_node_role_checks_cached_per_request(self, mock_module_node):
+        """Test repeated role checks within the same request reuse cached results."""
+        info = MagicMock()
+        assert _call_module_resolver(mock_module_node, "is_mentor", info) is True
+        assert _call_module_resolver(mock_module_node, "is_mentor", info) is True
+        assert _call_module_resolver(mock_module_node, "is_mentee", info) is False
+        assert _call_module_resolver(mock_module_node, "is_mentee", info) is False
+        mock_module_node.has_mentor.assert_called_once_with(info.context.request.user)
+        mock_module_node.has_mentee.assert_called_once_with(info.context.request.user)
+
+    def test_clear_module_role_cache_invalidates_cached_roles(self, mock_module_node):
+        """Test clear_module_role_cache forces role re-evaluation within the same request."""
+        info = MagicMock()
+        mock_module_node.has_mentor.side_effect = [False, True]
+        assert _call_module_resolver(mock_module_node, "is_mentor", info) is False
+        clear_module_role_cache(info)
+        assert _call_module_resolver(mock_module_node, "is_mentor", info) is True
+        assert mock_module_node.has_mentor.call_count == 2
 
     def test_module_node_mentees(self, mock_module_node):
         """Test the mentees resolver."""
