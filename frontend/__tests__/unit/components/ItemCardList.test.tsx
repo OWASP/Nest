@@ -303,6 +303,20 @@ describe('ItemCardList Component', () => {
       expect(screen.getByTestId('truncated-text')).toBeInTheDocument()
     })
 
+    it('keeps a single column below the md breakpoint in multi-column mode', () => {
+      const { container } = render(
+        <ItemCardList
+          title="Multi Column"
+          data={[mockIssue]}
+          renderDetails={defaultProps.renderDetails}
+          showSingleColumn={false}
+        />
+      )
+
+      // Without a base column the grid track grows to the longest nowrap title on small screens.
+      expect(container.querySelector('.grid')).toHaveClass('grid-cols-1', 'md:grid-cols-2')
+    })
+
     it('conditionally renders card icon when icon prop is provided', () => {
       render(
         <ItemCardList
