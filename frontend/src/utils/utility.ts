@@ -22,11 +22,16 @@ type ProjectType = Project | Issue | Committee | Chapter
 
 export const getFilteredIcons = (project: ProjectType, params: string[]): Icon => {
   const filteredIcons = params.reduce((acc: Icon, key) => {
-    if (ICONS[key as IconKeys] && project[key as keyof typeof project] !== undefined) {
-      acc[key] =
-        key === 'createdAt' || key === 'updatedAt'
-          ? dayjs(project[key as keyof ProjectType]).fromNow()
-          : (project[key as keyof typeof project] as unknown as number)
+    const value = project[key as keyof typeof project]
+    if (ICONS[key as IconKeys] && value !== undefined) {
+      if (key === 'createdAt' || key === 'updatedAt') {
+        // dayjs().fromNow() returns "a month ago" for invalid dates, so skip them entirely.
+        if (value == null || value === '') return acc
+        const date = dayjs(value as string)
+        if (date.isValid()) acc[key] = date.fromNow()
+      } else {
+        acc[key] = value as unknown as number
+      }
     }
     return acc
   }, {})
