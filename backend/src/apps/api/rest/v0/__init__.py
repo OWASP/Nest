@@ -8,6 +8,7 @@ from ninja.errors import ValidationError
 from ninja.pagination import RouterPaginated
 from ninja.throttling import AuthRateThrottle
 
+from apps.api.decorators.cache import return_cached_response
 from apps.api.rest.auth.api_key import ApiKey
 from apps.api.rest.v0.board_discussion import router as board_discussion_router
 from apps.api.rest.v0.board_meeting import router as board_meeting_router
@@ -112,6 +113,8 @@ elif settings.IS_LOCAL_ENVIRONMENT:
     }
 
 api = NinjaAPI(**{**api_settings, **api_settings_customization})
+# Operation decorators run after authentication and throttling, view decorators run before.
+api.add_decorator(return_cached_response, mode="operation")
 
 
 @api.exception_handler(ValidationError)
