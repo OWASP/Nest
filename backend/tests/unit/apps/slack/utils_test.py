@@ -133,6 +133,8 @@ class TestFormatLinksForSlack:
             ),
             ("[a](https://e.test/?filter=a|b)", "<https://e.test/?filter=a%7Cb|a>"),
             ("[b](https://e.test/path|part?x=1|2)", "<https://e.test/path%7Cpart?x=1%7C2|b>"),
+            ("[a](https://example.com/foo>bar)", "<https://example.com/foo%3Ebar|a>"),
+            ("[a](https://example.com/foo<bar)", "<https://example.com/foo%3Cbar|a>"),
         ],
     )
     def test_format_links_for_slack(self, input_text, expected_output):
