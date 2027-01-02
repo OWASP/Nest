@@ -41,6 +41,7 @@ class Conversation(TimestampedModel):
     )
     is_nest_bot_channel_suggestions_enabled = models.BooleanField(
         verbose_name="Is Nest Bot Channel Suggestions Enabled",
+        db_default=False,
         default=False,
         help_text=(
             "NestBot reads every new message in this channel and suggests "
@@ -53,6 +54,7 @@ class Conversation(TimestampedModel):
     nest_bot_description = models.TextField(
         verbose_name="Nest Bot description",
         blank=True,
+        db_default="",
         default="",
         help_text=(
             "What this channel is for, in NestBot's words. A public channel with a "
