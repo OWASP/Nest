@@ -4,11 +4,14 @@ from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
-from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
 from django.db import IntegrityError
 from django.utils import timezone
-from graphql import GraphQLError
 
+from apps.mentorship.api.internal.graphql_errors import (
+    MentorshipNotFoundError,
+    MentorshipPermissionDeniedError,
+    MentorshipValidationError,
+)
 from apps.mentorship.api.internal.mutations.program import (
     ProgramMutation,
     resolve_admins_from_logins,
@@ -103,11 +106,11 @@ class TestResolveAdminsFromLogins:
 
     @patch("apps.mentorship.api.internal.mutations.program.GithubUser")
     def test_resolve_github_user_not_found(self, mock_gh):
-        """Test GraphQLError when GitHub user not found."""
+        """Test MentorshipValidationError when GitHub user not found."""
         mock_gh.DoesNotExist = type("DoesNotExist", (Exception,), {})
         mock_gh.objects.get.side_effect = mock_gh.DoesNotExist
 
-        with pytest.raises(GraphQLError) as exc_info:
+        with pytest.raises(MentorshipValidationError) as exc_info:
             resolve_admins_from_logins(["unknown"])
 
         assert "GitHub user 'unknown' not found." in str(exc_info.value)
@@ -216,7 +219,7 @@ class TestCreateProgram:
         mock_admin_obj.save.assert_called_once_with(update_fields=["nest_user"])
 
     def test_create_program_not_project_leader(self, mutation):
-        """Test PermissionDenied when user is not a project leader."""
+        """Test MentorshipPermissionDeniedError when user is not a project leader."""
         user = MagicMock()
         user.username = "testuser"
         user.github_user = MagicMock()
@@ -229,13 +232,13 @@ class TestCreateProgram:
         input_data.ended_at = datetime(2025, 12, 31, tzinfo=UTC)
 
         with pytest.raises(
-            PermissionDenied,
+            MentorshipPermissionDeniedError,
             match=r"You must be a project leader to create a program\.",
         ):
             mutation.create_program(info, input_data)
 
     def test_create_program_no_github_user(self, mutation):
-        """Test PermissionDenied when nest user has no linked GitHub user."""
+        """Test MentorshipPermissionDeniedError when nest user has no linked GitHub user."""
         user = MagicMock()
         user.username = "testuser"
         user.github_user = None
@@ -247,13 +250,13 @@ class TestCreateProgram:
         input_data.ended_at = datetime(2025, 12, 31, tzinfo=UTC)
 
         with pytest.raises(
-            PermissionDenied,
+            MentorshipPermissionDeniedError,
             match=r"You must be a project leader to create a program\.",
         ):
             mutation.create_program(info, input_data)
 
     def test_create_program_end_before_start(self, mutation):
-        """Test ValidationError when end date is before start date."""
+        """Test MentorshipValidationError when end date is before start date."""
         user = MagicMock()
         user.username = "testuser"
         user.github_user = MagicMock()
@@ -265,11 +268,14 @@ class TestCreateProgram:
         input_data.started_at = datetime(2025, 12, 31, tzinfo=UTC)
         input_data.ended_at = datetime(2025, 1, 1, tzinfo=UTC)
 
-        with pytest.raises(ValidationError, match="End date must be after start date"):
+        with pytest.raises(MentorshipValidationError) as exc_info:
             mutation.create_program(info, input_data)
 
+        assert "End date must be after start date" in str(exc_info.value)
+        assert exc_info.value.extensions.get("field") == "endedAt"
+
     def test_create_program_end_equals_start(self, mutation):
-        """Test ValidationError when end date equals start date."""
+        """Test MentorshipValidationError when end date equals start date."""
         user = MagicMock()
         user.username = "testuser"
         user.github_user = MagicMock()
@@ -282,11 +288,14 @@ class TestCreateProgram:
         input_data.started_at = same_date
         input_data.ended_at = same_date
 
-        with pytest.raises(ValidationError, match="End date must be after start date"):
+        with pytest.raises(MentorshipValidationError) as exc_info:
             mutation.create_program(info, input_data)
 
+        assert "End date must be after start date" in str(exc_info.value)
+        assert exc_info.value.extensions.get("field") == "endedAt"
+
     def test_create_program_negative_mentees_limit(self, mutation):
-        """Test ValidationError when mentees limit is negative."""
+        """Test MentorshipValidationError when mentees limit is negative."""
         user = MagicMock()
         user.username = "testuser"
         user.github_user = MagicMock()
@@ -299,8 +308,12 @@ class TestCreateProgram:
         input_data.ended_at = datetime(2025, 12, 31, tzinfo=UTC)
         input_data.mentees_limit = -5
 
-        with pytest.raises(ValidationError, match="Mentees limit cannot be negative"):
+        with pytest.raises(
+            MentorshipValidationError, match="Mentees limit cannot be negative"
+        ) as exc_info:
             mutation.create_program(info, input_data)
+
+        assert exc_info.value.extensions.get("field") == "menteesLimit"
 
     @patch("apps.mentorship.api.internal.mutations.program.logger")
     @patch("apps.mentorship.api.internal.mutations.program.Program")
@@ -328,11 +341,11 @@ class TestCreateProgram:
         )
         mock_program.objects.create.side_effect = integrity_error
 
-        with pytest.raises(GraphQLError) as raised:
+        with pytest.raises(MentorshipValidationError) as raised:
             mutation.create_program(info, input_data)
 
         assert str(raised.value.message) == "Invalid input."
-        assert raised.value.extensions.get("code") == "VALIDATION_ERROR"
+        assert raised.value.extensions == {"code": "VALIDATION_ERROR"}
         assert "mentees_limit_check" not in str(raised.value)
         mock_logger.error.assert_called_once_with(
             "Unhandled integrity error while saving program.", exc_info=integrity_error
@@ -374,7 +387,7 @@ class TestUpdateProgram:
 
     @patch("apps.mentorship.api.internal.mutations.program.Program")
     def test_update_program_not_found(self, mock_program, mutation):
-        """Test ObjectDoesNotExist when program not found."""
+        """Test MentorshipNotFoundError when program not found."""
         user = MagicMock()
         info = _make_info(user)
         input_data = MagicMock()
@@ -385,12 +398,12 @@ class TestUpdateProgram:
             mock_program.DoesNotExist
         )
 
-        with pytest.raises(ObjectDoesNotExist, match="Program with key 'bad' not found"):
+        with pytest.raises(MentorshipNotFoundError, match="Program with key 'bad' not found"):
             mutation.update_program(info, input_data)
 
     @patch("apps.mentorship.api.internal.mutations.program.Program")
     def test_update_program_not_admin(self, mock_program, mutation):
-        """Test PermissionDenied when user is not an admin."""
+        """Test MentorshipPermissionDeniedError when user is not an admin."""
         user = MagicMock()
         user.username = "testuser"
         info = _make_info(user)
@@ -402,13 +415,14 @@ class TestUpdateProgram:
         mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
 
         with pytest.raises(
-            PermissionDenied, match="You must be an admin of this program to update it"
+            MentorshipPermissionDeniedError,
+            match="You must be an admin of this program to update it",
         ):
             mutation.update_program(info, input_data)
 
     @patch("apps.mentorship.api.internal.mutations.program.Program")
     def test_update_program_invalid_dates(self, mock_program, mutation):
-        """Test ValidationError when end date is before start date."""
+        """Test MentorshipValidationError when end date is before start date."""
         user = MagicMock()
         user.username = "testuser"
         info = _make_info(user)
@@ -422,8 +436,11 @@ class TestUpdateProgram:
         mock_prog.has_admin.return_value = True
         mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
 
-        with pytest.raises(ValidationError, match="End date must be after start date"):
+        with pytest.raises(MentorshipValidationError) as exc_info:
             mutation.update_program(info, input_data)
+
+        assert "End date must be after start date" in str(exc_info.value)
+        assert exc_info.value.extensions.get("field") == "endedAt"
 
     @patch("apps.mentorship.api.internal.mutations.program.Program")
     def test_update_program_duplicate_name_integrity_error(self, mock_program, mutation):
@@ -450,7 +467,7 @@ class TestUpdateProgram:
             'duplicate key value violates unique constraint "mentorship_programs_name_key"'
         )
 
-        with pytest.raises(GraphQLError) as raised:
+        with pytest.raises(MentorshipValidationError) as raised:
             mutation.update_program(info, input_data)
 
         assert "name already exists" in str(raised.value)
@@ -500,14 +517,17 @@ class TestUpdateProgram:
         mock_prog.ended_at = datetime(2025, 8, 1, tzinfo=UTC)
         mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
 
-        with pytest.raises(ValidationError, match="End date must be after start date"):
+        with pytest.raises(
+            MentorshipValidationError, match="End date must be after start date"
+        ) as exc_info:
             mutation.update_program(info, input_data)
 
+        assert exc_info.value.extensions.get("field") == "endedAt"
         mock_prog.save.assert_not_called()
 
     @patch("apps.mentorship.api.internal.mutations.program.Program")
     def test_update_program_only_started_at_after_existing_ended_at(self, mock_program, mutation):
-        """Test ValidationError when updating only started_at to >= existing ended_at."""
+        """Test MentorshipValidationError when updating only started_at to >= existing ended_at."""
         info = _make_info(MagicMock())
         input_data = MagicMock()
         input_data.key = "prog-1"
@@ -520,9 +540,12 @@ class TestUpdateProgram:
         mock_prog.ended_at = datetime(2025, 8, 1, tzinfo=UTC)
         mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
 
-        with pytest.raises(ValidationError, match="End date must be after start date"):
+        with pytest.raises(
+            MentorshipValidationError, match="End date must be after start date"
+        ) as exc_info:
             mutation.update_program(info, input_data)
 
+        assert exc_info.value.extensions.get("field") == "endedAt"
         mock_prog.save.assert_not_called()
 
     @patch("apps.mentorship.api.internal.mutations.program.Program")
@@ -579,9 +602,12 @@ class TestUpdateProgram:
         mock_prog.ended_at = datetime(2025, 8, 1, tzinfo=UTC)
         mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
 
-        with pytest.raises(ValidationError, match="End date must be after start date"):
+        with pytest.raises(
+            MentorshipValidationError, match="End date must be after start date"
+        ) as exc_info:
             mutation.update_program(info, input_data)
 
+        assert exc_info.value.extensions.get("field") == "endedAt"
         mock_prog.save.assert_not_called()
 
     @patch("apps.mentorship.api.internal.mutations.program.Program")
@@ -630,7 +656,7 @@ class TestUpdateProgram:
         mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
         mock_resolve.return_value = set()
 
-        with pytest.raises(GraphQLError) as exc_info:
+        with pytest.raises(MentorshipValidationError) as exc_info:
             mutation.update_program(info, input_data)
 
         assert "A mentorship program must retain at least one administrator." in str(
@@ -669,7 +695,7 @@ class TestUpdateProgram:
 
     @patch("apps.mentorship.api.internal.mutations.program.Program")
     def test_update_program_negative_mentees_limit(self, mock_program, mutation):
-        """Test ValidationError when mentees limit is negative."""
+        """Test MentorshipValidationError when mentees limit is negative."""
         user = MagicMock()
         user.username = "testuser"
         info = _make_info(user)
@@ -684,9 +710,12 @@ class TestUpdateProgram:
         mock_prog.has_admin.return_value = True
         mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
 
-        with pytest.raises(ValidationError, match="Mentees limit cannot be negative"):
+        with pytest.raises(
+            MentorshipValidationError, match="Mentees limit cannot be negative"
+        ) as exc_info:
             mutation.update_program(info, input_data)
 
+        assert exc_info.value.extensions.get("field") == "menteesLimit"
         mock_prog.save.assert_not_called()
 
     @patch("apps.mentorship.api.internal.mutations.program.Program")
@@ -714,11 +743,11 @@ class TestUpdateProgram:
             'new row violates check constraint "mentorship_programs_mentees_limit_check"'
         )
 
-        with pytest.raises(GraphQLError) as raised:
+        with pytest.raises(MentorshipValidationError) as raised:
             mutation.update_program(info, input_data)
 
         assert str(raised.value.message) == "Invalid input."
-        assert raised.value.extensions.get("code") == "VALIDATION_ERROR"
+        assert raised.value.extensions == {"code": "VALIDATION_ERROR"}
         assert "mentees_limit_check" not in str(raised.value)
 
 
@@ -747,7 +776,7 @@ class TestUpdateProgramStatus:
 
     @patch("apps.mentorship.api.internal.mutations.program.Program")
     def test_update_status_program_not_found(self, mock_program, mutation):
-        """Test ObjectDoesNotExist when program not found."""
+        """Test MentorshipNotFoundError when program not found."""
         user = MagicMock()
         info = _make_info(user)
         input_data = MagicMock()
@@ -758,12 +787,12 @@ class TestUpdateProgramStatus:
             mock_program.DoesNotExist
         )
 
-        with pytest.raises(ObjectDoesNotExist, match="Program with key 'bad' not found"):
+        with pytest.raises(MentorshipNotFoundError, match="Program with key 'bad' not found"):
             mutation.update_program_status(info, input_data)
 
     @patch("apps.mentorship.api.internal.mutations.program.Program")
     def test_update_status_not_admin(self, mock_program, mutation):
-        """Test PermissionDenied when user is not an admin."""
+        """Test MentorshipPermissionDeniedError when user is not an admin."""
         user = MagicMock()
         info = _make_info(user)
         input_data = MagicMock()
@@ -773,5 +802,5 @@ class TestUpdateProgramStatus:
         mock_prog.has_admin.return_value = False
         mock_program.objects.select_for_update.return_value.get.return_value = mock_prog
 
-        with pytest.raises(PermissionDenied):
+        with pytest.raises(MentorshipPermissionDeniedError):
             mutation.update_program_status(info, input_data)

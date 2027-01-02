@@ -159,6 +159,7 @@ const ProgramForm = ({
     }
 
     try {
+      setBackendErrors({})
       await onSubmit(e)
     } catch (error) {
       const { validationErrors, hasValidationErrors } = extractGraphQLErrors(error)
@@ -228,8 +229,8 @@ const ProgramForm = ({
               handleInputChange('endedAt', value)
               setTouched((prev) => ({ ...prev, endedAt: true }))
             }}
-            error={errors.endedAt}
-            touched={touched.endedAt}
+            error={errors.endedAt || backendErrors.endedAt}
+            touched={touched.endedAt || Boolean(backendErrors.endedAt)}
             required
             min={formData.startedAt || undefined}
           />
@@ -275,7 +276,7 @@ const ProgramForm = ({
                 setTouched((prev) => ({ ...prev, adminLogins: true }))
               }}
               error={errors.adminLogins || backendErrors.adminLogins}
-              touched={touched.adminLogins}
+              touched={touched.adminLogins || Boolean(backendErrors.adminLogins)}
               required
               className="w-full min-w-0 lg:col-span-2"
             />

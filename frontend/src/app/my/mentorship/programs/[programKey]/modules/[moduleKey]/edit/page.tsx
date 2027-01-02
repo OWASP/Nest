@@ -19,6 +19,8 @@ import { parseCommaSeparated } from 'utils/parser'
 import LoadingSpinner from 'components/LoadingSpinner'
 import ModuleForm from 'components/ModuleForm'
 
+const FIELD_ERROR_CODES: ReadonlySet<string> = new Set(['VALIDATION_ERROR', 'NOT_FOUND'])
+
 const EditModulePage = () => {
   const { programKey, moduleKey } = useParams<{ programKey: string; moduleKey: string }>()
   const router = useRouter()
@@ -159,11 +161,17 @@ const EditModulePage = () => {
         validationErrors: errors,
         hasValidationErrors,
         unmappedErrors,
-      } = extractGraphQLErrors(err)
+      } = extractGraphQLErrors(err, FIELD_ERROR_CODES)
       if (hasValidationErrors) {
         setValidationErrors(errors)
       } else if (unmappedErrors.length > 0) {
-        setValidationErrors({ name: unmappedErrors[0] })
+        addToast({
+          title: 'Update Failed',
+          description: unmappedErrors[0] || 'There was an error updating the module.',
+          color: 'danger',
+          variant: 'solid',
+          timeout: 3000,
+        })
       } else {
         handleAppError(err)
       }

@@ -1,9 +1,9 @@
 """Tests for validating Nest issue Relay IDs."""
 
 import pytest
-from graphql import GraphQLError
 from strawberry.relay import GlobalID
 
+from apps.mentorship.api.internal.graphql_errors import MentorshipValidationError
 from apps.mentorship.api.internal.utils import get_issue_pk
 
 
@@ -26,5 +26,7 @@ def test_get_issue_pk(node_id):
 )
 def test_get_issue_pk_invalid_id(issue_id):
     """Reject IDs of other node types and invalid database IDs."""
-    with pytest.raises(GraphQLError, match="Invalid issue ID"):
+    with pytest.raises(MentorshipValidationError, match="Invalid issue ID") as exc:
         get_issue_pk(issue_id)
+
+    assert exc.value.extensions == {"code": "VALIDATION_ERROR", "field": "issueId"}
