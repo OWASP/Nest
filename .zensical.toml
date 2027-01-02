@@ -9,6 +9,7 @@ nav = [
     { "OWASP Nest" = "index.md" },
     { "Code of Conduct" = "code-of-conduct.md" },
     { "Contributing" = "contributing.md" },
+    { "AI Policy" = "ai-policy.md" },
   ] },
   { API = "api/index.md" },
   { Backend = "backend/index.md" },
@@ -68,6 +69,12 @@ pymdownx.tasklist = {}
 minify_html = true
 
 [project.plugins.privacy]
+assets_exclude = [
+  "imasdk.googleapis.com/*",
+  "img.shields.io/*",
+  "pagead2.googlesyndication.com/*",
+  "s0.2mdn.net/*",
+]
 
 [project.plugins.search]
 

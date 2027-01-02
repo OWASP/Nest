@@ -37,12 +37,12 @@ variable "project_name" {
 variable "state_environments" {
   description = "A list of environments to create separate state buckets for; `meta` holds this stack's own state."
   type        = list(string)
-  default     = ["bootstrap", "meta", "production", "staging"]
+  default     = ["meta", "production", "staging"]
 
   validation {
     condition = alltrue([
-      for env in var.state_environments : contains(["bootstrap", "meta", "production", "staging"], env)
+      for env in var.state_environments : contains(["meta", "production", "staging"], env)
     ])
-    error_message = "Each environment must be 'bootstrap', 'meta', 'production' or 'staging'."
+    error_message = "Each environment must be 'meta', 'production' or 'staging'."
   }
 }

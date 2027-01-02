@@ -158,6 +158,7 @@ export default function Header({ isGitHubAuthEnabled }: { readonly isGitHubAuthE
       </div>
 
       <div
+        inert={!mobileMenuOpen}
         className={cn(
           'bg-owasp-blue fixed inset-y-0 left-0 z-50 w-64 transform shadow-md transition-transform dark:bg-slate-800',
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
